@@ -1,0 +1,66 @@
+/* Generated from src/styles/tokens.ts (fp.css of the design board). Edit both together. */
+@theme {
+  --color-bg: #edf1f0;
+  --color-surface: #ffffff;
+  --color-surface2: #f3f6f5;
+  --color-ink: #14211e;
+  --color-ink2: #45544f;
+  --color-ink3: #5c6b66;
+  --color-line: #e3e9e7;
+  --color-brand: #12423b;
+  --color-brand-ink: #ffffff;
+  --color-gold: #b08a43;
+  --color-ok: #1d7a52;
+  --color-ok-bg: #e3f3e9;
+  --color-warn: #8a5a00;
+  --color-warn-bg: #fdf0d6;
+  --color-bad: #b93420;
+  --color-bad-bg: #fde8e3;
+  --color-off: #5c6b66;
+  --color-off-bg: #e6ebe9;
+  --color-field: #ffffff;
+  --color-field-line: #c3cfcb;
+  --color-p-pump: #dcebf7;
+  --color-p-pump-i: #1f5a85;
+  --color-p-cool: #e7e5f7;
+  --color-p-cool-i: #4a459c;
+  --color-p-filter: #f1ebdc;
+  --color-p-filter-i: #6a5626;
+  --color-p-guard: #dcefee;
+  --color-p-guard-i: #22605e;
+  --color-p-power: #f3e6f1;
+  --color-p-power-i: #7a3e76;
+}
+
+[data-theme="dark"] {
+  --color-bg: #06120f;
+  --color-surface: #0f211d;
+  --color-surface2: #172d28;
+  --color-ink: #f1ebdd;
+  --color-ink2: #c9d6d1;
+  --color-ink3: #a9bdb7;
+  --color-line: rgba(241,235,221,.14);
+  --color-brand: #c9a45c;
+  --color-brand-ink: #13201d;
+  --color-gold: #c9a45c;
+  --color-ok: #7cc9a2;
+  --color-ok-bg: rgba(124,201,162,.16);
+  --color-warn: #e6b54a;
+  --color-warn-bg: rgba(230,181,74,.16);
+  --color-bad: #f0806f;
+  --color-bad-bg: rgba(240,113,95,.16);
+  --color-off: #a9bdb7;
+  --color-off-bg: rgba(255,255,255,.08);
+  --color-field: rgba(255,255,255,.05);
+  --color-field-line: rgba(201,164,92,.4);
+  --color-p-pump: rgba(120,170,225,.16);
+  --color-p-pump-i: #a3c9ee;
+  --color-p-cool: rgba(160,150,240,.16);
+  --color-p-cool-i: #bdb7f3;
+  --color-p-filter: rgba(220,200,150,.14);
+  --color-p-filter-i: #dcc89c;
+  --color-p-guard: rgba(120,205,195,.15);
+  --color-p-guard-i: #97d5cd;
+  --color-p-power: rgba(225,150,215,.15);
+  --color-p-power-i: #e3acdb;
+}
