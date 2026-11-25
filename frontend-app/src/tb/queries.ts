@@ -1,5 +1,5 @@
 import type { Http } from './http'
-import { parseValue, type TsValue } from './live'
+import { parseValue, type DeviceSnapshot, type TsValue } from './live'
 import type { TbUser } from './types'
 
 export interface Pond {
@@ -93,6 +93,31 @@ export function createQueries(http: Http) {
           .sort((a, b) => a.ts - b.ts)
       }
       return out
+    },
+
+    /** Latest values over REST, for screens that list many ponds without a socket each. */
+    async snapshot(deviceId: string): Promise<DeviceSnapshot> {
+      const base = `/api/plugins/telemetry/DEVICE/${deviceId}/values`
+      const attrs = async (scope: string, query?: Record<string, string>) => {
+        try {
+          const rows = await http.get<Array<{ key: string; value: unknown; lastUpdateTs: number }>>(`${base}/attributes/${scope}`, query)
+          return Object.fromEntries((rows ?? []).map((r) => [r.key, { ts: r.lastUpdateTs, value: parseValue(r.value) }]))
+        } catch {
+          return {}
+        }
+      }
+      const telemetry = async () => {
+        try {
+          const res = await http.get<Record<string, Array<{ ts: number; value: unknown }>>>(`${base}/timeseries`)
+          return Object.fromEntries(
+            Object.entries(res ?? {}).filter(([, rows]) => rows?.length).map(([k, rows]) => [k, { ts: rows[0].ts, value: parseValue(rows[0].value) }]),
+          )
+        } catch {
+          return {}
+        }
+      }
+      const [t, c, s] = await Promise.all([telemetry(), attrs('CLIENT_SCOPE'), attrs('SERVER_SCOPE', { keys: 'active' })])
+      return { telemetry: t, client: c, server: s }
     },
 
     async alarmCountSince(deviceId: string, type: string, startTs: number): Promise<number> {

@@ -115,3 +115,25 @@ test('rpc goes through the policy check', async () => {
   expect(await tb.rpc('d1', 'water.offset', { ph_offset: 1 })).toMatchObject({ ok: false, error: 'not_allowed' })
   expect(ff.calls).toHaveLength(0)
 })
+
+test('snapshot reads the latest telemetry and both attribute scopes over REST', async () => {
+  const { tb } = setup({
+    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { body: { water_ph: [{ ts: 5, value: '7.6' }] } },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/CLIENT_SCOPE': { body: [{ key: 'contract_version', value: 2, lastUpdateTs: 3 }] },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/SERVER_SCOPE': { body: [{ key: 'active', value: false, lastUpdateTs: 4 }] },
+  })
+  expect(await tb.snapshot('d1')).toEqual({
+    telemetry: { water_ph: { ts: 5, value: 7.6 } },
+    client: { contract_version: { ts: 3, value: 2 } },
+    server: { active: { ts: 4, value: false } },
+  })
+})
+
+test('snapshot keeps what it could read when one part fails', async () => {
+  const { tb } = setup({
+    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { status: 500, body: {} },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/CLIENT_SCOPE': { body: [] },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/SERVER_SCOPE': { body: [{ key: 'active', value: true, lastUpdateTs: 4 }] },
+  })
+  expect(await tb.snapshot('d1')).toEqual({ telemetry: {}, client: {}, server: { active: { ts: 4, value: true } } })
+})

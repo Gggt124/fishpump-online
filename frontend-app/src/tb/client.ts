@@ -12,6 +12,7 @@ export interface TbClient extends Auth {
   activeAlarms(deviceId: string): Promise<TbAlarm[]>
   history(deviceId: string, keys: string[], startTs: number, endTs: number): Promise<Record<string, TsValue[]>>
   alarmCountSince(deviceId: string, type: string, startTs: number): Promise<number>
+  snapshot(deviceId: string): Promise<DeviceSnapshot>
   shopContact(customerId: string): Promise<ShopContact>
   rpc(deviceId: string, method: string, params?: object, opts?: RpcOptions): Promise<RpcResult>
   subscribe(deviceId: string, onSnapshot: (s: DeviceSnapshot) => void, onLink?: (up: boolean) => void): () => void

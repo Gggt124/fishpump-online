@@ -135,6 +135,9 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     async shopContact() {
       return fake.shop
     },
+    async snapshot(deviceId) {
+      return fake.snapshots[deviceId] ?? emptySnapshot()
+    },
 
     async rpc(deviceId, method, params) {
       fake.rpcCalls.push({ deviceId, method, params })

@@ -1,3 +1,62 @@
-export default function App() {
-  return <main className="p-6 text-ink">fishpump</main>
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Navigate, Outlet, Route, Routes } from 'react-router'
+import { LoginScreen } from '@/screens/login/LoginScreen'
+import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
+import { NotYet } from '@/screens/NotYet'
+import { PondIndex } from '@/screens/pond/PondIndex'
+import { PondScreen } from '@/screens/pond/PondScreen'
+import { SessionProvider, useSession } from '@/session'
+import type { TbClient } from '@/tb/client'
+import { TbProvider } from '@/tb/context'
+import { Splash, ThemeProvider } from '@/theme'
+
+export default function App({ tb }: { tb: TbClient }) {
+  const [qc] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } } }),
+  )
+  return (
+    <QueryClientProvider client={qc}>
+      <TbProvider client={tb}>
+        <SessionProvider>
+          <AppRoutes />
+        </SessionProvider>
+      </TbProvider>
+    </QueryClientProvider>
+  )
+}
+
+function RequireSession() {
+  const { status } = useSession()
+  if (status === 'loading') return <ThemeProvider theme="light"><Splash /></ThemeProvider>
+  if (status === 'signedOut') return <Navigate to="/login" replace />
+  return (
+    <ThemeProvider theme="light">
+      <Outlet />
+    </ThemeProvider>
+  )
+}
+
+function AppRoutes() {
+  const s = useSession()
+  const login =
+    s.status === 'loading' ? <ThemeProvider theme="light"><Splash /></ThemeProvider>
+      : s.status === 'signedIn' && !s.fresh ? <Navigate to="/pond" replace />
+        : <LoginScreen onSignedIn={s.setUser} />
+  return (
+    <Routes>
+      <Route path="/login" element={login} />
+      <Route path="/login/createPassword" element={<SetPasswordScreen mode="activate" onSignedIn={s.setUser} />} />
+      <Route path="/login/resetPassword" element={<SetPasswordScreen mode="reset" onSignedIn={s.setUser} />} />
+      <Route element={<RequireSession />}>
+        <Route path="/" element={<Navigate to="/pond" replace />} />
+        <Route path="/pond" element={<PondIndex />} />
+        <Route path="/pond/:deviceId" element={<PondScreen />} />
+        <Route path="/graph" element={<NotYet tab="graph" title="กราฟ" />} />
+        <Route path="/alerts" element={<NotYet tab="alerts" title="แจ้งเตือน" />} />
+        <Route path="/settings" element={<NotYet tab="settings" title="ตั้งค่า" />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
 }

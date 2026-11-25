@@ -1,0 +1,137 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { TbAlarm } from '@/tb/client'
+import { createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
+import { renderApp } from '@/test/renderApp'
+import { setReducedMotion } from '@/test/setup'
+
+const NOW = Date.now()
+const healthy = (extra: Record<string, unknown> = {}) =>
+  makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, dry_run_state: 'monitoring', ...extra }, server: { active: true } }, NOW)
+
+const critical: TbAlarm = { id: 'a', type: 'rule_6', severity: 'CRITICAL', acknowledged: false, startTs: NOW, name: 'ปั๊มน้ำไม่ทำงานตามคำสั่ง', ruleId: 6 }
+
+const TWO_PONDS = [
+  { id: 'd1', name: 'fishpump-a', label: 'บ่อหน้าบ้าน' },
+  { id: 'd2', name: 'fishpump-b', label: 'บ่อหลังบ้าน' },
+]
+
+test('no session shows login', async () => {
+  renderApp(createFakeTb({ user: null }), '/pond')
+  expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
+})
+
+test('a signed-in user going to /login lands on the pond', async () => {
+  const tb = createFakeTb({ snapshots: { d1: healthy() } })
+  renderApp(tb, '/login')
+  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+})
+
+test('expired session shows login', async () => {
+  const tb = createFakeTb({ snapshots: { d1: healthy() } })
+  renderApp(tb, '/pond')
+  await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })
+  act(() => tb.loseSession())
+  expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
+})
+
+test('no ponds shows empty state', async () => {
+  renderApp(createFakeTb({ ponds: [] }), '/')
+  expect(await screen.findByText('ยังไม่มีบ่อในบัญชีนี้ ติดต่อผู้ติดตั้ง')).toBeInTheDocument()
+})
+
+test('opens the pond in danger first', async () => {
+  localStorage.setItem('fp.pond', 'd1')
+  const tb = createFakeTb({
+    ponds: TWO_PONDS,
+    snapshots: { d1: healthy(), d2: healthy() },
+    alarms: { d2: [critical] },
+  })
+  renderApp(tb, '/')
+  expect(await screen.findByRole('button', { name: /บ่อหลังบ้าน/ })).toBeInTheDocument()
+})
+
+test('opens the last chosen pond otherwise', async () => {
+  localStorage.setItem('fp.pond', 'd2')
+  const tb = createFakeTb({ ponds: TWO_PONDS, snapshots: { d1: healthy(), d2: healthy() } })
+  renderApp(tb, '/')
+  expect(await screen.findByRole('button', { name: /บ่อหลังบ้าน/ })).toBeInTheDocument()
+})
+
+test('opens the first pond by name when nothing was chosen', async () => {
+  const tb = createFakeTb({ ponds: [TWO_PONDS[1], TWO_PONDS[0]], snapshots: { d1: healthy(), d2: healthy() } })
+  renderApp(tb, '/')
+  expect(await screen.findByRole('button', { name: /บ่อหน้าบ้าน/ })).toBeInTheDocument()
+})
+
+test('pond switch lists bad, warn, off, ok in that order with icon and word', async () => {
+  const tb = createFakeTb({
+    ponds: [
+      { id: 'ok', name: 'a', label: 'ก บ่อปกติ' },
+      { id: 'off', name: 'b', label: 'ข บ่อหลุด' },
+      { id: 'warn', name: 'c', label: 'ค บ่ออุ่น' },
+      { id: 'bad', name: 'd', label: 'ง บ่อล็อก' },
+    ],
+    snapshots: {
+      ok: healthy(),
+      off: makeSnapshot({ telemetry: { water_ph: 7.6 }, server: { active: false } }, NOW - 600_000),
+      warn: healthy({ pt100_temp_c: 29.1 }),
+      bad: healthy({ dry_run_state: 'locked' }),
+    },
+  })
+  renderApp(tb, '/pond/ok')
+  await userEvent.click(await screen.findByRole('button', { name: /ก บ่อปกติ/ }))
+  const dialog = await screen.findByRole('dialog', { name: 'เลือกบ่อ' })
+  await waitFor(() => expect(within(dialog).getAllByRole('link')[0]).toHaveTextContent('ง บ่อล็อก'))
+  const rows = within(dialog).getAllByRole('link')
+  expect(rows.map((r) => r.textContent)).toEqual([
+    expect.stringContaining('ต้องแก้ตอนนี้'),
+    expect.stringContaining('ต้องดู'),
+    expect.stringContaining('ติดต่อบ่อไม่ได้'),
+    expect.stringContaining('ปลาปลอดภัย'),
+  ])
+  for (const r of rows) expect(r.querySelector('.i')).not.toBeNull()
+  expect(rows[3]).toHaveAttribute('aria-current', 'true')
+})
+
+test('choosing a pond in the switch opens it and remembers it', async () => {
+  const tb = createFakeTb({ ponds: TWO_PONDS, snapshots: { d1: healthy(), d2: healthy() } })
+  renderApp(tb, '/pond/d1')
+  await userEvent.click(await screen.findByRole('button', { name: /บ่อหน้าบ้าน/ }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('link', { name: /บ่อหลังบ้าน/ }))
+  expect(await screen.findByRole('button', { name: /บ่อหลังบ้าน/ })).toBeInTheDocument()
+  expect(localStorage.getItem('fp.pond')).toBe('d2')
+})
+
+test.each([
+  ['/graph', 'กราฟ'],
+  ['/alerts', 'แจ้งเตือน'],
+  ['/settings', 'ตั้งค่า'],
+])('%s shows the not-yet page', async (path, tab) => {
+  renderApp(createFakeTb({ snapshots: { d1: healthy() } }), path)
+  expect(await screen.findByText('ส่วนนี้ยังไม่เปิดใช้ในรุ่นนี้')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page')
+})
+
+test('sign out clears tokens and returns to login', async () => {
+  setReducedMotion(true)
+  localStorage.setItem('fp.jwt', 'J1')
+  const tb = createFakeTb({ snapshots: { d1: healthy() } })
+  const spy = vi.spyOn(tb, 'logout')
+  renderApp(tb, '/settings')
+  await userEvent.click(await screen.findByRole('button', { name: 'ออกจากระบบ' }))
+  expect(spy).toHaveBeenCalled()
+  expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
+})
+
+test('a tenant admin sees the tenant ponds on the same pond page', async () => {
+  const tb = createFakeTb({ user: OWNER, snapshots: { d1: healthy() } })
+  renderApp(tb, '/')
+  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+})
+
+test('an unknown pond id goes back to the pond list', async () => {
+  const tb = createFakeTb({ snapshots: { d1: healthy() } })
+  renderApp(tb, '/pond/nope')
+  expect(await screen.findByRole('button', { name: /บ่อหน้าบ้าน/ })).toBeInTheDocument()
+})
