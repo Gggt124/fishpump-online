@@ -164,3 +164,9 @@ test('BottomNav marks the current tab and shows the badge', () => {
   expect(screen.getByRole('link', { name: /แจ้งเตือน/ })).toHaveTextContent('2')
 })
 
+
+test('a stale pump tile has no ripple', () => {
+  render(<Tile kind="pump" view={{ level: 'ok', state: 'ทำงาน', sub: 'ค่าเก่า · 14:58 น.', action: 'stop', stale: true }} onPress={() => {}} />)
+  expect(document.querySelector('.rp')).toBeNull()
+  expect(screen.getByRole('button', { name: /ค่าเก่า · 14:58 น\./ })).toBeInTheDocument()
+})

@@ -1,7 +1,7 @@
 // What the pond page shows, from ThingsBoard's data (spec 7, 7.1, 10).
 import type { DeviceSnapshot, TsValue } from '@/tb/live'
 import type { TbAlarm } from '@/tb/queries'
-import { agoText } from './format'
+import { agoText, clockText } from './format'
 import { ageMs, isStale } from './freshness'
 import { coolTile, guardTile, pumpTile, washTile, type TileView } from './tiles'
 import { bool, num, str } from './values'
@@ -104,7 +104,8 @@ function offlineTile(t: TileView): TileView {
   return { level: 'off', state: 'ไม่ทราบ', sub: `ล่าสุด: ${t.state}`, action: null }
 }
 
-export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number): PondView {
+/** opts.linkUp: false when the phone's own socket is down (the page then says the phone is the one cut off). */
+export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, opts: { linkUp?: boolean } = {}): PondView {
   const t = s.telemetry
   const rules = rulesOf(s)
   const usePt100 = num(t.pt100_temp_c) !== null && bool(t.pt100_fault) !== true
@@ -139,7 +140,10 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number): P
     return { ...base, level: 'off', title: 'ติดต่อบ่อไม่ได้', detail, pump, cool, wash, guard, dangerAlarm: null }
   }
 
-  const tiles = { pump, cool, wash, guard }
+  // old values while ThingsBoard still says active: tiles keep their action (spec 7.1) but say how old they are
+  const staleAt = stale && lastTs !== null ? clockText(lastTs) : null
+  const aged = (t: TileView): TileView => (staleAt ? { ...t, sub: `ค่าเก่า · ${staleAt}`, stale: true } : t)
+  const tiles = { pump: aged(pump), cool: aged(cool), wash: aged(wash), guard: aged(guard) }
   const dangerAlarm =
     alarms.find((a) => a.severity === 'CRITICAL' && !(dryRunLocked && a.type === DRY_RUN_ALARM_TYPE)) ?? null
 
@@ -169,10 +173,17 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number): P
     }
   }
 
+  if (staleAt) {
+    const phone = opts.linkUp === false ? 'มือถือเชื่อมต่อไม่ได้ ' : ''
+    return { ...base, ...tiles, dangerAlarm, level: 'warn', title: 'ค่าเก่า ยังไม่รู้สถานะตอนนี้', detail: `${phone}ข้อมูลล่าสุดเมื่อ ${staleAt}` }
+  }
+
   const warnAlarm = alarms.find((a) => WARN_SEVERITIES.has(a.severity))
   const reasons = [
     warnAlarm ? (warnAlarm.name ?? 'บอร์ดแจ้งเรื่องที่ต้องดู') : null,
     str(t.dry_run_state) === 'waiting' ? 'ปั๊มน้ำรอลองใหม่ หลังน้ำไม่ไหล' : null,
+    temp.value === null ? 'ยังไม่มีค่าอุณหภูมิน้ำ' : null,
+    ph.value === null ? 'ยังไม่มีค่า pH' : null,
     gaugeReason(temp, 'temp'),
     gaugeReason(ph, 'ph'),
   ].filter((r): r is string => r !== null)

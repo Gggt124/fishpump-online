@@ -167,3 +167,40 @@ test('with no telemetry the tiles say so and cannot be pressed', () => {
     expect(t).toEqual({ level: 'idle', state: 'ไม่ทราบ', sub: 'ยังไม่มีข้อมูล', action: null })
   }
 })
+
+describe('stale values while ThingsBoard still says active', () => {
+  const OLD = NOW - 120_000 // 14:58 when NOW is 15:00
+
+  test('are not called safe', () => {
+    const v = derivePond(snap({}, { ts: OLD }), [], NOW)
+    expect(v).toMatchObject({ level: 'warn', title: 'ค่าเก่า ยังไม่รู้สถานะตอนนี้', detail: 'ข้อมูลล่าสุดเมื่อ 14:58 น.' })
+  })
+
+  test('say when the phone itself has no link', () => {
+    const v = derivePond(snap({}, { ts: OLD }), [], NOW, { linkUp: false })
+    expect(v.detail).toBe('มือถือเชื่อมต่อไม่ได้ ข้อมูลล่าสุดเมื่อ 14:58 น.')
+  })
+
+  test('a locked pump is still danger', () => {
+    expect(derivePond(snap({ dry_run_state: 'locked' }, { ts: OLD }), [], NOW).level).toBe('bad')
+  })
+
+  test('tiles carry the old-value time, keep their action and stop claiming a live countdown', () => {
+    const v = derivePond(snap({}, { ts: OLD }), [], NOW)
+    expect(v.pump).toMatchObject({ level: 'ok', state: 'ทำงาน', sub: 'ค่าเก่า · 14:58 น.', action: 'stop', stale: true })
+    expect(v.cool).toMatchObject({ sub: 'ค่าเก่า · 14:58 น.', stale: true })
+  })
+})
+
+test('a missing temperature next to other data is not ok', () => {
+  const s = snap({ pt100_temp_c: undefined, water_temp_c: undefined })
+  delete s.telemetry.pt100_temp_c
+  delete s.telemetry.water_temp_c
+  expect(derivePond(s, [], NOW)).toMatchObject({ level: 'warn', title: 'ต้องดู', detail: 'ยังไม่มีค่าอุณหภูมิน้ำ' })
+})
+
+test('a missing pH next to other data is not ok', () => {
+  const s = snap()
+  delete s.telemetry.water_ph
+  expect(derivePond(s, [], NOW).detail).toBe('ยังไม่มีค่า pH')
+})

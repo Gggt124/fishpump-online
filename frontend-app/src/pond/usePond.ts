@@ -67,7 +67,7 @@ export function usePond(deviceId: string): PondLive {
   }, [deviceId, dryState, refetch])
 
   const alarms = useMemo(() => alarmsQ.data ?? [], [alarmsQ.data])
-  const view = useMemo(() => derivePond(snapshot, alarms, now), [snapshot, alarms, now])
+  const view = useMemo(() => derivePond(snapshot, alarms, now, { linkUp }), [snapshot, alarms, now, linkUp])
 
   return {
     snapshot,

@@ -9,6 +9,8 @@ export interface TileView {
   sub: string
   /** what a tap does: stop or start the pump, open the detail page, or nothing */
   action: 'stop' | 'start' | 'open' | null
+  /** the values behind it are older than 90 s: no live animation, the sub line says so */
+  stale?: boolean
 }
 
 type Tel = Record<string, TsValue>

@@ -29,7 +29,7 @@ export function Tile({ kind, view, onPress, disabled }: {
 }) {
   const reduced = useReducedMotion()
   const k = KIND[kind]
-  const ripple = kind === 'pump' && view.level === 'ok' && !reduced
+  const ripple = kind === 'pump' && view.level === 'ok' && !view.stale && !reduced
   const className = ['tile', k.pad, LEVEL_CLASS[view.level]].filter(Boolean).join(' ')
   const inner = (
     <>
