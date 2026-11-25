@@ -1,0 +1,190 @@
+// What the pond page shows, from ThingsBoard's data (spec 7, 7.1, 10).
+import type { DeviceSnapshot, TsValue } from '@/tb/live'
+import type { TbAlarm } from '@/tb/queries'
+import { agoText } from './format'
+import { ageMs, isStale } from './freshness'
+import { coolTile, guardTile, pumpTile, washTile, type TileView } from './tiles'
+import { bool, num, str } from './values'
+
+export type Level = 'ok' | 'warn' | 'bad' | 'off'
+
+export interface GaugeView {
+  value: number | null
+  ts: number | null
+  unit: '°C' | 'pH'
+  /** the normal range */
+  range: [number, number]
+  /** false when the board has no alarm rule for it and the default range is shown */
+  rangeSet: boolean
+  /** ends of the dial */
+  scale: [number, number]
+  level: 'ok' | 'warn' | 'none'
+  stale: boolean
+}
+
+export interface PondView {
+  level: Level
+  title: string
+  detail: string
+  lastTs: number | null
+  stale: boolean
+  online: boolean
+  noData: boolean
+  /** which telemetry key the temperature gauge shows */
+  tempKey: 'pt100_temp_c' | 'water_temp_c'
+  temp: GaugeView
+  ph: GaugeView
+  pump: TileView
+  cool: TileView
+  wash: TileView
+  guard: TileView
+  powerW: { pump: number | null; chiller: number | null }
+  dangerAlarm: TbAlarm | null
+  dryRunLocked: boolean
+}
+
+export const DRY_RUN_ALARM_TYPE = 'rule_65001'
+
+const TEMP_DEFAULT: [number, number] = [24, 28]
+const PH_DEFAULT: [number, number] = [7.0, 8.2]
+
+interface Rule {
+  signal?: unknown
+  condition?: unknown
+  enabled?: unknown
+  lo?: unknown
+  hi?: unknown
+}
+
+function rulesOf(s: DeviceSnapshot): Rule[] {
+  const v = s.client.alarm_rules?.value
+  if (Array.isArray(v)) return v as Rule[]
+  if (v && typeof v === 'object' && Array.isArray((v as { alarm_rules?: unknown }).alarm_rules)) {
+    return (v as { alarm_rules: Rule[] }).alarm_rules
+  }
+  return []
+}
+
+/** The normal range of a signal: an enabled "outside" rule's lo..hi. */
+function rangeOf(rules: Rule[], signal: string): [number, number] | null {
+  for (const r of rules) {
+    if (r.signal !== signal || r.condition !== 'outside' || r.enabled === false) continue
+    const lo = Number(r.lo)
+    const hi = Number(r.hi)
+    if (Number.isFinite(lo) && Number.isFinite(hi) && lo < hi) return [lo, hi]
+  }
+  return null
+}
+
+function gauge(
+  v: TsValue | undefined,
+  unit: GaugeView['unit'],
+  range: [number, number] | null,
+  fallback: [number, number],
+  scale: [number, number],
+  now: number,
+): GaugeView {
+  const value = num(v)
+  const r = range ?? fallback
+  const level = value === null ? 'none' : value < r[0] || value > r[1] ? 'warn' : 'ok'
+  return { value, ts: v?.ts ?? null, unit, range: r, rangeSet: range !== null, scale, level, stale: isStale(v?.ts, now) }
+}
+
+function gaugeReason(g: GaugeView, name: 'temp' | 'ph'): string | null {
+  if (g.level !== 'warn' || g.value === null) return null
+  const high = g.value > g.range[1]
+  const v = g.value.toFixed(1)
+  if (name === 'temp') return `${high ? 'น้ำอุ่นกว่าปกติ' : 'น้ำเย็นกว่าปกติ'} · ${v}°`
+  return `${high ? 'ค่า pH สูงกว่าปกติ' : 'ค่า pH ต่ำกว่าปกติ'} · ${v}`
+}
+
+const WARN_SEVERITIES = new Set(['MAJOR', 'MINOR', 'WARNING'])
+
+function offlineTile(t: TileView): TileView {
+  return { level: 'off', state: 'ไม่ทราบ', sub: `ล่าสุด: ${t.state}`, action: null }
+}
+
+export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number): PondView {
+  const t = s.telemetry
+  const rules = rulesOf(s)
+  const usePt100 = num(t.pt100_temp_c) !== null && bool(t.pt100_fault) !== true
+  const tempKey = usePt100 ? 'pt100_temp_c' : 'water_temp_c'
+  const temp = gauge(t[tempKey], '°C', rangeOf(rules, tempKey), TEMP_DEFAULT, [20, 32], now)
+  const ph = gauge(t.water_ph, 'pH', rangeOf(rules, 'water_ph'), PH_DEFAULT, [6, 9], now)
+
+  const tsList = Object.values(t).map((v) => v.ts)
+  const lastTs = tsList.length ? Math.max(...tsList) : null
+  const noData = tsList.length === 0
+  const online = bool(s.server.active) !== false
+  const stale = isStale(lastTs, now)
+  const dryRunLocked = str(t.dry_run_state) === 'locked'
+
+  let pump = pumpTile(t, now)
+  let cool = coolTile(t)
+  let wash = washTile(t, now)
+  let guard = guardTile(t, now)
+
+  const base = {
+    lastTs, stale, online, noData, tempKey, temp, ph,
+    powerW: { pump: num(t.pump_power_w), chiller: num(t.chiller_power_w) },
+    dryRunLocked,
+  } as const
+
+  if (!online) {
+    pump = offlineTile(pump)
+    cool = offlineTile(cool)
+    wash = offlineTile(wash)
+    guard = offlineTile(guard)
+    const detail = lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ข้อมูลล่าสุดเมื่อ ${agoText(ageMs(lastTs, now))}`
+    return { ...base, level: 'off', title: 'ติดต่อบ่อไม่ได้', detail, pump, cool, wash, guard, dangerAlarm: null }
+  }
+
+  const tiles = { pump, cool, wash, guard }
+  const dangerAlarm =
+    alarms.find((a) => a.severity === 'CRITICAL' && !(dryRunLocked && a.type === DRY_RUN_ALARM_TYPE)) ?? null
+
+  if (dryRunLocked) {
+    const trips = num(t.dry_run_trips)
+    const tried = trips ? `ครบ ${trips} ครั้ง` : ''
+    return {
+      ...base, ...tiles, dangerAlarm,
+      level: 'bad',
+      title: 'ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก',
+      detail: `น้ำไม่ไหลผ่านปั๊ม ระบบลองเปิดเอง${tried}แล้วไม่สำเร็จ จึงล็อกไว้กันปั๊มไหม้`,
+    }
+  }
+  if (dangerAlarm) {
+    return {
+      ...base, ...tiles, dangerAlarm,
+      level: 'bad',
+      title: `ต้องแก้ตอนนี้: ${dangerAlarm.name ?? 'บอร์ดแจ้งเรื่องร้ายแรง'}`,
+      detail: 'บอร์ดแจ้งเรื่องร้ายแรง ตรวจที่บ่อหรือโทรหาช่าง',
+    }
+  }
+  if (noData) {
+    return { ...base, ...tiles, dangerAlarm, level: 'warn', title: 'ยังไม่มีข้อมูลจากบอร์ด', detail: 'บอร์ดยังไม่ได้ส่งค่าใดๆ มา' }
+  }
+
+  const warnAlarm = alarms.find((a) => WARN_SEVERITIES.has(a.severity))
+  const reasons = [
+    warnAlarm ? (warnAlarm.name ?? 'บอร์ดแจ้งเรื่องที่ต้องดู') : null,
+    str(t.dry_run_state) === 'waiting' ? 'ปั๊มน้ำรอลองใหม่ หลังน้ำไม่ไหล' : null,
+    gaugeReason(temp, 'temp'),
+    gaugeReason(ph, 'ph'),
+  ].filter((r): r is string => r !== null)
+  if (reasons.length) {
+    return { ...base, ...tiles, dangerAlarm, level: 'warn', title: 'ต้องดู', detail: reasons[0] }
+  }
+  return { ...base, ...tiles, dangerAlarm, level: 'ok', title: 'ปลาปลอดภัย', detail: 'ทุกค่าปกติ ไม่มีเรื่องต้องทำ' }
+}
+
+const ORDER: Record<Level, number> = { bad: 0, warn: 1, off: 2, ok: 3 }
+
+/** Ponds that need attention first: bad, warn, off, ok; then by name. */
+export function sortPonds<T extends { name: string; view: { level: Level } | null }>(ponds: T[]): T[] {
+  return [...ponds].sort((a, b) => {
+    const la = a.view ? ORDER[a.view.level] : 4
+    const lb = b.view ? ORDER[b.view.level] : 4
+    return la - lb || a.name.localeCompare(b.name, 'th')
+  })
+}
