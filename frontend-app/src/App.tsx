@@ -6,6 +6,7 @@ import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
 import { NotYet } from '@/screens/NotYet'
 import { PondIndex } from '@/screens/pond/PondIndex'
 import { PondScreen } from '@/screens/pond/PondScreen'
+import { WorkingScreen } from '@/screens/pond/WorkingScreen'
 import { SessionProvider, useSession } from '@/session'
 import type { TbClient } from '@/tb/client'
 import { TbProvider } from '@/tb/context'
@@ -53,6 +54,7 @@ function AppRoutes({ theme }: { theme: 'light' | 'dark' }) {
         <Route path="/" element={<Navigate to="/pond" replace />} />
         <Route path="/pond" element={<PondIndex />} />
         <Route path="/pond/:deviceId" element={<PondScreen />} />
+        <Route path="/pond/:deviceId/working/:job" element={<WorkingScreen />} />
         <Route path="/graph" element={<NotYet tab="graph" title="กราฟ" />} />
         <Route path="/alerts" element={<NotYet tab="alerts" title="แจ้งเตือน" />} />
         <Route path="/settings" element={<NotYet tab="settings" title="ตั้งค่า" />} />

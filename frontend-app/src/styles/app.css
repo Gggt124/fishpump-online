@@ -36,3 +36,7 @@
 .bloom { position: fixed; z-index: 50; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, #e6c98a 0%, #c9a45c 35%, var(--color-bg) 70%); animation: bloom .9s cubic-bezier(.6, 0, .2, 1) forwards }
 @keyframes bloom { from { transform: scale(0) } to { transform: scale(60) } }
+
+/* stop sheet choices: 48px touch targets */
+.chip2 { height: 48px }
+.ck .failed .m { background: var(--bad); color: #fff; border: 0 }

@@ -6,6 +6,12 @@ export const RULES = [
   { id: 2, name: 'น้ำร้อน', signal: 'pt100_temp_c', condition: 'outside', lo: 24, hi: 28, enabled: true },
 ]
 
+const CFG_PROTECTION = {
+  config_source: 'stored',
+  limits: { prime_sec: [5, 120], dry_trip_sec: [3, 30], retry_wait_min: [1, 60], max_retries: [0, 5] },
+  pump: { enabled: true, prime_sec: 15, dry_trip_sec: 10, retry_wait_min: 5, retry_backoff: true, max_retries: 3 },
+}
+
 const HEALTHY = {
   pt100_temp_c: 26.4, pt100_fault: false, water_temp_c: 25.9, water_ph: 7.6,
   relay1_on: true, pump_phase: 'on', pump_countdown_sec: 760, pump_resume_sec: 0,
@@ -17,7 +23,7 @@ const HEALTHY = {
 /** ข1: everything normal, values 4 s old */
 export function okSnapshot(now: number, extra: Record<string, unknown> = {}) {
   return makeSnapshot(
-    { telemetry: { ...HEALTHY, ...extra }, client: { alarm_rules: RULES, contract_version: 2 }, server: { active: true } },
+    { telemetry: { ...HEALTHY, ...extra }, client: { alarm_rules: RULES, contract_version: 2, cfg_protection: CFG_PROTECTION }, server: { active: true } },
     now - 4000,
   )
 }
@@ -30,7 +36,7 @@ export function lockedSnapshot(now: number) {
 /** ข3: the board went away 14 minutes ago */
 export function offlineSnapshot(now: number) {
   return makeSnapshot(
-    { telemetry: { ...HEALTHY, pt100_temp_c: 26.2 }, client: { alarm_rules: RULES, contract_version: 2 }, server: { active: false } },
+    { telemetry: { ...HEALTHY, pt100_temp_c: 26.2 }, client: { alarm_rules: RULES, contract_version: 2, cfg_protection: CFG_PROTECTION }, server: { active: false } },
     now - 14 * 60_000,
   )
 }

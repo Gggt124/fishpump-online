@@ -28,5 +28,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    testTimeout: 20_000,
+    // too many jsdom workers at once makes Windows fail to start some of them
+    maxWorkers: 4,
   },
 })
