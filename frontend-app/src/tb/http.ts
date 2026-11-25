@@ -1,0 +1,190 @@
+import { JWT_KEY, REFRESH_KEY } from './types'
+
+export type HttpResult<T> = { status: number; body: T | null }
+
+export interface PostOptions {
+  /** abort after this long and answer { status: 408 } */
+  timeoutMs?: number
+  /** send without the token and never refresh (login, noauth calls) */
+  noAuth?: boolean
+  /** on a 401 just return it instead of refreshing (logout) */
+  noRefresh?: boolean
+}
+
+export class HttpError extends Error {
+  status: number
+  body: unknown
+  constructor(status: number, body: unknown) {
+    super(`HTTP ${status}`)
+    this.status = status
+    this.body = body
+  }
+}
+
+/** Thrown when the session is gone and the user has to log in again. */
+export class AuthLostError extends Error {
+  constructor() {
+    super('auth lost')
+  }
+}
+
+export interface Http {
+  get<T>(path: string, query?: Record<string, string | number>): Promise<T>
+  /** never throws for HTTP errors: status 0 is a network failure, 408 an app-side timeout */
+  post<T>(path: string, body?: unknown, opts?: PostOptions): Promise<HttpResult<T>>
+  /** the current JWT, refreshed first when it expires within 60 s; null when signed out */
+  token(): Promise<string | null>
+  setTokens(jwt: string, refresh: string): void
+  clearTokens(): void
+  subscribeAuthLost(cb: () => void): () => void
+}
+
+function withQuery(path: string, query?: Record<string, string | number>): string {
+  if (!query) return path
+  const qs = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)])).toString()
+  return qs ? `${path}?${qs}` : path
+}
+
+/** exp of a JWT in ms, or null when the token cannot be read */
+function jwtExpiry(jwt: string): number | null {
+  try {
+    const part = jwt.split('.')[1]
+    if (!part) return null
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')))
+    return typeof json.exp === 'number' ? json.exp * 1000 : null
+  } catch {
+    return null
+  }
+}
+
+async function readBody(res: Response): Promise<unknown> {
+  const text = await res.text()
+  if (!text) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuthLost: () => void }): Http {
+  const { storage } = opts
+  const lostListeners = new Set<() => void>()
+  let refreshing: Promise<boolean> | null = null
+  let lostReported = false
+
+  const clearTokens = () => {
+    storage.removeItem(JWT_KEY)
+    storage.removeItem(REFRESH_KEY)
+  }
+
+  const authLost = () => {
+    clearTokens()
+    if (lostReported) return
+    lostReported = true
+    opts.onAuthLost()
+    lostListeners.forEach((cb) => cb())
+  }
+
+  const refresh = (): Promise<boolean> => {
+    if (refreshing) return refreshing
+    const refreshToken = storage.getItem(REFRESH_KEY)
+    if (!refreshToken) return Promise.resolve(false)
+    refreshing = (async () => {
+      try {
+        const res = await opts.fetch('/api/auth/token', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ refreshToken }),
+        })
+        if (!res.ok) return false
+        const body = (await readBody(res)) as { token?: string; refreshToken?: string } | null
+        if (!body?.token || !body.refreshToken) return false
+        storage.setItem(JWT_KEY, body.token)
+        storage.setItem(REFRESH_KEY, body.refreshToken)
+        return true
+      } catch {
+        return false
+      } finally {
+        refreshing = null
+      }
+    })()
+    return refreshing
+  }
+
+  /** one request; the token header is read before any await */
+  const send = (method: string, url: string, body: unknown, o: PostOptions) => {
+    const headers: Record<string, string> = { accept: 'application/json' }
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    const jwt = storage.getItem(JWT_KEY)
+    if (!o.noAuth && jwt) headers['x-authorization'] = `Bearer ${jwt}`
+    const ctl = o.timeoutMs ? new AbortController() : null
+    const timer = ctl ? setTimeout(() => ctl.abort(), o.timeoutMs) : null
+    return opts
+      .fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl?.signal })
+      .finally(() => {
+        if (timer) clearTimeout(timer)
+      })
+  }
+
+  /** a request that refreshes once on 401; throws AuthLostError when the session is gone */
+  const call = async (method: string, url: string, body: unknown, o: PostOptions): Promise<Response> => {
+    const res = await send(method, url, body, o)
+    if (res.status !== 401 || o.noAuth || o.noRefresh) return res
+    if (await refresh()) {
+      const again = await send(method, url, body, o)
+      if (again.status !== 401) return again
+    }
+    authLost()
+    throw new AuthLostError()
+  }
+
+  return {
+    async get<T>(path: string, query?: Record<string, string | number>): Promise<T> {
+      const res = await call('GET', withQuery(path, query), undefined, {})
+      const body = await readBody(res)
+      if (!res.ok) throw new HttpError(res.status, body)
+      return body as T
+    },
+
+    async post<T>(path: string, body?: unknown, o: PostOptions = {}): Promise<HttpResult<T>> {
+      try {
+        const res = await call('POST', path, body, o)
+        return { status: res.status, body: (await readBody(res)) as T | null }
+      } catch (e) {
+        if (e instanceof AuthLostError) throw e
+        if (e instanceof DOMException && e.name === 'AbortError') return { status: 408, body: null }
+        return { status: 0, body: null }
+      }
+    },
+
+    async token() {
+      const jwt = storage.getItem(JWT_KEY)
+      if (!jwt) return null
+      const exp = jwtExpiry(jwt)
+      if (exp !== null && exp - Date.now() < 60_000) {
+        if (!(await refresh())) {
+          authLost()
+          return null
+        }
+        return storage.getItem(JWT_KEY)
+      }
+      return jwt
+    },
+
+    setTokens(jwt: string, refreshToken: string) {
+      storage.setItem(JWT_KEY, jwt)
+      storage.setItem(REFRESH_KEY, refreshToken)
+      lostReported = false
+    },
+
+    clearTokens,
+
+    subscribeAuthLost(cb: () => void) {
+      lostListeners.add(cb)
+      return () => {
+        lostListeners.delete(cb)
+      }
+    },
+  }
+}
