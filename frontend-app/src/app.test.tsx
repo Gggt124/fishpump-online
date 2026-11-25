@@ -135,3 +135,35 @@ test('an unknown pond id goes back to the pond list', async () => {
   renderApp(tb, '/pond/nope')
   expect(await screen.findByRole('button', { name: /บ่อหน้าบ้าน/ })).toBeInTheDocument()
 })
+
+test('a server that cannot be reached at start shows a retry, not the login page', async () => {
+  const tb = createFakeTb({ snapshots: { d1: healthy() } })
+  const spy = vi.spyOn(tb, 'currentUser').mockRejectedValueOnce(new Error('network'))
+  renderApp(tb, '/pond')
+  expect(await screen.findByText('ติดต่อเซิร์ฟเวอร์ไม่ได้')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'เข้าสู่ระบบ' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
+  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  expect(spy).toHaveBeenCalledTimes(2)
+})
+
+test('a failed pond list shows an error with a retry, not "no ponds"', async () => {
+  const tb = createFakeTb({ snapshots: { d1: healthy() } })
+  const spy = vi.spyOn(tb, 'listPonds').mockRejectedValueOnce(new Error('502')).mockRejectedValueOnce(new Error('502'))
+  renderApp(tb, '/')
+  expect(await screen.findByText('โหลดรายการบ่อไม่สำเร็จ')).toBeInTheDocument()
+  expect(screen.queryByText('ยังไม่มีบ่อในบัญชีนี้ ติดต่อผู้ติดตั้ง')).toBeNull()
+  spy.mockRestore()
+  await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
+  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+})
+
+test('a pond whose status cannot be read says so in the switch', async () => {
+  const tb = createFakeTb({ ponds: TWO_PONDS, snapshots: { d1: healthy(), d2: healthy() } })
+  const real = tb.snapshot.bind(tb)
+  vi.spyOn(tb, 'snapshot').mockImplementation((id) => (id === 'd2' ? Promise.reject(new Error('502')) : real(id)))
+  renderApp(tb, '/pond/d1')
+  await userEvent.click(await screen.findByRole('button', { name: /บ่อหน้าบ้าน/ }))
+  const dialog = await screen.findByRole('dialog', { name: 'เลือกบ่อ' })
+  expect(await within(dialog).findByText('โหลดสถานะไม่สำเร็จ', {}, { timeout: 8000 })).toBeInTheDocument()
+})

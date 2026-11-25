@@ -1,13 +1,14 @@
 import { Navigate } from 'react-router'
 import { choosePond, lastPond, usePonds } from '@/pond/usePonds'
 import { useSession } from '@/session'
-import { Splash } from '@/theme'
+import { LoadError, Splash } from '@/theme'
 import { Button } from '@/ui/Button'
 
 /** /pond: open the pond in danger, else the last one chosen, else the first by name. */
 export function PondIndex() {
-  const { ponds, loading, settled } = usePonds()
+  const { ponds, loading, settled, error, retry } = usePonds()
   const { signOut } = useSession()
+  if (error) return <main className="body" style={{ flex: 1 }}><LoadError title="โหลดรายการบ่อไม่สำเร็จ" onRetry={retry} /></main>
   if (loading || !settled) return <Splash />
   const pick = choosePond(ponds, lastPond())
   if (pick) return <Navigate to={`/pond/${pick.id}`} replace />

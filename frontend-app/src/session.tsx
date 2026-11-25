@@ -5,7 +5,8 @@ import { resetJobs } from '@/pond/jobs'
 import { useTb } from '@/tb/context'
 import type { TbUser } from '@/tb/types'
 
-type Status = 'loading' | 'signedIn' | 'signedOut'
+/** error: ThingsBoard could not be reached to ask who is signed in */
+type Status = 'loading' | 'signedIn' | 'signedOut' | 'error'
 
 interface Session {
   status: Status
@@ -15,6 +16,8 @@ interface Session {
   fresh: boolean
   setUser(u: TbUser): void
   signOut(): void
+  /** ask ThingsBoard again after an error */
+  retry(): void
 }
 
 const SessionContext = createContext<Session | null>(null)
@@ -26,25 +29,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<TbUser | null>(null)
   const [fresh, setFresh] = useState(false)
 
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     let live = true
-    void tb.currentUser().then((u) => {
-      if (!live) return
-      setUserState(u)
-      setStatus(u ? 'signedIn' : 'signedOut')
-    })
-    const off = tb.onLogout(() => {
-      setUserState(null)
-      setFresh(false)
-      setStatus('signedOut')
-      qc.clear()
-      resetJobs()
-    })
+    tb.currentUser().then(
+      (u) => {
+        if (!live) return
+        setUserState(u)
+        setStatus(u ? 'signedIn' : 'signedOut')
+      },
+      () => {
+        if (live) setStatus('error')
+      },
+    )
     return () => {
       live = false
-      off()
     }
-  }, [tb, qc])
+  }, [tb, attempt])
+
+  useEffect(
+    () =>
+      tb.onLogout(() => {
+        setUserState(null)
+        setFresh(false)
+        setStatus('signedOut')
+        qc.clear()
+        resetJobs()
+      }),
+    [tb, qc],
+  )
+
+  const retry = useCallback(() => {
+    setStatus('loading')
+    setAttempt((n) => n + 1)
+  }, [])
 
   const setUser = useCallback((u: TbUser) => {
     setUserState(u)
@@ -55,8 +74,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => tb.logout(), [tb])
 
   const value = useMemo<Session>(
-    () => ({ status, user, role: user ? roleOf(user) : null, fresh, setUser, signOut }),
-    [status, user, fresh, setUser, signOut],
+    () => ({ status, user, role: user ? roleOf(user) : null, fresh, setUser, signOut, retry }),
+    [status, user, fresh, setUser, signOut, retry],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

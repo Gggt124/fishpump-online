@@ -15,7 +15,7 @@ const LOOK: Record<Level, { circ: string; icon: IconName }> = {
 
 function summary(p: PondItem): string {
   const v = p.view
-  if (!v) return 'กำลังโหลด…'
+  if (!v) return p.failed ? 'โหลดสถานะไม่สำเร็จ' : 'กำลังโหลด…'
   const parts = [v.level === 'ok' || v.level === 'off' ? v.title : v.detail ? `${v.title}: ${v.detail}` : v.title]
   if (v.level !== 'off' && v.temp.value !== null) parts.push(`${v.temp.value.toFixed(1)}°`)
   if (v.level !== 'off' && v.ph.value !== null) parts.push(`pH ${v.ph.value.toFixed(1)}`)

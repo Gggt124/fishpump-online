@@ -18,8 +18,9 @@ import { DangerCard, DevicesSection, OfflineCard, PondPhoto, TempChartCard, Wate
 
 export function PondScreen() {
   const { deviceId = '' } = useParams()
-  const { ponds, loading } = usePonds()
+  const { ponds, loading, error } = usePonds()
   const pond = ponds.find((p) => p.id === deviceId)
+  if (error) return <Navigate to="/pond" replace />
   if (!loading && !pond) return <Navigate to="/pond" replace />
   if (!pond) return <Splash />
   return <PondPage key={pond.id} deviceId={pond.id} name={pondName(pond)} ponds={ponds} />

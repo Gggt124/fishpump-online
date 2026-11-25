@@ -95,28 +95,28 @@ export function createQueries(http: Http) {
       return out
     },
 
-    /** Latest values over REST, for screens that list many ponds without a socket each. */
+    /**
+     * Latest values over REST, for screens that list many ponds without a socket each.
+     * Rejects when the values or `active` cannot be read, so a failure never looks like "no data" or "online".
+     */
     async snapshot(deviceId: string): Promise<DeviceSnapshot> {
       const base = `/api/plugins/telemetry/DEVICE/${deviceId}/values`
+      type Row = { key: string; value: unknown; lastUpdateTs: number }
       const attrs = async (scope: string, query?: Record<string, string>) => {
-        try {
-          const rows = await http.get<Array<{ key: string; value: unknown; lastUpdateTs: number }>>(`${base}/attributes/${scope}`, query)
-          return Object.fromEntries((rows ?? []).map((r) => [r.key, { ts: r.lastUpdateTs, value: parseValue(r.value) }]))
-        } catch {
-          return {}
-        }
+        const rows = await http.get<Row[]>(`${base}/attributes/${scope}`, query)
+        return Object.fromEntries((rows ?? []).map((r) => [r.key, { ts: r.lastUpdateTs, value: parseValue(r.value) }]))
       }
       const telemetry = async () => {
-        try {
-          const res = await http.get<Record<string, Array<{ ts: number; value: unknown }>>>(`${base}/timeseries`)
-          return Object.fromEntries(
-            Object.entries(res ?? {}).filter(([, rows]) => rows?.length).map(([k, rows]) => [k, { ts: rows[0].ts, value: parseValue(rows[0].value) }]),
-          )
-        } catch {
-          return {}
-        }
+        const res = await http.get<Record<string, Array<{ ts: number; value: unknown }>>>(`${base}/timeseries`)
+        return Object.fromEntries(
+          Object.entries(res ?? {}).filter(([, rows]) => rows?.length).map(([k, rows]) => [k, { ts: rows[0].ts, value: parseValue(rows[0].value) }]),
+        )
       }
-      const [t, c, s] = await Promise.all([telemetry(), attrs('CLIENT_SCOPE'), attrs('SERVER_SCOPE', { keys: 'active' })])
+      const [t, c, s] = await Promise.all([
+        telemetry(),
+        attrs('CLIENT_SCOPE').catch(() => ({})),
+        attrs('SERVER_SCOPE', { keys: 'active' }),
+      ])
       return { telemetry: t, client: c, server: s }
     },
 

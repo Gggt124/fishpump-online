@@ -4,10 +4,11 @@ import { useSession } from '@/session'
 import { useTb } from '@/tb/context'
 import { pondName, type Pond } from '@/tb/queries'
 
-export type PondItem = Pond & { view: PondView | null }
+/** view: null while loading, or when its status could not be read (failed: true) */
+export type PondItem = Pond & { view: PondView | null; failed: boolean }
 
 /** The ponds this user can see, each with a status read over REST once a minute. */
-export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: boolean } {
+export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: boolean; error: boolean; retry: () => void } {
   const tb = useTb()
   const { user } = useSession()
   const list = useQuery({
@@ -27,9 +28,11 @@ export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: bool
     })),
   })
   return {
-    ponds: ponds.map((p, i) => ({ ...p, view: details[i]?.data ?? null })),
-    loading: list.isPending,
+    ponds: ponds.map((p, i) => ({ ...p, view: details[i]?.data ?? null, failed: details[i]?.isError === true && !details[i]?.data })),
+    loading: list.isPending && !list.isError,
     settled: !list.isPending && details.every((d) => !d.isPending),
+    error: list.isError,
+    retry: () => void list.refetch(),
   }
 }
 

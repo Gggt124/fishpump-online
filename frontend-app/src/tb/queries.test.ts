@@ -129,11 +129,22 @@ test('snapshot reads the latest telemetry and both attribute scopes over REST', 
   })
 })
 
-test('snapshot keeps what it could read when one part fails', async () => {
+test('snapshot keeps going without client attributes', async () => {
   const { tb } = setup({
-    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { status: 500, body: {} },
-    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/CLIENT_SCOPE': { body: [] },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { body: { water_ph: [{ ts: 5, value: '7.6' }] } },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/CLIENT_SCOPE': { status: 500, body: {} },
     'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/SERVER_SCOPE': { body: [{ key: 'active', value: true, lastUpdateTs: 4 }] },
   })
-  expect(await tb.snapshot('d1')).toEqual({ telemetry: {}, client: {}, server: { active: { ts: 4, value: true } } })
+  expect((await tb.snapshot('d1')).client).toEqual({})
+})
+
+test.each(['timeseries', 'attributes/SERVER_SCOPE'])('snapshot rejects when the %s read fails, so a failure never looks like "no data"', async (part) => {
+  const routes: Record<string, object> = {
+    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { body: { water_ph: [{ ts: 5, value: '7.6' }] } },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/CLIENT_SCOPE': { body: [] },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/SERVER_SCOPE': { body: [{ key: 'active', value: true, lastUpdateTs: 4 }] },
+  }
+  routes[`GET /api/plugins/telemetry/DEVICE/d1/values/${part}`] = { status: 502, body: {} }
+  const { tb } = setup(routes)
+  await expect(tb.snapshot('d1')).rejects.toThrow()
 })
