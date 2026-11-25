@@ -162,7 +162,11 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number): P
     }
   }
   if (noData) {
-    return { ...base, ...tiles, dangerAlarm, level: 'warn', title: 'ยังไม่มีข้อมูลจากบอร์ด', detail: 'บอร์ดยังไม่ได้ส่งค่าใดๆ มา' }
+    const unknown: TileView = { level: 'idle', state: 'ไม่ทราบ', sub: 'ยังไม่มีข้อมูล', action: null }
+    return {
+      ...base, dangerAlarm, pump: unknown, cool: unknown, wash: unknown, guard: unknown,
+      level: 'warn', title: 'ยังไม่มีข้อมูลจากบอร์ด', detail: 'บอร์ดยังไม่ได้ส่งค่าใดๆ มา',
+    }
   }
 
   const warnAlarm = alarms.find((a) => WARN_SEVERITIES.has(a.severity))

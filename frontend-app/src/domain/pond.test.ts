@@ -160,3 +160,10 @@ test('sortPonds puts bad, warn, off, ok in that order, then by name', () => {
   const out = sortPonds([p('ข', 'ok'), p('ก', 'ok'), p('ค', 'off'), p('ง', 'warn'), p('จ', 'bad')])
   expect(out.map((x) => x.name)).toEqual(['จ', 'ง', 'ค', 'ก', 'ข'])
 })
+
+test('with no telemetry the tiles say so and cannot be pressed', () => {
+  const v = derivePond(makeSnapshot({ server: { active: true } }, NOW), [], NOW)
+  for (const t of [v.pump, v.cool, v.wash, v.guard]) {
+    expect(t).toEqual({ level: 'idle', state: 'ไม่ทราบ', sub: 'ยังไม่มีข้อมูล', action: null })
+  }
+})

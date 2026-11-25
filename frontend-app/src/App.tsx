@@ -11,7 +11,8 @@ import type { TbClient } from '@/tb/client'
 import { TbProvider } from '@/tb/context'
 import { Splash, ThemeProvider } from '@/theme'
 
-export default function App({ tb }: { tb: TbClient }) {
+/** `theme` is fixed to light in 3a; plan 3b reads it from the user's ThingsBoard settings. */
+export default function App({ tb, theme = 'light' }: { tb: TbClient; theme?: 'light' | 'dark' }) {
   const [qc] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } } }),
   )
@@ -19,25 +20,25 @@ export default function App({ tb }: { tb: TbClient }) {
     <QueryClientProvider client={qc}>
       <TbProvider client={tb}>
         <SessionProvider>
-          <AppRoutes />
+          <AppRoutes theme={theme} />
         </SessionProvider>
       </TbProvider>
     </QueryClientProvider>
   )
 }
 
-function RequireSession() {
+function RequireSession({ theme }: { theme: 'light' | 'dark' }) {
   const { status } = useSession()
-  if (status === 'loading') return <ThemeProvider theme="light"><Splash /></ThemeProvider>
+  if (status === 'loading') return <ThemeProvider theme={theme}><Splash /></ThemeProvider>
   if (status === 'signedOut') return <Navigate to="/login" replace />
   return (
-    <ThemeProvider theme="light">
+    <ThemeProvider theme={theme}>
       <Outlet />
     </ThemeProvider>
   )
 }
 
-function AppRoutes() {
+function AppRoutes({ theme }: { theme: 'light' | 'dark' }) {
   const s = useSession()
   const login =
     s.status === 'loading' ? <ThemeProvider theme="light"><Splash /></ThemeProvider>
@@ -48,7 +49,7 @@ function AppRoutes() {
       <Route path="/login" element={login} />
       <Route path="/login/createPassword" element={<SetPasswordScreen mode="activate" onSignedIn={s.setUser} />} />
       <Route path="/login/resetPassword" element={<SetPasswordScreen mode="reset" onSignedIn={s.setUser} />} />
-      <Route element={<RequireSession />}>
+      <Route element={<RequireSession theme={theme} />}>
         <Route path="/" element={<Navigate to="/pond" replace />} />
         <Route path="/pond" element={<PondIndex />} />
         <Route path="/pond/:deviceId" element={<PondScreen />} />

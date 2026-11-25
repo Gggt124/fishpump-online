@@ -4,10 +4,10 @@ import App from '@/App'
 import type { FakeTb } from './fakeTb'
 
 /** The whole app on a fake ThingsBoard, opened at `path`. */
-export function renderApp(tb: FakeTb, path = '/') {
+export function renderApp(tb: FakeTb, path = '/', opts: { theme?: 'light' | 'dark' } = {}) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <App tb={tb} />
+      <App tb={tb} theme={opts.theme} />
     </MemoryRouter>,
   )
 }
