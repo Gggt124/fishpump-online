@@ -178,3 +178,18 @@ test('onLink reports down on close and up after the first update', async () => {
     vi.useRealTimers()
   }
 })
+
+test('no token yet means a later try, not giving up', async () => {
+  vi.useFakeTimers()
+  try {
+    let token: string | null = null
+    const { f } = setup(async () => token)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(f.sockets).toHaveLength(0)
+    token = 'J1'
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(f.sockets).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})

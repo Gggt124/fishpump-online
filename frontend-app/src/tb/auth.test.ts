@@ -1,6 +1,6 @@
 import { createFakeFetch } from '@/test/fakeFetch'
 import { createAuth, LoginError } from './auth'
-import { createHttp } from './http'
+import { AuthLostError, createHttp } from './http'
 
 const NULL_ID = '13814000-1dd2-11b2-8080-808080808080'
 const customerUser = {
@@ -212,4 +212,44 @@ test('passwordPolicy reads the minimum length and falls back to 6', async () => 
   expect(await auth.passwordPolicy()).toEqual({ minimumLength: 8 })
   ff.route('GET /api/noauth/userPasswordPolicy', { status: 500, body: {} })
   expect(await auth.passwordPolicy()).toEqual({ minimumLength: 6 })
+})
+
+test.each([
+  ['a network failure', { networkError: true }],
+  ['a server error', { status: 502, body: {} }],
+] as const)('%s during refresh keeps the session', async (_name, tokenAnswer) => {
+  localStorage.setItem('fp.jwt', 'J1')
+  localStorage.setItem('fp.refresh', 'R1')
+  const { http, onAuthLost } = setup({ 'GET /api/x': { status: 401, body: {} }, 'POST /api/auth/token': tokenAnswer })
+  const err = await http.get('/api/x').catch((e) => e)
+  expect(err).toBeInstanceOf(Error)
+  expect(err).not.toBeInstanceOf(AuthLostError)
+  expect(localStorage.getItem('fp.jwt')).toBe('J1')
+  expect(localStorage.getItem('fp.refresh')).toBe('R1')
+  expect(onAuthLost).not.toHaveBeenCalled()
+})
+
+test('token() while offline near expiry keeps the session and hands back the old token', async () => {
+  const exp = Math.floor(Date.now() / 1000) + 30
+  const jwt = `h.${btoa(JSON.stringify({ exp }))}.s`
+  localStorage.setItem('fp.jwt', jwt)
+  localStorage.setItem('fp.refresh', 'R1')
+  const { http, onAuthLost } = setup({ 'POST /api/auth/token': { networkError: true } })
+  expect(await http.token()).toBe(jwt)
+  expect(onAuthLost).not.toHaveBeenCalled()
+  expect(localStorage.getItem('fp.refresh')).toBe('R1')
+})
+
+test('currentUser rethrows a network failure instead of reporting "signed out"', async () => {
+  localStorage.setItem('fp.jwt', 'J1')
+  localStorage.setItem('fp.refresh', 'R1')
+  const { auth } = setup({ 'GET /api/auth/user': { networkError: true } })
+  await expect(auth.currentUser()).rejects.toThrow()
+})
+
+test('currentUser is null when the server says the session is gone', async () => {
+  localStorage.setItem('fp.jwt', 'J1')
+  localStorage.setItem('fp.refresh', 'R1')
+  const { auth } = setup({ 'GET /api/auth/user': { status: 401, body: {} }, 'POST /api/auth/token': { status: 401, body: {} } })
+  expect(await auth.currentUser()).toBeNull()
 })

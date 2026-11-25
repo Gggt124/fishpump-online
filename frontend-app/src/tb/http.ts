@@ -21,6 +21,13 @@ export class HttpError extends Error {
   }
 }
 
+/** The session may still be fine, but ThingsBoard could not be asked (network down, server restarting). */
+export class TransientAuthError extends Error {
+  constructor() {
+    super('could not renew the session now')
+  }
+}
+
 /** Thrown when the session is gone and the user has to log in again. */
 export class AuthLostError extends Error {
   constructor() {
@@ -70,7 +77,6 @@ async function readBody(res: Response): Promise<unknown> {
 export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuthLost: () => void }): Http {
   const { storage } = opts
   const lostListeners = new Set<() => void>()
-  let refreshing: Promise<boolean> | null = null
   let lostReported = false
 
   const clearTokens = () => {
@@ -86,25 +92,30 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
     lostListeners.forEach((cb) => cb())
   }
 
-  const refresh = (): Promise<boolean> => {
+  type Renewal = 'ok' | 'lost' | 'transient'
+  let refreshing: Promise<Renewal> | null = null
+
+  /** Only a 400/401 from /api/auth/token means the session is gone; a network failure or 5xx is worth retrying later. */
+  const refresh = (): Promise<Renewal> => {
     if (refreshing) return refreshing
     const refreshToken = storage.getItem(REFRESH_KEY)
-    if (!refreshToken) return Promise.resolve(false)
-    refreshing = (async () => {
+    if (!refreshToken) return Promise.resolve('lost')
+    refreshing = (async (): Promise<Renewal> => {
       try {
         const res = await opts.fetch('/api/auth/token', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ refreshToken }),
         })
-        if (!res.ok) return false
+        if (res.status === 400 || res.status === 401) return 'lost'
+        if (!res.ok) return 'transient'
         const body = (await readBody(res)) as { token?: string; refreshToken?: string } | null
-        if (!body?.token || !body.refreshToken) return false
+        if (!body?.token || !body.refreshToken) return 'transient'
         storage.setItem(JWT_KEY, body.token)
         storage.setItem(REFRESH_KEY, body.refreshToken)
-        return true
+        return 'ok'
       } catch {
-        return false
+        return 'transient'
       } finally {
         refreshing = null
       }
@@ -131,7 +142,9 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
   const call = async (method: string, url: string, body: unknown, o: PostOptions): Promise<Response> => {
     const res = await send(method, url, body, o)
     if (res.status !== 401 || o.noAuth || o.noRefresh) return res
-    if (await refresh()) {
+    const renewal = await refresh()
+    if (renewal === 'transient') throw new TransientAuthError()
+    if (renewal === 'ok') {
       const again = await send(method, url, body, o)
       if (again.status !== 401) return again
     }
@@ -163,10 +176,12 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
       if (!jwt) return null
       const exp = jwtExpiry(jwt)
       if (exp !== null && exp - Date.now() < 60_000) {
-        if (!(await refresh())) {
+        const renewal = await refresh()
+        if (renewal === 'lost') {
           authLost()
           return null
         }
+        // offline: keep the session and hand back what we have; the caller tries again later
         return storage.getItem(JWT_KEY)
       }
       return jwt

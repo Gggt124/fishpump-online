@@ -1,4 +1,4 @@
-import type { Http } from './http'
+import { AuthLostError, HttpError, type Http } from './http'
 import { JWT_KEY, NULL_ID, REFRESH_KEY, type TbUser } from './types'
 
 export type LoginErrorKind = 'bad_credentials' | 'locked' | 'network' | 'server'
@@ -14,6 +14,7 @@ export class LoginError extends Error {
 export interface Auth {
   login(email: string, password: string): Promise<TbUser>
   logout(): void
+  /** null when signed out; rejects when ThingsBoard cannot be reached */
   currentUser(): Promise<TbUser | null>
   requestReset(email: string): Promise<void>
   activate(token: string, password: string): Promise<TbUser>
@@ -87,8 +88,10 @@ export function createAuth(http: Http, storage: Storage): Auth {
       if (!storage.getItem(JWT_KEY) && !storage.getItem(REFRESH_KEY)) return null
       try {
         return await loadUser()
-      } catch {
-        return null
+      } catch (e) {
+        // only a gone session is "signed out"; a network failure is reported to the caller
+        if (e instanceof AuthLostError || (e instanceof HttpError && e.status === 401)) return null
+        throw e
       }
     },
 

@@ -105,7 +105,12 @@ export function subscribeDevice(
 
   const connect = async () => {
     const token = await deps.token()
-    if (stopped || !token) return
+    if (stopped) return
+    if (!token) {
+      // signed out or offline: try again later (an unsubscribe stops this)
+      scheduleReconnect()
+      return
+    }
     const sock = deps.socket(deps.url)
     ws = sock
     sock.onopen = () => {
