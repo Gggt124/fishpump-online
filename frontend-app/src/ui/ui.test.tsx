@@ -1,0 +1,166 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import type { GaugeView } from '@/domain/pond'
+import { setReducedMotion } from '@/test/setup'
+import { BottomNav } from './BottomNav'
+import { Button } from './Button'
+import { Gauge } from './Gauge'
+import { MiniChart } from './MiniChart'
+import { PowerCard } from './PowerCard'
+import { Sheet } from './Sheet'
+import { Tag } from './Tag'
+import { Ticker } from './Ticker'
+import { Tile } from './Tile'
+
+const temp: GaugeView = { value: 26.4, ts: 1, unit: '°C', range: [24, 28], rangeSet: true, scale: [20, 32], level: 'ok', stale: false }
+
+test.each([
+  ['ok', 'ปกติ'],
+  ['warn', 'สูง'],
+  ['bad', 'อันตราย'],
+  ['off', 'ค่าเก่า'],
+] as const)('a %s Tag shows an icon and a word', (level, word) => {
+  render(<Tag level={level}>{word}</Tag>)
+  const tag = screen.getByText(word)
+  expect(tag).toHaveClass('tag', level)
+  expect(tag.querySelector('.i')).not.toBeNull()
+})
+
+test('Gauge says the value, the unit and the range', () => {
+  render(<Gauge name="อุณหภูมิน้ำ" view={temp} />)
+  expect(screen.getByRole('img', { name: 'อุณหภูมิน้ำ 26.4 องศา อยู่ในช่วงปกติ 24 ถึง 28' })).toBeInTheDocument()
+  expect(screen.getByText('ปกติ 24–28°')).toBeInTheDocument()
+  expect(screen.getByText('ปกติ', { selector: '.tag' })).toBeInTheDocument()
+})
+
+test('Gauge above the range says so with a warning tag', () => {
+  render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, value: 29.3, level: 'warn' }} />)
+  expect(screen.getByRole('img', { name: 'อุณหภูมิน้ำ 29.3 องศา สูงกว่าช่วงปกติ 24 ถึง 28' })).toBeInTheDocument()
+  expect(screen.getByText('สูง', { selector: '.tag' })).toHaveClass('warn')
+})
+
+test('Gauge for pH uses one decimal and no degree sign', () => {
+  render(<Gauge name="ค่า pH" view={{ value: 7.64, ts: 1, unit: 'pH', range: [7, 8.2], rangeSet: true, scale: [6, 9], level: 'ok', stale: false }} />)
+  expect(screen.getByRole('img', { name: 'ค่า pH 7.6 อยู่ในช่วงปกติ 7.0 ถึง 8.2' })).toBeInTheDocument()
+  expect(screen.getByText('ปกติ 7.0–8.2')).toBeInTheDocument()
+})
+
+test('Gauge says "ยังไม่ได้ตั้ง" when rangeSet is false', () => {
+  render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, rangeSet: false }} />)
+  expect(screen.getByText('ปกติ 24–28° · ยังไม่ได้ตั้ง')).toBeInTheDocument()
+})
+
+test('Gauge with no value says "ยังไม่มีข้อมูล" and never 0', () => {
+  const { container } = render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, value: null, ts: null, level: 'none', stale: true }} />)
+  expect(screen.getByRole('img', { name: 'อุณหภูมิน้ำ ยังไม่มีข้อมูล' })).toBeInTheDocument()
+  expect(container.textContent).not.toMatch(/\b0(\.0)?\b/)
+  expect(container.textContent).toContain('ยังไม่มีข้อมูล')
+})
+
+test('a stale Gauge carries the old-value tag', () => {
+  render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, stale: true }} />)
+  expect(screen.getByText('ค่าเก่า', { selector: '.tag' })).toHaveClass('off')
+})
+
+test('a pump Tile that runs has the ripple and says what a tap does', async () => {
+  const onPress = vi.fn()
+  render(<Tile kind="pump" view={{ level: 'ok', state: 'ทำงาน', sub: 'พักในอีก 12:40 นาที', action: 'stop' }} onPress={onPress} />)
+  const btn = screen.getByRole('button', { name: 'ปั๊มน้ำ ทำงาน พักในอีก 12:40 นาที แตะเพื่อหยุด' })
+  expect(btn.querySelector('.rp')).not.toBeNull()
+  await userEvent.click(btn)
+  expect(onPress).toHaveBeenCalledTimes(1)
+})
+
+test('a disabled Tile is not a button', () => {
+  render(<Tile kind="pump" view={{ level: 'off', state: 'ไม่ทราบ', sub: 'ล่าสุด: ทำงาน', action: null }} disabled />)
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.getByText('ปั๊มน้ำ').closest('.tile')).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('reduced motion stops the ripple, the pulse and the ticker', () => {
+  setReducedMotion(true)
+  render(
+    <>
+      <Tile kind="pump" view={{ level: 'ok', state: 'ทำงาน', sub: '', action: 'stop' }} onPress={() => {}} />
+      <Button variant="danger" pulse>ปลดล็อก</Button>
+      <Ticker value={800} from={780} />
+    </>,
+  )
+  expect(document.querySelector('.rp')).toBeNull()
+  expect(screen.getByRole('button', { name: 'ปลดล็อก' })).not.toHaveClass('pulse')
+  expect(screen.getByText('800')).toBeInTheDocument()
+})
+
+test('only one pulsing button may render per screen', () => {
+  const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(
+    <>
+      <Button variant="danger" pulse>หนึ่ง</Button>
+      <Button variant="danger" pulse>สอง</Button>
+    </>,
+  )
+  expect(screen.getByRole('button', { name: 'หนึ่ง' })).toHaveClass('pulse')
+  expect(screen.getByRole('button', { name: 'สอง' })).not.toHaveClass('pulse')
+  expect(err).toHaveBeenCalled()
+  err.mockRestore()
+})
+
+test('a busy Button cannot be pressed and says it is working', () => {
+  render(<Button variant="primary" busy>หยุดปั๊ม</Button>)
+  const b = screen.getByRole('button')
+  expect(b).toBeDisabled()
+  expect(b).toHaveAttribute('aria-busy', 'true')
+  expect(b).toHaveTextContent('กำลังส่ง…')
+})
+
+test('buttons use the tall button class', () => {
+  render(<Button variant="secondary">ไม่หยุด</Button>)
+  expect(screen.getByRole('button')).toHaveClass('btn', 'sec')
+})
+
+test('Ticker starts from the old value, not from 0', () => {
+  render(<Ticker value={800} from={780} />)
+  expect(screen.getByText(/^(780|800)$/)).toBeInTheDocument()
+  expect(screen.queryByText('0')).toBeNull()
+})
+
+test('PowerCard shows the total and both meters, and a dash for a missing one', () => {
+  setReducedMotion(true)
+  render(<PowerCard pumpW={180} chillerW={null} stale={false} />)
+  expect(screen.getByText('ไฟฟ้าตอนนี้')).toBeInTheDocument()
+  expect(screen.getByText('180 W')).toBeInTheDocument()
+  expect(screen.getByText('–')).toBeInTheDocument()
+})
+
+test('MiniChart draws a dashed line over a gap', () => {
+  const pts = [
+    { ts: 0, value: 26 }, { ts: 60_000, value: 26.2 },
+    { ts: 600_000, value: 26.4 }, { ts: 660_000, value: 26.3 },
+  ]
+  const { container } = render(<MiniChart points={pts} range={[24, 28]} gapMs={120_000} start={0} end={660_000} label="กราฟ" unit="°" />)
+  expect(screen.getByRole('img', { name: 'กราฟ' })).toBeInTheDocument()
+  expect(container.querySelectorAll('[data-gap]')).toHaveLength(1)
+  expect(container.querySelectorAll('[data-line]')).toHaveLength(2)
+})
+
+test('MiniChart draws a dashed line to the end when data stopped', () => {
+  const pts = [{ ts: 0, value: 26 }, { ts: 60_000, value: 26.2 }]
+  const { container } = render(<MiniChart points={pts} range={[24, 28]} gapMs={120_000} start={0} end={3_600_000} label="กราฟ" unit="°" />)
+  expect(container.querySelectorAll('[data-gap]')).toHaveLength(1)
+})
+
+test('Sheet is a modal dialog that closes on Escape', async () => {
+  const onClose = vi.fn()
+  render(<Sheet open labelledBy="t" onClose={onClose}><h3 id="t">หยุดปั๊มน้ำไหม?</h3><button>ไม่หยุด</button></Sheet>)
+  expect(screen.getByRole('dialog', { name: 'หยุดปั๊มน้ำไหม?' })).toHaveAttribute('aria-modal', 'true')
+  await userEvent.keyboard('{Escape}')
+  expect(onClose).toHaveBeenCalled()
+})
+
+test('BottomNav marks the current tab and shows the badge', () => {
+  render(<MemoryRouter><BottomNav current="pond" badge={2} /></MemoryRouter>)
+  expect(screen.getByRole('link', { name: 'บ่อ' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: /แจ้งเตือน/ })).toHaveTextContent('2')
+})
+
