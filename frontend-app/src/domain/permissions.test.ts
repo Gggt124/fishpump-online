@@ -1,0 +1,70 @@
+import policy from '../../../thingsboard/rpc_policy.json'
+import type { TbUser } from '@/tb/types'
+import { canChange, canSendDirect, isDangerous, roleOf, type Role } from './permissions'
+
+// spec 6.2, every row
+test.each<[Role, string, object, boolean]>([
+  ['customer', 'pump.start', {}, true],
+  ['customer', 'pump.stop', {}, true],
+  ['customer', 'pump.control', { action: 'stop', resume_after_min: 30 }, true],
+  ['customer', 'pump.config.set', {}, true],
+  ['customer', 'alarms.rules.set', {}, true],
+  ['customer', 'alarms.rules.delete', {}, true],
+  ['customer', 'alarms.ack', {}, true],
+  ['customer', 'wifi.scan', {}, true],
+  ['customer', 'wifi.connect', {}, true],
+  ['customer', 'wifi.profiles.save', {}, true],
+  ['customer', 'cooling.mode.set', { mode: 'auto' }, true],
+  ['customer', 'cooling.mode.set', { mode: 'force_off' }, true],
+  ['customer', 'cooling.mode.set', { mode: 'test' }, false],
+  ['customer', 'cooling.mode.set', { mode: 'test_on' }, false],
+  ['customer', 'protection.set', {}, false],
+  ['customer', 'protection.measure.set', {}, false],
+  ['customer', 'cooling.config.set', {}, false],
+  ['customer', 'water.calibrate', {}, false],
+  ['customer', 'water.calibrate.cancel', {}, false],
+  ['customer', 'water.offset', {}, false],
+  ['customer', 'power.reset_energy', {}, false],
+  ['customer', 'hardware.map.set', {}, false],
+  ['technician', 'protection.set', {}, true],
+  ['technician', 'cooling.mode.set', { mode: 'test' }, true],
+  ['owner', 'cooling.config.set', {}, true],
+  ['owner', 'hardware.map.set', {}, false],
+  ['technician', 'wifi.disconnect', {}, false],
+])('%s may change %s %j: %s', (role, method, params, want) => {
+  expect(canChange(role, method, params)).toBe(want)
+})
+
+test('every dangerous method in rpc_policy.json is refused direct', () => {
+  for (const m of policy.dangerous_methods) {
+    expect(isDangerous(m, {})).toBe(true)
+    expect(canSendDirect(m, {})).toBe(false)
+  }
+})
+
+test('cooling test modes are refused direct, auto and force_off are not', () => {
+  for (const mode of policy.dangerous_cooling_modes) expect(canSendDirect('cooling.mode.set', { mode })).toBe(false)
+  expect(canSendDirect('cooling.mode.set', { mode: 'auto' })).toBe(true)
+  expect(canSendDirect('cooling.mode.set', { mode: 'force_off' })).toBe(true)
+})
+
+test('reads params as text like the rule chain does', () => {
+  expect(isDangerous('cooling.mode.set', { mode: 'auto', note: 'test' })).toBe(true)
+})
+
+test('local-only methods are refused direct', () => {
+  expect(canSendDirect('hardware.map.set', {})).toBe(false)
+  expect(canSendDirect('wifi.disconnect')).toBe(false)
+})
+
+const user = (u: Partial<TbUser>): TbUser => ({
+  id: 'u', email: 'e', authority: 'CUSTOMER_USER', customerId: 'c', firstName: null, fishpumpRole: null, ...u,
+})
+
+test('roleOf maps authority and fishpump_role', () => {
+  expect(roleOf(user({}))).toBe('customer')
+  expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null }))).toBe('owner')
+  expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'technician' }))).toBe('technician')
+  // a customer user is a customer whatever additionalInfo says
+  expect(roleOf(user({ fishpumpRole: 'owner' }))).toBe('customer')
+})
