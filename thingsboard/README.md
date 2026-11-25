@@ -73,6 +73,12 @@ telemetry ปกติถูกบันทึกเหมือนเดิม 
 - **การรอผล:** แอปรอ `apply_result` ที่ `request_id` ตรงกับที่ส่ง ห้ามส่งซ้ำเองเมื่อหมดเวลา
 - **ลูกค้าเข้าไม่ถึง:** ลูกค้าเห็นแค่บอร์ดที่มอบให้ จึงอ่านหรือเขียน asset นี้ไม่ได้
 
+## ค่าที่แอปหน้าบ้าน (`frontend-app/`) อ่านจาก ThingsBoard
+
+- **เบอร์ช่างและชื่อร้าน:** server attribute `shop_phone` และ `shop_name` บน Customer แต่ละราย ปุ่ม "โทรหาช่าง" ในแอปขึ้นเมื่อมี `shop_phone` เท่านั้น แผน 3c ให้เจ้าของร้านกรอกในแอป ตอนนี้ตั้งเองได้ที่ Customers → (ลูกค้า) → Attributes → Server attributes
+- **บ่อที่ลูกค้าเห็น:** device ที่ profile เป็น `fishpump` และมอบ (assign) ให้ Customer นั้น ชื่อที่แสดงคือ Label ของ device ถ้าไม่มีจะใช้ชื่อ device
+- **บทบาท:** แอปอ่าน `authority` ของผู้ใช้ และ `additionalInfo.fishpump_role` (`owner` / `technician`) ของ tenant admin (spec ข้อ 6.1)
+
 ## Golden run: เช็คว่า web API ของบอร์ดตอบเหมือนเดิม
 
 ใช้ก่อน/หลังแก้เฟิร์มแวร์ที่ย้าย handler ใน `web_server.c` เพื่อพิสูจน์ว่าคำตอบ HTTP ไม่เปลี่ยน
