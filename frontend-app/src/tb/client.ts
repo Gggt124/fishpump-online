@@ -1,0 +1,42 @@
+// The one place the app talks to ThingsBoard (spec 9). Screens get a TbClient
+// from context and never call fetch or WebSocket themselves.
+import { createAuth, type Auth } from './auth'
+import { createHttp } from './http'
+import { subscribeDevice, type DeviceSnapshot, type TsValue } from './live'
+import { createQueries, type Pond, type ShopContact, type TbAlarm } from './queries'
+import { rpcTwoWay, type RpcOptions, type RpcResult } from './rpc'
+import type { TbUser } from './types'
+
+export interface TbClient extends Auth {
+  listPonds(user: TbUser): Promise<Pond[]>
+  activeAlarms(deviceId: string): Promise<TbAlarm[]>
+  history(deviceId: string, keys: string[], startTs: number, endTs: number): Promise<Record<string, TsValue[]>>
+  alarmCountSince(deviceId: string, type: string, startTs: number): Promise<number>
+  shopContact(customerId: string): Promise<ShopContact>
+  rpc(deviceId: string, method: string, params?: object, opts?: RpcOptions): Promise<RpcResult>
+  subscribe(deviceId: string, onSnapshot: (s: DeviceSnapshot) => void, onLink?: (up: boolean) => void): () => void
+}
+
+export interface TbEnv {
+  fetch: typeof fetch
+  storage: Storage
+  socket: (url: string) => WebSocket
+  /** the page origin, e.g. https://pond.example; /api and /api/ws sit on it */
+  origin: string
+}
+
+export function createTbClient(env: TbEnv): TbClient {
+  const http = createHttp({ fetch: env.fetch, storage: env.storage, onAuthLost: () => {} })
+  const auth = createAuth(http, env.storage)
+  const q = createQueries(http)
+  const wsUrl = `${env.origin.replace(/^http/, 'ws')}/api/ws`
+  return {
+    ...auth,
+    ...q,
+    rpc: (deviceId, method, params, opts) => rpcTwoWay(http, deviceId, method, params, opts),
+    subscribe: (deviceId, onSnapshot, onLink) =>
+      subscribeDevice({ token: () => http.token(), socket: env.socket, url: wsUrl }, deviceId, onSnapshot, onLink),
+  }
+}
+
+export type { DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TsValue }

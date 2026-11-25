@@ -1,0 +1,184 @@
+// A fake TbClient for screen tests. Tests set what ThingsBoard holds and what
+// the board answers, then read rpcCalls to see what the app sent.
+import { canSendDirect } from '@/domain/permissions'
+import { LoginError, type LoginErrorKind } from '@/tb/auth'
+import type { DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TbClient, TsValue } from '@/tb/client'
+import { emptySnapshot } from '@/tb/live'
+import type { TbUser } from '@/tb/types'
+
+export const CUSTOMER: TbUser = {
+  id: 'u1', email: 'somchai@gmail.com', authority: 'CUSTOMER_USER', customerId: 'c1', firstName: 'สมชาย', fishpumpRole: null,
+}
+export const OWNER: TbUser = { ...CUSTOMER, id: 'u2', authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'owner' }
+
+type Values = Record<string, unknown>
+
+/** Build a snapshot: every value gets the same ts. */
+export function makeSnapshot(
+  parts: { telemetry?: Values; client?: Values; server?: Values },
+  ts: number,
+): DeviceSnapshot {
+  const wrap = (v: Values = {}) =>
+    Object.fromEntries(Object.entries(v).map(([k, value]) => [k, { ts, value } as TsValue]))
+  return { telemetry: wrap(parts.telemetry), client: wrap(parts.client), server: wrap(parts.server) }
+}
+
+type RpcAnswer = RpcResult | ((params: object | undefined) => RpcResult | Promise<RpcResult>)
+
+export interface RpcCall {
+  deviceId: string
+  method: string
+  params: object | undefined
+}
+
+export interface FakeTb extends TbClient {
+  rpcCalls: RpcCall[]
+  user: TbUser | null
+  ponds: Pond[]
+  alarms: Record<string, TbAlarm[]>
+  snapshots: Record<string, DeviceSnapshot>
+  histories: Record<string, Record<string, TsValue[]>>
+  alarmCounts: Record<string, number>
+  shop: ShopContact
+  /** what login does with these credentials; default: password "pw" signs in as `user ?? CUSTOMER` */
+  loginAs: (email: string, password: string) => Promise<TbUser>
+  /** the board's answer per method; default { ok: true, reply: { ok: true } } */
+  onRpc(method: string, answer: RpcAnswer): void
+  /** merge values into a board's snapshot and tell its subscribers */
+  push(deviceId: string, s: DeviceSnapshot): void
+  setLink(deviceId: string, up: boolean): void
+  /** the session is gone (refresh failed) */
+  loseSession(): void
+  subscribers(deviceId: string): number
+}
+
+function merge(a: DeviceSnapshot, b: DeviceSnapshot): DeviceSnapshot {
+  return {
+    telemetry: { ...a.telemetry, ...b.telemetry },
+    client: { ...a.client, ...b.client },
+    server: { ...a.server, ...b.server },
+  }
+}
+
+export function loginFails(kind: LoginErrorKind) {
+  return async () => {
+    throw new LoginError(kind)
+  }
+}
+
+export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alarms' | 'snapshots' | 'histories' | 'shop'>> = {}): FakeTb {
+  const answers = new Map<string, RpcAnswer>()
+  const subs = new Map<string, Set<{ onSnapshot: (s: DeviceSnapshot) => void; onLink?: (up: boolean) => void }>>()
+  const logoutListeners = new Set<() => void>()
+
+  const fake: FakeTb = {
+    rpcCalls: [],
+    user: init.user === undefined ? CUSTOMER : init.user,
+    ponds: init.ponds ?? [{ id: 'd1', name: 'fishpump-1de564', label: 'บ่อหน้าบ้าน' }],
+    alarms: init.alarms ?? {},
+    snapshots: init.snapshots ?? {},
+    histories: init.histories ?? {},
+    alarmCounts: {},
+    shop: init.shop ?? { name: null, phone: null },
+    loginAs: async (_email, password) => {
+      if (password !== 'pw') throw new LoginError('bad_credentials')
+      fake.user = fake.user ?? CUSTOMER
+      return fake.user
+    },
+
+    // Auth
+    async login(email, password) {
+      const u = await fake.loginAs(email, password)
+      fake.user = u
+      return u
+    },
+    logout() {
+      fake.user = null
+      logoutListeners.forEach((cb) => cb())
+    },
+    async currentUser() {
+      return fake.user
+    },
+    async requestReset() {},
+    async activate() {
+      fake.user = fake.user ?? CUSTOMER
+      return fake.user
+    },
+    async resetPassword() {
+      fake.user = fake.user ?? CUSTOMER
+      return fake.user
+    },
+    async passwordPolicy() {
+      return { minimumLength: 6 }
+    },
+    onLogout(cb) {
+      logoutListeners.add(cb)
+      return () => {
+        logoutListeners.delete(cb)
+      }
+    },
+
+    // Queries
+    async listPonds() {
+      return fake.ponds
+    },
+    async activeAlarms(deviceId) {
+      return fake.alarms[deviceId] ?? []
+    },
+    async history(deviceId, keys, startTs, endTs) {
+      const h = fake.histories[deviceId] ?? {}
+      return Object.fromEntries(keys.map((k) => [k, (h[k] ?? []).filter((p) => p.ts >= startTs && p.ts <= endTs)]))
+    },
+    async alarmCountSince(deviceId, type) {
+      return fake.alarmCounts[`${deviceId}/${type}`] ?? 0
+    },
+    async shopContact() {
+      return fake.shop
+    },
+
+    async rpc(deviceId, method, params) {
+      fake.rpcCalls.push({ deviceId, method, params })
+      if (!canSendDirect(method, params)) return { ok: false, error: 'not_allowed', reply: null }
+      const a = answers.get(method)
+      if (!a) return { ok: true, reply: { ok: true } }
+      return typeof a === 'function' ? a(params) : a
+    },
+
+    subscribe(deviceId, onSnapshot, onLink) {
+      const entry = { onSnapshot, onLink }
+      if (!subs.has(deviceId)) subs.set(deviceId, new Set())
+      subs.get(deviceId)!.add(entry)
+      const s = fake.snapshots[deviceId]
+      if (s) {
+        queueMicrotask(() => {
+          if (!subs.get(deviceId)?.has(entry)) return
+          onLink?.(true)
+          onSnapshot(fake.snapshots[deviceId])
+        })
+      }
+      return () => {
+        subs.get(deviceId)?.delete(entry)
+      }
+    },
+
+    // test side
+    onRpc(method, answer) {
+      answers.set(method, answer)
+    },
+    push(deviceId, s) {
+      fake.snapshots[deviceId] = merge(fake.snapshots[deviceId] ?? emptySnapshot(), s)
+      subs.get(deviceId)?.forEach((e) => e.onSnapshot(fake.snapshots[deviceId]))
+    },
+    setLink(deviceId, up) {
+      subs.get(deviceId)?.forEach((e) => e.onLink?.(up))
+    },
+    loseSession() {
+      fake.user = null
+      logoutListeners.forEach((cb) => cb())
+    },
+    subscribers(deviceId) {
+      return subs.get(deviceId)?.size ?? 0
+    },
+  }
+  return fake
+}

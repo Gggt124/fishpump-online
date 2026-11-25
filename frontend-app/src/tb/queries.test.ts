@@ -1,0 +1,117 @@
+import { createFakeFetch } from '@/test/fakeFetch'
+import { createSocketFactory } from '@/test/fakeSocket'
+import { createTbClient } from './client'
+import type { TbUser } from './types'
+
+const customer: TbUser = { id: 'u1', email: 'a@b.co', authority: 'CUSTOMER_USER', customerId: 'c1', firstName: null, fishpumpRole: null }
+const tenant: TbUser = { ...customer, authority: 'TENANT_ADMIN', customerId: null }
+
+function setup(routes: Parameters<typeof createFakeFetch>[0]) {
+  localStorage.setItem('fp.jwt', 'J1')
+  localStorage.setItem('fp.refresh', 'R1')
+  const ff = createFakeFetch(routes)
+  const sf = createSocketFactory()
+  const tb = createTbClient({ fetch: ff.fetch, storage: localStorage, socket: sf.socket, origin: 'https://pond.example' })
+  return { ff, sf, tb }
+}
+
+const page = (data: unknown[]) => ({ data, totalPages: 1, totalElements: data.length, hasNext: false })
+
+test('listPonds uses the customer path for customers', async () => {
+  const { ff, tb } = setup({
+    'GET /api/customer/c1/devices': { body: page([{ id: { id: 'd1' }, name: 'fishpump-1de564', label: 'บ่อหน้าบ้าน' }]) },
+  })
+  expect(await tb.listPonds(customer)).toEqual([{ id: 'd1', name: 'fishpump-1de564', label: 'บ่อหน้าบ้าน' }])
+  expect(ff.calls[0].url).toContain('type=fishpump')
+  expect(ff.calls[0].url).toContain('pageSize=100')
+})
+
+test('listPonds uses the tenant path for tenant admins and treats an empty label as none', async () => {
+  const { ff, tb } = setup({
+    'GET /api/tenant/devices': { body: page([{ id: { id: 'd2' }, name: 'fishpump-aa', label: '' }]) },
+  })
+  expect(await tb.listPonds(tenant)).toEqual([{ id: 'd2', name: 'fishpump-aa', label: null }])
+  expect(ff.calls[0].path).toBe('/api/tenant/devices')
+})
+
+test('activeAlarms maps details.name and details.rule_id', async () => {
+  const { ff, tb } = setup({
+    'GET /api/alarm/DEVICE/d1': {
+      body: page([
+        { id: { id: 'a1' }, type: 'rule_65001', severity: 'CRITICAL', acknowledged: false, startTs: 5, details: { name: 'ปั๊มน้ำเดินแห้ง', rule_id: 65001 } },
+        { id: { id: 'a2' }, type: 'rule_3', severity: 'WARNING', acknowledged: true, startTs: 6, details: null },
+      ]),
+    },
+  })
+  expect(await tb.activeAlarms('d1')).toEqual([
+    { id: 'a1', type: 'rule_65001', severity: 'CRITICAL', acknowledged: false, startTs: 5, name: 'ปั๊มน้ำเดินแห้ง', ruleId: 65001 },
+    { id: 'a2', type: 'rule_3', severity: 'WARNING', acknowledged: true, startTs: 6, name: null, ruleId: 3 },
+  ])
+  expect(ff.calls[0].url).toContain('searchStatus=ACTIVE')
+})
+
+test('history parses string values to numbers and booleans', async () => {
+  const { ff, tb } = setup({
+    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': {
+      body: { water_ph: [{ ts: 1, value: '7.5' }, { ts: 2, value: '7.6' }], relay1_on: [{ ts: 1, value: 'true' }] },
+    },
+  })
+  const h = await tb.history('d1', ['water_ph', 'relay1_on', 'flow_on'], 0, 10)
+  expect(h).toEqual({
+    water_ph: [{ ts: 1, value: 7.5 }, { ts: 2, value: 7.6 }],
+    relay1_on: [{ ts: 1, value: true }],
+    flow_on: [],
+  })
+  const url = ff.calls[0].url
+  expect(url).toContain('keys=water_ph%2Crelay1_on%2Cflow_on')
+  expect(url).toContain('startTs=0')
+  expect(url).toContain('endTs=10')
+  expect(url).toContain('orderBy=ASC')
+})
+
+test('history sorts points oldest first even if ThingsBoard does not', async () => {
+  const { tb } = setup({
+    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { body: { water_ph: [{ ts: 2, value: '7' }, { ts: 1, value: '6' }] } },
+  })
+  expect((await tb.history('d1', ['water_ph'], 0, 10)).water_ph.map((p) => p.ts)).toEqual([1, 2])
+})
+
+test('alarmCountSince reads totalElements of the type since a time', async () => {
+  const { ff, tb } = setup({ 'GET /api/v2/alarm/DEVICE/d1': { body: { data: [], totalElements: 3 } } })
+  expect(await tb.alarmCountSince('d1', 'rule_65001', 1000)).toBe(3)
+  expect(ff.calls[0].url).toContain('typeList=rule_65001')
+  expect(ff.calls[0].url).toContain('startTime=1000')
+})
+
+test('shopContact reads the customer attributes', async () => {
+  const { tb } = setup({
+    'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': {
+      body: [{ key: 'shop_name', value: 'ร้านปลา', lastUpdateTs: 1 }, { key: 'shop_phone', value: '0812345678', lastUpdateTs: 1 }],
+    },
+  })
+  expect(await tb.shopContact('c1')).toEqual({ name: 'ร้านปลา', phone: '0812345678' })
+})
+
+test('shopContact returns nulls when the attributes are missing', async () => {
+  const { tb } = setup({ 'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': { body: [] } })
+  expect(await tb.shopContact('c1')).toEqual({ name: null, phone: null })
+})
+
+test('shopContact returns nulls when the customer cannot be read', async () => {
+  const { tb } = setup({ 'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': { status: 403, body: {} } })
+  expect(await tb.shopContact('c1')).toEqual({ name: null, phone: null })
+})
+
+test('subscribe opens the socket on the same origin over wss', async () => {
+  const { sf, tb } = setup({})
+  const stop = tb.subscribe('d1', () => {})
+  await new Promise((r) => setTimeout(r, 0))
+  expect(sf.last().url).toBe('wss://pond.example/api/ws')
+  stop()
+})
+
+test('rpc goes through the policy check', async () => {
+  const { ff, tb } = setup({})
+  expect(await tb.rpc('d1', 'water.offset', { ph_offset: 1 })).toMatchObject({ ok: false, error: 'not_allowed' })
+  expect(ff.calls).toHaveLength(0)
+})
