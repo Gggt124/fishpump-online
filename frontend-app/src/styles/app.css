@@ -17,3 +17,22 @@
 .lg :focus-visible { outline: 3px solid #e6c98a; outline-offset: 3px }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0 }
+
+/* login (one fixed look, board ก1–ก7) */
+.lg { min-height: 100dvh }
+.pw { position: absolute; inset: 0 }
+.pw .still, .pw canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 45%; transition: opacity .8s }
+.lg .shade, .lg .dim { pointer-events: none }
+.lg .glass { max-width: 560px; margin: 0 auto }
+.lg .welcome { max-width: 512px; margin: 0 auto }
+.lc input { flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: 0; color: inherit; font: inherit; font-size: 18px }
+.lc input::placeholder { color: rgba(179, 198, 192, .75) }
+.lc:focus-within { border-color: #c9a45c }
+.lf.dis input { cursor: not-allowed }
+.glink[disabled] { opacity: .5 }
+.mark .ch { display: inline-block; animation: rise 1s cubic-bezier(.2, .8, .2, 1) both }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) } }
+.mailc { background: rgba(201, 164, 92, .16); border: 1px solid rgba(201, 164, 92, .6); color: #e6c98a }
+.bloom { position: fixed; z-index: 50; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #e6c98a 0%, #c9a45c 35%, var(--color-bg) 70%); animation: bloom .9s cubic-bezier(.6, 0, .2, 1) forwards }
+@keyframes bloom { from { transform: scale(0) } to { transform: scale(60) } }
