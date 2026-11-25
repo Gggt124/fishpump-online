@@ -101,7 +101,7 @@ export function PumpScreen() {
       <main className="body">
         {live.loading ? <Splash /> : (<>
         <section className="card" style={{ gap: 16 }}>
-          <div className="ring">
+          <div className="pring">
             {showRing && (
               <svg width="112" height="112" viewBox="0 0 112 112" aria-hidden="true">
                 <circle cx="56" cy="56" r="48" style={{ fill: 'none', stroke: 'var(--surface2)', strokeWidth: 10 }} />
@@ -161,7 +161,7 @@ export function PumpScreen() {
         <section className="sec" aria-label="วันนี้">
           <div className="secH"><h2>วันนี้</h2><span>ตั้งแต่เที่ยงคืน</span></div>
           <div className="card" style={{ gap: 0 }}>
-            <div className="kv"><span>เปิดรวม</span><b>{hist.data ? durationText(onSeconds(relay, midnight, live.now)) : '–'}</b></div>
+            <div className="kv"><span>เปิดรวม</span><b>{relay.length ? durationText(onSeconds(relay, midnight, live.now)) : '–'}</b></div>
             <div className="kv"><span>ไฟที่ใช้</span><b>{wh === null ? '–' : `${(wh / 1000).toFixed(1)} kWh`}</b></div>
             <div className="kv"><span>กำลังไฟตอนนี้</span><b>{powerW === null ? '–' : `${Math.round(powerW)} W`}</b></div>
             <div className="kv"><span>กันปั๊มเดินแห้งตัดปั๊ม</span><b>{trips.data === undefined ? '–' : `${trips.data} ครั้ง`}</b></div>

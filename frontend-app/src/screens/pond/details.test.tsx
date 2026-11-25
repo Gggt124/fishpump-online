@@ -154,3 +154,10 @@ test('a pushed value updates the detail screen', async () => {
   act(() => tb.push('d1', makeSnapshot({ telemetry: { cooling_duty_pct: 60 } }, NOW + 1000)))
   expect(await screen.findByText('แรง 60% · น้ำ 26.4°')).toBeInTheDocument()
 })
+
+test('with no relay history the run time is a dash, not 0', async () => {
+  renderApp(createFakeTb({ snapshots: { d1: withConfig() } }), '/pond/d1/pump')
+  const today = await screen.findByRole('region', { name: 'วันนี้' })
+  const row = within(today).getByText('เปิดรวม').closest('.kv')!
+  await waitFor(() => expect(row).toHaveTextContent('เปิดรวม–'))
+})

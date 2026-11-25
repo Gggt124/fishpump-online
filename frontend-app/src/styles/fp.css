@@ -4,8 +4,8 @@
 :root,[data-theme]{--bg:var(--color-bg);--surface:var(--color-surface);--surface2:var(--color-surface2);--ink:var(--color-ink);--ink2:var(--color-ink2);--ink3:var(--color-ink3);--line:var(--color-line);--brand:var(--color-brand);--brand-ink:var(--color-brand-ink);--gold:var(--color-gold);--ok:var(--color-ok);--ok-bg:var(--color-ok-bg);--warn:var(--color-warn);--warn-bg:var(--color-warn-bg);--bad:var(--color-bad);--bad-bg:var(--color-bad-bg);--off:var(--color-off);--off-bg:var(--color-off-bg);--field:var(--color-field);--field-line:var(--color-field-line);--p-pump:var(--color-p-pump);--p-pump-i:var(--color-p-pump-i);--p-cool:var(--color-p-cool);--p-cool-i:var(--color-p-cool-i);--p-filter:var(--color-p-filter);--p-filter-i:var(--color-p-filter-i);--p-guard:var(--color-p-guard);--p-guard-i:var(--color-p-guard-i);--p-power:var(--color-p-power);--p-power-i:var(--color-p-power-i);--sh:none}
 .ph{box-sizing:border-box;background:var(--bg);color:var(--ink);font-family:Anuphan,"Noto Sans Thai",sans-serif;font-size:17px;line-height:1.5;position:relative;display:flex;flex-direction:column;min-height:100dvh}
 .ph *,.lg *{box-sizing:border-box}
-.ph button,.lg button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:inherit}
-.ph h1,.ph h2,.ph h3,.ph p{margin:0}
+:where(.ph,.lg) button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:inherit}
+:where(.ph) :where(h1,h2,h3,p){margin:0}
 /* icons: currentColor masks */
 .i{display:inline-block;width:24px;height:24px;flex:none;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
 .i.s15{width:15px;height:15px}.i.s18{width:18px;height:18px}.i.s20{width:20px;height:20px}.i.s22{width:22px;height:22px}.i.s26{width:26px;height:26px}.i.s30{width:30px;height:30px}.i.s32{width:32px;height:32px}.i.s40{width:40px;height:40px}
@@ -178,7 +178,7 @@
 .kv{display:flex;justify-content:space-between;gap:12px;font-size:16px;padding:10px 0;border-top:1px solid var(--line)}
 .kv:first-child{border-top:0;padding-top:0}
 .kv span{color:var(--ink2)}.kv b{text-align:right}
-.ring{display:flex;align-items:center;gap:16px}
+.pring{display:flex;align-items:center;gap:16px}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip2{height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--line);background:var(--surface);font-size:16px;font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
 .chip2.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
@@ -330,5 +330,6 @@
 .ck .now .m .i{animation:spin 1.1s linear infinite}
 .ck .todo{color:var(--ink3)}.ck .todo .m{border:2px solid var(--field-line)}
 @keyframes spin{to{transform:rotate(360deg)}}
-.ph a{color:inherit}
+:where(.ph) a{color:inherit}
 @media (prefers-reduced-motion:reduce){.ph *,.ph *::before,.ph *::after,.lg *,.lg *::before,.lg *::after{animation:none!important;transition:none!important}}
+/* .ring was renamed .pring: Tailwind has a utility called ring that would add a 1px ring shadow */

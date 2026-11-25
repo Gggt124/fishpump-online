@@ -40,3 +40,8 @@
 /* stop sheet choices: 48px touch targets */
 .chip2 { height: 48px }
 .ck .failed .m { background: var(--bad); color: #fff; border: 0 }
+
+/* fp.css uses .sec for both a page section (column) and the secondary button; the button stays a row */
+.btn.sec { flex-direction: row }
+.sheet .chip2 { background: var(--surface2) }
+.sheet .chip2.on { background: var(--brand) }
