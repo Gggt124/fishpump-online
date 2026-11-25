@@ -1,6 +1,6 @@
 // Pump commands (spec 7.2, F3) and the unlock flow (spec 15).
 import { useEffect, useRef, useState } from 'react'
-import { str } from '@/domain/values'
+import { num, str } from '@/domain/values'
 import type { RpcResult } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import type { DeviceSnapshot } from '@/tb/live'
@@ -28,6 +28,20 @@ export function findDryRunAlarmId(reply: Record<string, unknown>): number | null
 /** The newest flow / dry-run value time before a command, so later values can be told apart without trusting phone clocks. */
 export function baselineOf(s: DeviceSnapshot): number {
   return Math.max(s.telemetry.flow_on?.ts ?? 0, s.telemetry.dry_run_state?.ts ?? 0)
+}
+
+/** prime_sec + dry_trip_sec of the board in seconds, or null when the board has not sent them. */
+export function flowLimitSec(s: DeviceSnapshot): number | null {
+  const cfg = s.client.cfg_protection?.value as { pump?: { prime_sec?: unknown; dry_trip_sec?: unknown } } | undefined
+  const prime = num({ ts: 0, value: cfg?.pump?.prime_sec })
+  const trip = num({ ts: 0, value: cfg?.pump?.dry_trip_sec })
+  return prime !== null && trip !== null ? prime + trip : null
+}
+
+/** How long a start may wait for water before the app gives up: the board's limit plus 60 s. */
+export function flowLimitMs(s: DeviceSnapshot): number | undefined {
+  const sec = flowLimitSec(s)
+  return sec === null ? undefined : (sec + 60) * 1000
 }
 
 /** After the pump was started: did water start flowing, or did the guard stop it again? */

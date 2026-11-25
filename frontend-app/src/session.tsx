@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { roleOf, type Role } from '@/domain/permissions'
+import { resetJobs } from '@/pond/jobs'
 import { useTb } from '@/tb/context'
 import type { TbUser } from '@/tb/types'
 
@@ -37,6 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setFresh(false)
       setStatus('signedOut')
       qc.clear()
+      resetJobs()
     })
     return () => {
       live = false

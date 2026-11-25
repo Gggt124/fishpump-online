@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { clockText } from '@/domain/format'
 import { num } from '@/domain/values'
-import { baselineOf } from '@/pond/commands'
+import { baselineOf, flowLimitMs } from '@/pond/commands'
 import { runJob, type JobKind } from '@/pond/jobs'
 import type { PondLive } from '@/pond/usePond'
 import { useTb } from '@/tb/context'
@@ -22,7 +22,7 @@ export function usePumpActions(deviceId: string, live: PondLive) {
   }, [toast])
 
   const startJob = (kind: JobKind) => {
-    runJob((m, p) => tb.rpc(deviceId, m, p), deviceId, kind, baselineOf(live.snapshot))
+    runJob((m, p) => tb.rpc(deviceId, m, p), deviceId, kind, baselineOf(live.snapshot), flowLimitMs(live.snapshot))
     navigate(`/pond/${deviceId}/working/${kind}`)
   }
 

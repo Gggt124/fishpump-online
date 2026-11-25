@@ -175,3 +175,17 @@ test('commands are disabled while offline', async () => {
   expect(screen.queryByRole('button', { name: /^ปั๊มน้ำ/ })).toBeNull()
   expect(tb.rpcCalls).toHaveLength(0)
 })
+
+test('leaving the waiting screen and starting again sends a second start and waits for new flow', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  renderApp(tb, '/pond/d1')
+  await userEvent.click(await screen.findByRole('button', { name: /^ปั๊มน้ำ หยุดอยู่/ }))
+  await waitFor(() => expect(methods(tb)).toEqual(['pump.start']))
+  await userEvent.click(screen.getByRole('link', { name: 'กลับ' }))
+  // the board ran, then was stopped again; its flow went true and then false
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { flow_on: true, relay1_on: true } }, NOW)))
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { flow_on: false, relay1_on: false, pump_phase: 'idle' } }, NOW + 1000)))
+  await userEvent.click(await screen.findByRole('button', { name: /^ปั๊มน้ำ หยุดอยู่/ }))
+  await waitFor(() => expect(methods(tb)).toEqual(['pump.start', 'pump.start']))
+  expect(screen.queryByRole('heading', { name: 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ' })).toBeNull()
+})

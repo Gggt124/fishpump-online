@@ -2,8 +2,7 @@
 // border beam while it runs. Shows only what the board answered.
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
-import { num } from '@/domain/values'
-import { unlockProgress } from '@/pond/commands'
+import { flowLimitSec, unlockProgress } from '@/pond/commands'
 import { jobKey, settleFlow, useJob, type JobKind, type StepId } from '@/pond/jobs'
 import { usePond } from '@/pond/usePond'
 import { usePonds } from '@/pond/usePonds'
@@ -17,9 +16,6 @@ const STEP_TEXT: Record<JobKind, Partial<Record<StepId, string>>> = {
   unlock: { ack: 'ส่งคำสั่งปลดล็อกถึงบอร์ดแล้ว', start: 'บอร์ดเปิดปั๊ม รอน้ำไหลเต็มท่อ', flow: 'เช็กว่าน้ำไหลผ่านปั๊ม' },
 }
 
-/** extra time after prime + dry trip before the page gives up waiting for a value */
-const SLACK_S = 60
-
 export function WorkingScreen() {
   const { deviceId = '', job = '' } = useParams()
   const kind: JobKind = job === 'unlock' ? 'unlock' : 'start'
@@ -30,23 +26,13 @@ export function WorkingScreen() {
   const reduced = useReducedMotion()
   const pond = ponds.find((p) => p.id === deviceId)
 
-  const cfg = live.snapshot.client.cfg_protection?.value as { pump?: { prime_sec?: unknown; dry_trip_sec?: unknown } } | undefined
-  const prime = num({ ts: 0, value: cfg?.pump?.prime_sec })
-  const trip = num({ ts: 0, value: cfg?.pump?.dry_trip_sec })
-  const limit = prime !== null && trip !== null ? prime + trip : null
+  const limit = flowLimitSec(live.snapshot)
 
   useEffect(() => {
     if (!j || j.phase !== 'waiting_flow') return
     const p = unlockProgress(live.snapshot, j.baseline)
     if (p !== 'waiting') settleFlow(key, p)
   }, [j, live.snapshot, key])
-
-  useEffect(() => {
-    if (!j || j.phase !== 'waiting_flow' || j.startedAt === null) return
-    const wait = ((limit ?? 150) + SLACK_S) * 1000 - (Date.now() - j.startedAt)
-    const t = setTimeout(() => settleFlow(key, 'timeout'), Math.max(0, wait))
-    return () => clearTimeout(t)
-  }, [j, limit, key])
 
   const title = kind === 'unlock' ? 'ปลดล็อกปั๊มน้ำ' : 'เปิดปั๊มน้ำ'
   const back = `/pond/${deviceId}`

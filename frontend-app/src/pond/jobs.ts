@@ -1,6 +1,7 @@
 // Start and unlock run as a "job" the waiting screen (board ข10) watches. The job
 // is started by the tap itself (never by a screen effect), so a page that mounts
-// twice cannot send a command twice.
+// twice cannot send a command twice. Only a tap while the command is still being
+// sent is ignored; any later tap is a new command with a new job.
 import { useSyncExternalStore } from 'react'
 import { explainError } from '@/domain/errors'
 import type { RpcResult } from '@/tb/client'
@@ -11,6 +12,8 @@ export type StepId = 'ack' | 'start' | 'flow'
 export type StepState = 'todo' | 'now' | 'done' | 'failed'
 
 export interface Job {
+  /** changes with every tap, so an old job's timer or answer never touches a newer job */
+  id: number
   key: string
   deviceId: string
   kind: JobKind
@@ -19,79 +22,96 @@ export interface Job {
   error: string | null
   /** newest flow / dry-run value time before the job (see baselineOf) */
   baseline: number
-  /** when the board accepted pump.start (phone clock), for the give-up timer */
-  startedAt: number | null
 }
 
 type Rpc = (method: string, params?: object) => Promise<RpcResult>
 
+/** without the board's prime + dry-trip times: their highest allowed sum (150 s) plus 60 s */
+export const DEFAULT_FLOW_LIMIT_MS = 210_000
+
 const jobs = new Map<string, Job>()
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
+let nextId = 1
 
 export const jobKey = (deviceId: string, kind: JobKind) => `${deviceId}/${kind}`
 
-function patch(key: string, p: Partial<Job>) {
+function patch(key: string, id: number, p: Partial<Job>) {
   const cur = jobs.get(key)
-  if (!cur) return
+  if (!cur || cur.id !== id) return
   jobs.set(key, { ...cur, ...p })
   emit()
 }
 
-function setStep(key: string, id: StepId, state: StepState) {
+function setStep(key: string, id: number, step: StepId, state: StepState) {
   const cur = jobs.get(key)
-  if (!cur) return
-  patch(key, { steps: cur.steps.map((s) => (s.id === id ? { ...s, state } : s)) })
+  if (!cur || cur.id !== id) return
+  patch(key, id, { steps: cur.steps.map((s) => (s.id === step ? { ...s, state } : s)) })
 }
 
-function fail(key: string, id: StepId, text: string) {
-  setStep(key, id, 'failed')
-  patch(key, { phase: 'failed', error: text })
+function fail(key: string, id: number, step: StepId, text: string) {
+  setStep(key, id, step, 'failed')
+  patch(key, id, { phase: 'failed', error: text })
 }
 
-/** Run a start or unlock. A second call while one runs for the same pond is ignored. */
-export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: number): void {
+/**
+ * Run a start or unlock. A tap while the last one for this pond is still being sent is ignored.
+ * flowLimitMs: how long to wait for water before giving up, even with no screen open.
+ */
+export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: number, flowLimitMs = DEFAULT_FLOW_LIMIT_MS): void {
   const key = jobKey(deviceId, kind)
-  const cur = jobs.get(key)
-  if (cur && (cur.phase === 'sending' || cur.phase === 'waiting_flow')) return
+  if (jobs.get(key)?.phase === 'sending') return
+  const id = nextId++
   const ids: StepId[] = kind === 'unlock' ? ['ack', 'start', 'flow'] : ['start', 'flow']
   jobs.set(key, {
-    key, deviceId, kind, baseline, startedAt: null, error: null, phase: 'sending',
-    steps: ids.map((id, i) => ({ id, state: i === 0 ? 'now' : 'todo' })),
+    id, key, deviceId, kind, baseline, error: null, phase: 'sending',
+    steps: ids.map((s, i) => ({ id: s, state: i === 0 ? 'now' : 'todo' })),
   })
   emit()
+  let step: StepId = ids[0]
   void (async () => {
-    if (kind === 'unlock') {
-      const st = await rpc('alarms.status')
-      if (!st.ok) return fail(key, 'ack', explainError(st.error).text)
-      const id = findDryRunAlarmId(st.reply)
-      if (id !== null) {
-        const ack = await rpc('alarms.ack', { id })
-        if (!ack.ok) return fail(key, 'ack', explainError(ack.error).text)
+    try {
+      if (kind === 'unlock') {
+        const st = await rpc('alarms.status')
+        if (!st.ok) return fail(key, id, 'ack', explainError(st.error).text)
+        const alarm = findDryRunAlarmId(st.reply)
+        if (alarm !== null) {
+          const ack = await rpc('alarms.ack', { id: alarm })
+          if (!ack.ok) return fail(key, id, 'ack', explainError(ack.error).text)
+        }
+        setStep(key, id, 'ack', 'done')
+        setStep(key, id, 'start', 'now')
+        step = 'start'
       }
-      setStep(key, 'ack', 'done')
-      setStep(key, 'start', 'now')
+      const r = await rpc('pump.start')
+      if (!r.ok) return fail(key, id, 'start', explainError(r.error).text)
+      setStep(key, id, 'start', 'done')
+      setStep(key, id, 'flow', 'now')
+      patch(key, id, { phase: 'waiting_flow' })
+      setTimeout(() => settleFlow(key, 'timeout', id), flowLimitMs)
+    } catch {
+      // the session was lost or the request broke: never leave the job "sending"
+      fail(key, id, step, explainError('rpc_failed').text)
     }
-    const r = await rpc('pump.start')
-    if (!r.ok) return fail(key, 'start', explainError(r.error).text)
-    setStep(key, 'start', 'done')
-    setStep(key, 'flow', 'now')
-    patch(key, { phase: 'waiting_flow', startedAt: Date.now() })
   })()
 }
 
-/** The waiting screen saw the result of the flow check. */
-export function settleFlow(key: string, outcome: 'flowing' | 'stopped_again' | 'timeout') {
+/** The flow check saw a result. `id` limits it to one job (the store's own timer passes it). */
+export function settleFlow(key: string, outcome: 'flowing' | 'stopped_again' | 'timeout', id?: number) {
   const cur = jobs.get(key)
-  if (!cur || cur.phase !== 'waiting_flow') return
+  if (!cur || cur.phase !== 'waiting_flow' || (id !== undefined && cur.id !== id)) return
   if (outcome === 'flowing') {
-    setStep(key, 'flow', 'done')
-    patch(key, { phase: 'done' })
+    setStep(key, cur.id, 'flow', 'done')
+    patch(key, cur.id, { phase: 'done' })
   } else if (outcome === 'stopped_again') {
-    fail(key, 'flow', 'น้ำยังไม่ไหล บอร์ดหยุดปั๊มเองแล้ว ตรวจท่อและกรองอีกครั้ง')
+    fail(key, cur.id, 'flow', 'น้ำยังไม่ไหล บอร์ดหยุดปั๊มเองแล้ว ตรวจท่อและกรองอีกครั้ง')
   } else {
-    fail(key, 'flow', 'ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ')
+    fail(key, cur.id, 'flow', 'ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ')
   }
+}
+
+export function getJob(key: string): Job | undefined {
+  return jobs.get(key)
 }
 
 export function useJob(key: string): Job | undefined {
@@ -104,7 +124,7 @@ export function useJob(key: string): Job | undefined {
   )
 }
 
-/** Tests only: forget every job. */
+/** Forget every job (on sign-out, and between tests). */
 export function resetJobs() {
   jobs.clear()
   emit()
