@@ -138,13 +138,17 @@ test('an unknown pond id goes back to the pond list', async () => {
 
 test('a server that cannot be reached at start shows a retry, not the login page', async () => {
   const tb = createFakeTb({ snapshots: { d1: healthy() } })
-  const spy = vi.spyOn(tb, 'currentUser').mockRejectedValueOnce(new Error('network'))
+  const real = tb.currentUser.bind(tb)
+  let down = true
+  const spy = vi.spyOn(tb, 'currentUser').mockImplementation(() => (down ? Promise.reject(new Error('network')) : real()))
   renderApp(tb, '/pond')
   expect(await screen.findByText('ติดต่อเซิร์ฟเวอร์ไม่ได้')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'เข้าสู่ระบบ' })).toBeNull()
+  const before = spy.mock.calls.length
+  down = false
   await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
   expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
-  expect(spy).toHaveBeenCalledTimes(2)
+  expect(spy.mock.calls.length).toBeGreaterThan(before)
 })
 
 test('a failed pond list shows an error with a retry, not "no ponds"', async () => {

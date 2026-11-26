@@ -24,8 +24,12 @@ export function SetPasswordScreen({ mode, onSignedIn }: { mode: 'activate' | 're
   const [banner, setBanner] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
-  useEffect(() => () => {
-    mounted.current = false
+  // set true again on mount: StrictMode in dev mounts, cleans up and mounts again
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
   }, [])
 
   useEffect(() => {

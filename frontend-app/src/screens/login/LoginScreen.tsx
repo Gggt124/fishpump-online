@@ -42,8 +42,12 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (u: TbUser) => void })
   const submitRef = useRef<HTMLButtonElement>(null)
   const swipeFrom = useRef<number | null>(null)
   const mounted = useRef(true)
-  useEffect(() => () => {
-    mounted.current = false
+  // set true again on mount: StrictMode in dev mounts, cleans up and mounts again
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
   }, [])
 
   const close = useCallback(() => {
