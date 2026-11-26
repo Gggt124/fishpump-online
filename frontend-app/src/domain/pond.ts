@@ -4,7 +4,7 @@ import type { TbAlarm } from '@/tb/queries'
 import { agoText, clockText } from './format'
 import { ageMs, isStale } from './freshness'
 import { coolTile, guardTile, pumpTile, washTile, type TileView } from './tiles'
-import { bool, num, str } from './values'
+import { bool, dryRunState, num } from './values'
 
 export type Level = 'ok' | 'warn' | 'bad' | 'off'
 
@@ -20,6 +20,8 @@ export interface GaugeView {
   scale: [number, number]
   level: 'ok' | 'warn' | 'none'
   stale: boolean
+  /** no value and the sensor behind it says it does not answer */
+  fault: boolean
 }
 
 export interface PondView {
@@ -39,6 +41,8 @@ export interface PondView {
   wash: TileView
   guard: TileView
   powerW: { pump: number | null; chiller: number | null }
+  /** the power meter does not answer (and there is no watt value) */
+  powerFault: { pump: boolean; chiller: boolean }
   dangerAlarm: TbAlarm | null
   dryRunLocked: boolean
 }
@@ -83,11 +87,12 @@ function gauge(
   fallback: [number, number],
   scale: [number, number],
   now: number,
+  faultFlag: TsValue | undefined,
 ): GaugeView {
   const value = num(v)
   const r = range ?? fallback
   const level = value === null ? 'none' : value < r[0] || value > r[1] ? 'warn' : 'ok'
-  return { value, ts: v?.ts ?? null, unit, range: r, rangeSet: range !== null, scale, level, stale: isStale(v?.ts, now) }
+  return { value, ts: v?.ts ?? null, unit, range: r, rangeSet: range !== null, scale, level, stale: isStale(v?.ts, now), fault: value === null && bool(faultFlag) === true }
 }
 
 function gaugeReason(g: GaugeView, name: 'temp' | 'ph'): string | null {
@@ -113,15 +118,15 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   const rules = rulesOf(s)
   const usePt100 = num(t.pt100_temp_c) !== null && bool(t.pt100_fault) !== true
   const tempKey = usePt100 ? 'pt100_temp_c' : 'water_temp_c'
-  const temp = gauge(t[tempKey], '°C', rangeOf(rules, tempKey), TEMP_DEFAULT, [20, 32], now)
-  const ph = gauge(t.water_ph, 'pH', rangeOf(rules, 'water_ph'), PH_DEFAULT, [6, 9], now)
+  const temp = gauge(t[tempKey], '°C', rangeOf(rules, tempKey), TEMP_DEFAULT, [20, 32], now, t[usePt100 ? 'pt100_fault' : 'water_sensor_fault'])
+  const ph = gauge(t.water_ph, 'pH', rangeOf(rules, 'water_ph'), PH_DEFAULT, [6, 9], now, t.water_sensor_fault)
 
   const tsList = Object.values(t).map((v) => v.ts)
   const lastTs = tsList.length ? Math.max(...tsList) : null
   const noData = tsList.length === 0
   const online = bool(s.server.active) !== false
   const stale = isStale(lastTs, now)
-  const dryRunLocked = str(t.dry_run_state) === 'locked'
+  const dryRunLocked = dryRunState(t.dry_run_state) === 'locked'
 
   let pump = pumpTile(t, now)
   let cool = coolTile(t)
@@ -131,6 +136,10 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   const base = {
     lastTs, stale, online, noData, tempKey, temp, ph,
     powerW: { pump: num(t.pump_power_w), chiller: num(t.chiller_power_w) },
+    powerFault: {
+      pump: num(t.pump_power_w) === null && bool(t.pump_meter_fault) === true,
+      chiller: num(t.chiller_power_w) === null && bool(t.chiller_meter_fault) === true,
+    },
     dryRunLocked,
   } as const
 
@@ -150,7 +159,7 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   // the board's own dry_run_state is the truth for the dry-run danger (locked has its own card; any other state
   // means not locked, even while ThingsBoard still lists the old alarm). Only a board without that value uses the alarm.
   const dangerAlarm =
-    alarms.find((a) => a.severity === 'CRITICAL' && !(a.type === DRY_RUN_ALARM_TYPE && str(t.dry_run_state) !== null)) ?? null
+    alarms.find((a) => a.severity === 'CRITICAL' && !(a.type === DRY_RUN_ALARM_TYPE && dryRunState(t.dry_run_state) !== null)) ?? null
 
   if (dryRunLocked) {
     const trips = num(t.dry_run_trips)
@@ -186,9 +195,9 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   const warnAlarm = alarms.find((a) => WARN_SEVERITIES.has(a.severity))
   const reasons = [
     warnAlarm ? (warnAlarm.name ?? 'บอร์ดแจ้งเรื่องที่ต้องดู') : null,
-    str(t.dry_run_state) === 'waiting' ? 'ปั๊มน้ำรอลองใหม่ หลังน้ำไม่ไหล' : null,
-    temp.value === null ? 'ยังไม่มีค่าอุณหภูมิน้ำ' : null,
-    ph.value === null ? 'ยังไม่มีค่า pH' : null,
+    dryRunState(t.dry_run_state) === 'wait' ? 'ปั๊มน้ำรอลองใหม่ หลังน้ำไม่ไหล' : null,
+    temp.value === null ? (temp.fault ? 'เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อช่าง' : 'ยังไม่มีค่าอุณหภูมิน้ำ') : null,
+    ph.value === null ? (ph.fault ? 'เซนเซอร์ pH ไม่ตอบ ติดต่อช่าง' : 'ยังไม่มีค่า pH') : null,
     gaugeReason(temp, 'temp'),
     gaugeReason(ph, 'ph'),
   ].filter((r): r is string => r !== null)

@@ -17,8 +17,8 @@ test.afterEach(async ({ page }) => {
 })
 
 const LOCKED = { dry_run_state: 'locked', dry_run_trips: 3, flow_on: false, relay1_on: false }
-const RUNNING = { dry_run_state: 'monitoring', dry_run_trips: 0, flow_on: true, relay1_on: true }
-const STOPPED = { dry_run_state: 'monitoring', flow_on: false, relay1_on: false, pump_phase: 'off', pump_countdown_sec: 0 }
+const RUNNING = { dry_run_state: 'monitor', dry_run_trips: 0, flow_on: true, relay1_on: true }
+const STOPPED = { dry_run_state: 'monitor', flow_on: false, relay1_on: false, pump_phase: 'OFF', pump_countdown_sec: 0 }
 
 type Req = Parameters<typeof mock>[0]
 

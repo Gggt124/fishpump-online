@@ -1,7 +1,7 @@
 // The four device tiles on the pond page (board ข1–ข3).
 import type { TsValue } from '@/tb/live'
 import { clockText, countdownText } from './format'
-import { bool, num, remainingSec, str } from './values'
+import { bool, dryRunState, num, phaseOf, remainingSec, str } from './values'
 
 export interface TileView {
   level: 'ok' | 'idle' | 'warn' | 'bad' | 'off'
@@ -16,15 +16,16 @@ export interface TileView {
 type Tel = Record<string, TsValue>
 
 export function pumpTile(t: Tel, now: number): TileView {
-  if (str(t.dry_run_state) === 'locked') {
+  if (dryRunState(t.dry_run_state) === 'locked') {
     return { level: 'bad', state: 'ล็อกอยู่', sub: `ตั้งแต่ ${clockText(t.dry_run_state.ts)}`, action: 'open' }
   }
   const resume = num(t.pump_resume_sec)
   if (resume !== null && resume > 0) {
     return { level: 'idle', state: 'หยุดชั่วคราว', sub: `เปิดเองเวลา ${clockText(t.pump_resume_sec.ts + resume * 1000)}`, action: 'start' }
   }
-  const phase = str(t.pump_phase)
-  const left = remainingSec(t.pump_countdown_sec, now)
+  const phase = phaseOf(t.pump_phase)
+  const raw = remainingSec(t.pump_countdown_sec, now)
+  const left = raw !== null && raw > 0 ? raw : null
   if (bool(t.relay1_on) === true) {
     const sub = phase === 'on' && left !== null ? `พักในอีก ${countdownText(left)}` : 'เปิดอยู่'
     return { level: 'ok', state: 'ทำงาน', sub, action: 'stop' }
@@ -52,22 +53,23 @@ export function washTile(t: Tel, now: number): TileView {
   if (bool(t.wash_running) === true) {
     return { level: 'ok', state: 'กำลังล้าง', sub: left !== null ? `เสร็จในอีก ${countdownText(left)}` : 'กำลังล้างกรอง', action: 'open' }
   }
-  return { level: 'idle', state: 'พัก', sub: left !== null ? `รอบถัดไปในอีก ${countdownText(left)}` : 'รอรอบถัดไป', action: 'open' }
+  const sub = phaseOf(t.wash_phase) === 'off' && left !== null && left > 0 ? `รอบถัดไปในอีก ${countdownText(left)}` : 'รอรอบถัดไป'
+  return { level: 'idle', state: 'พัก', sub, action: 'open' }
 }
 
 export function guardTile(t: Tel, now: number): TileView {
   const trips = num(t.dry_run_trips) ?? 0
   const max = num(t.dry_run_max_retries)
   const ofMax = max !== null ? ` จาก ${max}` : ''
-  switch (str(t.dry_run_state)) {
-    case 'monitoring':
+  switch (dryRunState(t.dry_run_state)) {
+    case 'monitor':
       return {
         level: 'ok',
         state: 'เฝ้าอยู่',
-        sub: bool(t.flow_on) === true ? 'น้ำไหลผ่านปั๊มปกติ' : 'ยังไม่เห็นน้ำไหล',
+        sub: bool(t.flow_on) === true ? 'น้ำไหลผ่านปั๊มปกติ' : bool(t.relay1_on) === true ? 'ยังไม่เห็นน้ำไหล' : 'รอปั๊มเปิด',
         action: 'open',
       }
-    case 'waiting': {
+    case 'wait': {
       const left = remainingSec(t.dry_run_wait_sec, now)
       const wait = left !== null ? `อีก ${countdownText(left)} · ` : ''
       return { level: 'warn', state: 'รอลองใหม่', sub: `${wait}ครั้งที่ ${trips}${ofMax}`, action: 'open' }

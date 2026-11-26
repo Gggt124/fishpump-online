@@ -38,13 +38,13 @@ test('baselineOf takes the newest flow and dry-run times', () => {
 })
 
 test('unlockProgress waits until a flow value newer than the baseline says true', () => {
-  expect(unlockProgress(snap(false, 300, 'monitoring', 300), 200)).toBe('waiting')
-  expect(unlockProgress(snap(true, 150, 'monitoring', 150), 200)).toBe('waiting')
-  expect(unlockProgress(snap(true, 300, 'monitoring', 250), 200)).toBe('flowing')
+  expect(unlockProgress(snap(false, 300, 'monitor', 300), 200)).toBe('waiting')
+  expect(unlockProgress(snap(true, 150, 'monitor', 150), 200)).toBe('waiting')
+  expect(unlockProgress(snap(true, 300, 'monitor', 250), 200)).toBe('flowing')
 })
 
 test('unlockProgress sees the guard stop the pump again', () => {
-  expect(unlockProgress(snap(false, 300, 'waiting', 300), 200)).toBe('stopped_again')
+  expect(unlockProgress(snap(false, 300, 'wait', 300), 200)).toBe('stopped_again')
   expect(unlockProgress(snap(false, 300, 'locked', 310), 200)).toBe('stopped_again')
   // the old locked state from before the unlock does not count
   expect(unlockProgress(snap(false, 100, 'locked', 200), 200)).toBe('waiting')

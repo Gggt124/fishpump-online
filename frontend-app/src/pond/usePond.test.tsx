@@ -36,7 +36,7 @@ test('usePond unsubscribes when the pond changes', async () => {
 })
 
 test('usePond reloads alarms when dry_run_state changes', async () => {
-  const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { dry_run_state: 'monitoring' }, server: { active: true } }, NOW) } })
+  const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { dry_run_state: 'monitor' }, server: { active: true } }, NOW) } })
   const spy = vi.spyOn(tb, 'activeAlarms')
   renderHook(() => usePond('d1'), { wrapper: wrapper(tb) })
   await waitFor(() => expect(spy).toHaveBeenCalledTimes(1))

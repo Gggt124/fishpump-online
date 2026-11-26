@@ -1,6 +1,6 @@
 // Pump commands (spec 7.2, F3) and the unlock flow (spec 15).
 import { useEffect, useRef, useState } from 'react'
-import { num, str } from '@/domain/values'
+import { dryRunState, num } from '@/domain/values'
 import type { RpcResult } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import type { DeviceSnapshot } from '@/tb/live'
@@ -47,8 +47,8 @@ export function flowLimitMs(s: DeviceSnapshot): number | undefined {
 /** After the pump was started: did water start flowing, or did the guard stop it again? */
 export function unlockProgress(s: DeviceSnapshot, baseline: number): 'waiting' | 'flowing' | 'stopped_again' {
   const dry = s.telemetry.dry_run_state
-  const state = str(dry)
-  if (dry && dry.ts > baseline && (state === 'waiting' || state === 'locked')) return 'stopped_again'
+  const state = dryRunState(dry)
+  if (dry && dry.ts > baseline && (state === 'wait' || state === 'locked')) return 'stopped_again'
   const flow = s.telemetry.flow_on
   if (flow && flow.ts > baseline && flow.value === true) return 'flowing'
   return 'waiting'

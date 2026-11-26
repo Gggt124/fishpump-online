@@ -22,14 +22,15 @@ export function Gauge({ name, view }: { name: string; view: GaugeView }) {
   const [lo, hi] = range
 
   let tag: { level: TagLevel; word: string }
-  if (value === null) tag = { level: 'off', word: 'ไม่มีข้อมูล' }
+  if (value === null) tag = { level: 'off', word: view.fault ? 'เซนเซอร์ไม่ตอบ' : 'ไม่มีข้อมูล' }
   else if (view.stale) tag = { level: 'off', word: 'ค่าเก่า' }
   else if (view.level === 'warn') tag = { level: 'warn', word: value > hi ? 'สูง' : 'ต่ำ' }
   else tag = { level: 'ok', word: 'ปกติ' }
 
+  const noValue = view.fault ? 'เซนเซอร์ไม่ตอบ' : 'ยังไม่มีข้อมูล'
   const where = value === null ? '' : value > hi ? 'สูงกว่าช่วงปกติ' : value < lo ? 'ต่ำกว่าช่วงปกติ' : 'อยู่ในช่วงปกติ'
   const label = value === null
-    ? `${name} ยังไม่มีข้อมูล`
+    ? `${name} ${noValue}`
     : `${name} ${value.toFixed(1)}${spoken} ${where} ${fmt(lo, unit)} ถึง ${fmt(hi, unit)}${view.stale ? ' เป็นค่าเก่า' : ''}`
 
   const zoneStart = frac(lo, scale) * ARC
@@ -55,7 +56,7 @@ export function Gauge({ name, view }: { name: string; view: GaugeView }) {
           {value === null ? (
             <>
               <b>–</b>
-              <small>ยังไม่มีข้อมูล</small>
+              <small>{noValue}</small>
             </>
           ) : (
             <>

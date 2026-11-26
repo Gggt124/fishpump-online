@@ -36,11 +36,11 @@ const GOOD_RESET_TOKEN = 'good-reset-token'
 // Healthy board data, the same keys src/test/snapshots.ts uses (plus the few the screens read).
 const HEALTHY = {
   pt100_temp_c: 26.4, pt100_fault: false, water_temp_c: 25.9, water_ph: 7.6,
-  relay1_on: true, pump_phase: 'on', pump_countdown_sec: 760, pump_resume_sec: 0, pump_cycle_sec: 1800, pump_active_set: 1,
+  relay1_on: true, pump_phase: 'ON', pump_countdown_sec: 760, pump_resume_sec: 0, pump_cycle_sec: 1800, pump_active_set: 1,
   float_high: false,
-  dry_run_state: 'monitoring', dry_run_trips: 0, dry_run_max_retries: 3, flow_on: true,
+  dry_run_state: 'monitor', dry_run_trips: 0, dry_run_max_retries: 3, flow_on: true,
   cooling_mode_name: 'auto', cooling_on: true, cooling_fault_code: 'none', cooling_sensor_state: 'ok', cooling_duty_pct: 60,
-  wash_running: false, wash_countdown_sec: 6300, pump_power_w: 180, chiller_power_w: 620,
+  wash_running: false, wash_phase: 'OFF', wash_countdown_sec: 6300, pump_power_w: 180, chiller_power_w: 620,
 }
 const RULES = [
   { id: 1, name: 'pH ผิดช่วง', signal: 'water_ph', condition: 'outside', lo: 7.0, hi: 8.2, enabled: true },

@@ -21,27 +21,43 @@ describe('pump tile', () => {
   })
 
   test('running in the on phase counts down to the rest', () => {
-    expect(pumpTile(T({ relay1_on: true, pump_phase: 'on', pump_countdown_sec: 770 }, NOW - 10_000), NOW)).toEqual({
+    expect(pumpTile(T({ relay1_on: true, pump_phase: 'ON', pump_countdown_sec: 770 }, NOW - 10_000), NOW)).toEqual({
       level: 'ok', state: 'ทำงาน', sub: 'พักในอีก 12:40 นาที', action: 'stop',
     })
   })
 
   test('running with no timer phase', () => {
-    expect(pumpTile(T({ relay1_on: true, pump_phase: 'idle' }), NOW)).toEqual({
+    expect(pumpTile(T({ relay1_on: true, pump_phase: 'IDLE' }), NOW)).toEqual({
       level: 'ok', state: 'ทำงาน', sub: 'เปิดอยู่', action: 'stop',
     })
   })
 
   test('resting in the off phase', () => {
-    expect(pumpTile(T({ relay1_on: false, pump_phase: 'off', pump_countdown_sec: 6300 }), NOW)).toEqual({
+    expect(pumpTile(T({ relay1_on: false, pump_phase: 'OFF', pump_countdown_sec: 6300 }), NOW)).toEqual({
       level: 'idle', state: 'พัก', sub: 'เปิดในอีก 1 ชม. 45 นาที', action: 'start',
     })
   })
 
   test('stopped', () => {
-    expect(pumpTile(T({ relay1_on: false, pump_phase: 'idle' }), NOW)).toEqual({
+    expect(pumpTile(T({ relay1_on: false, pump_phase: 'IDLE' }), NOW)).toEqual({
       level: 'idle', state: 'หยุดอยู่', sub: 'แตะเพื่อเปิด', action: 'start',
     })
+  })
+
+  test('idle with a stale countdown shows no countdown', () => {
+    expect(pumpTile(T({ relay1_on: false, pump_phase: 'IDLE', pump_countdown_sec: 0 }), NOW).sub).toBe('แตะเพื่อเปิด')
+  })
+
+  test('off phase with 0 seconds left shows no countdown', () => {
+    expect(pumpTile(T({ relay1_on: false, pump_phase: 'OFF', pump_countdown_sec: 0 }), NOW).sub).toBe('รอรอบเปิด')
+  })
+
+  test('on phase with 0 seconds left shows no countdown', () => {
+    expect(pumpTile(T({ relay1_on: true, pump_phase: 'ON', pump_countdown_sec: 0 }), NOW).sub).toBe('เปิดอยู่')
+  })
+
+  test('a lowercase phase still reads the same', () => {
+    expect(pumpTile(T({ relay1_on: false, pump_phase: 'off', pump_countdown_sec: 6300 }), NOW).sub).toBe('เปิดในอีก 1 ชม. 45 นาที')
   })
 
   test('a zero resume time is not a timed stop', () => {
@@ -82,23 +98,40 @@ describe('wash tile', () => {
     })
   })
   test('resting', () => {
-    expect(washTile(T({ wash_running: false, wash_countdown_sec: 6300 }), NOW)).toEqual({
+    expect(washTile(T({ wash_running: false, wash_phase: 'OFF', wash_countdown_sec: 6300 }), NOW)).toEqual({
       level: 'idle', state: 'พัก', sub: 'รอบถัดไปในอีก 1 ชม. 45 นาที', action: 'open',
     })
+  })
+  test('idle with 0 seconds left is not a countdown', () => {
+    expect(washTile(T({ wash_running: false, wash_phase: 'IDLE', wash_countdown_sec: 0 }), NOW)).toEqual({
+      level: 'idle', state: 'พัก', sub: 'รอรอบถัดไป', action: 'open',
+    })
+  })
+  test('off with 0 seconds left is not a countdown', () => {
+    expect(washTile(T({ wash_running: false, wash_phase: 'OFF', wash_countdown_sec: 0 }), NOW).sub).toBe('รอรอบถัดไป')
   })
 })
 
 describe('guard tile', () => {
   test('monitoring with flow', () => {
-    expect(guardTile(T({ dry_run_state: 'monitoring', flow_on: true }), NOW)).toEqual({
+    expect(guardTile(T({ dry_run_state: 'monitor', flow_on: true }), NOW)).toEqual({
       level: 'ok', state: 'เฝ้าอยู่', sub: 'น้ำไหลผ่านปั๊มปกติ', action: 'open',
     })
   })
-  test('monitoring without flow', () => {
-    expect(guardTile(T({ dry_run_state: 'monitoring', flow_on: false }), NOW).sub).toBe('ยังไม่เห็นน้ำไหล')
+  test('monitor without flow while the pump is on', () => {
+    expect(guardTile(T({ dry_run_state: 'monitor', flow_on: false, relay1_on: true }), NOW).sub).toBe('ยังไม่เห็นน้ำไหล')
+  })
+  test('monitor with the pump off waits for the pump', () => {
+    expect(guardTile(T({ dry_run_state: 'monitor', flow_on: false, relay1_on: false }), NOW)).toEqual({
+      level: 'ok', state: 'เฝ้าอยู่', sub: 'รอปั๊มเปิด', action: 'open',
+    })
+  })
+  test('the old log words are not board words', () => {
+    expect(guardTile(T({ dry_run_state: 'monitoring' }), NOW).state).toBe('ไม่ทราบ')
+    expect(guardTile(T({ dry_run_state: 'waiting' }), NOW).state).toBe('ไม่ทราบ')
   })
   test('waiting', () => {
-    expect(guardTile(T({ dry_run_state: 'waiting', dry_run_wait_sec: 300, dry_run_trips: 1, dry_run_max_retries: 3 }), NOW)).toEqual({
+    expect(guardTile(T({ dry_run_state: 'wait', dry_run_wait_sec: 300, dry_run_trips: 1, dry_run_max_retries: 3 }), NOW)).toEqual({
       level: 'warn', state: 'รอลองใหม่', sub: 'อีก 5:00 นาที · ครั้งที่ 1 จาก 3', action: 'open',
     })
   })

@@ -71,7 +71,7 @@ function PondPage({ deviceId, name, ponds }: { deviceId: string; name: string; p
               onPump={(action) => (action === 'stop' ? actions.openStop() : actions.startJob('start'))}
               onOpen={(page) => navigate(`/pond/${deviceId}/${page}`)}
             />
-            <PowerCard pumpW={v.powerW.pump} chillerW={v.powerW.chiller} stale={!v.online || v.stale} />
+            <PowerCard pumpW={v.powerW.pump} chillerW={v.powerW.chiller} stale={!v.online || v.stale} fault={v.powerFault} />
             <TempChartCard deviceId={deviceId} view={v} now={live.now} />
           </>
         )}

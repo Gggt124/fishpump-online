@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { derivePond, type PondView } from '@/domain/pond'
-import { str } from '@/domain/values'
+import { dryRunState } from '@/domain/values'
 import type { DeviceSnapshot, TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { emptySnapshot } from '@/tb/live'
@@ -73,7 +73,7 @@ export function usePond(deviceId: string): PondLive {
   })
   const { refetch } = alarmsQ
 
-  const dryState = str(snapshot.telemetry.dry_run_state)
+  const dryState = dryRunState(snapshot.telemetry.dry_run_state)
   const prevDry = useRef<{ id: string; state: string | null }>({ id: deviceId, state: null })
   useEffect(() => {
     const prev = prevDry.current

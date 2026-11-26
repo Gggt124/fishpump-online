@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router'
 import { explainError } from '@/domain/errors'
 import { clockText, countdownText, durationText } from '@/domain/format'
 import { energyUsedWh, onSeconds, startOfToday, transitions } from '@/domain/today'
-import { bool, num, remainingSec, str } from '@/domain/values'
+import { bool, num, phaseOf, remainingSec } from '@/domain/values'
 import { useCommand } from '@/pond/commands'
 import { usePond } from '@/pond/usePond'
 import { useTb } from '@/tb/context'
@@ -71,7 +71,7 @@ export function PumpScreen() {
   const tile = v.pump
   const tag: { level: TagLevel; icon?: 'clock' | 'lock' } =
     tile.level === 'ok' ? { level: 'ok' } : tile.level === 'bad' ? { level: 'bad', icon: 'lock' } : tile.level === 'off' ? { level: 'off' } : { level: 'off', icon: 'clock' }
-  const phase = str(t.pump_phase)
+  const phase = phaseOf(t.pump_phase)
   const left = remainingSec(t.pump_countdown_sec, live.now)
   const cycle = num(t.pump_cycle_sec)
   const showRing = v.online && (phase === 'on' || phase === 'off') && left !== null

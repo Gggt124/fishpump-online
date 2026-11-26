@@ -7,7 +7,7 @@ import { setReducedMotion } from '@/test/setup'
 
 const NOW = Date.now()
 const healthy = (extra: Record<string, unknown> = {}) =>
-  makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, dry_run_state: 'monitoring', ...extra }, server: { active: true } }, NOW)
+  makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, dry_run_state: 'monitor', ...extra }, server: { active: true } }, NOW)
 
 const critical: TbAlarm = { id: 'a', type: 'rule_6', severity: 'CRITICAL', acknowledged: false, startTs: NOW, name: 'ปั๊มน้ำไม่ทำงานตามคำสั่ง', ruleId: 6 }
 

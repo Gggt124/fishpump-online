@@ -14,8 +14,8 @@ const CFG_PROTECTION = {
 
 const HEALTHY = {
   pt100_temp_c: 26.4, pt100_fault: false, water_temp_c: 25.9, water_ph: 7.6,
-  relay1_on: true, pump_phase: 'on', pump_countdown_sec: 760, pump_resume_sec: 0,
-  dry_run_state: 'monitoring', dry_run_trips: 0, dry_run_max_retries: 3, flow_on: true,
+  relay1_on: true, pump_phase: 'ON', pump_countdown_sec: 760, pump_resume_sec: 0,
+  dry_run_state: 'monitor', dry_run_trips: 0, dry_run_max_retries: 3, flow_on: true,
   cooling_mode_name: 'auto', cooling_on: true, cooling_fault_code: 'none',
   wash_running: false, wash_countdown_sec: 6300, pump_power_w: 180, chiller_power_w: 620,
 }
@@ -30,7 +30,7 @@ export function okSnapshot(now: number, extra: Record<string, unknown> = {}) {
 
 /** ข2: dry-run guard locked the pump after 3 tries */
 export function lockedSnapshot(now: number) {
-  return okSnapshot(now, { dry_run_state: 'locked', dry_run_trips: 3, relay1_on: false, pump_phase: 'idle', flow_on: false, pt100_temp_c: 29.3, water_ph: 7.4 })
+  return okSnapshot(now, { dry_run_state: 'locked', dry_run_trips: 3, relay1_on: false, pump_phase: 'IDLE', flow_on: false, pt100_temp_c: 29.3, water_ph: 7.4 })
 }
 
 /** ข3: the board went away 14 minutes ago */

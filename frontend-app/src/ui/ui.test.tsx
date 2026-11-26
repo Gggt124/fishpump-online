@@ -13,7 +13,7 @@ import { Tag } from './Tag'
 import { Ticker } from './Ticker'
 import { Tile } from './Tile'
 
-const temp: GaugeView = { value: 26.4, ts: 1, unit: '°C', range: [24, 28], rangeSet: true, scale: [20, 32], level: 'ok', stale: false }
+const temp: GaugeView = { value: 26.4, ts: 1, unit: '°C', range: [24, 28], rangeSet: true, scale: [20, 32], level: 'ok', stale: false, fault: false }
 
 test.each([
   ['ok', 'ปกติ'],
@@ -41,7 +41,7 @@ test('Gauge above the range says so with a warning tag', () => {
 })
 
 test('Gauge for pH uses one decimal and no degree sign', () => {
-  render(<Gauge name="ค่า pH" view={{ value: 7.64, ts: 1, unit: 'pH', range: [7, 8.2], rangeSet: true, scale: [6, 9], level: 'ok', stale: false }} />)
+  render(<Gauge name="ค่า pH" view={{ value: 7.64, ts: 1, unit: 'pH', range: [7, 8.2], rangeSet: true, scale: [6, 9], level: 'ok', stale: false, fault: false }} />)
   expect(screen.getByRole('img', { name: 'ค่า pH 7.6 อยู่ในช่วงปกติ 7.0 ถึง 8.2' })).toBeInTheDocument()
   expect(screen.getByText('ปกติ 7.0–8.2')).toBeInTheDocument()
 })
@@ -56,6 +56,19 @@ test('Gauge with no value says "ยังไม่มีข้อมูล" and 
   expect(screen.getByRole('img', { name: 'อุณหภูมิน้ำ ยังไม่มีข้อมูล' })).toBeInTheDocument()
   expect(container.textContent).not.toMatch(/\b0(\.0)?\b/)
   expect(container.textContent).toContain('ยังไม่มีข้อมูล')
+})
+
+test('Gauge with a sensor that does not answer says so instead of "ยังไม่มีข้อมูล"', () => {
+  const { container } = render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, value: null, ts: null, level: 'none', stale: true, fault: true }} />)
+  expect(screen.getByRole('img', { name: 'อุณหภูมิน้ำ เซนเซอร์ไม่ตอบ' })).toBeInTheDocument()
+  expect(container.textContent).toContain('เซนเซอร์ไม่ตอบ')
+  expect(container.textContent).not.toContain('ยังไม่มีข้อมูล')
+})
+
+test('PowerCard says the meter does not answer where watts would be', () => {
+  render(<PowerCard pumpW={null} chillerW={null} stale={false} fault={{ pump: true, chiller: false }} />)
+  expect(screen.getByText('มิเตอร์ไม่ตอบ')).toBeInTheDocument()
+  expect(screen.getAllByText('–').length).toBeGreaterThanOrEqual(1)
 })
 
 test('a stale Gauge carries the old-value tag', () => {

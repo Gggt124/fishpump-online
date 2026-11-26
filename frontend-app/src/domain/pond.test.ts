@@ -11,8 +11,8 @@ const RULES = [
 
 const HEALTHY = {
   pt100_temp_c: 26.4, pt100_fault: false, water_temp_c: 25.9, water_ph: 7.6,
-  relay1_on: true, pump_phase: 'on', pump_countdown_sec: 760,
-  dry_run_state: 'monitoring', dry_run_trips: 0, dry_run_max_retries: 3, flow_on: true,
+  relay1_on: true, pump_phase: 'ON', pump_countdown_sec: 760,
+  dry_run_state: 'monitor', dry_run_trips: 0, dry_run_max_retries: 3, flow_on: true,
   cooling_mode_name: 'auto', cooling_on: true, cooling_fault_code: 'none',
   wash_running: false, wash_countdown_sec: 6300, pump_power_w: 180, chiller_power_w: 620,
 }
@@ -89,7 +89,7 @@ test('an info alarm changes nothing', () => {
 })
 
 test('dry run waiting is warn', () => {
-  const v = derivePond(snap({ dry_run_state: 'waiting' }), [], NOW)
+  const v = derivePond(snap({ dry_run_state: 'wait' }), [], NOW)
   expect(v).toMatchObject({ level: 'warn', detail: 'ปั๊มน้ำรอลองใหม่ หลังน้ำไม่ไหล' })
 })
 
@@ -205,6 +205,59 @@ test('a missing pH next to other data is not ok', () => {
   expect(derivePond(s, [], NOW).detail).toBe('ยังไม่มีค่า pH')
 })
 
+describe('a sensor that does not answer', () => {
+  const noWater = () => {
+    const s = snap({ pt100_fault: true, water_sensor_fault: true })
+    delete s.telemetry.pt100_temp_c
+    delete s.telemetry.water_temp_c
+    delete s.telemetry.water_ph
+    return s
+  }
+  test('the temperature says the sensor is not answering, not that data is missing', () => {
+    const v = derivePond(noWater(), [], NOW)
+    expect(v).toMatchObject({ level: 'warn', title: 'ต้องดู', detail: 'เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อช่าง' })
+    expect(v.temp).toMatchObject({ value: null, fault: true })
+    expect(v.ph).toMatchObject({ value: null, fault: true })
+  })
+  test('the pH reason follows when the temperature is fine', () => {
+    const s = snap({ water_sensor_fault: true })
+    delete s.telemetry.water_ph
+    const v = derivePond(s, [], NOW)
+    expect(v.detail).toBe('เซนเซอร์ pH ไม่ตอบ ติดต่อช่าง')
+    expect(v.ph.fault).toBe(true)
+    expect(v.temp.fault).toBe(false)
+  })
+  test('the temperature gauge uses water_sensor_fault when it shows water_temp_c', () => {
+    const s = snap({ pt100_fault: false, water_sensor_fault: true })
+    delete s.telemetry.pt100_temp_c
+    delete s.telemetry.water_temp_c
+    expect(derivePond(s, [], NOW).temp.fault).toBe(true)
+  })
+  test('the temperature gauge shows water_temp_c without a PT100 value, so pt100_fault alone is not its fault', () => {
+    const s = snap({ pt100_fault: true, water_sensor_fault: false })
+    delete s.telemetry.pt100_temp_c
+    delete s.telemetry.water_temp_c
+    expect(derivePond(s, [], NOW).temp.fault).toBe(false)
+  })
+  test('a fault flag with a value still shown is not a fault view', () => {
+    expect(derivePond(snap({ water_sensor_fault: true }), [], NOW).ph.fault).toBe(false)
+  })
+  test('without a fault flag a missing value keeps the old wording', () => {
+    const s = snap({ water_sensor_fault: false })
+    delete s.telemetry.water_ph
+    expect(derivePond(s, [], NOW).detail).toBe('ยังไม่มีค่า pH')
+  })
+  test('the meters say when they do not answer', () => {
+    const s = snap({ pump_meter_fault: true, chiller_meter_fault: false })
+    delete s.telemetry.pump_power_w
+    delete s.telemetry.chiller_power_w
+    expect(derivePond(s, [], NOW).powerFault).toEqual({ pump: true, chiller: false })
+  })
+  test('a meter that answers is not a fault even if the flag lingers', () => {
+    expect(derivePond(snap({ pump_meter_fault: true }), [], NOW).powerFault.pump).toBe(false)
+  })
+})
+
 describe('the phone lost its live link (fresh values, socket down)', () => {
   test('never says the fish are safe: it does not know the state now', () => {
     const v = derivePond(snap(), [], NOW, { linkUp: false, linkLost: true })
@@ -224,7 +277,7 @@ describe('the phone lost its live link (fresh values, socket down)', () => {
 describe('the dry-run alarm after an unlock', () => {
   const dryAlarm = { id: 'a1', type: 'rule_65001', severity: 'CRITICAL', name: 'ปั๊มเดินแห้ง', startTs: NOW - 60_000, acknowledged: false, cleared: false } as unknown as TbAlarm
   test('a board that says monitoring is not in danger even if the old alarm is still listed', () => {
-    const v = derivePond(snap({ dry_run_state: 'monitoring' }), [dryAlarm], NOW)
+    const v = derivePond(snap({ dry_run_state: 'monitor' }), [dryAlarm], NOW)
     expect(v.level).not.toBe('bad')
     expect(v.dangerAlarm).toBeNull()
     expect(v.title).toBe('ปลาปลอดภัย')

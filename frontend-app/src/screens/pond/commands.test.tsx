@@ -100,7 +100,7 @@ test('"ไม่หยุด" closes the sheet and sends nothing', async () => {
   expect(tb.rpcCalls).toHaveLength(0)
 })
 
-const stopped = () => okSnapshot(NOW, { relay1_on: false, pump_phase: 'idle', flow_on: false })
+const stopped = () => okSnapshot(NOW, { relay1_on: false, pump_phase: 'IDLE', flow_on: false })
 
 test('start goes to the working screen and waits for the reply', async () => {
   setReducedMotion(true)
@@ -138,7 +138,7 @@ test('unlock runs ack then start then waits for flow', async () => {
   await waitFor(() => expect(methods(tb)).toEqual(['alarms.status', 'alarms.ack', 'pump.start']))
   expect(tb.rpcCalls[1].params).toEqual({ id: 65001 })
   expect(screen.getByText('บ่อหน้าบ้าน · ใช้เวลาไม่เกิน 25 วินาที')).toBeInTheDocument()
-  act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'monitoring', flow_on: true } }, NOW)))
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'monitor', flow_on: true } }, NOW)))
   expect(await screen.findByRole('heading', { name: 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ' })).toBeInTheDocument()
 })
 
@@ -148,7 +148,7 @@ test('unlock fails when dry_run_state returns to waiting', async () => {
   renderApp(tb, '/pond/d1')
   await userEvent.click(await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
   await waitFor(() => expect(methods(tb)).toContain('pump.start'))
-  act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'waiting', flow_on: false } }, NOW)))
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'wait', flow_on: false } }, NOW)))
   expect(await screen.findByText('น้ำยังไม่ไหล บอร์ดหยุดปั๊มเองแล้ว ตรวจท่อและกรองอีกครั้ง')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'กลับไปหน้าบ่อ' })).toBeInTheDocument()
 })
@@ -184,7 +184,7 @@ test('leaving the waiting screen and starting again sends a second start and wai
   await userEvent.click(screen.getByRole('link', { name: 'กลับ' }))
   // the board ran, then was stopped again; its flow went true and then false
   act(() => tb.push('d1', makeSnapshot({ telemetry: { flow_on: true, relay1_on: true } }, NOW)))
-  act(() => tb.push('d1', makeSnapshot({ telemetry: { flow_on: false, relay1_on: false, pump_phase: 'idle' } }, NOW + 1000)))
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { flow_on: false, relay1_on: false, pump_phase: 'IDLE' } }, NOW + 1000)))
   await userEvent.click(await screen.findByRole('button', { name: /^ปั๊มน้ำ หยุดอยู่/ }))
   await waitFor(() => expect(methods(tb)).toEqual(['pump.start', 'pump.start']))
   expect(screen.queryByRole('heading', { name: 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ' })).toBeNull()
