@@ -17,8 +17,9 @@ test.afterEach(async ({ page }) => {
 })
 
 const LOCKED = { dry_run_state: 'locked', dry_run_trips: 3, flow_on: false, relay1_on: false }
-const RUNNING = { dry_run_state: 'monitor', dry_run_trips: 0, flow_on: true, relay1_on: true }
-const STOPPED = { dry_run_state: 'monitor', flow_on: false, relay1_on: false, pump_phase: 'OFF', pump_countdown_sec: 0 }
+const RUNNING = { dry_run_state: 'monitor', dry_run_trips: 0, flow_on: true, relay1_on: true, pump_is_running: true, pump_phase: 'ON' }
+// a pump the owner stopped: the real board sends pump_is_running false and phase IDLE (a resting schedule keeps pump_is_running true)
+const STOPPED = { dry_run_state: 'monitor', flow_on: false, relay1_on: false, pump_is_running: false, pump_phase: 'IDLE', pump_countdown_sec: 0 }
 
 type Req = Parameters<typeof mock>[0]
 
@@ -79,7 +80,7 @@ test('P9 start: relay and flow on show success; a double tap sends one start', a
   await setPump(request, STOPPED)
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
   await signInAny(page)
-  await expect(pumpTile(page)).toContainText('พัก')
+  await expect(pumpTile(page)).toContainText('หยุดอยู่')
   await pumpTile(page).dblclick()
   await expect(page.getByText(DONE)).toBeVisible({ timeout: 10_000 })
   await page.waitForTimeout(500)
@@ -97,7 +98,7 @@ test('P10 start with no reply from the board: message, settles, nothing says it 
   await expect(page.getByText(DONE)).toHaveCount(0)
   await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
   await expect(pumpTile(page)).toBeEnabled({ timeout: 2000 })
-  await expect(pumpTile(page)).toContainText('พัก')
+  await expect(pumpTile(page)).toContainText('หยุดอยู่')
   await expect(pumpTile(page)).not.toContainText('ทำงาน')
 })
 
