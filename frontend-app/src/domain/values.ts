@@ -21,6 +21,9 @@ export const DRY_RUN_STATES = ['monitor', 'wait', 'locked', 'disabled'] as const
 export const PHASES = ['on', 'off', 'idle'] as const
 export const COOLING_MODES = ['auto', 'test_on', 'force_off'] as const
 
+export const COOLING_SENSOR_STATES = ['ok', 'fault', 'unknown'] as const
+export const COOLING_FAULT_CODES = ['none', 'read_failed', 'out_of_range', 'config_invalid'] as const
+
 export type DryRunState = (typeof DRY_RUN_STATES)[number]
 export type Phase = (typeof PHASES)[number]
 
@@ -28,6 +31,13 @@ export type Phase = (typeof PHASES)[number]
 export function dryRunState(v: TsValue | undefined): DryRunState | null {
   const s = str(v)
   return (DRY_RUN_STATES as readonly string[]).includes(s ?? '') ? (s as DryRunState) : null
+}
+
+/** cooling_mode_name as one of the board's three words, or null for anything else. */
+export type CoolingMode = (typeof COOLING_MODES)[number]
+export function coolingMode(v: TsValue | undefined): CoolingMode | null {
+  const s = str(v)
+  return (COOLING_MODES as readonly string[]).includes(s ?? '') ? (s as CoolingMode) : null
 }
 
 /** pump_phase / wash_phase (the board sends ON, OFF, IDLE) in lower case, or null. */

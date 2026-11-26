@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { explainError } from '@/domain/errors'
 import { energyUsedWh, startOfToday } from '@/domain/today'
-import { bool, num, str } from '@/domain/values'
+import { bool, coolingMode, num, str } from '@/domain/values'
 import { useCommand } from '@/pond/commands'
 import { usePond } from '@/pond/usePond'
 import { useTb } from '@/tb/context'
@@ -78,8 +78,8 @@ export function CoolingScreen() {
   const [error, setError] = useState<string | null>(null)
   const t = live.snapshot.telemetry
   const v = live.view
-  const mode = str(t.cooling_mode_name)
-  const testing = mode === 'test' || mode === 'test_on'
+  const mode = coolingMode(t.cooling_mode_name)
+  const testing = mode === 'test_on'
 
   // the board's own value wins once it agrees with what was just set
   useEffect(() => {

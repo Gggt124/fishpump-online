@@ -74,7 +74,7 @@ export function PumpScreen() {
   const phase = phaseOf(t.pump_phase)
   const left = remainingSec(t.pump_countdown_sec, live.now)
   const cycle = num(t.pump_cycle_sec)
-  const showRing = v.online && (phase === 'on' || phase === 'off') && left !== null
+  const showRing = v.online && (phase === 'on' || phase === 'off') && left !== null && left > 0
   const frac = showRing && cycle ? Math.min(1, Math.max(0, left! / cycle)) : 0
 
   const cfg = live.snapshot.client.cfg_pump?.value as Cfg | undefined

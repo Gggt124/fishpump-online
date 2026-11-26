@@ -113,7 +113,7 @@ test('a refused cooling mode says why and keeps the old choice', async () => {
 })
 
 test('cooling test mode cannot be chosen by the app', async () => {
-  const s = withConfig({ cooling_mode_name: 'test' })
+  const s = withConfig({ cooling_mode_name: 'test_on' })
   const tb = createFakeTb({ snapshots: { d1: s } })
   renderApp(tb, '/pond/d1/cooling')
   expect(await screen.findByText('ช่างกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้')).toBeInTheDocument()
@@ -160,4 +160,21 @@ test('with no relay history the run time is a dash, not 0', async () => {
   const today = await screen.findByRole('region', { name: 'วันนี้' })
   const row = within(today).getByText('เปิดรวม').closest('.kv')!
   await waitFor(() => expect(row).toHaveTextContent('เปิดรวม–'))
+})
+
+test('pump screen shows the countdown ring for the ON phase the board sends', async () => {
+  renderApp(createFakeTb({ snapshots: { d1: withConfig({ pump_phase: 'ON', pump_countdown_sec: 760, relay1_on: true }) } }), '/pond/d1/pump')
+  expect(await screen.findByText('แล้วพักตามรอบ')).toBeInTheDocument()
+})
+
+test('pump screen shows no ring and no 0:00 for the OFF phase with nothing left', async () => {
+  const { container } = renderApp(
+    createFakeTb({ snapshots: { d1: withConfig({ pump_phase: 'OFF', pump_countdown_sec: 0, relay1_on: false }) } }),
+    '/pond/d1/pump',
+  )
+  expect(await screen.findByRole('heading', { name: 'ปั๊มน้ำ' })).toBeInTheDocument()
+  expect(await screen.findByText('รอรอบเปิด')).toBeInTheDocument()
+  expect(screen.queryByText('แล้วเปิดตามรอบ')).toBeNull()
+  expect(container.querySelector('.pring svg')).toBeNull()
+  expect(container.querySelector('.pring')?.textContent).not.toContain('0:00')
 })

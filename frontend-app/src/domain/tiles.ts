@@ -1,7 +1,7 @@
 // The four device tiles on the pond page (board ข1–ข3).
 import type { TsValue } from '@/tb/live'
 import { clockText, countdownText } from './format'
-import { bool, dryRunState, num, phaseOf, remainingSec, str } from './values'
+import { bool, coolingMode, dryRunState, num, phaseOf, remainingSec, str } from './values'
 
 export interface TileView {
   level: 'ok' | 'idle' | 'warn' | 'bad' | 'off'
@@ -41,9 +41,9 @@ export function coolTile(t: Tel): TileView {
   if (fault && fault !== 'none') {
     return { level: 'warn', state: 'ระวัง', sub: 'เซนเซอร์อุณหภูมิมีปัญหา', action: 'open' }
   }
-  const mode = str(t.cooling_mode_name)
+  const mode = coolingMode(t.cooling_mode_name)
   if (mode === 'force_off') return { level: 'idle', state: 'ปิดไว้', sub: 'ไม่ทำความเย็นจนกว่าจะเปลี่ยนกลับ', action: 'open' }
-  if (mode === 'test' || mode === 'test_on') return { level: 'warn', state: 'ช่างกำลังทดสอบ', sub: 'ความเย็นอยู่ในโหมดทดสอบ', action: 'open' }
+  if (mode === 'test_on') return { level: 'warn', state: 'ช่างกำลังทดสอบ', sub: 'ความเย็นอยู่ในโหมดทดสอบ', action: 'open' }
   if (bool(t.cooling_on) === true) return { level: 'ok', state: 'ทำงาน', sub: 'อัตโนมัติ กำลังทำความเย็น', action: 'open' }
   return { level: 'idle', state: 'พัก', sub: 'อัตโนมัติ น้ำเย็นพอแล้ว', action: 'open' }
 }

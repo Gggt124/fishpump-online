@@ -77,7 +77,13 @@ describe('cooling tile', () => {
     })
   })
   test('test mode', () => {
-    expect(coolTile(T({ cooling_mode_name: 'test' }))).toMatchObject({ level: 'warn', state: 'ช่างกำลังทดสอบ' })
+    expect(coolTile(T({ cooling_mode_name: 'test_on' }))).toMatchObject({ level: 'warn', state: 'ช่างกำลังทดสอบ' })
+  })
+  test('the word test is not a board word', () => {
+    expect(coolTile(T({ cooling_mode_name: 'test', cooling_on: false }))).toMatchObject({ state: 'พัก' })
+  })
+  test('test_on is the technician test', () => {
+    expect(coolTile(T({ cooling_mode_name: 'test_on' }))).toMatchObject({ level: 'warn', state: 'ช่างกำลังทดสอบ' })
   })
   test('auto and cooling', () => {
     expect(coolTile(T({ cooling_mode_name: 'auto', cooling_on: true }))).toEqual({

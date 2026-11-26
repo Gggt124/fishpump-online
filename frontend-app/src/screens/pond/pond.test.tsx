@@ -128,3 +128,10 @@ test('numbers tick from the old value, not from 0', async () => {
   expect(Number(seen)).toBeGreaterThanOrEqual(800)
   expect(seen).not.toBe('0')
 })
+
+test('a power meter that does not answer says so where the watts would be', async () => {
+  const s = okSnapshot(NOW, { pump_power_w: null, pump_meter_fault: true, chiller_meter_fault: false })
+  renderApp(createFakeTb({ snapshots: { d1: s }, histories: history() }), '/pond/d1')
+  expect(await screen.findByText('มิเตอร์ไม่ตอบ')).toBeInTheDocument()
+  expect(screen.getAllByText('มิเตอร์ไม่ตอบ')).toHaveLength(1)
+})

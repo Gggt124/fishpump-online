@@ -87,12 +87,12 @@ function gauge(
   fallback: [number, number],
   scale: [number, number],
   now: number,
-  faultFlag: TsValue | undefined,
+  faultFlag: boolean,
 ): GaugeView {
   const value = num(v)
   const r = range ?? fallback
   const level = value === null ? 'none' : value < r[0] || value > r[1] ? 'warn' : 'ok'
-  return { value, ts: v?.ts ?? null, unit, range: r, rangeSet: range !== null, scale, level, stale: isStale(v?.ts, now), fault: value === null && bool(faultFlag) === true }
+  return { value, ts: v?.ts ?? null, unit, range: r, rangeSet: range !== null, scale, level, stale: isStale(v?.ts, now), fault: value === null && faultFlag }
 }
 
 function gaugeReason(g: GaugeView, name: 'temp' | 'ph'): string | null {
@@ -118,8 +118,8 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   const rules = rulesOf(s)
   const usePt100 = num(t.pt100_temp_c) !== null && bool(t.pt100_fault) !== true
   const tempKey = usePt100 ? 'pt100_temp_c' : 'water_temp_c'
-  const temp = gauge(t[tempKey], '°C', rangeOf(rules, tempKey), TEMP_DEFAULT, [20, 32], now, t[usePt100 ? 'pt100_fault' : 'water_sensor_fault'])
-  const ph = gauge(t.water_ph, 'pH', rangeOf(rules, 'water_ph'), PH_DEFAULT, [6, 9], now, t.water_sensor_fault)
+  const temp = gauge(t[tempKey], '°C', rangeOf(rules, tempKey), TEMP_DEFAULT, [20, 32], now, bool(t.pt100_fault) === true || bool(t.water_sensor_fault) === true)
+  const ph = gauge(t.water_ph, 'pH', rangeOf(rules, 'water_ph'), PH_DEFAULT, [6, 9], now, bool(t.water_sensor_fault) === true)
 
   const tsList = Object.values(t).map((v) => v.ts)
   const lastTs = tsList.length ? Math.max(...tsList) : null

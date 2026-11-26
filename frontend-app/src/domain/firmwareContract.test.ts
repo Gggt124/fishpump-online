@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { COOLING_MODES, DRY_RUN_STATES, PHASES } from './values'
+import { COOLING_FAULT_CODES, COOLING_MODES, COOLING_SENSOR_STATES, DRY_RUN_STATES, PHASES } from './values'
 
 // (not `new URL(.., import.meta.url)`: Vite would try to bundle that as an asset)
 const here = dirname(fileURLToPath(import.meta.url))
@@ -37,4 +37,15 @@ test('pump_phase and wash_phase words are the ones dapi_pump.c sends (the app re
 
 test('cooling_mode_name words are the ones app_main.c sends', () => {
   expect(sorted(returnedWords(firmware('main/app_main.c'), 'cooling_mode_name'))).toEqual(sorted(COOLING_MODES))
+})
+
+// cooling_sensor_state and cooling_fault_code are uplinked from dapi_cooling.c (app_main.c has log-only copies of the same words)
+test('cooling_sensor_state words are the ones dapi_cooling.c sends', () => {
+  expect(sorted(returnedWords(firmware('main/dapi_cooling.c'), 'api_cooling_sensor_state_name'))).toEqual(sorted(COOLING_SENSOR_STATES))
+  expect(sorted(returnedWords(firmware('main/app_main.c'), 'cooling_sensor_state_name'))).toEqual(sorted(COOLING_SENSOR_STATES))
+})
+
+test('cooling_fault_code words are the ones dapi_cooling.c sends', () => {
+  expect(sorted(returnedWords(firmware('main/dapi_cooling.c'), 'api_cooling_fault_code_name'))).toEqual(sorted(COOLING_FAULT_CODES))
+  expect(sorted(returnedWords(firmware('main/app_main.c'), 'cooling_fault_name'))).toEqual(sorted(COOLING_FAULT_CODES))
 })

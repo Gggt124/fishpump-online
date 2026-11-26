@@ -1,5 +1,5 @@
 import type { TsValue } from '@/tb/live'
-import { dryRunState, phaseOf } from './values'
+import { coolingMode, dryRunState, phaseOf } from './values'
 
 const v = (value: unknown): TsValue => ({ ts: 1, value }) as TsValue
 
@@ -25,4 +25,12 @@ test.each([['ON', 'on'], ['OFF', 'off'], ['IDLE', 'idle'], ['on', 'on'], ['Off',
 test.each(['', 'RUN', 3, null])('phaseOf does not know %j', (w) => {
   expect(phaseOf(v(w))).toBeNull()
   expect(phaseOf(undefined)).toBeNull()
+})
+
+test.each(['auto', 'test_on', 'force_off'] as const)('coolingMode reads the board word %s', (w) => {
+  expect(coolingMode(v(w))).toBe(w)
+})
+
+test.each(['test', 'AUTO', '', 4])('coolingMode does not know %j', (w) => {
+  expect(coolingMode(v(w))).toBeNull()
 })

@@ -233,11 +233,13 @@ describe('a sensor that does not answer', () => {
     delete s.telemetry.water_temp_c
     expect(derivePond(s, [], NOW).temp.fault).toBe(true)
   })
-  test('the temperature gauge shows water_temp_c without a PT100 value, so pt100_fault alone is not its fault', () => {
+  test('a dead PT100 with no water sensor value is a sensor fault too', () => {
     const s = snap({ pt100_fault: true, water_sensor_fault: false })
     delete s.telemetry.pt100_temp_c
     delete s.telemetry.water_temp_c
-    expect(derivePond(s, [], NOW).temp.fault).toBe(false)
+    const v = derivePond(s, [], NOW)
+    expect(v.temp.fault).toBe(true)
+    expect(v.detail).toBe('เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อช่าง')
   })
   test('a fault flag with a value still shown is not a fault view', () => {
     expect(derivePond(snap({ water_sensor_fault: true }), [], NOW).ph.fault).toBe(false)
