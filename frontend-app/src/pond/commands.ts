@@ -45,11 +45,18 @@ export function flowLimitMs(s: DeviceSnapshot): number | undefined {
   return sec === null ? undefined : (sec + 60) * 1000
 }
 
+/** Has the pump been seen on (relay on, or phase ON) since the baseline? Only then can a rest mean "ran, then rested". */
+export function sawPumpOn(s: DeviceSnapshot, baseline: number): boolean {
+  const relay = s.telemetry.relay1_on
+  const phase = s.telemetry.pump_phase
+  return (!!relay && relay.ts > baseline && relay.value === true) || (!!phase && phase.ts > baseline && phaseOf(phase) === 'on')
+}
+
 /**
  * After the pump was started: did water start flowing, did the guard stop it again, or did the board's own
- * timer rest the pump (relay off, phase OFF, guard still watching) before water or a trip was seen?
+ * timer rest the pump (seen on first, then relay off, phase OFF, guard not tripped) before water or a trip was seen?
  */
-export function unlockProgress(s: DeviceSnapshot, baseline: number): 'waiting' | 'flowing' | 'stopped_again' | 'rested_no_flow' {
+export function unlockProgress(s: DeviceSnapshot, baseline: number, sawOn = false): 'waiting' | 'flowing' | 'stopped_again' | 'rested_no_flow' {
   const dry = s.telemetry.dry_run_state
   const state = dryRunState(dry)
   if (dry && dry.ts > baseline && (state === 'wait' || state === 'locked')) return 'stopped_again'
@@ -58,9 +65,10 @@ export function unlockProgress(s: DeviceSnapshot, baseline: number): 'waiting' |
   const relay = s.telemetry.relay1_on
   const phase = s.telemetry.pump_phase
   if (
+    sawOn &&
     relay && relay.ts > baseline && relay.value === false &&
     phase && phase.ts > baseline && phaseOf(phase) === 'off' &&
-    state === 'monitor'
+    (state === 'monitor' || state === 'disabled')
   ) return 'rested_no_flow'
   return 'waiting'
 }

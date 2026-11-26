@@ -2,8 +2,8 @@
 // border beam while it runs. Shows only what the board answered.
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
-import { flowLimitSec, unlockProgress } from '@/pond/commands'
-import { jobKey, settleFlow, useJob, type JobKind, type StepId } from '@/pond/jobs'
+import { flowLimitSec, sawPumpOn, unlockProgress } from '@/pond/commands'
+import { jobKey, markSawOn, settleFlow, useJob, type JobKind, type StepId } from '@/pond/jobs'
 import { usePond } from '@/pond/usePond'
 import { usePonds } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
@@ -30,7 +30,10 @@ export function WorkingScreen() {
 
   useEffect(() => {
     if (!j || j.phase !== 'waiting_flow') return
-    const p = unlockProgress(live.snapshot, j.baseline)
+    // a rest only counts once the pump was seen on after the command (the ack alone can flip locked to monitor)
+    const sawOn = j.sawOn === true || sawPumpOn(live.snapshot, j.baseline)
+    if (sawOn && !j.sawOn) markSawOn(key, j.id)
+    const p = unlockProgress(live.snapshot, j.baseline, sawOn)
     if (p !== 'waiting') settleFlow(key, p)
   }, [j, live.snapshot, key])
 

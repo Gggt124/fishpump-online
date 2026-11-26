@@ -22,6 +22,8 @@ export interface Job {
   error: string | null
   /** set when the job ended well but without water: the board's own timer rested the pump first */
   note?: 'rested_no_flow'
+  /** the pump was seen on (relay on or phase ON) after the baseline; a rest only counts after this */
+  sawOn?: boolean
   /** newest flow / dry-run value time before the job (see baselineOf) */
   baseline: number
 }
@@ -113,6 +115,13 @@ export function settleFlow(key: string, outcome: 'flowing' | 'stopped_again' | '
   } else {
     fail(key, cur.id, 'flow', 'ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ')
   }
+}
+
+/** The flow check saw the pump on after the baseline. */
+export function markSawOn(key: string, id: number) {
+  const cur = jobs.get(key)
+  if (!cur || cur.id !== id || cur.sawOn) return
+  patch(key, id, { sawOn: true })
 }
 
 export function getJob(key: string): Job | undefined {

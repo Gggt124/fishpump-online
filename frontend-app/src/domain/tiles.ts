@@ -21,6 +21,12 @@ export function pumpTile(t: Tel, now: number): TileView {
   }
   const resume = num(t.pump_resume_sec)
   if (resume !== null && resume > 0) {
+    // the board refuses a start while the guard waits, so no start is offered then
+    if (dryRunState(t.dry_run_state) === 'wait') {
+      const wait = remainingSec(t.dry_run_wait_sec, now)
+      const sub = wait !== null && wait > 0 ? `รอลองใหม่ถึง ${clockText(now + wait * 1000)}` : 'บอร์ดจะลองเปิดเองอีกครั้ง'
+      return { level: 'warn', state: 'หยุดชั่วคราว', sub, action: 'open' }
+    }
     return { level: 'idle', state: 'หยุดชั่วคราว', sub: `เปิดเองเวลา ${clockText(t.pump_resume_sec.ts + resume * 1000)}`, action: 'start' }
   }
   const phase = phaseOf(t.pump_phase)

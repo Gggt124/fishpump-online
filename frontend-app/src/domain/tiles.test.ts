@@ -20,6 +20,21 @@ describe('pump tile', () => {
     })
   })
 
+  test('a timed stop that meets a dry-run wait never offers start', () => {
+    // wait 600 s at 14:50 -> 5 min left at 14:55 -> 15:00
+    const at = new Date(2026, 10, 25, 14, 50).getTime()
+    const now = new Date(2026, 10, 25, 14, 55).getTime()
+    expect(pumpTile(T({ pump_resume_sec: 1800, relay1_on: false, dry_run_state: 'wait', dry_run_wait_sec: 600 }, at), now)).toEqual({
+      level: 'warn', state: 'หยุดชั่วคราว', sub: 'รอลองใหม่ถึง 15:00 น.', action: 'open',
+    })
+  })
+
+  test('a timed stop in a dry-run wait with no wait time left still never offers start', () => {
+    const t = pumpTile(T({ pump_resume_sec: 1800, relay1_on: false, dry_run_state: 'wait', dry_run_wait_sec: 0 }), NOW)
+    expect(t.action).toBe('open')
+    expect(t.level).toBe('warn')
+  })
+
   test('running in the on phase counts down to the rest', () => {
     expect(pumpTile(T({ relay1_on: true, pump_phase: 'ON', pump_countdown_sec: 770 }, NOW - 10_000), NOW)).toEqual({
       level: 'ok', state: 'ทำงาน', sub: 'พักในอีก 12:40 นาที', action: 'stop',

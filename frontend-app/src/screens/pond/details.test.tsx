@@ -196,3 +196,12 @@ test('pump screen offers the stop button during a dry-run wait', async () => {
   expect(await screen.findByRole('button', { name: 'หยุดปั๊มน้ำ' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'เปิดปั๊มน้ำ' })).toBeNull()
 })
+
+test('pump screen has no start button during a dry-run wait with a timed stop, and says when the board retries', async () => {
+  renderApp(
+    createFakeTb({ snapshots: { d1: withConfig({ relay1_on: false, pump_phase: 'IDLE', pump_resume_sec: 1500, dry_run_state: 'wait', dry_run_wait_sec: 300 }) } }),
+    '/pond/d1/pump',
+  )
+  expect(await screen.findByText(/^รอลองใหม่ถึง /)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'เปิดปั๊มน้ำ' })).toBeNull()
+})

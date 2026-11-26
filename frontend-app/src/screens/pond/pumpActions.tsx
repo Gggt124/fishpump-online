@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { clockText } from '@/domain/format'
-import { num } from '@/domain/values'
+import { dryRunState, num } from '@/domain/values'
 import { baselineOf, flowLimitMs } from '@/pond/commands'
 import { runJob, type JobKind } from '@/pond/jobs'
 import type { PondLive } from '@/pond/usePond'
@@ -21,7 +21,11 @@ export function usePumpActions(deviceId: string, live: PondLive) {
     return () => clearTimeout(t)
   }, [toast])
 
+  // the board refuses pump.start while the guard waits (and drops the timed-stop resume first), so never send it then
+  const waiting = dryRunState(live.snapshot.telemetry.dry_run_state) === 'wait'
+
   const startJob = (kind: JobKind) => {
+    if (waiting) return
     runJob((m, p) => tb.rpc(deviceId, m, p), deviceId, kind, baselineOf(live.snapshot), flowLimitMs(live.snapshot))
     navigate(`/pond/${deviceId}/working/${kind}`)
   }
@@ -38,7 +42,7 @@ export function usePumpActions(deviceId: string, live: PondLive) {
         />
       )}
       {toast && (
-        <Toast action={{ label: 'เปิดเลย', onPress: () => { setToast(null); startJob('start') } }}>{toast}</Toast>
+        <Toast action={waiting ? undefined : { label: 'เปิดเลย', onPress: () => { setToast(null); startJob('start') } }}>{toast}</Toast>
       )}
     </>
   )

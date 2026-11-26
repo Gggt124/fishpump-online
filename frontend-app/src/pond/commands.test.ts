@@ -1,5 +1,5 @@
 import { makeSnapshot } from '@/test/fakeTb'
-import { baselineOf, findDryRunAlarmId, stopRequest, unlockProgress } from './commands'
+import { baselineOf, findDryRunAlarmId, sawPumpOn, stopRequest, unlockProgress } from './commands'
 
 test('stopRequest uses pump.control with resume_after_min on contract 2', () => {
   expect(stopRequest(30, 2)).toEqual({ method: 'pump.control', params: { system: 'water', action: 'stop', resume_after_min: 30 } })
@@ -63,35 +63,35 @@ describe('unlockProgress when the board rests on its own timer', () => {
   }
 
   test('the real bench sequence ends as rested_no_flow at t+20', () => {
-    expect(unlockProgress(rest(), 200)).toBe('rested_no_flow')
+    expect(unlockProgress(rest(), 200, true)).toBe('rested_no_flow')
   })
 
   test('a lowercase phase word counts the same', () => {
-    expect(unlockProgress(rest({ pump_phase: 'off' }), 200)).toBe('rested_no_flow')
+    expect(unlockProgress(rest({ pump_phase: 'off' }), 200, true)).toBe('rested_no_flow')
   })
 
   test('flow wins over rest', () => {
-    expect(unlockProgress(rest({ flow_on: true }), 200)).toBe('flowing')
+    expect(unlockProgress(rest({ flow_on: true }), 200, true)).toBe('flowing')
   })
 
   test('a trip wins over rest', () => {
-    expect(unlockProgress(rest({ dry_run_state: 'wait' }), 200)).toBe('stopped_again')
+    expect(unlockProgress(rest({ dry_run_state: 'wait' }), 200, true)).toBe('stopped_again')
   })
 
   test('a relay-off sample older than the baseline stays waiting', () => {
     const s = rest()
     s.telemetry.relay1_on = { ts: 150, value: false }
-    expect(unlockProgress(s, 200)).toBe('waiting')
+    expect(unlockProgress(s, 200, true)).toBe('waiting')
   })
 
   test('a phase sample older than the baseline stays waiting', () => {
     const s = rest()
     s.telemetry.pump_phase = { ts: 150, value: 'OFF' }
-    expect(unlockProgress(s, 200)).toBe('waiting')
+    expect(unlockProgress(s, 200, true)).toBe('waiting')
   })
 
   test('the relay still on is not a rest', () => {
-    expect(unlockProgress(rest({ relay1_on: true, pump_phase: 'ON' }), 200)).toBe('waiting')
+    expect(unlockProgress(rest({ relay1_on: true, pump_phase: 'ON' }), 200, true)).toBe('waiting')
   })
 })
 
@@ -100,7 +100,7 @@ test('a monitor word older than the baseline still counts as rested, since the g
   s.telemetry.dry_run_state = { ts: 200, value: 'monitor' }
   s.telemetry.relay1_on = { ts: 300, value: false }
   s.telemetry.pump_phase = { ts: 300, value: 'OFF' }
-  expect(unlockProgress(s, 200)).toBe('rested_no_flow')
+  expect(unlockProgress(s, 200, true)).toBe('rested_no_flow')
 })
 
 test('a relay-off and phase-OFF sample from before the command never ends a job as rested', () => {
@@ -112,4 +112,45 @@ test('a relay-off and phase-OFF sample from before the command never ends a job 
   const baseline = baselineOf(s)
   expect(baseline).toBe(250)
   expect(unlockProgress(s, baseline)).toBe('waiting')
+})
+
+describe('a rest only counts after the pump was seen on', () => {
+  const sample = (over: Record<string, [number, unknown]>) => {
+    const s = makeSnapshot({ telemetry: {} }, 0)
+    for (const [k, [ts, value]] of Object.entries(over)) s.telemetry[k] = { ts, value } as never
+    return s
+  }
+  const restOnly = sample({ relay1_on: [300, false], pump_phase: [300, 'OFF'], dry_run_state: [300, 'monitor'] })
+
+  test('rest samples newer than the baseline with no ON seen stay waiting', () => {
+    expect(unlockProgress(restOnly, 200, false)).toBe('waiting')
+    expect(unlockProgress(restOnly, 200)).toBe('waiting')
+  })
+
+  test('ON seen, then OFF, is rested_no_flow', () => {
+    expect(sawPumpOn(sample({ relay1_on: [250, true], pump_phase: [250, 'ON'] }), 200)).toBe(true)
+    expect(unlockProgress(restOnly, 200, true)).toBe('rested_no_flow')
+  })
+
+  test('the phase word alone counts as ON, in any case, and the relay alone counts too', () => {
+    expect(sawPumpOn(sample({ pump_phase: [250, 'on'] }), 200)).toBe(true)
+    expect(sawPumpOn(sample({ relay1_on: [250, true] }), 200)).toBe(true)
+  })
+
+  test('an ON older than the baseline is not seen', () => {
+    expect(sawPumpOn(sample({ relay1_on: [150, true], pump_phase: [150, 'ON'] }), 200)).toBe(false)
+    expect(sawPumpOn(sample({ pump_phase: [250, 'OFF'], relay1_on: [250, false] }), 200)).toBe(false)
+  })
+
+  test('relay and phase times that differ and arrive out of order still settle only when both are off and newer', () => {
+    const phaseFirst = sample({ pump_phase: [320, 'OFF'], relay1_on: [250, true], dry_run_state: [300, 'monitor'] })
+    expect(unlockProgress(phaseFirst, 200, true)).toBe('waiting')
+    const relayLater = sample({ pump_phase: [320, 'OFF'], relay1_on: [330, false], dry_run_state: [300, 'monitor'] })
+    expect(unlockProgress(relayLater, 200, true)).toBe('rested_no_flow')
+  })
+
+  test('a board with protection off also rests without flow', () => {
+    const s = sample({ relay1_on: [300, false], pump_phase: [300, 'OFF'], dry_run_state: [300, 'disabled'] })
+    expect(unlockProgress(s, 200, true)).toBe('rested_no_flow')
+  })
 })
