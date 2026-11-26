@@ -70,3 +70,43 @@ test('usePond says the state is not known once the live link has been down for 1
     vi.useRealTimers()
   }
 })
+
+test('usePond says the state is not known when the socket never connects within 10 s', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.6, water_temp_c: 26 }, server: { active: true } }, Date.now()) } })
+    tb.subscribe = () => () => {} // the socket never connects
+    const { result } = renderHook(() => usePond('d1'), { wrapper: wrapper(tb) })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.linkUp).toBe(false)
+    await act(async () => { vi.advanceTimersByTime(5000) })
+    expect(result.current.view.title).toBe('ปลาปลอดภัย')
+    await act(async () => { vi.advanceTimersByTime(6000) })
+    expect(result.current.view.title).toBe('ค่าเก่า ยังไม่รู้สถานะตอนนี้')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('usePond: a link that comes up within 10 s of mount cancels the timer', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.6, water_temp_c: 26 }, server: { active: true } }, Date.now()) } })
+    const subscribe = tb.subscribe.bind(tb)
+    let connect: () => void = () => {}
+    tb.subscribe = (id, onS, onL) => {
+      const stop = subscribe(id, () => {}, () => {})
+      connect = () => onL?.(true)
+      void onS
+      return stop
+    }
+    const { result } = renderHook(() => usePond('d1'), { wrapper: wrapper(tb) })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { vi.advanceTimersByTime(5000) })
+    act(() => connect())
+    await act(async () => { vi.advanceTimersByTime(8000) })
+    expect(result.current.view.title).toBe('ปลาปลอดภัย')
+  } finally {
+    vi.useRealTimers()
+  }
+})

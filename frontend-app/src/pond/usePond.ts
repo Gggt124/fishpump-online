@@ -29,14 +29,12 @@ export function usePond(deviceId: string): PondLive {
   const [linkUp, setLinkUp] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [linkLost, setLinkLost] = useState(false)
-  const wasUp = useRef(false)
 
   useEffect(() => {
     let live = true
     setSnap(null)
     setLinkUp(false)
     setLinkLost(false)
-    wasUp.current = false
     const stop = tb.subscribe(deviceId, (s) => setSnap({ id: deviceId, s }), setLinkUp)
     // the REST read fills the page at once, and keeps it filled if the socket cannot connect
     void tb.snapshot(deviceId).then(
@@ -51,14 +49,12 @@ export function usePond(deviceId: string): PondLive {
     }
   }, [tb, deviceId])
 
-  // a link that was up and has been down for 10 s: the page stops saying it is live
+  // a link that is not up for 10 s (lost, or never came up): the page stops saying it is live
   useEffect(() => {
     if (linkUp) {
-      wasUp.current = true
       setLinkLost(false)
       return
     }
-    if (!wasUp.current) return
     const t = setTimeout(() => setLinkLost(true), LINK_LOST_AFTER_MS)
     return () => clearTimeout(t)
   }, [linkUp, deviceId])
