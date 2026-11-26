@@ -102,3 +102,14 @@ test('a monitor word older than the baseline still counts as rested, since the g
   s.telemetry.pump_phase = { ts: 300, value: 'OFF' }
   expect(unlockProgress(s, 200)).toBe('rested_no_flow')
 })
+
+test('a relay-off and phase-OFF sample from before the command never ends a job as rested', () => {
+  const s = makeSnapshot({ telemetry: {} }, 0)
+  s.telemetry.flow_on = { ts: 100, value: false }
+  s.telemetry.dry_run_state = { ts: 100, value: 'monitor' }
+  s.telemetry.relay1_on = { ts: 250, value: false }
+  s.telemetry.pump_phase = { ts: 250, value: 'OFF' }
+  const baseline = baselineOf(s)
+  expect(baseline).toBe(250)
+  expect(unlockProgress(s, baseline)).toBe('waiting')
+})

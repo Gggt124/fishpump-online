@@ -25,9 +25,10 @@ export function findDryRunAlarmId(reply: Record<string, unknown>): number | null
   return null
 }
 
-/** The newest flow / dry-run value time before a command, so later values can be told apart without trusting phone clocks. */
+/** The newest flow, dry-run, relay and phase value time before a command, so later values can be told apart without trusting phone clocks. */
 export function baselineOf(s: DeviceSnapshot): number {
-  return Math.max(s.telemetry.flow_on?.ts ?? 0, s.telemetry.dry_run_state?.ts ?? 0)
+  const t = s.telemetry
+  return Math.max(t.flow_on?.ts ?? 0, t.dry_run_state?.ts ?? 0, t.relay1_on?.ts ?? 0, t.pump_phase?.ts ?? 0)
 }
 
 /** prime_sec + dry_trip_sec of the board in seconds, or null when the board has not sent them. */
