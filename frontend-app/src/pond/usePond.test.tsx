@@ -51,3 +51,22 @@ test('usePond reports the socket link', async () => {
   act(() => tb.setLink('d1', false))
   expect(result.current.linkUp).toBe(false)
 })
+
+test('usePond says the state is not known once the live link has been down for 10 s, and recovers with the link', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.6, water_temp_c: 26 }, server: { active: true } }, Date.now()) } })
+    const { result } = renderHook(() => usePond('d1'), { wrapper: wrapper(tb) })
+    await waitFor(() => expect(result.current.linkUp).toBe(true))
+    expect(result.current.view.title).toBe('ปลาปลอดภัย')
+    act(() => tb.setLink('d1', false))
+    await act(async () => { vi.advanceTimersByTime(5000) })
+    expect(result.current.view.title).toBe('ปลาปลอดภัย')
+    await act(async () => { vi.advanceTimersByTime(6000) })
+    expect(result.current.view.title).toBe('ค่าเก่า ยังไม่รู้สถานะตอนนี้')
+    act(() => tb.setLink('d1', true))
+    expect(result.current.view.title).toBe('ปลาปลอดภัย')
+  } finally {
+    vi.useRealTimers()
+  }
+})

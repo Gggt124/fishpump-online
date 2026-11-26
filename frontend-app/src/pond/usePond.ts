@@ -6,6 +6,9 @@ import type { DeviceSnapshot, TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { emptySnapshot } from '@/tb/live'
 
+/** the socket has been down this long: values that still look fresh may no longer be true */
+const LINK_LOST_AFTER_MS = 10_000
+
 export interface PondLive {
   snapshot: DeviceSnapshot
   alarms: TbAlarm[]
@@ -25,11 +28,15 @@ export function usePond(deviceId: string): PondLive {
   const [snap, setSnap] = useState<{ id: string; s: DeviceSnapshot } | null>(null)
   const [linkUp, setLinkUp] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [linkLost, setLinkLost] = useState(false)
+  const wasUp = useRef(false)
 
   useEffect(() => {
     let live = true
     setSnap(null)
     setLinkUp(false)
+    setLinkLost(false)
+    wasUp.current = false
     const stop = tb.subscribe(deviceId, (s) => setSnap({ id: deviceId, s }), setLinkUp)
     // the REST read fills the page at once, and keeps it filled if the socket cannot connect
     void tb.snapshot(deviceId).then(
@@ -43,6 +50,18 @@ export function usePond(deviceId: string): PondLive {
       stop()
     }
   }, [tb, deviceId])
+
+  // a link that was up and has been down for 10 s: the page stops saying it is live
+  useEffect(() => {
+    if (linkUp) {
+      wasUp.current = true
+      setLinkLost(false)
+      return
+    }
+    if (!wasUp.current) return
+    const t = setTimeout(() => setLinkLost(true), LINK_LOST_AFTER_MS)
+    return () => clearTimeout(t)
+  }, [linkUp, deviceId])
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -67,7 +86,7 @@ export function usePond(deviceId: string): PondLive {
   }, [deviceId, dryState, refetch])
 
   const alarms = useMemo(() => alarmsQ.data ?? [], [alarmsQ.data])
-  const view = useMemo(() => derivePond(snapshot, alarms, now, { linkUp }), [snapshot, alarms, now, linkUp])
+  const view = useMemo(() => derivePond(snapshot, alarms, now, { linkUp, linkLost }), [snapshot, alarms, now, linkUp, linkLost])
 
   return {
     snapshot,

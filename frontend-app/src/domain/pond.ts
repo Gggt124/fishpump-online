@@ -104,8 +104,11 @@ function offlineTile(t: TileView): TileView {
   return { level: 'off', state: 'ไม่ทราบ', sub: `ล่าสุด: ${t.state}`, action: null }
 }
 
-/** opts.linkUp: false when the phone's own socket is down (the page then says the phone is the one cut off). */
-export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, opts: { linkUp?: boolean } = {}): PondView {
+/**
+ * opts.linkUp: false when the phone's own socket is down (the page then says the phone is the one cut off).
+ * opts.linkLost: the socket has been down for a while, so fresh-looking values may no longer be true.
+ */
+export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, opts: { linkUp?: boolean; linkLost?: boolean } = {}): PondView {
   const t = s.telemetry
   const rules = rulesOf(s)
   const usePt100 = num(t.pt100_temp_c) !== null && bool(t.pt100_fault) !== true
@@ -189,6 +192,13 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   ].filter((r): r is string => r !== null)
   if (reasons.length) {
     return { ...base, ...tiles, dangerAlarm, level: 'warn', title: 'ต้องดู', detail: reasons[0] }
+  }
+  if (opts.linkLost && lastTs !== null) {
+    // nothing new can arrive, so "safe" would be a guess
+    return {
+      ...base, ...tiles, dangerAlarm, level: 'warn',
+      title: 'ค่าเก่า ยังไม่รู้สถานะตอนนี้', detail: `มือถือเชื่อมต่อไม่ได้ ข้อมูลล่าสุดเมื่อ ${clockText(lastTs)}`,
+    }
   }
   return { ...base, ...tiles, dangerAlarm, level: 'ok', title: 'ปลาปลอดภัย', detail: 'ทุกค่าปกติ ไม่มีเรื่องต้องทำ' }
 }

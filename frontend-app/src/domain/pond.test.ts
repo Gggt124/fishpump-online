@@ -204,3 +204,19 @@ test('a missing pH next to other data is not ok', () => {
   delete s.telemetry.water_ph
   expect(derivePond(s, [], NOW).detail).toBe('ยังไม่มีค่า pH')
 })
+
+describe('the phone lost its live link (fresh values, socket down)', () => {
+  test('never says the fish are safe: it does not know the state now', () => {
+    const v = derivePond(snap(), [], NOW, { linkUp: false, linkLost: true })
+    expect(v.title).toBe('ค่าเก่า ยังไม่รู้สถานะตอนนี้')
+    expect(v.level).toBe('warn')
+    expect(v.detail).toContain('มือถือเชื่อมต่อไม่ได้')
+  })
+  test('with the link up it is still ok', () => {
+    expect(derivePond(snap(), [], NOW, { linkUp: true, linkLost: false }).title).toBe('ปลาปลอดภัย')
+  })
+  test('a known danger is still shown as danger', () => {
+    const v = derivePond(snap({ dry_run_state: 'locked' }), [], NOW, { linkUp: false, linkLost: true })
+    expect(v.level).toBe('bad')
+  })
+})
