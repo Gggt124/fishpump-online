@@ -79,7 +79,7 @@ export function CoolingScreen() {
   const t = live.snapshot.telemetry
   const v = live.view
   const mode = coolingMode(t.cooling_mode_name)
-  const testing = mode === 'test_on'
+  const testing = mode === 'test'
 
   // the board's own value wins once it agrees with what was just set
   useEffect(() => {

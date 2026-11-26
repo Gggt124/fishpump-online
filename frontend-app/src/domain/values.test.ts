@@ -27,10 +27,10 @@ test.each(['', 'RUN', 3, null])('phaseOf does not know %j', (w) => {
   expect(phaseOf(undefined)).toBeNull()
 })
 
-test.each(['auto', 'test_on', 'force_off'] as const)('coolingMode reads the board word %s', (w) => {
+test.each(['auto', 'test', 'force_off'] as const)('coolingMode reads the board word %s', (w) => {
   expect(coolingMode(v(w))).toBe(w)
 })
 
-test.each(['test', 'AUTO', '', 4])('coolingMode does not know %j', (w) => {
+test.each(['test_on', 'AUTO', '', 4])('coolingMode does not know %j', (w) => {
   expect(coolingMode(v(w))).toBeNull()
 })

@@ -43,7 +43,7 @@ export function coolTile(t: Tel): TileView {
   }
   const mode = coolingMode(t.cooling_mode_name)
   if (mode === 'force_off') return { level: 'idle', state: 'ปิดไว้', sub: 'ไม่ทำความเย็นจนกว่าจะเปลี่ยนกลับ', action: 'open' }
-  if (mode === 'test_on') return { level: 'warn', state: 'ช่างกำลังทดสอบ', sub: 'ความเย็นอยู่ในโหมดทดสอบ', action: 'open' }
+  if (mode === 'test') return { level: 'warn', state: 'ช่างกำลังทดสอบ', sub: 'ความเย็นอยู่ในโหมดทดสอบ', action: 'open' }
   if (bool(t.cooling_on) === true) return { level: 'ok', state: 'ทำงาน', sub: 'อัตโนมัติ กำลังทำความเย็น', action: 'open' }
   return { level: 'idle', state: 'พัก', sub: 'อัตโนมัติ น้ำเย็นพอแล้ว', action: 'open' }
 }

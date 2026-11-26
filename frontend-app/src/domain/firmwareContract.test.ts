@@ -35,8 +35,9 @@ test('pump_phase and wash_phase words are the ones dapi_pump.c sends (the app re
   expect(words.every((w) => w === w.toUpperCase())).toBe(true)
 })
 
-test('cooling_mode_name words are the ones app_main.c sends', () => {
-  expect(sorted(returnedWords(firmware('main/app_main.c'), 'cooling_mode_name'))).toEqual(sorted(COOLING_MODES))
+// cooling_mode_name is built by cooling.status in dapi_cooling.c; app_main.c cooling_mode_name() is log text only (it says test_on)
+test('cooling_mode_name words are the ones dapi_cooling.c sends', () => {
+  expect(sorted(returnedWords(firmware('main/dapi_cooling.c'), 'api_cooling_mode_name'))).toEqual(sorted(COOLING_MODES))
 })
 
 // cooling_sensor_state and cooling_fault_code are uplinked from dapi_cooling.c (app_main.c has log-only copies of the same words)

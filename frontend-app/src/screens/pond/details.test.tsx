@@ -113,7 +113,7 @@ test('a refused cooling mode says why and keeps the old choice', async () => {
 })
 
 test('cooling test mode cannot be chosen by the app', async () => {
-  const s = withConfig({ cooling_mode_name: 'test_on' })
+  const s = withConfig({ cooling_mode_name: 'test' })
   const tb = createFakeTb({ snapshots: { d1: s } })
   renderApp(tb, '/pond/d1/cooling')
   expect(await screen.findByText('ช่างกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้')).toBeInTheDocument()

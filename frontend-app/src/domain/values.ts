@@ -19,7 +19,7 @@ export function str(v: TsValue | undefined): string | null {
 /** The words the board sends (firmware api_json.c, dapi_pump.c, app_main.c). firmwareContract.test.ts keeps these in step. */
 export const DRY_RUN_STATES = ['monitor', 'wait', 'locked', 'disabled'] as const
 export const PHASES = ['on', 'off', 'idle'] as const
-export const COOLING_MODES = ['auto', 'test_on', 'force_off'] as const
+export const COOLING_MODES = ['auto', 'test', 'force_off'] as const
 
 export const COOLING_SENSOR_STATES = ['ok', 'fault', 'unknown'] as const
 export const COOLING_FAULT_CODES = ['none', 'read_failed', 'out_of_range', 'config_invalid'] as const
