@@ -147,8 +147,10 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   const staleAt = stale && lastTs !== null ? clockText(lastTs) : null
   const aged = (t: TileView): TileView => (staleAt ? { ...t, sub: `ค่าเก่า · ${staleAt}`, stale: true } : t)
   const tiles = { pump: aged(pump), cool: aged(cool), wash: aged(wash), guard: aged(guard) }
+  // the board's own dry_run_state is the truth for the dry-run danger (locked has its own card; any other state
+  // means not locked, even while ThingsBoard still lists the old alarm). Only a board without that value uses the alarm.
   const dangerAlarm =
-    alarms.find((a) => a.severity === 'CRITICAL' && !(dryRunLocked && a.type === DRY_RUN_ALARM_TYPE)) ?? null
+    alarms.find((a) => a.severity === 'CRITICAL' && !(a.type === DRY_RUN_ALARM_TYPE && str(t.dry_run_state) !== null)) ?? null
 
   if (dryRunLocked) {
     const trips = num(t.dry_run_trips)

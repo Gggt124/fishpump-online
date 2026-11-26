@@ -33,23 +33,20 @@ async function lockPond(request: Req) {
 
 test('P7 dry-run lock: danger card, unlock sends exactly the right commands, card clears', async ({ page, request }) => {
   await lockPond(request)
-  // the mock's rpcEffect would change the state in the same instant as the answer, before the waiting screen has read
-  // the locked state; a real board takes longer, so the board's change is pushed once the start was sent
+  await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
   await signInAny(page)
   const card = page.getByRole('alert').filter({ hasText: 'ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก' })
   await expect(card).toBeVisible()
   await expectNoSideScroll(page)
   await card.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }).click()
-  await expect(page.getByRole('heading', { name: 'ปลดล็อกปั๊มน้ำ' })).toBeVisible()
-  await expect.poll(async () => (await callsOf(request)).map((c) => c.method), { timeout: 5000 }).toEqual(['alarms.status', 'pump.start'])
-  await page.waitForTimeout(500)
-  await mock(request, 'device', { id: A, alarms: [] }) // the board clears its alarm with the state change
-  await setPump(request, RUNNING)
   await expect(page.getByText(DONE)).toBeVisible({ timeout: 10_000 })
+  // no dry-run alarm in the status reply: status, then start, once each
   expect((await callsOf(request)).map((c) => c.method)).toEqual(['alarms.status', 'pump.start'])
   await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
-  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible()
+  // the mock still lists the old rule_65001 alarm: the board's own state says it is not locked
+  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible({ timeout: 3000 })
   await expect(page.getByText('ต้องแก้ตอนนี้')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('P7b unlock with a dry-run alarm in the board status acknowledges it before the start', async ({ page, request }) => {

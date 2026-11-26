@@ -220,3 +220,19 @@ describe('the phone lost its live link (fresh values, socket down)', () => {
     expect(v.level).toBe('bad')
   })
 })
+
+describe('the dry-run alarm after an unlock', () => {
+  const dryAlarm = { id: 'a1', type: 'rule_65001', severity: 'CRITICAL', name: 'ปั๊มเดินแห้ง', startTs: NOW - 60_000, acknowledged: false, cleared: false } as unknown as TbAlarm
+  test('a board that says monitoring is not in danger even if the old alarm is still listed', () => {
+    const v = derivePond(snap({ dry_run_state: 'monitoring' }), [dryAlarm], NOW)
+    expect(v.level).not.toBe('bad')
+    expect(v.dangerAlarm).toBeNull()
+    expect(v.title).toBe('ปลาปลอดภัย')
+  })
+  test('an old board that sends only the alarm is still in danger', () => {
+    const t = { ...HEALTHY } as Record<string, unknown>
+    delete t.dry_run_state
+    const v = derivePond(makeSnapshot({ telemetry: t, client: { alarm_rules: RULES }, server: { active: true } }, NOW - 4000), [dryAlarm], NOW)
+    expect(v.level).toBe('bad')
+  })
+})
