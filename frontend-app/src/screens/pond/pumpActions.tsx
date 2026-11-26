@@ -43,5 +43,11 @@ export function usePumpActions(deviceId: string, live: PondLive) {
     </>
   )
 
-  return { openStop: () => setStopping(true), startJob, elements }
+  // the toast sits over the sheet's buttons, so opening the sheet again takes it away
+  const openStop = () => {
+    setToast(null)
+    setStopping(true)
+  }
+
+  return { openStop, startJob, elements }
 }

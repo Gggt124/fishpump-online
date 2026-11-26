@@ -189,3 +189,14 @@ test('leaving the waiting screen and starting again sends a second start and wai
   await waitFor(() => expect(methods(tb)).toEqual(['pump.start', 'pump.start']))
   expect(screen.queryByRole('heading', { name: 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ' })).toBeNull()
 })
+
+test('the "stopped" toast goes away when the stop sheet is opened again, so it never covers the sheet buttons', async () => {
+  const tb = createFakeTb({ snapshots: { d1: okSnapshot(NOW) } })
+  renderApp(tb, '/pond/d1')
+  const sheet = await openStopSheet()
+  await userEvent.click(within(sheet).getByRole('button', { name: 'หยุดปั๊ม 30 นาที' }))
+  expect(await screen.findByText(/^หยุดปั๊มน้ำแล้ว/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /^ปั๊มน้ำ ทำงาน/ }))
+  await screen.findByRole('dialog', { name: 'หยุดปั๊มน้ำไหม?' })
+  expect(screen.queryByText(/^หยุดปั๊มน้ำแล้ว/)).toBeNull()
+})
