@@ -85,6 +85,7 @@ export function createQueries(http: Http) {
       const res = await http.get<Record<string, Array<{ ts: number; value: unknown }>>>(
         `/api/plugins/telemetry/DEVICE/${deviceId}/values/timeseries`,
         { keys: keys.join(','), startTs, endTs, limit: 10000, orderBy: 'ASC', useStrictDataTypes: 'false' },
+        45_000, // up to 10000 points
       )
       const out: Record<string, TsValue[]> = {}
       for (const k of keys) {

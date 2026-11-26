@@ -60,7 +60,13 @@ export function createAuth(http: Http, storage: Storage): Auth {
       const pair = res.body as TokenPair | null
       if (!pair?.token || !pair.refreshToken) throw new LoginError('server')
       http.setTokens(pair.token, pair.refreshToken)
-      return loadUser()
+      try {
+        return await loadUser()
+      } catch (e) {
+        // signed in, but ThingsBoard did not answer the "who am I" call in time (or at all)
+        if (e instanceof HttpError || e instanceof AuthLostError) throw new LoginError('server')
+        throw new LoginError('network')
+      }
     }
     if (res.status === 0 || res.status === 408) throw new LoginError('network')
     if (res.status === 401) {

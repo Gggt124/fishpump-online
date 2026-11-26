@@ -196,3 +196,12 @@ test('L14 startup with the server down and a stored session shows retry, not log
   await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible({ timeout: 25_000 })
   await expect(page).toHaveURL(/\/pond\/pond-/)
 })
+
+test('L15 login where only /api/auth/user hangs ends in the network banner and a settled button', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.route('**/api/auth/user', () => {}) // never answered
+  await openLogin(page)
+  await submitLogin(page, OWNER.email, OWNER.password)
+  await expect(banner(page)).toContainText('ติดต่อเซิร์ฟเวอร์ไม่ได้', { timeout: 25_000 })
+  await expectSettled(loginButton(page))
+})

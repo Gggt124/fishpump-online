@@ -99,3 +99,16 @@ test('P6 the server drops while watching: the page stops claiming it is live, th
   await expect(gauge(page, 'อุณหภูมิน้ำ 25.5')).toBeVisible({ timeout: 45_000 })
   await expect(safeHeading(page)).toBeVisible()
 })
+
+test('P15 start-up with a stored session while the server hangs shows retry within 22 s; cleared, retry opens the pond', async ({ page, request }) => {
+  test.setTimeout(90_000)
+  await signIn(page)
+  await mock(request, 'scenario', { name: 'slow', ms: 25_000 })
+  await page.reload()
+  const retry = page.getByRole('button', { name: 'ลองอีกครั้ง' })
+  await expect(retry).toBeVisible({ timeout: 22_000 })
+  await mock(request, 'scenario', { name: 'slow', ms: 0 })
+  await retry.click()
+  await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 15_000 })
+  await expect(safeHeading(page)).toBeVisible()
+})

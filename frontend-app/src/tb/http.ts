@@ -36,7 +36,8 @@ export class AuthLostError extends Error {
 }
 
 export interface Http {
-  get<T>(path: string, query?: Record<string, string | number>): Promise<T>
+  /** rejects (network failure) when nothing answers within timeoutMs, 20 s by default; a 200 that is not JSON is an HttpError */
+  get<T>(path: string, query?: Record<string, string | number>, timeoutMs?: number): Promise<T>
   /** never throws for HTTP errors: status 0 is a network failure, 408 an app-side timeout */
   post<T>(path: string, body?: unknown, opts?: PostOptions): Promise<HttpResult<T>>
   /** the current JWT, refreshed first when it expires within 60 s; null when signed out */
@@ -45,6 +46,9 @@ export interface Http {
   clearTokens(): void
   subscribeAuthLost(cb: () => void): () => void
 }
+
+const GET_TIMEOUT_MS = 20_000
+const REFRESH_TIMEOUT_MS = 15_000
 
 function withQuery(path: string, query?: Record<string, string | number>): string {
   if (!query) return path
@@ -101,11 +105,15 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
     const refreshToken = storage.getItem(REFRESH_KEY)
     if (!refreshToken) return Promise.resolve('lost')
     refreshing = (async (): Promise<Renewal> => {
+      // a refresh nobody answers must not leave every later call waiting on it
+      const ctl = new AbortController()
+      const timer = setTimeout(() => ctl.abort(), REFRESH_TIMEOUT_MS)
       try {
         const res = await opts.fetch('/api/auth/token', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ refreshToken }),
+          signal: ctl.signal,
         })
         if (res.status === 400 || res.status === 401) return 'lost'
         if (!res.ok) return 'transient'
@@ -117,6 +125,7 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
       } catch {
         return 'transient'
       } finally {
+        clearTimeout(timer)
         refreshing = null
       }
     })()
@@ -153,10 +162,12 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
   }
 
   return {
-    async get<T>(path: string, query?: Record<string, string | number>): Promise<T> {
-      const res = await call('GET', withQuery(path, query), undefined, {})
+    async get<T>(path: string, query?: Record<string, string | number>, timeoutMs = GET_TIMEOUT_MS): Promise<T> {
+      const res = await call('GET', withQuery(path, query), undefined, { timeoutMs })
       const body = await readBody(res)
       if (!res.ok) throw new HttpError(res.status, body)
+      // a proxy or SPA fallback answering 200 with a web page is not data
+      if (typeof body === 'string') throw new HttpError(res.status, body)
       return body as T
     },
 
