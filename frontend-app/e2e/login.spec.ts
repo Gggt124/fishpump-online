@@ -175,9 +175,11 @@ test('L13 a refresh that is refused sends the user to login once, with no loop',
   })
   await mock(request, 'scenario', { name: 'jwtTtl', sec: 20 })
   await signIn(page)
+  tokenCalls.length = 0 // count only from the moment the refresh starts failing
   await mock(request, 'scenario', { name: 'refreshFails', status: 401 })
   await expect(loginButton(page)).toBeVisible({ timeout: 60_000 })
   await page.waitForTimeout(3000)
+  expect(tokenCalls.length).toBeGreaterThanOrEqual(1)
   expect(tokenCalls.length).toBeLessThanOrEqual(2)
   await expect(loginButton(page)).toBeVisible()
 })

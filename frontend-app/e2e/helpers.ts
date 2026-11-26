@@ -57,3 +57,23 @@ export async function expectSettled(button: Locator, name = 'เข้าสู�
   // the login sheet marks itself busy, not the button
   await expect(button.locator('xpath=ancestor::form')).not.toHaveAttribute('aria-busy', /.+/, { timeout: 2000 })
 }
+
+/** Sign in and wait for a pond page, whatever it shows (healthy, stale, offline, locked). */
+export async function signInAny(page: Page, account: Account = accounts.owner) {
+  await openLogin(page)
+  await submitLogin(page, account.email, account.password)
+  await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
+  await expect(page.locator('main.body')).toBeVisible()
+}
+
+export const MOCK_DEVICE = 'pond-a'
+
+/** What the mock has logged as board commands so far. */
+export const callsOf = (request: APIRequestContext) =>
+  mockGet<Array<{ id: string; method: string; params: Record<string, unknown> }>>(request, 'calls')
+
+/** The page never scrolls sideways at phone width. */
+export async function expectNoSideScroll(page: Page) {
+  const w = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(w, 'horizontal scroll width').toBeLessThanOrEqual(375)
+}
