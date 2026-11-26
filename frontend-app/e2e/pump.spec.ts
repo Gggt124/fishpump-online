@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { callsOf, expectNoSideScroll, mock, resetMock, signIn, signInAny, watchErrors } from './helpers'
+import { accounts, callsOf, expectNoSideScroll, mock, resetMock, signIn, signInAny, watchErrors } from './helpers'
 
 const A = 'pond-a'
 const DONE = 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ'
@@ -177,4 +177,19 @@ test('P14 no side scroll at 375 px on pond, pump, cooling, working and offline s
   await page.goto(base)
   await expect(page.getByRole('heading', { name: 'ติดต่อบ่อไม่ได้' })).toBeVisible()
   await expectNoSideScroll(page)
+})
+
+test('P16 after a stop, the pond switcher is not under the stop toast: every pond link is clickable and nothing starts the pump', async ({ page, request }) => {
+  await signInAny(page, accounts.customer)
+  await expect(pumpTile(page)).toContainText('ทำงาน')
+  await pumpTile(page).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: /^หยุดปั๊ม/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'หยุดปั๊มน้ำแล้ว' })).toBeVisible()
+  await page.getByRole('button', { name: /แตะเพื่อเลือกบ่อ/ }).click()
+  const links = page.getByRole('dialog').getByRole('link')
+  await expect(links).toHaveCount(2)
+  for (let i = 0; i < 2; i++) await links.nth(i).click({ trial: true, timeout: 3000 })
+  const calls = await callsOf(request)
+  expect(calls.map((c) => c.method)).not.toContain('pump.start')
 })

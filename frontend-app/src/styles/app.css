@@ -1,9 +1,9 @@
 /* App-only additions to the board's fp.css: things a static board does not need. */
 
-/* sheets, toasts and the menu stay on screen while the page scrolls */
+/* sheets, toasts and the menu stay on screen while the page scrolls; the toast sits below the scrim so no sheet is ever under its button */
 .ph .scrim { position: fixed; z-index: 39 }
 .ph .sheet { position: fixed; z-index: 40; max-width: 560px; margin: 0 auto }
-.ph .toast { position: fixed; z-index: 41; max-width: 528px; margin: 0 auto }
+.ph .toast { position: fixed; z-index: 38; max-width: 528px; margin: 0 auto }
 .tabs { position: sticky; bottom: 24px; z-index: 30 }
 
 /* one phone-width column, centred on a computer */

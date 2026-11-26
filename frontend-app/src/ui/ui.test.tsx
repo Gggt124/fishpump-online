@@ -170,3 +170,23 @@ test('a stale pump tile has no ripple', () => {
   expect(document.querySelector('.rp')).toBeNull()
   expect(screen.getByRole('button', { name: /ค่าเก่า · 14:58 น\./ })).toBeInTheDocument()
 })
+
+test('Sheet keeps focus where the user put it when the parent re-renders with a new onClose', async () => {
+  const { rerender } = render(
+    <Sheet open labelledBy="t" onClose={() => {}}><h3 id="t">x</h3><button>หนึ่ง</button><button>สอง</button></Sheet>,
+  )
+  expect(screen.getByRole('button', { name: 'หนึ่ง' })).toHaveFocus()
+  screen.getByRole('button', { name: 'สอง' }).focus()
+  rerender(<Sheet open labelledBy="t" onClose={() => {}}><h3 id="t">x</h3><button>หนึ่ง</button><button>สอง</button></Sheet>)
+  expect(screen.getByRole('button', { name: 'สอง' })).toHaveFocus()
+})
+
+test('Sheet Escape calls the latest onClose', async () => {
+  const first = vi.fn()
+  const second = vi.fn()
+  const { rerender } = render(<Sheet open labelledBy="t" onClose={first}><h3 id="t">x</h3><button>หนึ่ง</button></Sheet>)
+  rerender(<Sheet open labelledBy="t" onClose={second}><h3 id="t">x</h3><button>หนึ่ง</button></Sheet>)
+  await userEvent.keyboard('{Escape}')
+  expect(first).not.toHaveBeenCalled()
+  expect(second).toHaveBeenCalledTimes(1)
+})
