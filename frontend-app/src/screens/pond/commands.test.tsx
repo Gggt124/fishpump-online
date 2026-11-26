@@ -200,3 +200,31 @@ test('the "stopped" toast goes away when the stop sheet is opened again, so it n
   await screen.findByRole('dialog', { name: 'หยุดปั๊มน้ำไหม?' })
   expect(screen.queryByText(/^หยุดปั๊มน้ำแล้ว/)).toBeNull()
 })
+
+const rested = { relay1_on: false, pump_phase: 'OFF', dry_run_state: 'monitor', flow_on: false }
+
+test('a start that rests on the board schedule says the pump opened but no water was seen', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  renderApp(tb, '/pond/d1')
+  await userEvent.click(await screen.findByRole('button', { name: /^ปั๊มน้ำ หยุดอยู่/ }))
+  await waitFor(() => expect(methods(tb)).toEqual(['pump.start']))
+  expect(await screen.findByRole('heading', { name: 'กำลังเปิดปั๊มน้ำ' })).toBeInTheDocument()
+  act(() => tb.push('d1', makeSnapshot({ telemetry: rested }, NOW + 20_000)))
+  expect(await screen.findByRole('heading', { name: 'ปั๊มเปิดแล้ว แต่ยังไม่เห็นน้ำไหล' })).toBeInTheDocument()
+  expect(screen.getByText('ปั๊มพักตามรอบก่อนเห็นน้ำไหล ถ้ารอบหน้าน้ำยังไม่ไหล บอร์ดจะหยุดปั๊มเอง ตรวจท่อและกรองไว้ก่อน')).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeNull()
+  expect(screen.queryByText('ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ')).toBeNull()
+  expect(screen.getByRole('link', { name: 'กลับไปหน้าบ่อ' })).toBeInTheDocument()
+})
+
+test('an unlock that rests on the board schedule says the same, and its page says it is unlocking', async () => {
+  const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) } })
+  tb.onRpc('alarms.status', { ok: true, reply: { ok: true, active: [{ rule_id: 65001, dry_run: {} }] } })
+  renderApp(tb, '/pond/d1')
+  await userEvent.click(await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
+  await waitFor(() => expect(methods(tb)).toContain('pump.start'))
+  expect(await screen.findByRole('heading', { name: 'กำลังปลดล็อกปั๊มน้ำ' })).toBeInTheDocument()
+  act(() => tb.push('d1', makeSnapshot({ telemetry: rested }, NOW + 20_000)))
+  expect(await screen.findByRole('heading', { name: 'ปั๊มเปิดแล้ว แต่ยังไม่เห็นน้ำไหล' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeNull()
+})

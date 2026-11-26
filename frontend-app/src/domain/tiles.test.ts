@@ -60,6 +60,40 @@ describe('pump tile', () => {
     expect(pumpTile(T({ relay1_on: false, pump_phase: 'off', pump_countdown_sec: 6300 }), NOW).sub).toBe('เปิดในอีก 1 ชม. 45 นาที')
   })
 
+  describe('while the board schedule is running', () => {
+    test('a dry-run wait with a countdown can be stopped', () => {
+      expect(pumpTile(T({ relay1_on: false, pump_phase: 'IDLE', pump_is_running: true, dry_run_state: 'wait', dry_run_wait_sec: 300 }, NOW - 60_000), NOW)).toEqual({
+        level: 'warn', state: 'รอลองใหม่', sub: 'บอร์ดจะลองเปิดเองในอีก 4:00 นาที', action: 'stop',
+      })
+    })
+
+    test('a dry-run wait with nothing left can still be stopped', () => {
+      expect(pumpTile(T({ relay1_on: false, dry_run_state: 'wait', dry_run_wait_sec: 0 }), NOW)).toEqual({
+        level: 'warn', state: 'รอลองใหม่', sub: 'บอร์ดจะลองเปิดเองอีกครั้ง', action: 'stop',
+      })
+    })
+
+    test('a rest phase of a running schedule shows the countdown and can be stopped', () => {
+      expect(pumpTile(T({ relay1_on: false, pump_phase: 'OFF', pump_is_running: true, pump_countdown_sec: 60, dry_run_state: 'monitor' }), NOW)).toEqual({
+        level: 'idle', state: 'พัก', sub: 'เปิดในอีก 1:00 นาที', action: 'stop',
+      })
+    })
+
+    test('a running schedule between phases (IDLE) can be stopped', () => {
+      expect(pumpTile(T({ relay1_on: false, pump_phase: 'IDLE', pump_is_running: true }), NOW)).toEqual({
+        level: 'idle', state: 'พัก', sub: 'รอรอบเปิด', action: 'stop',
+      })
+    })
+
+    test('not running and IDLE still starts', () => {
+      expect(pumpTile(T({ relay1_on: false, pump_phase: 'IDLE', pump_is_running: false }), NOW).action).toBe('start')
+    })
+
+    test('a locked pump still opens the detail page', () => {
+      expect(pumpTile(T({ relay1_on: false, pump_is_running: true, dry_run_state: 'locked' }), NOW).action).toBe('open')
+    })
+  })
+
   test('a zero resume time is not a timed stop', () => {
     expect(pumpTile(T({ pump_resume_sec: 0, relay1_on: false }), NOW).state).toBe('หยุดอยู่')
   })

@@ -16,7 +16,7 @@ export function str(v: TsValue | undefined): string | null {
   return typeof x === 'string' ? x : null
 }
 
-/** The words the board sends (firmware api_json.c, dapi_pump.c, app_main.c). firmwareContract.test.ts keeps these in step. */
+/** The words the board sends (firmware api_json.c, dapi_pump.c, dapi_cooling.c, app_main.c). firmwareContract.test.ts keeps these in step. */
 export const DRY_RUN_STATES = ['monitor', 'wait', 'locked', 'disabled'] as const
 export const PHASES = ['on', 'off', 'idle'] as const
 export const COOLING_MODES = ['auto', 'test', 'force_off'] as const

@@ -37,7 +37,18 @@ export function WorkingScreen() {
   const title = kind === 'unlock' ? 'ปลดล็อกปั๊มน้ำ' : 'เปิดปั๊มน้ำ'
   const back = `/pond/${deviceId}`
   const running = j && (j.phase === 'sending' || j.phase === 'waiting_flow')
-  const headline = !j ? '' : j.phase === 'done' ? 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ' : j.phase === 'failed' ? 'ยังเปิดปั๊มไม่ได้' : 'กำลังเปิดปั๊มน้ำ'
+  const rested = j?.phase === 'done' && j.note === 'rested_no_flow'
+  const headline = !j
+    ? ''
+    : rested
+      ? 'ปั๊มเปิดแล้ว แต่ยังไม่เห็นน้ำไหล'
+      : j.phase === 'done'
+        ? 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ'
+        : j.phase === 'failed'
+          ? 'ยังเปิดปั๊มไม่ได้'
+          : kind === 'unlock'
+            ? 'กำลังปลดล็อกปั๊มน้ำ'
+            : 'กำลังเปิดปั๊มน้ำ'
   const sub = [pond ? pondName(pond) : null, running && limit !== null ? `ใช้เวลาไม่เกิน ${limit} วินาที` : null].filter(Boolean).join(' · ')
 
   return (
@@ -75,7 +86,12 @@ export function WorkingScreen() {
                   </li>
                 ))}
               </ol>
-              {j.error ? (
+              {rested ? (
+                <div className="note warn" role="status">
+                  <Icon name="alert" size={22} />
+                  <span>ปั๊มพักตามรอบก่อนเห็นน้ำไหล ถ้ารอบหน้าน้ำยังไม่ไหล บอร์ดจะหยุดปั๊มเอง ตรวจท่อและกรองไว้ก่อน</span>
+                </div>
+              ) : j.error ? (
                 <div className="note bad" role="alert"><Icon name="alert" size={22} /><span>{j.error}</span></div>
               ) : (
                 <div className="note">
@@ -84,7 +100,7 @@ export function WorkingScreen() {
                 </div>
               )}
               {!running && (
-                <Link className={j.phase === 'done' ? 'btn pri' : 'btn sec'} to={back} style={{ textDecoration: 'none' }}>กลับไปหน้าบ่อ</Link>
+                <Link className={j.phase === 'done' && !rested ? 'btn pri' : 'btn sec'} to={back} style={{ textDecoration: 'none' }}>กลับไปหน้าบ่อ</Link>
               )}
             </section>
             {running && <p className="when" style={{ textAlign: 'center' }}>ปิดหน้านี้ได้ ผลจะขึ้นที่หน้าบ่อ</p>}

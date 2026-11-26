@@ -1,6 +1,6 @@
 // Pump commands (spec 7.2, F3) and the unlock flow (spec 15).
 import { useEffect, useRef, useState } from 'react'
-import { dryRunState, num } from '@/domain/values'
+import { dryRunState, num, phaseOf } from '@/domain/values'
 import type { RpcResult } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import type { DeviceSnapshot } from '@/tb/live'
@@ -44,13 +44,23 @@ export function flowLimitMs(s: DeviceSnapshot): number | undefined {
   return sec === null ? undefined : (sec + 60) * 1000
 }
 
-/** After the pump was started: did water start flowing, or did the guard stop it again? */
-export function unlockProgress(s: DeviceSnapshot, baseline: number): 'waiting' | 'flowing' | 'stopped_again' {
+/**
+ * After the pump was started: did water start flowing, did the guard stop it again, or did the board's own
+ * timer rest the pump (relay off, phase OFF, guard still watching) before water or a trip was seen?
+ */
+export function unlockProgress(s: DeviceSnapshot, baseline: number): 'waiting' | 'flowing' | 'stopped_again' | 'rested_no_flow' {
   const dry = s.telemetry.dry_run_state
   const state = dryRunState(dry)
   if (dry && dry.ts > baseline && (state === 'wait' || state === 'locked')) return 'stopped_again'
   const flow = s.telemetry.flow_on
   if (flow && flow.ts > baseline && flow.value === true) return 'flowing'
+  const relay = s.telemetry.relay1_on
+  const phase = s.telemetry.pump_phase
+  if (
+    relay && relay.ts > baseline && relay.value === false &&
+    phase && phase.ts > baseline && phaseOf(phase) === 'off' &&
+    state === 'monitor'
+  ) return 'rested_no_flow'
   return 'waiting'
 }
 

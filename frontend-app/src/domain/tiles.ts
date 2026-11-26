@@ -30,6 +30,14 @@ export function pumpTile(t: Tel, now: number): TileView {
     const sub = phase === 'on' && left !== null ? `พักในอีก ${countdownText(left)}` : 'เปิดอยู่'
     return { level: 'ok', state: 'ทำงาน', sub, action: 'stop' }
   }
+  if (dryRunState(t.dry_run_state) === 'wait') {
+    const wait = remainingSec(t.dry_run_wait_sec, now)
+    const sub = wait !== null && wait > 0 ? `บอร์ดจะลองเปิดเองในอีก ${countdownText(wait)}` : 'บอร์ดจะลองเปิดเองอีกครั้ง'
+    return { level: 'warn', state: 'รอลองใหม่', sub, action: 'stop' }
+  }
+  if (bool(t.pump_is_running) === true) {
+    return { level: 'idle', state: 'พัก', sub: phase === 'off' && left !== null ? `เปิดในอีก ${countdownText(left)}` : 'รอรอบเปิด', action: 'stop' }
+  }
   if (phase === 'off') {
     return { level: 'idle', state: 'พัก', sub: left !== null ? `เปิดในอีก ${countdownText(left)}` : 'รอรอบเปิด', action: 'start' }
   }

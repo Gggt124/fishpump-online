@@ -20,6 +20,8 @@ export interface Job {
   steps: Array<{ id: StepId; state: StepState }>
   phase: 'sending' | 'waiting_flow' | 'done' | 'failed'
   error: string | null
+  /** set when the job ended well but without water: the board's own timer rested the pump first */
+  note?: 'rested_no_flow'
   /** newest flow / dry-run value time before the job (see baselineOf) */
   baseline: number
 }
@@ -97,12 +99,15 @@ export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: numb
 }
 
 /** The flow check saw a result. `id` limits it to one job (the store's own timer passes it). */
-export function settleFlow(key: string, outcome: 'flowing' | 'stopped_again' | 'timeout', id?: number) {
+export function settleFlow(key: string, outcome: 'flowing' | 'stopped_again' | 'rested_no_flow' | 'timeout', id?: number) {
   const cur = jobs.get(key)
   if (!cur || cur.phase !== 'waiting_flow' || (id !== undefined && cur.id !== id)) return
   if (outcome === 'flowing') {
     setStep(key, cur.id, 'flow', 'done')
     patch(key, cur.id, { phase: 'done' })
+  } else if (outcome === 'rested_no_flow') {
+    setStep(key, cur.id, 'flow', 'done')
+    patch(key, cur.id, { phase: 'done', note: 'rested_no_flow' })
   } else if (outcome === 'stopped_again') {
     fail(key, cur.id, 'flow', 'น้ำยังไม่ไหล บอร์ดหยุดปั๊มเองแล้ว ตรวจท่อและกรองอีกครั้ง')
   } else {

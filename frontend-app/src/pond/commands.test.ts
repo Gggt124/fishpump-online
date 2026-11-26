@@ -49,3 +49,56 @@ test('unlockProgress sees the guard stop the pump again', () => {
   // the old locked state from before the unlock does not count
   expect(unlockProgress(snap(false, 100, 'locked', 200), 200)).toBe('waiting')
 })
+
+describe('unlockProgress when the board rests on its own timer', () => {
+  const rest = (over: Record<string, unknown> = {}, ts = 300) => {
+    const s = makeSnapshot({ telemetry: {} }, 0)
+    s.telemetry.flow_on = { ts: 100, value: false }
+    s.telemetry.dry_run_state = { ts: 100, value: 'monitor' }
+    s.telemetry.relay1_on = { ts, value: false }
+    s.telemetry.pump_phase = { ts, value: 'OFF' }
+    s.telemetry.dry_run_state = { ts, value: 'monitor' }
+    for (const [k, v] of Object.entries(over)) s.telemetry[k] = { ts, value: v } as never
+    return s
+  }
+
+  test('the real bench sequence ends as rested_no_flow at t+20', () => {
+    expect(unlockProgress(rest(), 200)).toBe('rested_no_flow')
+  })
+
+  test('a lowercase phase word counts the same', () => {
+    expect(unlockProgress(rest({ pump_phase: 'off' }), 200)).toBe('rested_no_flow')
+  })
+
+  test('flow wins over rest', () => {
+    expect(unlockProgress(rest({ flow_on: true }), 200)).toBe('flowing')
+  })
+
+  test('a trip wins over rest', () => {
+    expect(unlockProgress(rest({ dry_run_state: 'wait' }), 200)).toBe('stopped_again')
+  })
+
+  test('a relay-off sample older than the baseline stays waiting', () => {
+    const s = rest()
+    s.telemetry.relay1_on = { ts: 150, value: false }
+    expect(unlockProgress(s, 200)).toBe('waiting')
+  })
+
+  test('a phase sample older than the baseline stays waiting', () => {
+    const s = rest()
+    s.telemetry.pump_phase = { ts: 150, value: 'OFF' }
+    expect(unlockProgress(s, 200)).toBe('waiting')
+  })
+
+  test('the relay still on is not a rest', () => {
+    expect(unlockProgress(rest({ relay1_on: true, pump_phase: 'ON' }), 200)).toBe('waiting')
+  })
+})
+
+test('a monitor word older than the baseline still counts as rested, since the guard word may not have changed', () => {
+  const s = makeSnapshot({ telemetry: {} }, 0)
+  s.telemetry.dry_run_state = { ts: 200, value: 'monitor' }
+  s.telemetry.relay1_on = { ts: 300, value: false }
+  s.telemetry.pump_phase = { ts: 300, value: 'OFF' }
+  expect(unlockProgress(s, 200)).toBe('rested_no_flow')
+})

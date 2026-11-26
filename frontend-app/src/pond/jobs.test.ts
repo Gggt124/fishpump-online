@@ -1,6 +1,6 @@
 import type { RpcResult } from '@/tb/client'
 import { AuthLostError } from '@/tb/http'
-import { getJob, jobKey, resetJobs, runJob } from './jobs'
+import { getJob, jobKey, resetJobs, runJob, settleFlow } from './jobs'
 
 const OK: RpcResult = { ok: true, reply: { ok: true } }
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -88,4 +88,15 @@ test('resetJobs forgets every job', async () => {
   await flush()
   resetJobs()
   expect(getJob(jobKey('d1', 'start'))).toBeUndefined()
+})
+
+test('a start that rests on schedule ends done with the rested note, not failed', async () => {
+  runJob(rpcLog().rpc, 'd1', 'start', 0)
+  await flush()
+  expect(getJob('d1/start')?.phase).toBe('waiting_flow')
+  settleFlow('d1/start', 'rested_no_flow')
+  const j = getJob('d1/start')
+  expect(j?.phase).toBe('done')
+  expect(j?.note).toBe('rested_no_flow')
+  expect(j?.error).toBeNull()
 })

@@ -178,3 +178,21 @@ test('pump screen shows no ring and no 0:00 for the OFF phase with nothing left'
   expect(container.querySelector('.pring svg')).toBeNull()
   expect(container.querySelector('.pring')?.textContent).not.toContain('0:00')
 })
+
+test('pump screen offers the stop button, not start, while a running schedule rests', async () => {
+  renderApp(
+    createFakeTb({ snapshots: { d1: withConfig({ pump_is_running: true, relay1_on: false, pump_phase: 'OFF', pump_countdown_sec: 60 }) } }),
+    '/pond/d1/pump',
+  )
+  expect(await screen.findByRole('button', { name: 'หยุดปั๊มน้ำ' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'เปิดปั๊มน้ำ' })).toBeNull()
+})
+
+test('pump screen offers the stop button during a dry-run wait', async () => {
+  renderApp(
+    createFakeTb({ snapshots: { d1: withConfig({ pump_is_running: true, relay1_on: false, pump_phase: 'IDLE', dry_run_state: 'wait', dry_run_wait_sec: 120 }) } }),
+    '/pond/d1/pump',
+  )
+  expect(await screen.findByRole('button', { name: 'หยุดปั๊มน้ำ' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'เปิดปั๊มน้ำ' })).toBeNull()
+})
