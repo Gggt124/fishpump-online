@@ -22,6 +22,19 @@ FP_TB_URL=http://192.168.1.51:8080 npm run dev
 | `npm test` | unit test และ component test (Vitest) |
 | `npm run typecheck` | ตรวจ TypeScript |
 | `npm run build` | สร้างไฟล์นิ่งใน `dist/` |
+| `npm run e2e` | เทสต์ด้วยเบราว์เซอร์จริง (Playwright) ดูหัวข้อด้านล่าง |
+
+## ทดสอบด้วยเบราว์เซอร์จริง
+
+```
+npm run e2e
+```
+
+- Playwright เปิด Microsoft Edge ที่ติดตั้งอยู่แล้วในเครื่อง (`channel: 'msedge'`) จึงไม่ต้อง `playwright install`
+- ไม่แตะ ThingsBoard จริงเลย Playwright เปิดตัวปลอมของ ThingsBoard (`e2e/mock-tb/server.mjs` ที่ `127.0.0.1:18080` บัญชีทดสอบอยู่ใน `e2e/mock-tb/accounts.json`) และ Vite ที่พอร์ต 5174 ซึ่งตั้ง `FP_TB_URL=http://127.0.0.1:18080` ให้เอง (5173 ปล่อยไว้ให้ dev server ของเรา)
+- ครอบคลุม: เข้าสู่ระบบทั้งทางผ่านและทางพลาด (รหัสผิด บัญชีถูกล็อก เซิร์ฟเวอร์ล่ม หมดเวลา ต่ออายุ token ออกจากระบบ) สถานะหน้าบ่อ (ปกติ ค่าเก่า บอร์ดออฟไลน์ ลิงก์สดหลุดแล้วกลับมา) และคำสั่งปั๊ม (ปลดล็อก dry-run เริ่ม หยุด) รวมทั้งตอนบอร์ดไม่ตอบ
+- รอบเต็มใช้เวลาไม่กี่นาที เพราะบางเทสต์ต้องรอ timeout 20 วินาทีจริงของแอป
+- `npm run mock-tb` เปิดตัวปลอมเดี่ยว ๆ ได้ ส่วนเทสต์ของตัวปลอมเอง: `node --test "e2e/mock-tb/*.test.mjs"`
 
 ## โครงของโค้ด
 
