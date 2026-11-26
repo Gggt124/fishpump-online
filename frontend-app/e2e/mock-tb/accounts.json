@@ -1,0 +1,5 @@
+{
+  "owner": { "email": "owner@e2e.test", "password": "e2e-owner-pass" },
+  "customer": { "email": "customer@e2e.test", "password": "e2e-customer-pass" },
+  "locked": { "email": "locked@e2e.test" }
+}

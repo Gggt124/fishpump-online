@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict'
+import { after, before, beforeEach, describe, it } from 'node:test'
+import { WebSocket } from 'ws'
+import { startMock } from './server.mjs'
+
+let mock, base
+
+const call = (path, { method = 'GET', body, jwt } = {}) =>
+  fetch(base + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(jwt ? { 'x-authorization': `Bearer ${jwt}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+const ctl = (path, body) => call('/__mock/' + path, { method: 'POST', body })
+const login = (username = 'owner@e2e.test', password = 'e2e-owner-pass') =>
+  call('/api/auth/login', { method: 'POST', body: { username, password } })
+const ownerToken = async () => (await (await login()).json()).token
+
+before(async () => {
+  mock = await startMock({ port: 0 })
+  base = `http://127.0.0.1:${mock.port}`
+})
+after(() => mock.close())
+beforeEach(() => ctl('reset'))
+
+describe('auth', () => {
+  it('good credentials give a token pair', async () => {
+    const res = await login()
+    assert.equal(res.status, 200)
+    const b = await res.json()
+    assert.ok(b.token && b.refreshToken)
+    const payload = JSON.parse(Buffer.from(b.token.split('.')[1], 'base64url').toString())
+    assert.equal(payload.sub, 'owner@e2e.test')
+    assert.equal(typeof payload.exp, 'number')
+  })
+  it('bad password is 401 with a message', async () => {
+    const res = await login('owner@e2e.test', 'nope')
+    assert.equal(res.status, 401)
+    assert.ok((await res.json()).message)
+  })
+  it('locked account says locked', async () => {
+    const res = await login('locked@e2e.test', 'anything')
+    assert.equal(res.status, 401)
+    assert.match((await res.json()).message, /locked/i)
+  })
+  it('/api/auth/user needs the jwt', async () => {
+    const token = await ownerToken()
+    const ok = await call('/api/auth/user', { jwt: token })
+    assert.equal(ok.status, 200)
+    const u = await ok.json()
+    assert.equal(u.authority, 'TENANT_ADMIN')
+    assert.equal(u.additionalInfo.fishpump_role, 'owner')
+    assert.equal((await call('/api/auth/user')).status, 401)
+    assert.equal((await call('/api/auth/user', { jwt: 'a.b.c' })).status, 401)
+  })
+  it('refresh rotates both tokens and rejects the old refresh token', async () => {
+    const first = await (await login()).json()
+    const res = await call('/api/auth/token', { method: 'POST', body: { refreshToken: first.refreshToken } })
+    assert.equal(res.status, 200)
+    const second = await res.json()
+    assert.notEqual(second.refreshToken, first.refreshToken)
+    assert.equal((await call('/api/auth/token', { method: 'POST', body: { refreshToken: first.refreshToken } })).status, 401)
+  })
+  it('jwtTtl makes tokens expire', async () => {
+    await ctl('scenario', { name: 'jwtTtl', sec: -5 })
+    const token = await ownerToken()
+    assert.equal((await call('/api/auth/user', { jwt: token })).status, 401)
+  })
+  it('refreshFails answers that status', async () => {
+    const { refreshToken } = await (await login()).json()
+    await ctl('scenario', { name: 'refreshFails', status: 503 })
+    assert.equal((await call('/api/auth/token', { method: 'POST', body: { refreshToken } })).status, 503)
+  })
+  it('records logins without passwords', async () => {
+    await login('owner@e2e.test', 'nope')
+    await login()
+    const logins = await (await call('/__mock/logins')).json()
+    assert.deepEqual(logins, [{ username: 'owner@e2e.test', ok: false }, { username: 'owner@e2e.test', ok: true }])
+  })
+})
+
+describe('data', () => {
+  it('tenant device list has both ponds', async () => {
+    const token = await ownerToken()
+    const res = await call('/api/tenant/devices?pageSize=100&page=0&type=fishpump', { jwt: token })
+    const b = await res.json()
+    assert.equal(b.data.length, 2)
+    assert.deepEqual(b.data.map((d) => d.id.id), ['pond-a', 'pond-b'])
+    assert.equal(b.data[0].label, 'บ่อหน้าบ้าน')
+  })
+  it('customer sees the devices under their own customer id', async () => {
+    const { token } = await (await login('customer@e2e.test', 'e2e-customer-pass')).json()
+    const u = await (await call('/api/auth/user', { jwt: token })).json()
+    const res = await call(`/api/customer/${u.customerId.id}/devices?pageSize=100&page=0&type=fishpump`, { jwt: token })
+    assert.equal((await res.json()).data.length, 2)
+    assert.equal((await call('/api/tenant/devices?pageSize=100&page=0', { jwt: token })).status, 403)
+  })
+  it('latest timeseries has pt100_temp_c as ThingsBoard strings', async () => {
+    const token = await ownerToken()
+    const b = await (await call('/api/plugins/telemetry/DEVICE/pond-a/values/timeseries', { jwt: token })).json()
+    assert.equal(typeof b.pt100_temp_c[0].ts, 'number')
+    assert.equal(typeof b.pt100_temp_c[0].value, 'string')
+  })
+  it('server attribute active and client attributes', async () => {
+    const token = await ownerToken()
+    const root = '/api/plugins/telemetry/DEVICE/pond-a/values/attributes'
+    const s = await (await call(`${root}/SERVER_SCOPE?keys=active`, { jwt: token })).json()
+    assert.equal(s.length, 1)
+    assert.equal(s[0].key, 'active')
+    assert.equal(s[0].value, true)
+    const c = await (await call(`${root}/CLIENT_SCOPE`, { jwt: token })).json()
+    assert.ok(c.find((r) => r.key === 'alarm_rules'))
+  })
+  it('history returns ascending points for the asked keys', async () => {
+    const token = await ownerToken()
+    const now = Date.now()
+    const q = `keys=pt100_temp_c,relay1_on&startTs=${now - 3600_000}&endTs=${now}&limit=10000&orderBy=ASC&useStrictDataTypes=false`
+    const b = await (await call(`/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?${q}`, { jwt: token })).json()
+    assert.ok(b.pt100_temp_c.length > 1)
+    assert.ok(b.relay1_on.length >= 1)
+    assert.ok(b.pt100_temp_c.every((p) => p.ts >= now - 3600_000 && p.ts <= now))
+  })
+  it('device control changes telemetry, age and active', async () => {
+    const token = await ownerToken()
+    await ctl('device', { id: 'pond-a', telemetry: { pt100_temp_c: 31.5 }, active: false, ageSec: 600 })
+    const b = await (await call('/api/plugins/telemetry/DEVICE/pond-a/values/timeseries', { jwt: token })).json()
+    assert.equal(b.pt100_temp_c[0].value, '31.5')
+    assert.ok(Date.now() - b.pt100_temp_c[0].ts >= 599_000)
+    const s = await (await call('/api/plugins/telemetry/DEVICE/pond-a/values/attributes/SERVER_SCOPE?keys=active', { jwt: token })).json()
+    assert.equal(s[0].value, false)
+  })
+  it('alarms: active list and count since', async () => {
+    const token = await ownerToken()
+    const now = Date.now()
+    await ctl('device', { id: 'pond-a', alarms: [{ type: 'rule_1', severity: 'CRITICAL', startTs: now - 1000, details: { name: 'ph', rule_id: 1 } }] })
+    const l = await (await call('/api/alarm/DEVICE/pond-a?searchStatus=ACTIVE&pageSize=50&page=0&sortProperty=startTs&sortOrder=DESC', { jwt: token })).json()
+    assert.equal(l.data.length, 1)
+    assert.equal(l.data[0].acknowledged, false)
+    const n = await (await call(`/api/v2/alarm/DEVICE/pond-a?typeList=rule_1&startTime=${now - 5000}&pageSize=1&page=0`, { jwt: token })).json()
+    assert.equal(n.totalElements, 1)
+    const none = await (await call(`/api/v2/alarm/DEVICE/pond-a?typeList=rule_2&startTime=${now - 5000}&pageSize=1&page=0`, { jwt: token })).json()
+    assert.equal(none.totalElements, 0)
+  })
+  it('customer shop attributes', async () => {
+    const { token } = await (await login('customer@e2e.test', 'e2e-customer-pass')).json()
+    const u = await (await call('/api/auth/user', { jwt: token })).json()
+    const rows = await (await call(`/api/plugins/telemetry/CUSTOMER/${u.customerId.id}/values/attributes/SERVER_SCOPE?keys=shop_name,shop_phone`, { jwt: token })).json()
+    assert.deepEqual(rows.map((r) => r.key).sort(), ['shop_name', 'shop_phone'])
+  })
+  it('noauth endpoints', async () => {
+    const p = await call('/api/noauth/userPasswordPolicy')
+    assert.equal(p.status, 200)
+    assert.ok((await p.json()).minimumLength > 0)
+    assert.equal((await call('/api/noauth/resetPasswordByEmail', { method: 'POST', body: { email: 'x@y.z' } })).status, 200)
+  })
+})
+
+describe('scenarios', () => {
+  it('http500 then reset', async () => {
+    const token = await ownerToken()
+    await ctl('scenario', { name: 'http500' })
+    assert.equal((await call('/api/auth/user', { jwt: token })).status, 500)
+    await ctl('reset')
+    const t2 = await ownerToken()
+    assert.equal((await call('/api/auth/user', { jwt: t2 })).status, 200)
+  })
+  it('html502 returns an html body', async () => {
+    await ctl('scenario', { name: 'html502' })
+    const res = await call('/api/noauth/userPasswordPolicy')
+    assert.equal(res.status, 502)
+    assert.match(res.headers.get('content-type'), /html/)
+  })
+  it('slow delays', async () => {
+    await ctl('scenario', { name: 'slow', ms: 300 })
+    const t = Date.now()
+    await call('/api/noauth/userPasswordPolicy')
+    assert.ok(Date.now() - t >= 280)
+  })
+  it('down destroys the socket but the control api and health still answer', async () => {
+    await ctl('scenario', { name: 'down' })
+    await assert.rejects(call('/api/noauth/userPasswordPolicy'))
+    assert.equal((await call('/__mock/health')).status, 200)
+  })
+})
+
+describe('rpc', () => {
+  const rpc = (jwt, method = 'pump.start') =>
+    call('/api/plugins/rpc/twoway/pond-a', { method: 'POST', jwt, body: { method, params: {}, timeout: 15000 } })
+  it('ok by default and recorded', async () => {
+    const token = await ownerToken()
+    const res = await rpc(token)
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { ok: true })
+    const calls = await (await call('/__mock/calls')).json()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].id, 'pond-a')
+    assert.equal(calls[0].method, 'pump.start')
+  })
+  it('offline 409, error 500, custom, timeout 408', async () => {
+    const token = await ownerToken()
+    await ctl('rpc', { id: 'pond-a', mode: 'offline' })
+    assert.equal((await rpc(token)).status, 409)
+    await ctl('rpc', { id: 'pond-a', mode: 'error' })
+    assert.equal((await rpc(token)).status, 500)
+    await ctl('rpc', { id: 'pond-a', mode: { status: 200, body: { ok: false, error: 'dry_run_locked' } } })
+    assert.deepEqual(await (await rpc(token)).json(), { ok: false, error: 'dry_run_locked' })
+    await ctl('rpc', { id: 'pond-a', mode: 'timeout' })
+    const t = Date.now()
+    assert.equal((await rpc(token)).status, 408)
+    assert.ok(Date.now() - t >= 900)
+  })
+})
+
+describe('websocket', () => {
+  const open = () =>
+    new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${mock.port}/api/ws`)
+      const frames = []
+      ws.on('message', (m) => frames.push(JSON.parse(String(m))))
+      ws.on('open', () => resolve({ ws, frames }))
+      ws.on('error', reject)
+    })
+  const until = async (fn) => {
+    for (let i = 0; i < 100; i++) {
+      const v = fn()
+      if (v) return v
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    throw new Error('timed out')
+  }
+  const subscribeAll = (ws, token) =>
+    ws.send(JSON.stringify({
+      authCmd: { cmdId: 0, token },
+      cmds: [
+        { type: 'TIMESERIES', entityType: 'DEVICE', entityId: 'pond-a', scope: 'LATEST_TELEMETRY', cmdId: 1 },
+        { type: 'ATTRIBUTES', entityType: 'DEVICE', entityId: 'pond-a', scope: 'CLIENT_SCOPE', cmdId: 2 },
+        { type: 'ATTRIBUTES', entityType: 'DEVICE', entityId: 'pond-a', scope: 'SERVER_SCOPE', keys: 'active', cmdId: 3 },
+      ],
+    }))
+
+  it('first frames per subscription, then pushes', async () => {
+    const token = await ownerToken()
+    const { ws, frames } = await open()
+    subscribeAll(ws, token)
+    const f1 = await until(() => frames.find((f) => f.subscriptionId === 1))
+    assert.equal(typeof f1.data.pt100_temp_c[0][0], 'number')
+    assert.equal(typeof f1.data.pt100_temp_c[0][1], 'string')
+    await until(() => frames.find((f) => f.subscriptionId === 2))
+    const f3 = await until(() => frames.find((f) => f.subscriptionId === 3))
+    assert.ok(f3.data.active)
+    frames.length = 0
+    await ctl('push', { id: 'pond-a', telemetry: { water_ph: 6.1 } })
+    const p = await until(() => frames.find((f) => f.subscriptionId === 1))
+    assert.equal(p.data.water_ph[0][1], '6.1')
+    ws.close()
+  })
+  it('down closes open sockets and refuses new ones', async () => {
+    const token = await ownerToken()
+    const { ws, frames } = await open()
+    subscribeAll(ws, token)
+    await until(() => frames.length)
+    const closed = new Promise((r) => ws.on('close', r))
+    await ctl('scenario', { name: 'down' })
+    await closed
+    await assert.rejects(open())
+  })
+  it('rpcEffect pushes telemetry after a successful rpc', async () => {
+    const token = await ownerToken()
+    const { ws, frames } = await open()
+    subscribeAll(ws, token)
+    await until(() => frames.find((f) => f.subscriptionId === 1))
+    frames.length = 0
+    await ctl('rpcEffect', { id: 'pond-a', method: 'pump.start', telemetry: { relay1_on: true, flow_on: true } })
+    await call('/api/plugins/rpc/twoway/pond-a', { method: 'POST', jwt: token, body: { method: 'pump.start', params: {}, timeout: 15000 } })
+    const p = await until(() => frames.find((f) => f.subscriptionId === 1))
+    assert.equal(p.data.relay1_on[0][1], 'true')
+    ws.close()
+  })
+})
