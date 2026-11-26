@@ -52,6 +52,10 @@ const CFG_PROTECTION = {
   pump: { enabled: true, prime_sec: 15, dry_trip_sec: 10, retry_wait_min: 5, retry_backoff: true, max_retries: 3 },
 }
 
+function isNum(v) {
+  return typeof v === 'number' && Number.isFinite(v)
+}
+
 function entries(obj) {
   return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, { value: structuredClone(v), ts: null }]))
 }
@@ -381,10 +385,17 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
           s.down = true
           closeAllSockets()
           break
-        case 'slow': s.slowMs = Number(body.ms) || 0; break
+        case 'slow':
+          if (!isNum(body.ms)) return send(res, 400, { message: 'slow needs a number ms' })
+          s.slowMs = body.ms
+          break
+        case 'up': s.down = false; break
         case 'http500': s.http500 = true; break
         case 'html502': s.html502 = true; break
-        case 'jwtTtl': s.jwtTtlSec = Number(body.sec); break
+        case 'jwtTtl':
+          if (!isNum(body.sec)) return send(res, 400, { message: 'jwtTtl needs a number sec' })
+          s.jwtTtlSec = body.sec
+          break
         case 'refreshFails': s.refreshFails = Number(body.status) || 500; break
         default: return send(res, 400, { message: `unknown scenario ${body.name}` })
       }
@@ -429,7 +440,12 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       return send(res, 200, { ok: true })
     }
     if (path === '/__mock/rpc') {
-      state.rpcModes.set(dev.id, body.mode)
+      const m = body.mode
+      const known = ['ok', 'offline', 'timeout', 'hang', 'error']
+      if (!known.includes(m) && !(m && typeof m === 'object' && typeof m.status === 'number')) {
+        return send(res, 400, { message: `unknown rpc mode ${JSON.stringify(m)}` })
+      }
+      state.rpcModes.set(dev.id, m)
       return send(res, 200, { ok: true })
     }
     if (path === '/__mock/rpcEffect') {

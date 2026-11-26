@@ -164,6 +164,13 @@ describe('scenarios', () => {
     const t2 = await ownerToken()
     assert.equal((await call('/api/auth/user', { jwt: t2 })).status, 200)
   })
+  it('up ends a down scenario but keeps issued tokens valid', async () => {
+    const token = await ownerToken()
+    await ctl('scenario', { name: 'down' })
+    await assert.rejects(call('/api/auth/user', { jwt: token }))
+    await ctl('scenario', { name: 'up' })
+    assert.equal((await call('/api/auth/user', { jwt: token })).status, 200)
+  })
   it('html502 returns an html body', async () => {
     await ctl('scenario', { name: 'html502' })
     const res = await call('/api/noauth/userPasswordPolicy')
@@ -184,6 +191,18 @@ describe('scenarios', () => {
 })
 
 describe('rpc', () => {
+  it('rejects a mistyped control call instead of silently accepting it', async () => {
+    assert.equal((await ctl('rpc', { id: 'pond-a', mode: 'hnag' })).status, 400)
+    assert.equal((await ctl('rpc', { id: 'pond-a' })).status, 400)
+    assert.equal((await ctl('rpc', { id: 'pond-a', mode: { status: 200, body: {} } })).status, 200)
+    assert.equal((await ctl('rpc', { id: 'pond-a', mode: 'ok' })).status, 200)
+    assert.equal((await ctl('scenario', { name: 'jwtTtl' })).status, 400)
+    assert.equal((await ctl('scenario', { name: 'jwtTtl', sec: 'abc' })).status, 400)
+    assert.equal((await ctl('scenario', { name: 'slow' })).status, 400)
+    assert.equal((await ctl('scenario', { name: 'slow', ms: 'x' })).status, 400)
+    assert.equal((await ctl('scenario', { name: 'jwtTtl', sec: -5 })).status, 200)
+    assert.equal((await ctl('scenario', { name: 'slow', ms: 0 })).status, 200)
+  })
   const rpc = (jwt, method = 'pump.start') =>
     call('/api/plugins/rpc/twoway/pond-a', { method: 'POST', jwt, body: { method, params: {}, timeout: 15000 } })
   it('ok by default and recorded', async () => {
