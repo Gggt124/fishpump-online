@@ -82,6 +82,26 @@ describe('pump tile', () => {
       })
     })
 
+    test('a dry-run wait the owner stopped (not running) promises no retry and offers no start', () => {
+      const at = new Date(2026, 10, 25, 14, 50).getTime()
+      const now = new Date(2026, 10, 25, 14, 55).getTime()
+      expect(pumpTile(T({ relay1_on: false, pump_phase: 'IDLE', pump_is_running: false, pump_resume_sec: 0, dry_run_state: 'wait', dry_run_wait_sec: 600 }, at), now)).toEqual({
+        level: 'warn', state: 'หยุดอยู่', sub: 'เปิดได้หลัง 15:00 น.', action: 'open',
+      })
+    })
+
+    test('a stopped dry-run wait with no time left says it opens when the wait ends', () => {
+      expect(pumpTile(T({ relay1_on: false, pump_is_running: false, dry_run_state: 'wait', dry_run_wait_sec: 0 }), NOW)).toEqual({
+        level: 'warn', state: 'หยุดอยู่', sub: 'เปิดได้เมื่อครบเวลารอ', action: 'open',
+      })
+    })
+
+    test('a dry-run wait with a countdown on a running schedule is unchanged', () => {
+      expect(pumpTile(T({ relay1_on: false, pump_is_running: true, dry_run_state: 'wait', dry_run_wait_sec: 300 }), NOW)).toMatchObject({
+        state: 'รอลองใหม่', action: 'stop',
+      })
+    })
+
     test('a dry-run wait with nothing left can still be stopped', () => {
       expect(pumpTile(T({ relay1_on: false, dry_run_state: 'wait', dry_run_wait_sec: 0 }), NOW)).toEqual({
         level: 'warn', state: 'รอลองใหม่', sub: 'บอร์ดจะลองเปิดเองอีกครั้ง', action: 'stop',

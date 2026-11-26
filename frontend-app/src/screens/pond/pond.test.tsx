@@ -135,3 +135,13 @@ test('a power meter that does not answer says so where the watts would be', asyn
   expect(await screen.findByText('มิเตอร์ไม่ตอบ')).toBeInTheDocument()
   expect(screen.getAllByText('มิเตอร์ไม่ตอบ')).toHaveLength(1)
 })
+
+test('the pump card of an owner-stopped pump in a dry-run wait promises no retry and opens the pump page', async () => {
+  const snap = okSnapshot(NOW, { relay1_on: false, pump_phase: 'IDLE', pump_is_running: false, pump_resume_sec: 0, dry_run_state: 'wait', dry_run_wait_sec: 600, dry_run_trips: 1 })
+  const tb = createFakeTb({ snapshots: { d1: snap }, histories: history() })
+  renderApp(tb, '/pond/d1')
+  const card = await screen.findByRole('button', { name: /^ปั๊มน้ำ หยุดอยู่/ })
+  expect(card).toHaveTextContent(/เปิดได้หลัง \d{2}:\d{2} น\./)
+  expect(card).not.toHaveTextContent('จะลองเปิดเอง')
+  expect(tb.rpcCalls).toHaveLength(0)
+})

@@ -38,6 +38,11 @@ export function pumpTile(t: Tel, now: number): TileView {
   }
   if (dryRunState(t.dry_run_state) === 'wait') {
     const wait = remainingSec(t.dry_run_wait_sec, now)
+    if (bool(t.pump_is_running) === false) {
+      // the owner stopped it: the board will not retry, and refuses a start until the wait ends
+      const sub = wait !== null && wait > 0 ? `เปิดได้หลัง ${clockText(now + wait * 1000)}` : 'เปิดได้เมื่อครบเวลารอ'
+      return { level: 'warn', state: 'หยุดอยู่', sub, action: 'open' }
+    }
     const sub = wait !== null && wait > 0 ? `บอร์ดจะลองเปิดเองในอีก ${countdownText(wait)}` : 'บอร์ดจะลองเปิดเองอีกครั้ง'
     return { level: 'warn', state: 'รอลองใหม่', sub, action: 'stop' }
   }
