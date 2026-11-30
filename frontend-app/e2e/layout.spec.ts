@@ -1,7 +1,7 @@
 // A real phone at 360 px with a board that has no sensors and no meters (bench 2026-11-30):
 // nothing sticks out of a card, the page never scrolls sideways, and phrases are not broken in the middle.
 import { expect, test, type Page } from '@playwright/test'
-import { accounts, mock, resetMock, signInAny, watchErrors } from './helpers'
+import { accounts, loginButton, mock, resetMock, signInAny, watchErrors } from './helpers'
 
 const A = 'pond-a'
 
@@ -91,12 +91,18 @@ for (const [name, fontSize] of [['default text', null], ['text at 200%', '200%']
   })
 }
 
-test('L3 the two gauges of a row start their arcs at the same height (360 px, default text)', async ({ page }) => {
+test('L3 the two gauges of a row start their arcs at the same height even when their heads differ (360 px, default text)', async ({ page, request }) => {
+  // temperature fine (chip "ปกติ" fits beside the title), pH with no value and no fault (chip "ไม่มีข้อมูล" wraps under the title)
+  await mock(request, 'device', { id: A, telemetry: { pt100_temp_c: 26.4, pt100_fault: false, water_sensor_fault: false, water_ph: null } })
   await signInAny(page, accounts.customer)
   await open(page, `/pond/${A}`, null)
-  const tops = await page.locator('.gcard .rg svg').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))
-  expect(tops).toHaveLength(2)
-  expect(Math.abs(tops[0] - tops[1]), `arc tops ${tops}`).toBeLessThanOrEqual(1)
+  const m = await page.locator('.gcard').evaluateAll((els) => els.map((e) => ({
+    arc: e.querySelector('.rg svg')!.getBoundingClientRect().top,
+    head: e.querySelector('.mtop')!.getBoundingClientRect().height,
+  })))
+  expect(m).toHaveLength(2)
+  expect(Math.abs(m[0].head - m[1].head), `the heads must differ for this check to mean anything: ${JSON.stringify(m)}`).toBeGreaterThan(4)
+  expect(Math.abs(m[0].arc - m[1].arc), `arc tops ${JSON.stringify(m)}`).toBeLessThanOrEqual(1)
 })
 
 test('L4 the power card head is one row at default text: icon, title and value share a centre line', async ({ page }) => {
@@ -133,4 +139,15 @@ test('L6 at 200% the wordmark on the login page fits inside the screen', async (
   const r = await page.locator('.mark').first().evaluate((e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: document.documentElement.clientWidth } })
   expect(r.l).toBeGreaterThanOrEqual(0)
   expect(r.r).toBeLessThanOrEqual(r.w)
+})
+
+test('L7 on the login page an input fills its field box, so the whole box takes the tap', async ({ page }) => {
+  await page.goto('/')
+  await loginButton(page).click()
+  for (const label of ['อีเมล', 'รหัสผ่าน']) {
+    const input = page.getByLabel(label, { exact: true })
+    await expect(input).toBeVisible()
+    const m = await input.evaluate((el) => ({ input: el.getBoundingClientRect().height, box: el.closest('.lc')!.getBoundingClientRect().height }))
+    expect(m.input, `${label}: input ${m.input} vs box ${m.box}`).toBeGreaterThanOrEqual(m.box - 2)
+  }
 })

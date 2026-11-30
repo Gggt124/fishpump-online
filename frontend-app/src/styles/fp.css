@@ -128,7 +128,7 @@
 .prow b{color:var(--ink);text-align:right}
 .prow .pfault{grid-column:2/-1}
 .pwrc{container-type:inline-size}
-@container (max-width:17rem){.prow{grid-template-columns:minmax(0,1fr) auto}.prow>:first-child{grid-column:1;grid-row:1}.prow b{grid-column:2;grid-row:1}.prow .bar{grid-column:1/-1;grid-row:2}.prow .pfault{grid-column:1/-1;grid-row:2;text-align:left}}
+@container (max-width:17rem){.prow{grid-template-columns:minmax(0,1fr) auto}.prow>:first-child{grid-column:1;grid-row:1}.prow b{grid-column:2;grid-row:1}.prow .bar{grid-column:1/-1;grid-row:2}.prow .pfault{grid-column:1/-1;grid-row:2}}
 .bar{height:10px;border-radius:5px;background:var(--surface2);overflow:hidden;display:block}
 .bar i{display:block;height:100%;background:var(--gold);border-radius:5px}
 .chart{display:block;width:100%;height:auto}
@@ -167,7 +167,7 @@
 .fld .hint{font-size:.875rem;color:var(--ink3)}
 .ctl{min-height:58px;border-radius:14px;border:1.5px solid var(--field-line);background:var(--field);padding:0 16px;display:flex;align-items:center;font-size:1.125rem;gap:8px;color:var(--ink);width:100%}
 .stepper{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center;border:1.5px solid var(--field-line);border-radius:16px;min-height:58px;background:var(--field)}
-.stepper button{height:100%;display:grid;place-items:center;color:var(--brand)}
+.stepper button{align-self:stretch;display:grid;place-items:center;color:var(--brand)}
 .stepper span{text-align:center;font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
 .stepper span small{font-size:.9375rem;font-weight:500;color:var(--ink3);margin-left:4px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--surface2);border-radius:14px;padding:4px;gap:4px}
@@ -271,9 +271,9 @@
 .sheet{border-radius:32px 32px 0 0}
 
 /* circular gauge (Magic UI: Animated Circular Progress Bar). r=54, 270deg arc = 254.5 */
-.rg{position:relative;width:128px;height:128px;margin:0 auto;flex:none}
-.rg svg{width:100%;height:100%;transform:rotate(135deg);display:block}
-.rg circle{fill:none;stroke-width:11;stroke-linecap:round}
+.rg{position:relative;width:min(128px,100%);aspect-ratio:1;margin:0 auto;flex:none}
+.rg svg{width:100%;height:100%;display:block}
+.rg circle{fill:none;stroke-width:11;stroke-linecap:round;transform:rotate(135deg);transform-origin:center;transform-box:fill-box}
 .rg .tr{stroke:var(--surface2);stroke-dasharray:254.5 400}
 .rg .zn{stroke:var(--ok);stroke-opacity:.28}
 .rg .vl{stroke:var(--ink);stroke-dasharray:var(--v) 400;transition:stroke-dasharray .9s cubic-bezier(.2,.8,.2,1)}

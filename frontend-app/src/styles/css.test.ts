@@ -41,3 +41,22 @@ test('the wordmark always fits the screen width', () => {
   expect(fp).toMatch(/\.mark\{[^}]*font-size:min\(3\.25rem,[\d.]+vw\)/)
   expect(fp).toMatch(/\.brand\.sm \.mark\{[^}]*font-size:min\(2\.125rem,[\d.]+vw\)/)
 })
+
+test('the gauge arc is rotated inside its svg, so the svg box stays inside the card and scales down to it', () => {
+  expect(fp).toMatch(/\.rg\{[^}]*width:min\(128px,100%\)/)
+  expect(fp).not.toMatch(/\.rg svg\{[^}]*rotate/)
+  expect(fp).toMatch(/\.rg circle\{[^}]*transform:rotate\(135deg\)[^}]*transform-box:fill-box/)
+})
+
+test('an input fills its min-height box, so the whole box takes the tap', () => {
+  const app = readFileSync('src/styles/app.css', 'utf8')
+  const lc = app.match(/\.lc input \{([^}]*)\}/)![1]
+  expect(lc).toMatch(/align-self:\s*stretch/)
+  expect(lc).not.toMatch(/height:\s*100%/)
+  expect(fp).toMatch(/\.stepper button\{[^}]*align-self:stretch/)
+})
+
+test('the meter fault word is right-aligned like the watt value, in the wide row and in the collapsed one', () => {
+  expect(fp).not.toMatch(/\.prow \.pfault\{[^}]*text-align:left/)
+  expect(fp).not.toMatch(/@container[^{]*\{[^@]*\.pfault\{[^}]*text-align:left/)
+})
