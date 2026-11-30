@@ -96,6 +96,12 @@ test('L3 the two gauges of a row start their arcs at the same height even when t
   await mock(request, 'device', { id: A, telemetry: { pt100_temp_c: 26.4, pt100_fault: false, water_sensor_fault: false, water_ph: null } })
   await signInAny(page, accounts.customer)
   await open(page, `/pond/${A}`, null)
+  // both heads fit on one line at 360 px with this data, so give the first one a second line the way a wrapped chip would
+  await page.locator('.gcard .mtop').first().evaluate((h) => {
+    const extra = document.createElement('div')
+    extra.style.cssText = 'flex-basis:100%;height:30px'
+    h.appendChild(extra)
+  })
   const m = await page.locator('.gcard').evaluateAll((els) => els.map((e) => ({
     arc: e.querySelector('.rg svg')!.getBoundingClientRect().top,
     head: e.querySelector('.mtop')!.getBoundingClientRect().height,
