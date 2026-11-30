@@ -29,6 +29,8 @@ export function PondPhoto({ view, now, since }: { view: PondView; now: number; s
     chip = <><span className="dot bad" />{view.dryRunLocked ? `น้ำไม่หมุนเวียน${when}` : `มีเรื่องต้องแก้${when}`}</>
   } else if (view.noData) {
     chip = <><span className="dot" />รอค่าแรกจากบอร์ด</>
+  } else if (view.linkLost && view.lastTs !== null) {
+    chip = <><Icon name="wifioff" size={15} />{`มือถือหลุดเน็ต · ล่าสุด ${clockText(view.lastTs)}`}</>
   } else if (view.stale && view.lastTs !== null) {
     chip = <><Icon name="wifioff" size={15} />{`ค่าเก่า · ล่าสุด ${clockText(view.lastTs)}`}</>
   } else {

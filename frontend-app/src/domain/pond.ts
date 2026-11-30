@@ -45,6 +45,8 @@ export interface PondView {
   powerFault: { pump: boolean; chiller: boolean }
   dangerAlarm: TbAlarm | null
   dryRunLocked: boolean
+  /** the phone's own live link has been down for a while (the values may be old news) */
+  linkLost: boolean
 }
 
 export const DRY_RUN_ALARM_TYPE = 'rule_65001'
@@ -141,6 +143,7 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
       chiller: num(t.chiller_power_w) === null && bool(t.chiller_meter_fault) === true,
     },
     dryRunLocked,
+    linkLost: opts.linkLost === true,
   } as const
 
   if (!online) {
@@ -154,7 +157,10 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
 
   // old values while ThingsBoard still says active: tiles keep their action (spec 7.1) but say how old they are
   const staleAt = stale && lastTs !== null ? clockText(lastTs) : null
-  const aged = (t: TileView): TileView => (staleAt ? { ...t, sub: `ค่าเก่า · ${staleAt}`, stale: true } : t)
+  // a phone whose link is lost has old values too, even when they are not 90 s old yet
+  const lostAt = opts.linkLost && lastTs !== null ? clockText(lastTs) : null
+  const agedAt = staleAt ?? lostAt
+  const aged = (t: TileView): TileView => (agedAt ? { ...t, sub: `ค่าเก่า · ${agedAt}`, stale: true } : t)
   const tiles = { pump: aged(pump), cool: aged(cool), wash: aged(wash), guard: aged(guard) }
   // the board's own dry_run_state is the truth for the dry-run danger (locked has its own card; any other state
   // means not locked, even while ThingsBoard still lists the old alarm). Only a board without that value uses the alarm.
@@ -192,6 +198,14 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
     return { ...base, ...tiles, dangerAlarm, level: 'warn', title: 'ค่าเก่า ยังไม่รู้สถานะตอนนี้', detail: `${phone}ข้อมูลล่าสุดเมื่อ ${staleAt}` }
   }
 
+  if (opts.linkLost && lastTs !== null) {
+    // nothing new can arrive, so "safe" would be a guess
+    return {
+      ...base, ...tiles, dangerAlarm, level: 'warn',
+      title: 'ค่าเก่า ยังไม่รู้สถานะตอนนี้', detail: `มือถือเชื่อมต่อไม่ได้ ข้อมูลล่าสุดเมื่อ ${clockText(lastTs)}`,
+    }
+  }
+
   const warnAlarm = alarms.find((a) => WARN_SEVERITIES.has(a.severity))
   const reasons = [
     warnAlarm ? (warnAlarm.name ?? 'บอร์ดแจ้งเรื่องที่ต้องดู') : null,
@@ -203,13 +217,6 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   ].filter((r): r is string => r !== null)
   if (reasons.length) {
     return { ...base, ...tiles, dangerAlarm, level: 'warn', title: 'ต้องดู', detail: reasons[0] }
-  }
-  if (opts.linkLost && lastTs !== null) {
-    // nothing new can arrive, so "safe" would be a guess
-    return {
-      ...base, ...tiles, dangerAlarm, level: 'warn',
-      title: 'ค่าเก่า ยังไม่รู้สถานะตอนนี้', detail: `มือถือเชื่อมต่อไม่ได้ ข้อมูลล่าสุดเมื่อ ${clockText(lastTs)}`,
-    }
   }
   return { ...base, ...tiles, dangerAlarm, level: 'ok', title: 'ปลาปลอดภัย', detail: 'ทุกค่าปกติ ไม่มีเรื่องต้องทำ' }
 }

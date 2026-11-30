@@ -1,5 +1,6 @@
 import { makeSnapshot } from '@/test/fakeTb'
 import type { TbAlarm } from '@/tb/client'
+import { clockText } from './format'
 import { derivePond, sortPonds } from './pond'
 
 const NOW = new Date(2026, 10, 25, 15, 0, 0).getTime()
@@ -273,6 +274,36 @@ describe('the phone lost its live link (fresh values, socket down)', () => {
   test('a known danger is still shown as danger', () => {
     const v = derivePond(snap({ dry_run_state: 'locked' }), [], NOW, { linkUp: false, linkLost: true })
     expect(v.level).toBe('bad')
+  })
+})
+
+describe('the phone lost its link while the board has a fault', () => {
+  const faulty = () => {
+    const s = snap({ pt100_fault: true, water_sensor_fault: true, pump_meter_fault: true, chiller_meter_fault: true, relay1_on: false, pump_phase: 'IDLE' })
+    for (const k of ['pt100_temp_c', 'water_temp_c', 'water_ph', 'pump_power_w', 'chiller_power_w']) delete s.telemetry[k]
+    return s
+  }
+  test('with the link up the fault is the reason', () => {
+    expect(derivePond(faulty(), [], NOW, { linkUp: true, linkLost: false }).title).toBe('ต้องดู')
+  })
+  test('with the link lost the old fault is old news: the status is the old-values one', () => {
+    const v = derivePond(faulty(), [], NOW, { linkUp: false, linkLost: true })
+    expect(v.title).toBe('ค่าเก่า ยังไม่รู้สถานะตอนนี้')
+    expect(v.level).toBe('warn')
+    expect(v.detail).toBe(`มือถือเชื่อมต่อไม่ได้ ข้อมูลล่าสุดเมื่อ ${clockText(NOW - 4000)}`)
+    for (const t of [v.pump, v.cool, v.wash, v.guard]) {
+      expect(t.sub.startsWith('ค่าเก่า')).toBe(true)
+      expect(t.stale).toBe(true)
+    }
+    expect(v.pump.action).not.toBeNull()
+    expect(v.linkLost).toBe(true)
+  })
+  test('a locked pump with the link lost still gets the locked card', () => {
+    const v = derivePond(snap({ dry_run_state: 'locked', dry_run_trips: 3 }), [], NOW, { linkUp: false, linkLost: true })
+    expect(v.title).toBe('ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก')
+  })
+  test('the link is not lost by default', () => {
+    expect(derivePond(snap(), [], NOW).linkLost).toBe(false)
   })
 })
 
