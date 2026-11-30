@@ -135,9 +135,14 @@ describe('pump tile', () => {
 })
 
 describe('cooling tile', () => {
-  test('a fault code warns', () => {
-    expect(coolTile(T({ cooling_fault_code: 'read_failed', cooling_mode_name: 'auto' }))).toEqual({
-      level: 'warn', state: 'ระวัง', sub: 'เซนเซอร์อุณหภูมิมีปัญหา', action: 'open',
+  test.each([
+    ['read_failed', 'เซนเซอร์อุณหภูมิเสีย'],
+    ['out_of_range', 'เซนเซอร์อุณหภูมิเสีย'],
+    ['config_invalid', 'ค่าตั้งความเย็นผิด ติดต่อช่าง'],
+    ['something_new', 'ความเย็นมีปัญหา'],
+  ])('a %s fault code warns and says what is wrong', (code, sub) => {
+    expect(coolTile(T({ cooling_fault_code: code, cooling_mode_name: 'auto' }))).toEqual({
+      level: 'warn', state: 'ระวัง', sub, action: 'open',
     })
   })
   test('force_off', () => {

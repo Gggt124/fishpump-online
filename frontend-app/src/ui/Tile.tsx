@@ -2,6 +2,7 @@
 // state line = status (spec 8).
 import type { TileView } from '@/domain/tiles'
 import { Icon, type IconName } from './Icon'
+import { Phrases } from './Phrases'
 import { useReducedMotion } from './useReducedMotion'
 
 export type TileKind = 'pump' | 'cool' | 'filter' | 'guard'
@@ -47,8 +48,8 @@ export function Tile({ kind, view, onPress, disabled }: {
         )}
       </span>
       <b>{k.name}</b>
-      <span className="ts">{view.state}</span>
-      {view.sub && <span className="sub">{view.sub}</span>}
+      <span className="ts"><span><Phrases text={view.state} /></span></span>
+      {view.sub && <span className="sub"><Phrases text={view.sub} /></span>}
     </>
   )
   const canPress = !disabled && view.action !== null && onPress

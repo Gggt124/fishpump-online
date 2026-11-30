@@ -13,6 +13,7 @@ import { Splash } from '@/theme'
 import { BottomNav } from '@/ui/BottomNav'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
+import { Phrases } from '@/ui/Phrases'
 import { Tag, type TagLevel } from '@/ui/Tag'
 import { usePumpActions } from './pumpActions'
 
@@ -117,7 +118,7 @@ export function PumpScreen() {
                   <span className="mname">{phase === 'on' ? 'แล้วพักตามรอบ' : 'แล้วเปิดตามรอบ'}</span>
                 </>
               ) : (
-                tile.sub && <span className="mname">{tile.sub}</span>
+                tile.sub && <span className="mname"><Phrases text={tile.sub} /></span>
               )}
             </div>
           </div>

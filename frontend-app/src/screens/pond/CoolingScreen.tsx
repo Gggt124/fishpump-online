@@ -11,6 +11,7 @@ import { useTb } from '@/tb/context'
 import { Splash } from '@/theme'
 import { BottomNav } from '@/ui/BottomNav'
 import { Icon } from '@/ui/Icon'
+import { Phrases } from '@/ui/Phrases'
 import { DetailBar, OfflineNote } from './PumpScreen'
 
 type Mode = 'auto' | 'force_off'
@@ -112,9 +113,12 @@ export function CoolingScreen() {
   const duty = num(t.cooling_duty_pct)
   const temp = v.temp.value
   const on = bool(t.cooling_on) === true
-  const title = !v.online ? 'ไม่ทราบ' : testing ? 'ช่างกำลังทดสอบ' : mode === 'force_off' ? 'ปิดความเย็นไว้' : on ? 'กำลังทำความเย็น' : 'พัก น้ำเย็นพอแล้ว'
-  const when = [duty !== null ? `แรง ${Math.round(duty)}%` : null, temp !== null ? `น้ำ ${temp.toFixed(1)}°` : null].filter(Boolean).join(' · ')
   const sensor = str(t.cooling_sensor_state)
+  // in auto mode the board switches the chiller off while it cannot read the temperature
+  const sensorDead = sensor === 'fault' || ['read_failed', 'out_of_range'].includes(str(t.cooling_fault_code) ?? '')
+  const stopped = mode === 'auto' && sensorDead
+  const title = !v.online ? 'ไม่ทราบ' : testing ? 'ช่างกำลังทดสอบ' : mode === 'force_off' ? 'ปิดความเย็นไว้' : stopped ? 'หยุดอยู่ เซนเซอร์อุณหภูมิเสีย' : on ? 'กำลังทำความเย็น' : 'พัก น้ำเย็นพอแล้ว'
+  const when = [duty !== null && !stopped ? `แรง ${Math.round(duty)}%` : null, temp !== null ? `น้ำ ${temp.toFixed(1)}°` : null].filter(Boolean).join(' · ')
   const chillerW = num(t.chiller_power_w)
 
   return (
@@ -126,8 +130,8 @@ export function CoolingScreen() {
           <div className="phead">
             <span className="circ c56 pad cool"><Icon name="snow" size={30} /></span>
             <div style={{ flex: 1 }}>
-              <h2 style={{ fontSize: '1.375rem', lineHeight: 1.3 }}>{title}</h2>
-              {when && <span className="when">{when}</span>}
+              <h2 style={{ fontSize: '1.375rem', lineHeight: 1.3 }}><Phrases text={title} /></h2>
+              {when && <span className="when"><Phrases text={when} sep=" · " /></span>}
             </div>
           </div>
           <div className="fld">

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import type { GaugeView } from '@/domain/pond'
+import { phrase } from '@/test/phrase'
 import { setReducedMotion } from '@/test/setup'
 import { BottomNav } from './BottomNav'
 import { Button } from './Button'
@@ -48,7 +49,7 @@ test('Gauge for pH uses one decimal and no degree sign', () => {
 
 test('Gauge says "ยังไม่ได้ตั้ง" when rangeSet is false', () => {
   render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, rangeSet: false }} />)
-  expect(screen.getByText('ปกติ 24–28° · ยังไม่ได้ตั้ง')).toBeInTheDocument()
+  expect(screen.getByText(phrase('ปกติ 24–28° · ยังไม่ได้ตั้ง'))).toBeInTheDocument()
 })
 
 test('Gauge with no value says "ยังไม่มีข้อมูล" and never 0', () => {
@@ -63,6 +64,38 @@ test('Gauge with a sensor that does not answer says so instead of "ยังไ�
   expect(screen.getByRole('img', { name: 'อุณหภูมิน้ำ เซนเซอร์ไม่ตอบ' })).toBeInTheDocument()
   expect(container.textContent).toContain('เซนเซอร์ไม่ตอบ')
   expect(container.textContent).not.toContain('ยังไม่มีข้อมูล')
+})
+
+test('a gauge that shows the sensor fault in its centre has no fault chip in its head', () => {
+  const { container } = render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, value: null, ts: null, level: 'none', stale: true, fault: true }} />)
+  expect(container.querySelector('.mtop .tag')).toBeNull()
+  expect(container.querySelector('.mtop')!.textContent).toBe('อุณหภูมิน้ำ')
+})
+
+test('a gauge with no data and no fault keeps its head chip', () => {
+  const { container } = render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, value: null, ts: null, level: 'none', stale: true }} />)
+  expect(container.querySelector('.mtop .tag')).toHaveTextContent('ไม่มีข้อมูล')
+})
+
+test('a gauge head wraps instead of overflowing, and its title never breaks', () => {
+  const { container } = render(<Gauge name="ค่า pH" view={temp} />)
+  expect(container.querySelector('.mtop')).toHaveClass('wrap')
+  expect(container.querySelector('.mname')).toHaveClass('nb')
+})
+
+test('the gauge range line breaks only at the dot', () => {
+  const { container } = render(<Gauge name="อุณหภูมิน้ำ" view={{ ...temp, rangeSet: false }} />)
+  expect([...container.querySelectorAll('.glbl .nb')].map((e) => e.textContent)).toEqual(['ปกติ 24–28°', 'ยังไม่ได้ตั้ง'])
+})
+
+test('a power row with a meter fault has no bar and the words on one line', () => {
+  const { container } = render(<PowerCard pumpW={null} chillerW={620} stale={false} fault={{ pump: true, chiller: false }} />)
+  const [pump, chiller] = [...container.querySelectorAll('.prow')]
+  expect(pump.querySelector('.bar')).toBeNull()
+  expect(pump.querySelector('.pfault')).toHaveTextContent('มิเตอร์ไม่ตอบ')
+  expect(pump.querySelector('.pfault .nb')).not.toBeNull()
+  expect(chiller.querySelector('.bar')).not.toBeNull()
+  expect(chiller.querySelector('.pfault')).toBeNull()
 })
 
 test('PowerCard says the meter does not answer where watts would be', () => {

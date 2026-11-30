@@ -4,6 +4,7 @@ import { axe } from 'vitest-axe'
 import { startOfToday } from '@/domain/today'
 import type { RpcResult } from '@/tb/client'
 import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
+import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { okSnapshot, offlineSnapshot } from '@/test/snapshots'
 
@@ -126,9 +127,38 @@ test('cooling screen reads the curve, the sensor and the rest time', async () =>
   expect(await screen.findByText('เริ่มเย็นที่ 26.0° และเย็นแรงสุดที่ 28.0° ถ้าอยากเปลี่ยน ติดต่อช่างประจำบ่อ')).toBeInTheDocument()
   expect(screen.getByRole('img', { name: /กราฟแรงทำความเย็น/ })).toBeInTheDocument()
   expect(screen.getByText('กำลังทำความเย็น')).toBeInTheDocument()
-  expect(screen.getByText('แรง 45% · น้ำ 26.4°')).toBeInTheDocument()
+  expect(screen.getByText(phrase('แรง 45% · น้ำ 26.4°'))).toBeInTheDocument()
   expect(screen.getByText('อย่างน้อย 3 นาที')).toBeInTheDocument()
   expect(screen.getByText('ปกติ')).toBeInTheDocument()
+})
+
+describe('cooling title with a dead sensor', () => {
+  const dead = (extra: Record<string, unknown>) => {
+    const s = withConfig({ cooling_on: false, cooling_mode_name: 'auto', ...extra })
+    s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
+    delete s.telemetry.cooling_duty_pct
+    return s
+  }
+  test('auto mode with a sensor in fault says the chiller is stopped and why, with no strength', async () => {
+    const { container } = renderApp(createFakeTb({ snapshots: { d1: dead({ cooling_fault_code: 'read_failed' }) } }), '/pond/d1/cooling')
+    expect(await screen.findByRole('heading', { name: 'หยุดอยู่ เซนเซอร์อุณหภูมิเสีย' })).toBeInTheDocument()
+    expect(screen.queryByText(/น้ำเย็นพอแล้ว/)).toBeNull()
+    expect(container.querySelector('.when')!.textContent).not.toContain('แรง')
+  })
+  test('a fault code alone is enough, and the strength is dropped even when the board still sends one', async () => {
+    const s = withConfig({ cooling_on: false, cooling_mode_name: 'auto', cooling_fault_code: 'out_of_range' })
+    const { container } = renderApp(createFakeTb({ snapshots: { d1: s } }), '/pond/d1/cooling')
+    expect(await screen.findByRole('heading', { name: 'หยุดอยู่ เซนเซอร์อุณหภูมิเสีย' })).toBeInTheDocument()
+    expect(container.querySelector('.when')!.textContent).not.toContain('แรง')
+  })
+  test('force-off keeps its own title', async () => {
+    renderApp(createFakeTb({ snapshots: { d1: dead({ cooling_mode_name: 'force_off', cooling_fault_code: 'read_failed' }) } }), '/pond/d1/cooling')
+    expect(await screen.findByRole('heading', { name: 'ปิดความเย็นไว้' })).toBeInTheDocument()
+  })
+  test('test mode keeps its own title', async () => {
+    renderApp(createFakeTb({ snapshots: { d1: dead({ cooling_mode_name: 'test', cooling_fault_code: 'read_failed' }) } }), '/pond/d1/cooling')
+    expect(await screen.findByRole('heading', { name: 'ช่างกำลังทดสอบ' })).toBeInTheDocument()
+  })
 })
 
 test('detail screens have no axe violations', async () => {
@@ -150,9 +180,9 @@ test('tapping the cooling tile on the pond page opens the cooling screen', async
 test('a pushed value updates the detail screen', async () => {
   const tb = createFakeTb({ snapshots: { d1: withConfig() } })
   renderApp(tb, '/pond/d1/cooling')
-  await screen.findByText('แรง 45% · น้ำ 26.4°')
+  await screen.findByText(phrase('แรง 45% · น้ำ 26.4°'))
   act(() => tb.push('d1', makeSnapshot({ telemetry: { cooling_duty_pct: 60 } }, NOW + 1000)))
-  expect(await screen.findByText('แรง 60% · น้ำ 26.4°')).toBeInTheDocument()
+  expect(await screen.findByText(phrase('แรง 60% · น้ำ 26.4°'))).toBeInTheDocument()
 })
 
 test('with no relay history the run time is a dash, not 0', async () => {
@@ -202,6 +232,6 @@ test('pump screen has no start button during a dry-run wait with a timed stop, a
     createFakeTb({ snapshots: { d1: withConfig({ relay1_on: false, pump_phase: 'IDLE', pump_resume_sec: 1500, dry_run_state: 'wait', dry_run_wait_sec: 300 }) } }),
     '/pond/d1/pump',
   )
-  expect(await screen.findByText(/^รอลองใหม่ถึง /)).toBeInTheDocument()
+  expect(await screen.findByText((_, el) => el?.classList.contains('mname') === true && /^รอลองใหม่ถึง /.test(el.textContent ?? ''))).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'เปิดปั๊มน้ำ' })).toBeNull()
 })

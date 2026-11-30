@@ -58,7 +58,11 @@ export function pumpTile(t: Tel, now: number): TileView {
 export function coolTile(t: Tel): TileView {
   const fault = str(t.cooling_fault_code)
   if (fault && fault !== 'none') {
-    return { level: 'warn', state: 'ระวัง', sub: 'เซนเซอร์อุณหภูมิมีปัญหา', action: 'open' }
+    const sub =
+      fault === 'read_failed' || fault === 'out_of_range' ? 'เซนเซอร์อุณหภูมิเสีย'
+        : fault === 'config_invalid' ? 'ค่าตั้งความเย็นผิด ติดต่อช่าง'
+          : 'ความเย็นมีปัญหา'
+    return { level: 'warn', state: 'ระวัง', sub, action: 'open' }
   }
   const mode = coolingMode(t.cooling_mode_name)
   if (mode === 'force_off') return { level: 'idle', state: 'ปิดไว้', sub: 'ไม่ทำความเย็นจนกว่าจะเปลี่ยนกลับ', action: 'open' }

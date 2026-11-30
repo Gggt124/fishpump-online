@@ -1,5 +1,6 @@
 import type { Level } from '@/domain/pond'
 import { Icon, type IconName } from './Icon'
+import { Phrases } from './Phrases'
 
 const LOOK: Record<Level, { circ: string; icon: IconName; hero: string }> = {
   ok: { circ: 'bg-ok', icon: 'shield', hero: 'hero' },
@@ -15,8 +16,8 @@ export function StatusHero({ level, title, detail }: { level: Level; title: stri
     <div className={l.hero} role="status">
       <span className={`circ c56 ${l.circ}`}><Icon name={l.icon} size={30} /></span>
       <div>
-        <h1>{title}</h1>
-        <p>{detail}</p>
+        <h1><Phrases text={title} /></h1>
+        <p><Phrases text={detail} /></p>
       </div>
     </div>
   )

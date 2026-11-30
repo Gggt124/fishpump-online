@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { axe } from 'vitest-axe'
 import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
+import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { setReducedMotion } from '@/test/setup'
 import { lockedSnapshot, noDataSnapshot, offlineSnapshot, okSnapshot } from '@/test/snapshots'
@@ -56,10 +57,10 @@ test('a critical alarm that is not the dry-run lock shows its name and no unlock
 test('renders ข3 with stale tags and disabled tiles', async () => {
   renderApp(createFakeTb({ snapshots: { d1: offlineSnapshot(NOW) } }), '/pond/d1')
   expect(await screen.findByRole('heading', { name: 'ติดต่อบ่อไม่ได้' })).toBeInTheDocument()
-  expect(screen.getByText('ข้อมูลล่าสุดเมื่อ 14 นาทีที่แล้ว')).toBeInTheDocument()
+  expect(screen.getByText(phrase('ข้อมูลล่าสุดเมื่อ 14 นาทีที่แล้ว'))).toBeInTheDocument()
   expect(screen.getByText('บอร์ดยังทำงานตามที่ตั้งไว้')).toBeInTheDocument()
   expect(screen.getByText('ออฟไลน์ · 14 นาทีที่แล้ว')).toBeInTheDocument()
-  expect(screen.getAllByText('ค่าเก่า')).toHaveLength(2)
+  expect(screen.getAllByText('ค่าเก่า', { selector: '.tag' })).toHaveLength(2)
   expect(screen.getByText('สั่งงานไม่ได้ตอนนี้')).toBeInTheDocument()
   expect(screen.getByText('ไฟฟ้าล่าสุด')).toBeInTheDocument()
   expect(screen.queryAllByRole('button', { name: /ปั๊มน้ำ|ความเย็น|ล้างกรอง|กันปั๊มเดินแห้ง/ })).toHaveLength(0)
@@ -80,7 +81,7 @@ test('renders a pond with no data', async () => {
 test('stale values while active keep tiles enabled', async () => {
   const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ ...okSnapshotParts() }, NOW - 120_000) } })
   renderApp(tb, '/pond/d1')
-  expect(await screen.findAllByText('ค่าเก่า')).toHaveLength(2)
+  expect(await screen.findAllByText('ค่าเก่า', { selector: '.tag' })).toHaveLength(2)
   expect(screen.getByText(/^ค่าเมื่อ \d\d:\d\d น\.$/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /^ความเย็น/ })).toBeEnabled()
 })

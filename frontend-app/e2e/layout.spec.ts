@@ -1,0 +1,92 @@
+// A real phone at 360 px with a board that has no sensors and no meters (bench 2026-11-30):
+// nothing sticks out of a card, the page never scrolls sideways, and phrases are not broken in the middle.
+import { expect, test, type Page } from '@playwright/test'
+import { accounts, mock, resetMock, signInAny, watchErrors } from './helpers'
+
+const A = 'pond-a'
+
+// what the bench board sends: no sensors, no meters, pump stopped, the guard watching
+const BARE_BOARD = {
+  pt100_temp_c: null, water_temp_c: null, water_ph: null, pt100_fault: true, water_sensor_fault: true,
+  pump_power_w: null, chiller_power_w: null, pump_meter_fault: true, chiller_meter_fault: true,
+  relay1_on: false, pump_is_running: false, pump_phase: 'IDLE', flow_on: false, dry_run_state: 'monitor', dry_run_trips: 3,
+  cooling_on: false, cooling_sensor_state: 'fault', cooling_fault_code: 'read_failed', cooling_mode_name: 'auto', wash_phase: 'IDLE',
+}
+
+const ROUTES = [`/pond/${A}`, `/pond/${A}/pump`, `/pond/${A}/cooling`]
+
+let errors: string[]
+test.beforeEach(async ({ page, request }) => {
+  await resetMock(request)
+  await mock(request, 'device', { id: A, telemetry: BARE_BOARD })
+  await page.setViewportSize({ width: 360, height: 800 })
+  errors = watchErrors(page)
+})
+test.afterEach(() => {
+  expect(errors, 'uncaught page errors').toEqual([])
+})
+
+async function open(page: Page, route: string, fontSize: string | null) {
+  await page.goto(route)
+  await expect(page.locator('main.body .card, main.body .tile').first()).toBeVisible()
+  await expect(page.getByText('กำลังโหลด…')).toHaveCount(0)
+  if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f }, fontSize)
+  await page.evaluate(() => document.fonts.ready)
+}
+
+async function expectNoSideScroll(page: Page) {
+  const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
+  expect(m.sw, 'horizontal scroll width').toBeLessThanOrEqual(m.cw)
+}
+
+/** Every descendant of a card or tile lies inside it (1 px tolerance). Parts of an svg are clipped by the svg itself. */
+async function expectInsideCards(page: Page) {
+  const outside = await page.evaluate(() => {
+    const bad: string[] = []
+    for (const card of document.querySelectorAll<HTMLElement>('.card, .tile')) {
+      const c = card.getBoundingClientRect()
+      for (const el of card.querySelectorAll<HTMLElement>('*')) {
+        if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue
+        if (el.closest('.sr-only')) continue
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 && r.height === 0) continue
+        if (r.left < c.left - 1 || r.right > c.right + 1 || r.top < c.top - 1 || r.bottom > c.bottom + 1) {
+          bad.push(`${el.tagName.toLowerCase()}.${el.className} "${(el.textContent ?? '').slice(0, 30)}" l${Math.round(r.left - c.left)} r${Math.round(r.right - c.right)}`)
+        }
+      }
+    }
+    return bad
+  })
+  expect(outside, 'elements outside their card').toEqual([])
+}
+
+/** The element's text sits on one line: its height is under 1.5 line heights. */
+async function expectOneLine(page: Page, selector: string, text: string) {
+  const loc = page.locator(selector, { hasText: text }).first()
+  await expect(loc, `${text} is on the page`).toBeVisible()
+  const m = await loc.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    const lh = parseFloat(cs.lineHeight)
+    return { h: el.getBoundingClientRect().height, lh: Number.isFinite(lh) ? lh : parseFloat(cs.fontSize) * 1.5 }
+  })
+  expect(m.h, `${text} height ${m.h} vs line ${m.lh}`).toBeLessThan(m.lh * 1.5)
+}
+
+for (const [name, fontSize] of [['default text', null], ['text at 200%', '200%']] as const) {
+  test(`L1 ${name}: no sideways scroll and nothing sticks out of a card, on every page`, async ({ page }) => {
+    await signInAny(page, accounts.customer)
+    for (const route of ROUTES) {
+      await open(page, route, fontSize)
+      await expectNoSideScroll(page)
+      await expectInsideCards(page)
+    }
+  })
+
+  test(`L2 ${name}: the gauge names${fontSize ? '' : ' and the meter words'} stay on one line`, async ({ page }) => {
+    await signInAny(page, accounts.customer)
+    await open(page, `/pond/${A}`, fontSize)
+    await expectOneLine(page, '.mname', 'อุณหภูมิน้ำ')
+    await expectOneLine(page, '.mname', 'ค่า pH')
+    if (!fontSize) await expectOneLine(page, '.pfault', 'มิเตอร์ไม่ตอบ')
+  })
+}

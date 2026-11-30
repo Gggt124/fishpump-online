@@ -1,6 +1,7 @@
 // Round gauge with the normal range as a green arc (board ข1, "Animated Circular
 // Progress Bar" as adapted in fp.css). The arc moves from the old value to the new one.
 import type { GaugeView } from '@/domain/pond'
+import { Phrases } from './Phrases'
 import { Tag, type TagLevel } from './Tag'
 
 const ARC = 254.5 // 270° of r = 54
@@ -40,9 +41,9 @@ export function Gauge({ name, view }: { name: string; view: GaugeView }) {
 
   return (
     <div className={cardClass} style={{ gap: 8, padding: 16 }}>
-      <div className="mtop">
-        <span className="mname">{name}</span>
-        <Tag level={tag.level}>{tag.word}</Tag>
+      <div className="mtop wrap">
+        <span className="mname nb">{name}</span>
+        {!(value === null && view.fault) && <Tag level={tag.level}>{tag.word}</Tag>}
       </div>
       <div className={ringClass} role="img" aria-label={label}>
         <svg viewBox="0 0 128 128" aria-hidden="true">
@@ -56,7 +57,7 @@ export function Gauge({ name, view }: { name: string; view: GaugeView }) {
           {value === null ? (
             <>
               <b>–</b>
-              <small>{noValue}</small>
+              <small><Phrases text={noValue} /></small>
             </>
           ) : (
             <>
@@ -71,7 +72,7 @@ export function Gauge({ name, view }: { name: string; view: GaugeView }) {
         <span>{scale[1]}{deg}</span>
       </div>
       <div className="glbl" style={{ justifyContent: 'center' }}>
-        <b>{`ปกติ ${fmt(lo, unit)}–${fmt(hi, unit)}${deg}${view.rangeSet ? '' : ' · ยังไม่ได้ตั้ง'}`}</b>
+        <b><Phrases text={`ปกติ ${fmt(lo, unit)}–${fmt(hi, unit)}${deg}${view.rangeSet ? '' : ' · ยังไม่ได้ตั้ง'}`} sep=" · " /></b>
       </div>
     </div>
   )

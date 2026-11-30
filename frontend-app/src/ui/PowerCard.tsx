@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Icon } from './Icon'
+import { Phrases } from './Phrases'
 import { Ticker } from './Ticker'
 
 function Row({ name, w, scale, stale, fault }: { name: string; w: number | null; scale: number; stale: boolean; fault: boolean }) {
@@ -7,8 +8,14 @@ function Row({ name, w, scale, stale, fault }: { name: string; w: number | null;
   return (
     <div className="prow">
       <span>{name}</span>
-      <span className={stale ? 'bar off' : 'bar'} aria-hidden="true"><i style={{ width: `${pct.toFixed(0)}%` }} /></span>
-      <b>{w === null ? (fault ? 'มิเตอร์ไม่ตอบ' : '–') : `${Math.round(w)} W`}</b>
+      {w === null && fault ? (
+        <b className="pfault"><Phrases text="มิเตอร์ไม่ตอบ" /></b>
+      ) : (
+        <>
+          <span className={stale ? 'bar off' : 'bar'} aria-hidden="true"><i style={{ width: `${pct.toFixed(0)}%` }} /></span>
+          <b>{w === null ? '–' : `${Math.round(w)} W`}</b>
+        </>
+      )}
     </div>
   )
 }
