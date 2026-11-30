@@ -98,3 +98,39 @@ test('L3 the two gauges of a row start their arcs at the same height (360 px, de
   expect(tops).toHaveLength(2)
   expect(Math.abs(tops[0] - tops[1]), `arc tops ${tops}`).toBeLessThanOrEqual(1)
 })
+
+test('L4 the power card head is one row at default text: icon, title and value share a centre line', async ({ page }) => {
+  await signInAny(page, accounts.customer)
+  await open(page, `/pond/${A}`, null)
+  const head = page.locator('.pwrc .phead')
+  const centres = await head.evaluate((h) => [...h.children].map((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2 }))
+  expect(centres).toHaveLength(3)
+  expect(Math.max(...centres) - Math.min(...centres), `centres ${centres}`).toBeLessThanOrEqual(4)
+})
+
+test('L5 at 200% the tab labels stay on one line and the last section can be scrolled above the tab bar', async ({ page }) => {
+  await signInAny(page, accounts.customer)
+  for (const route of ROUTES) {
+    await open(page, route, '200%')
+    const labels = await page.locator('.tab').evaluateAll((els) => els.map((e) => {
+      const cs = getComputedStyle(e)
+      return { text: e.textContent, h: e.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight), pill: e.querySelector('.pill')!.getBoundingClientRect().height }
+    }))
+    for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.pill + 4 + l.lh * 1.5)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const m = await page.evaluate(() => {
+      const secs = document.querySelectorAll('main.body > section')
+      return { last: secs[secs.length - 1].getBoundingClientRect().bottom, bar: document.querySelector('nav.tabs')!.getBoundingClientRect().top }
+    })
+    expect(m.last, `last section bottom vs tab bar top on ${route}`).toBeLessThanOrEqual(m.bar + 1)
+  }
+})
+
+test('L6 at 200% the wordmark on the login page fits inside the screen', async ({ page }) => {
+  await page.goto('/login')
+  await expect(page.locator('.mark').first()).toBeVisible()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  const r = await page.locator('.mark').first().evaluate((e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: document.documentElement.clientWidth } })
+  expect(r.l).toBeGreaterThanOrEqual(0)
+  expect(r.r).toBeLessThanOrEqual(r.w)
+})

@@ -79,7 +79,7 @@ test('a gauge with no data and no fault keeps its head chip', () => {
 
 test('a gauge head wraps instead of overflowing, and its title never breaks', () => {
   const { container } = render(<Gauge name="ค่า pH" view={temp} />)
-  expect(container.querySelector('.mtop')).toHaveClass('wrap')
+  expect(container.querySelector('.mtop')).toHaveClass('canwrap')
   expect(container.querySelector('.mname')).toHaveClass('nb')
 })
 

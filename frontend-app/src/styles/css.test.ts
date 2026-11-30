@@ -25,3 +25,19 @@ test('section heads and power rows wrap instead of squeezing, and power rows col
   expect(fp).toMatch(/\.pwrc\{[^}]*container-type:inline-size/)
   expect(fp).toMatch(/@container[^{]*\{[^}]*\.prow/)
 })
+
+test('no new class reuses the name of the layout wrapper (.wrap is a column flexbox)', () => {
+  const app = readFileSync('src/styles/app.css', 'utf8')
+  expect(fp + app).not.toMatch(/[\w\]]\.wrap\b/)
+  for (const f of ['src/ui/Gauge.tsx', 'src/ui/PowerCard.tsx']) expect(readFileSync(f, 'utf8')).not.toMatch(/className="[^"]*\bwrap\b/)
+})
+
+test('tab labels never wrap and stop growing past what four tabs can hold', () => {
+  expect(fp).toMatch(/\.tab\{[^}]*white-space:nowrap/)
+  expect(fp).toMatch(/\.tab\{[^}]*font-size:min\(\.9375rem,[\d.]+vw\)/)
+})
+
+test('the wordmark always fits the screen width', () => {
+  expect(fp).toMatch(/\.mark\{[^}]*font-size:min\(3\.25rem,[\d.]+vw\)/)
+  expect(fp).toMatch(/\.brand\.sm \.mark\{[^}]*font-size:min\(2\.125rem,[\d.]+vw\)/)
+})

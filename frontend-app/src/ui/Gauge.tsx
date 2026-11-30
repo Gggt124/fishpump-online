@@ -41,7 +41,7 @@ export function Gauge({ name, view }: { name: string; view: GaugeView }) {
 
   return (
     <div className={cardClass} style={{ gap: 8, padding: 16 }}>
-      <div className="mtop wrap">
+      <div className="mtop canwrap">
         <span className="mname nb">{name}</span>
         {!(value === null && view.fault) && <Tag level={tag.level}>{tag.word}</Tag>}
       </div>
