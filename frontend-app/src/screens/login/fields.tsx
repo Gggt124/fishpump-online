@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '@/ui/Icon'
 
 /** A field on the glass sheet (board ก2–ก3): the message shows under it after the button is pressed. */
@@ -38,8 +38,11 @@ export function Banner({ children }: { children: ReactNode }) {
 /** The brand block; the letters rise one by one only the first time the app opens. */
 let lettersShown = false
 export function Brand({ small, animate }: { small: boolean; animate: boolean }) {
-  const rise = animate && !lettersShown
-  lettersShown = true
+  // decided once per mount; the flag is set in an effect, because StrictMode renders twice
+  const [rise] = useState(() => animate && !lettersShown)
+  useEffect(() => {
+    if (rise) lettersShown = true
+  }, [rise])
   return (
     <div className={small ? 'brand sm' : 'brand'}>
       <h1 className="mark" aria-label="fishpump">

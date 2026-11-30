@@ -356,10 +356,7 @@ test('B8 reduced motion: the login page and the locked pond page have nothing mo
   await expect(page.locator('.rp'), 'control: ripple with motion allowed').toHaveCount(1)
 })
 
-// APP BUG (found by this test): Brand (src/screens/login/fields.tsx) keeps `lettersShown` in a module variable that it sets
-// during render. StrictMode renders twice, so the second pass already sees true and no letter gets the `ch` class: in the dev
-// server (what the owner benches on) the wordmark never rises. The production build renders once, so only dev is affected.
-test.fixme('B8b the wordmark letters rise on the first open when motion is allowed (dev: they never do, StrictMode double render)', async ({ page }) => {
+test('B8b the wordmark letters rise on the first open when motion is allowed (also in dev, where StrictMode renders twice)', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await expect(loginButton(page)).toBeVisible()
