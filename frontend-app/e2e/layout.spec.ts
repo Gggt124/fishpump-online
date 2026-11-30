@@ -1,17 +1,10 @@
 // A real phone at 360 px with a board that has no sensors and no meters (bench 2026-11-30):
 // nothing sticks out of a card, the page never scrolls sideways, and phrases are not broken in the middle.
 import { expect, test, type Page } from '@playwright/test'
-import { accounts, loginButton, mock, resetMock, signInAny, watchErrors } from './helpers'
+import { accounts, BARE_BOARD, loginButton, mock, resetMock, signInAny, watchErrors } from './helpers'
 
 const A = 'pond-a'
 
-// what the bench board sends: no sensors, no meters, pump stopped, the guard watching
-const BARE_BOARD = {
-  pt100_temp_c: null, water_temp_c: null, water_ph: null, pt100_fault: true, water_sensor_fault: true,
-  pump_power_w: null, chiller_power_w: null, pump_meter_fault: true, chiller_meter_fault: true,
-  relay1_on: false, pump_is_running: false, pump_phase: 'IDLE', flow_on: false, dry_run_state: 'monitor', dry_run_trips: 3,
-  cooling_on: false, cooling_sensor_state: 'fault', cooling_fault_code: 'read_failed', cooling_mode_name: 'auto', wash_phase: 'IDLE',
-}
 
 const ROUTES = [`/pond/${A}`, `/pond/${A}/pump`, `/pond/${A}/cooling`]
 
