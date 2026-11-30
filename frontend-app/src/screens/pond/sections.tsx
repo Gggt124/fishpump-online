@@ -50,7 +50,7 @@ export function DangerCard({ view, phone, onUnlock }: { view: PondView; phone: s
       <div className="ahead">
         <span className="circ c56 bg-bad"><Icon name="alert" size={30} /></span>
         <div>
-          <h3 style={{ fontSize: 22 }}>{view.title}</h3>
+          <h3 style={{ fontSize: '1.375rem' }}>{view.title}</h3>
           <p>{view.detail}</p>
         </div>
       </div>

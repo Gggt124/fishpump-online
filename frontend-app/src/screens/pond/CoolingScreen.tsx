@@ -63,7 +63,7 @@ function CurveChart({ pts, temp, duty }: { pts: Point[]; temp: number | null; du
         </>
       )}
       {ticks.map((t, i) => (
-        <text key={i} x={Math.min(W - 26, x(t))} y={H + 18} style={{ fill: 'var(--ink3)', fontSize: 13 }}>{`${Math.round(t)}°`}</text>
+        <text key={i} x={Math.min(W - 26, x(t))} y={H + 18} style={{ fill: 'var(--ink3)', fontSize: '.8125rem' }}>{`${Math.round(t)}°`}</text>
       ))}
     </svg>
   )
@@ -126,7 +126,7 @@ export function CoolingScreen() {
           <div className="phead">
             <span className="circ c56 pad cool"><Icon name="snow" size={30} /></span>
             <div style={{ flex: 1 }}>
-              <h2 style={{ fontSize: 22, lineHeight: 1.3 }}>{title}</h2>
+              <h2 style={{ fontSize: '1.375rem', lineHeight: 1.3 }}>{title}</h2>
               {when && <span className="when">{when}</span>}
             </div>
           </div>

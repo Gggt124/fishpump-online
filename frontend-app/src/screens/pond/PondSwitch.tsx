@@ -26,7 +26,7 @@ export function PondSwitch({ open, onClose, ponds, current }: { open: boolean; o
   return (
     <Sheet open={open} onClose={onClose} labelledBy="sw-t">
       <div className="shh" style={{ display: 'flex', alignItems: 'center' }}>
-        <h3 id="sw-t" style={{ flex: 1, fontSize: 22, margin: 0 }}>เลือกบ่อ</h3>
+        <h3 id="sw-t" style={{ flex: 1, fontSize: '1.375rem', margin: 0 }}>เลือกบ่อ</h3>
         <button className="back" type="button" aria-label="ปิด" onClick={onClose}><Icon name="x" /></button>
       </div>
       <div className="list">
@@ -48,7 +48,7 @@ export function PondSwitch({ open, onClose, ponds, current }: { open: boolean; o
             >
               <span className={`circ c48 ${look.circ}`}><Icon name={look.icon} size={26} /></span>
               <span className="rt">
-                <b style={{ fontSize: 18 }}>{pondName(p)}</b>
+                <b style={{ fontSize: '1.125rem' }}>{pondName(p)}</b>
                 <small style={tone}>{summary(p)}</small>
               </span>
               {here ? <span style={{ color: 'var(--brand)' }}><Icon name="check" /></span> : <span style={{ color: 'var(--ink3)' }}><Icon name="chevr" /></span>}

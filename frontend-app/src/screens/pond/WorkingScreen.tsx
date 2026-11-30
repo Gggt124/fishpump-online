@@ -73,8 +73,8 @@ export function WorkingScreen() {
               <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
                 <span className={running && !reduced ? 'circ c56 pad pump rp' : 'circ c56 pad pump'}><Icon name="fan" size={30} /></span>
                 <div>
-                  <h2 style={{ fontSize: 21, lineHeight: 1.3 }}>{headline}</h2>
-                  {sub && <p style={{ color: 'var(--ink2)', fontSize: 16 }}>{sub}</p>}
+                  <h2 style={{ fontSize: '1.3125rem', lineHeight: 1.3 }}>{headline}</h2>
+                  {sub && <p style={{ color: 'var(--ink2)', fontSize: '1rem' }}>{sub}</p>}
                 </div>
               </div>
               <ol className="ck">

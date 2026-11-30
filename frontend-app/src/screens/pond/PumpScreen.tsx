@@ -113,7 +113,7 @@ export function PumpScreen() {
               <span style={{ alignSelf: 'flex-start' }}><Tag level={tag.level} icon={tag.icon}>{tile.state}</Tag></span>
               {showRing ? (
                 <>
-                  <span className="val" style={{ fontSize: 34 }}>{countdownText(left!)}</span>
+                  <span className="val" style={{ fontSize: '2.125rem' }}>{countdownText(left!)}</span>
                   <span className="mname">{phase === 'on' ? 'แล้วพักตามรอบ' : 'แล้วเปิดตามรอบ'}</span>
                 </>
               ) : (

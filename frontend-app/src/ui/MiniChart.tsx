@@ -46,8 +46,8 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit }: Pro
   return (
     <svg className="chart" viewBox={`0 -6 ${W} 132`} role="img" aria-label={label}>
       <rect x="0" y={y(range[1])} width={W} height={y(range[0]) - y(range[1])} rx="10" style={{ fill: 'var(--ok-bg)' }} />
-      <text x="6" y={y(range[1]) - 6} style={{ fill: 'var(--ok)', fontSize: 13, fontWeight: 600 }}>{fmt(range[1])}{unit}</text>
-      <text x="6" y={y(range[0]) + 17} style={{ fill: 'var(--ok)', fontSize: 13, fontWeight: 600 }}>{fmt(range[0])}{unit}</text>
+      <text x="6" y={y(range[1]) - 6} style={{ fill: 'var(--ok)', fontSize: '.8125rem', fontWeight: 600 }}>{fmt(range[1])}{unit}</text>
+      <text x="6" y={y(range[0]) + 17} style={{ fill: 'var(--ok)', fontSize: '.8125rem', fontWeight: 600 }}>{fmt(range[0])}{unit}</text>
       {segments.map((seg, i) =>
         seg.length > 1 ? (
           <polyline key={i} data-line="" points={seg.map((p) => `${x(p.ts).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')} style={line} />
@@ -60,7 +60,7 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit }: Pro
       ))}
       {last && <circle cx={x(last.ts)} cy={y(last.value)} r="6" style={{ fill: 'var(--p-pump-i)', stroke: 'var(--surface)', strokeWidth: 3 }} />}
       {pts.length === 0 && (
-        <text x={W / 2} y={H / 2} textAnchor="middle" style={{ fill: 'var(--ink3)', fontSize: 15 }}>ยังไม่มีข้อมูล</text>
+        <text x={W / 2} y={H / 2} textAnchor="middle" style={{ fill: 'var(--ink3)', fontSize: '.9375rem' }}>ยังไม่มีข้อมูล</text>
       )}
     </svg>
   )
