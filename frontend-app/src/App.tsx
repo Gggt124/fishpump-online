@@ -17,7 +17,7 @@ import { LoadError, Splash, ThemeProvider } from '@/theme'
 /** `theme` is fixed to light in 3a; plan 3b reads it from the user's ThingsBoard settings. */
 export default function App({ tb, theme = 'light' }: { tb: TbClient; theme?: 'light' | 'dark' }) {
   const [qc] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } } }),
+    () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000, networkMode: 'always' } } }),
   )
   return (
     <QueryClientProvider client={qc}>

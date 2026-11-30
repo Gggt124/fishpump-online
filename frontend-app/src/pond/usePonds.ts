@@ -31,7 +31,7 @@ export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: bool
     ponds: ponds.map((p, i) => ({ ...p, view: details[i]?.data ?? null, failed: details[i]?.isError === true && !details[i]?.data })),
     loading: list.isPending && !list.isError,
     settled: !list.isPending && details.every((d) => !d.isPending),
-    error: list.isError,
+    error: list.isError && !list.data,
     retry: () => void list.refetch(),
   }
 }

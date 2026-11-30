@@ -1,4 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
+import { focusManager, onlineManager } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import type { TbAlarm } from '@/tb/client'
 import { createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
@@ -160,6 +161,43 @@ test('a failed pond list shows an error with a retry, not "no ponds"', async () 
   spy.mockRestore()
   await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
   expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+})
+
+test('an offline phone gets the pond list error with a retry, not an endless loading screen', async () => {
+  const tb = createFakeTb({ snapshots: { d1: healthy() } })
+  const spy = vi.spyOn(tb, 'listPonds').mockRejectedValue(new TypeError('Failed to fetch'))
+  onlineManager.setOnline(false)
+  try {
+    renderApp(tb, '/pond')
+    expect(await screen.findByText('โหลดรายการบ่อไม่สำเร็จ', {}, { timeout: 8000 })).toBeInTheDocument()
+    expect(screen.queryByText('กำลังโหลด…')).toBeNull()
+    spy.mockRestore()
+    onlineManager.setOnline(true)
+    await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
+    expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  } finally {
+    onlineManager.setOnline(true)
+  }
+})
+
+test('a failed refetch of the pond list keeps a live pond page on screen', async () => {
+  const tb = createFakeTb({ snapshots: { d1: healthy() } })
+  renderApp(tb, '/pond/d1')
+  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  const spy = vi.spyOn(tb, 'listPonds').mockRejectedValue(new TypeError('Failed to fetch'))
+  const real = Date.now
+  const later = real() + 20_000
+  vi.spyOn(Date, 'now').mockImplementation(() => later)
+  try {
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await waitFor(() => expect(spy.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 8000 })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  } finally {
+    vi.mocked(Date.now).mockRestore()
+    focusManager.setFocused(undefined)
+  }
 })
 
 test('a pond whose status cannot be read says so in the switch', async () => {
