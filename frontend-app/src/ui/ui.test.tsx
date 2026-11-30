@@ -236,3 +236,13 @@ test('Sheet Escape calls the latest onClose', async () => {
   expect(first).not.toHaveBeenCalled()
   expect(second).toHaveBeenCalledTimes(1)
 })
+
+test('a gauge card carries the class that aligns its arc with its neighbour', () => {
+  const { container } = render(<Gauge name="อุณหภูมิน้ำ" view={temp} />)
+  expect(container.firstElementChild).toHaveClass('card', 'gcard')
+})
+
+test('the power card is a container the rows can query', () => {
+  const { container } = render(<PowerCard pumpW={1} chillerW={1} stale={false} />)
+  expect(container.querySelector('section')).toHaveClass('pwrc')
+})

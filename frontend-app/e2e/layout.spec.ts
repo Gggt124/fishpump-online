@@ -90,3 +90,11 @@ for (const [name, fontSize] of [['default text', null], ['text at 200%', '200%']
     if (!fontSize) await expectOneLine(page, '.pfault', 'มิเตอร์ไม่ตอบ')
   })
 }
+
+test('L3 the two gauges of a row start their arcs at the same height (360 px, default text)', async ({ page }) => {
+  await signInAny(page, accounts.customer)
+  await open(page, `/pond/${A}`, null)
+  const tops = await page.locator('.gcard .rg svg').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))
+  expect(tops).toHaveLength(2)
+  expect(Math.abs(tops[0] - tops[1]), `arc tops ${tops}`).toBeLessThanOrEqual(1)
+})

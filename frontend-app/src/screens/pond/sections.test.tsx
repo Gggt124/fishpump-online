@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { clockText } from '@/domain/format'
 import { derivePond } from '@/domain/pond'
+import { phrase } from '@/test/phrase'
 import { okSnapshot } from '@/test/snapshots'
 import { PondPhoto } from './sections'
 
@@ -18,7 +19,7 @@ test('the hero chip says the phone lost its link, with the last time, not "อ�
 test('the hero chip still says online when the link is up', () => {
   const view = derivePond(okSnapshot(NOW), [], NOW, { linkUp: true })
   render(<PondPhoto view={view} now={NOW} since={null} />)
-  expect(screen.getByText(/^ออนไลน์ · /)).toBeInTheDocument()
+  expect(screen.getByText(phrase(/^ออนไลน์ · /))).toBeInTheDocument()
 })
 
 test('a board that is offline keeps its offline chip even when the phone link is lost too', () => {

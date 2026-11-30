@@ -9,11 +9,12 @@ import { bool, num, phaseOf, remainingSec } from '@/domain/values'
 import { useCommand } from '@/pond/commands'
 import { usePond } from '@/pond/usePond'
 import { useTb } from '@/tb/context'
-import { Splash } from '@/theme'
+import { PondLoading } from './PondLoading'
 import { BottomNav } from '@/ui/BottomNav'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
+import { SecH } from '@/ui/SecH'
 import { Tag, type TagLevel } from '@/ui/Tag'
 import { usePumpActions } from './pumpActions'
 
@@ -100,7 +101,7 @@ export function PumpScreen() {
     <>
       <DetailBar title="ปั๊มน้ำ" deviceId={deviceId} />
       <main className="body">
-        {live.loading ? <Splash /> : (<>
+        {live.loading ? <PondLoading live={live} /> : (<>
         <section className="card" style={{ gap: 16 }}>
           <div className="pring">
             {showRing && (
@@ -140,7 +141,7 @@ export function PumpScreen() {
         </section>
 
         <section className="sec">
-          <div className="secH"><h2>ล้างกรอง</h2><span>ทำงานแยกจากปั๊มน้ำ</span></div>
+          <SecH title="ล้างกรอง" note="ทำงานแยกจากปั๊มน้ำ" />
           <div className="card">
             <div className="phead">
               <span className="circ c40 bg-s2"><Icon name="filter" size={22} /></span>
@@ -160,7 +161,7 @@ export function PumpScreen() {
         </section>
 
         <section className="sec" aria-label="วันนี้">
-          <div className="secH"><h2>วันนี้</h2><span>ตั้งแต่เที่ยงคืน</span></div>
+          <SecH title="วันนี้" note="ตั้งแต่เที่ยงคืน" />
           <div className="card" style={{ gap: 0 }}>
             <div className="kv"><span>เปิดรวม</span><b>{relay.length ? durationText(onSeconds(relay, midnight, live.now)) : '–'}</b></div>
             <div className="kv"><span>ไฟที่ใช้</span><b>{wh === null ? '–' : `${(wh / 1000).toFixed(1)} kWh`}</b></div>
@@ -170,7 +171,7 @@ export function PumpScreen() {
         </section>
 
         <section className="sec" aria-label="เหตุการณ์ล่าสุด">
-          <div className="secH"><h2>เหตุการณ์ล่าสุด</h2><span>วันนี้</span></div>
+          <SecH title="เหตุการณ์ล่าสุด" note="วันนี้" />
           {events.length === 0 ? (
             <p className="when">วันนี้ยังไม่มีการเปิดหรือหยุด</p>
           ) : (

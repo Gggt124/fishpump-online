@@ -37,7 +37,7 @@ export function Gauge({ name, view }: { name: string; view: GaugeView }) {
   const zoneStart = frac(lo, scale) * ARC
   const zoneLen = frac(hi, scale) * ARC - zoneStart
   const ringClass = value === null || view.stale ? 'rg off' : view.level === 'warn' ? 'rg warn' : 'rg'
-  const cardClass = ['card', view.stale ? 'stale' : '', view.level === 'warn' && !view.stale ? 'warnbg' : ''].filter(Boolean).join(' ')
+  const cardClass = ['card', 'gcard', view.stale ? 'stale' : '', view.level === 'warn' && !view.stale ? 'warnbg' : ''].filter(Boolean).join(' ')
 
   return (
     <div className={cardClass} style={{ gap: 8, padding: 16 }}>

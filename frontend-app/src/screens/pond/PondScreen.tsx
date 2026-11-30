@@ -12,6 +12,7 @@ import { BottomNav } from '@/ui/BottomNav'
 import { PowerCard } from '@/ui/PowerCard'
 import { StatusHero } from '@/ui/StatusHero'
 import { PondHeader } from './PondHeader'
+import { PondLoading } from './PondLoading'
 import { PondSwitch } from './PondSwitch'
 import { usePumpActions } from './pumpActions'
 import { DangerCard, DevicesSection, OfflineCard, PondPhoto, TempChartCard, WaterSection } from './sections'
@@ -50,7 +51,7 @@ function PondPage({ deviceId, name, ponds }: { deviceId: string; name: string; p
       <PondHeader name={name} count={ponds.length} badge={badge} onSwitch={() => setSwitching(true)} />
       <main className="body">
         {live.loading ? (
-          <Splash />
+          <PondLoading live={live} />
         ) : (
           <>
             {v.level === 'bad' && v.online && (

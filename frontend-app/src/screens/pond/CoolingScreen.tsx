@@ -8,10 +8,11 @@ import { bool, coolingMode, num, str } from '@/domain/values'
 import { useCommand } from '@/pond/commands'
 import { usePond } from '@/pond/usePond'
 import { useTb } from '@/tb/context'
-import { Splash } from '@/theme'
+import { PondLoading } from './PondLoading'
 import { BottomNav } from '@/ui/BottomNav'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
+import { SecH } from '@/ui/SecH'
 import { DetailBar, OfflineNote } from './PumpScreen'
 
 type Mode = 'auto' | 'force_off'
@@ -125,7 +126,7 @@ export function CoolingScreen() {
     <>
       <DetailBar title="ความเย็น" deviceId={deviceId} />
       <main className="body">
-        {live.loading ? <Splash /> : (<>
+        {live.loading ? <PondLoading live={live} /> : (<>
         <section className="card" style={{ gap: 16 }}>
           <div className="phead">
             <span className="circ c56 pad cool"><Icon name="snow" size={30} /></span>
@@ -161,7 +162,7 @@ export function CoolingScreen() {
         </section>
 
         <section className="sec">
-          <div className="secH"><h2>เย็นแรงแค่ไหน</h2><span>ตั้งโดยช่าง</span></div>
+          <SecH title="เย็นแรงแค่ไหน" note="ตั้งโดยช่าง" />
           <div className="card">
             {pts.length >= 2 ? <CurveChart pts={pts} temp={temp} duty={duty} /> : <p className="when">ยังไม่มีข้อมูลกราฟความเย็นจากบอร์ด</p>}
             {ends && (
@@ -174,7 +175,7 @@ export function CoolingScreen() {
         </section>
 
         <section className="sec" aria-label="ตอนนี้">
-          <div className="secH"><h2>ตอนนี้</h2></div>
+          <SecH title="ตอนนี้" />
           <div className="card" style={{ gap: 0 }}>
             <div className="kv">
               <span>เซนเซอร์อุณหภูมิ</span>

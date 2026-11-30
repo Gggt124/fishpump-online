@@ -200,6 +200,19 @@ test('a failed refetch of the pond list keeps a live pond page on screen', async
   }
 })
 
+test.each(['/pond/d1', '/pond/d1/pump', '/pond/d1/cooling'])('%s opened with no way to read the pond says so with a retry, not an endless loading screen', async (path) => {
+  const tb = createFakeTb()
+  const spy = vi.spyOn(tb, 'snapshot').mockRejectedValue(new TypeError('Failed to fetch'))
+  renderApp(tb, path)
+  expect(await screen.findByText('โหลดสถานะบ่อไม่สำเร็จ')).toBeInTheDocument()
+  expect(screen.queryByText('กำลังโหลด…')).toBeNull()
+  spy.mockRestore()
+  tb.snapshots.d1 = healthy()
+  await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
+  await waitFor(() => expect(screen.queryByText('โหลดสถานะบ่อไม่สำเร็จ')).toBeNull())
+  expect(screen.queryByText('กำลังโหลด…')).toBeNull()
+})
+
 test('a pond whose status cannot be read says so in the switch', async () => {
   const tb = createFakeTb({ ponds: TWO_PONDS, snapshots: { d1: healthy(), d2: healthy() } })
   const real = tb.snapshot.bind(tb)

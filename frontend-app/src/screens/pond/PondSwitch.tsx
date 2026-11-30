@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { Level } from '@/domain/pond'
 import { rememberPond, sortedPonds, type PondItem } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
+import { Phrases } from '@/ui/Phrases'
 import { Icon, type IconName } from '@/ui/Icon'
 import { Sheet } from '@/ui/Sheet'
 
@@ -48,7 +49,7 @@ export function PondSwitch({ open, onClose, ponds, current }: { open: boolean; o
             >
               <span className={`circ c48 ${look.circ}`}><Icon name={look.icon} size={26} /></span>
               <span className="rt">
-                <b style={{ fontSize: '1.125rem' }}>{pondName(p)}</b>
+                <b style={{ fontSize: '1.125rem' }}><Phrases text={pondName(p)} /></b>
                 <small style={tone}>{summary(p)}</small>
               </span>
               {here ? <span style={{ color: 'var(--brand)' }}><Icon name="check" /></span> : <span style={{ color: 'var(--ink3)' }}><Icon name="chevr" /></span>}

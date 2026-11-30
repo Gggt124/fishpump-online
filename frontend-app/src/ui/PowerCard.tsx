@@ -30,10 +30,10 @@ export function PowerCard({ pumpW, chillerW, stale, fault }: { pumpW: number | n
   }, [total])
   const scale = Math.max(1000, pumpW ?? 0, chillerW ?? 0)
   return (
-    <section className={stale ? 'card stale' : 'card'} aria-label={stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'}>
-      <div className="phead">
+    <section className={stale ? 'card pwrc stale' : 'card pwrc'} aria-label={stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'}>
+      <div className="phead wrap">
         <span className="circ c48 pad pwr"><Icon name="zap" size={22} /></span>
-        <h3>{stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'}</h3>
+        <h3><Phrases text={stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'} /></h3>
         <span className="big">
           {total === null ? '–' : <Ticker value={total} from={from} />}
           <small>W</small>

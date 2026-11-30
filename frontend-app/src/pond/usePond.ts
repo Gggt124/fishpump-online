@@ -19,6 +19,10 @@ export interface PondLive {
   linkUp: boolean
   /** nothing has arrived yet for this pond */
   loading: boolean
+  /** nothing has arrived and the first read failed (socket down too): show an error with a retry, not the splash */
+  loadFailed: boolean
+  /** read the pond again after a failed first load */
+  reload(): void
   reloadAlarms(): void
 }
 
@@ -29,10 +33,13 @@ export function usePond(deviceId: string): PondLive {
   const [linkUp, setLinkUp] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [linkLost, setLinkLost] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let live = true
     setSnap(null)
+    setReadFailed(false)
     setLinkUp(false)
     setLinkLost(false)
     const stop = tb.subscribe(deviceId, (s) => setSnap({ id: deviceId, s }), setLinkUp)
@@ -41,13 +48,15 @@ export function usePond(deviceId: string): PondLive {
       (s) => {
         if (live) setSnap((prev) => (prev && prev.id === deviceId ? prev : { id: deviceId, s }))
       },
-      () => {},
+      () => {
+        if (live) setReadFailed(true)
+      },
     )
     return () => {
       live = false
       stop()
     }
-  }, [tb, deviceId])
+  }, [tb, deviceId, attempt])
 
   // a link that is not up for 10 s (lost, or never came up): the page stops saying it is live
   useEffect(() => {
@@ -91,6 +100,8 @@ export function usePond(deviceId: string): PondLive {
     now,
     linkUp,
     loading: !(snap && snap.id === deviceId),
+    loadFailed: readFailed && !(snap && snap.id === deviceId),
+    reload: () => setAttempt((a) => a + 1),
     reloadAlarms: () => void refetch(),
   }
 }

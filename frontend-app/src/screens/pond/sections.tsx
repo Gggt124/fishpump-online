@@ -10,6 +10,8 @@ import { Button } from '@/ui/Button'
 import { Gauge } from '@/ui/Gauge'
 import { Icon } from '@/ui/Icon'
 import { MiniChart } from '@/ui/MiniChart'
+import { Phrases } from '@/ui/Phrases'
+import { SecH } from '@/ui/SecH'
 import { Tile } from '@/ui/Tile'
 
 const DAY_MS = 24 * 3_600_000
@@ -19,26 +21,33 @@ const GAP_MS = 5 * 60_000
 export function PondPhoto({ view, now, since }: { view: PondView; now: number; since: number | null }) {
   const ago = view.lastTs === null ? null : agoText(ageMs(view.lastTs, now))
   let cls = 'pond'
-  let chip: React.ReactNode
+  let icon: React.ReactNode
+  let text: string
   if (!view.online) {
     cls = 'pond off'
-    chip = <><Icon name="wifioff" size={15} />{ago ? `ออฟไลน์ · ${ago}` : 'ออฟไลน์'}</>
+    icon = <Icon name="wifioff" size={15} />
+    text = ago ? `ออฟไลน์ · ${ago}` : 'ออฟไลน์'
   } else if (view.level === 'bad') {
     cls = 'pond bad'
     const when = since === null ? '' : ` ตั้งแต่ ${clockText(since)}`
-    chip = <><span className="dot bad" />{view.dryRunLocked ? `น้ำไม่หมุนเวียน${when}` : `มีเรื่องต้องแก้${when}`}</>
+    icon = <span className="dot bad" />
+    text = view.dryRunLocked ? `น้ำไม่หมุนเวียน${when}` : `มีเรื่องต้องแก้${when}`
   } else if (view.noData) {
-    chip = <><span className="dot" />รอค่าแรกจากบอร์ด</>
+    icon = <span className="dot" />
+    text = 'รอค่าแรกจากบอร์ด'
   } else if (view.linkLost && view.lastTs !== null) {
-    chip = <><Icon name="wifioff" size={15} />{`มือถือหลุดเน็ต · ล่าสุด ${clockText(view.lastTs)}`}</>
+    icon = <Icon name="wifioff" size={15} />
+    text = `มือถือหลุดเน็ต · ล่าสุด ${clockText(view.lastTs)}`
   } else if (view.stale && view.lastTs !== null) {
-    chip = <><Icon name="wifioff" size={15} />{`ค่าเก่า · ล่าสุด ${clockText(view.lastTs)}`}</>
+    icon = <Icon name="wifioff" size={15} />
+    text = `ค่าเก่า · ล่าสุด ${clockText(view.lastTs)}`
   } else {
-    chip = <><span className="dot" />{`ออนไลน์ · ${ago}`}</>
+    icon = <span className="dot" />
+    text = `ออนไลน์ · ${ago}`
   }
   return (
     <div className={cls} style={view.level === 'bad' && view.online ? { height: 150 } : undefined}>
-      <span className="chip">{chip}</span>
+      <span className="chip">{icon}<span><Phrases text={text} /></span></span>
     </div>
   )
 }
@@ -104,7 +113,7 @@ export function WaterSection({ view, now }: { view: PondView; now: number }) {
   else if (view.stale && view.lastTs !== null) note = `ค่าเมื่อ ${clockText(view.lastTs)}`
   return (
     <section className="sec">
-      <div className="secH"><h2>คุณภาพน้ำ</h2><span>{note}</span></div>
+      <SecH title="คุณภาพน้ำ" note={note} />
       <div className="g2">
         <Gauge name="อุณหภูมิน้ำ" view={view.temp} />
         <Gauge name="ค่า pH" view={view.ph} />
@@ -130,7 +139,7 @@ export function DevicesSection({ view, onPump, onOpen }: {
   const off = !view.online
   return (
     <section className="sec">
-      <div className="secH"><h2>อุปกรณ์</h2><span>{hint}</span></div>
+      <SecH title="อุปกรณ์" note={hint} />
       <div className="g2">
         <Tile kind="pump" view={view.pump} disabled={off} onPress={press(view.pump, 'pump', true)} />
         <Tile kind="cool" view={view.cool} disabled={off} onPress={press(view.cool, 'cooling')} />
@@ -160,10 +169,7 @@ export function TempChartCard({ deviceId, view, now }: { deviceId: string; view:
   const label = `กราฟอุณหภูมิน้ำ 24 ชั่วโมง${last !== null ? ` ล่าสุด ${last.toFixed(1)} องศา` : ''} ช่วงปกติ ${lo} ถึง ${hi}`
   return (
     <section className="sec">
-      <div className="secH">
-        <h2>{view.online ? 'อุณหภูมิน้ำ' : 'อุณหภูมิน้ำ 24 ชั่วโมง'}</h2>
-        <span>เส้นประคือช่วงที่ไม่มีข้อมูล</span>
-      </div>
+      <SecH title={view.online ? 'อุณหภูมิน้ำ' : 'อุณหภูมิน้ำ 24 ชั่วโมง'} note="เส้นประคือช่วงที่ไม่มีข้อมูล" />
       <Link className="card" to="/graph" style={{ color: 'inherit', textDecoration: 'none', gap: 14 }}>
         <MiniChart points={points} range={view.temp.range} gapMs={GAP_MS} start={start} end={now} label={label} unit="°" />
         <div className="axis">

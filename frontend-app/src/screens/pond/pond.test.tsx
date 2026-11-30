@@ -17,8 +17,8 @@ function history() {
 test('renders ข1 with live values and no stale tag', async () => {
   const { container } = renderApp(createFakeTb({ snapshots: { d1: okSnapshot(NOW) }, histories: history() }), '/pond/d1')
   expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
-  expect(screen.getByText(/^ออนไลน์ · \d+ วินาทีที่แล้ว$/)).toBeInTheDocument()
-  expect(screen.getByText('อัปเดตทุก 30 วินาที')).toBeInTheDocument()
+  expect(screen.getByText(phrase(/^ออนไลน์ · \d+ วินาทีที่แล้ว$/))).toBeInTheDocument()
+  expect(screen.getByText(phrase('อัปเดตทุก 30 วินาที'))).toBeInTheDocument()
   expect(screen.getByRole('img', { name: /^อุณหภูมิน้ำ 26.4 องศา อยู่ในช่วงปกติ/ })).toBeInTheDocument()
   expect(screen.getByRole('img', { name: /^ค่า pH 7.6 อยู่ในช่วงปกติ/ })).toBeInTheDocument()
   expect(screen.getByText('ไฟฟ้าตอนนี้')).toBeInTheDocument()
@@ -39,7 +39,7 @@ test('renders ข2 with the alert card first and one pulsing button', async () =
   expect(main.firstElementChild).toBe(alert)
   await waitFor(() => expect(within(alert).getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toHaveClass('pulse'))
   expect(container.querySelectorAll('.pulse')).toHaveLength(1)
-  expect(screen.getByText(/^น้ำไม่หมุนเวียน ตั้งแต่ \d\d:\d\d น\.$/)).toBeInTheDocument()
+  expect(screen.getByText(phrase(/^น้ำไม่หมุนเวียน ตั้งแต่ \d\d:\d\d น\.$/))).toBeInTheDocument()
   expect(screen.getByText('ปั๊มน้ำรอการแก้ไข')).toBeInTheDocument()
 })
 
@@ -59,7 +59,7 @@ test('renders ข3 with stale tags and disabled tiles', async () => {
   expect(await screen.findByRole('heading', { name: 'ติดต่อบ่อไม่ได้' })).toBeInTheDocument()
   expect(screen.getByText(phrase('ข้อมูลล่าสุดเมื่อ 14 นาทีที่แล้ว'))).toBeInTheDocument()
   expect(screen.getByText('บอร์ดยังทำงานตามที่ตั้งไว้')).toBeInTheDocument()
-  expect(screen.getByText('ออฟไลน์ · 14 นาทีที่แล้ว')).toBeInTheDocument()
+  expect(screen.getByText(phrase('ออฟไลน์ · 14 นาทีที่แล้ว'))).toBeInTheDocument()
   expect(screen.getAllByText('ค่าเก่า', { selector: '.tag' })).toHaveLength(2)
   expect(screen.getByText('สั่งงานไม่ได้ตอนนี้')).toBeInTheDocument()
   expect(screen.getByText('ไฟฟ้าล่าสุด')).toBeInTheDocument()
@@ -82,7 +82,7 @@ test('stale values while active keep tiles enabled', async () => {
   const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ ...okSnapshotParts() }, NOW - 120_000) } })
   renderApp(tb, '/pond/d1')
   expect(await screen.findAllByText('ค่าเก่า', { selector: '.tag' })).toHaveLength(2)
-  expect(screen.getByText(/^ค่าเมื่อ \d\d:\d\d น\.$/)).toBeInTheDocument()
+  expect(screen.getByText(phrase(/^ค่าเมื่อ \d\d:\d\d น\.$/))).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /^ความเย็น/ })).toBeEnabled()
 })
 
