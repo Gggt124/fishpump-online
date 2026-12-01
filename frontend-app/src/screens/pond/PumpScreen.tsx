@@ -187,7 +187,7 @@ export function PumpScreen() {
           )}
         </section>
 
-        <Link className="row list" to="/settings" style={{ color: 'inherit', textDecoration: 'none' }}>
+        <Link className="row list" to={`/settings/${deviceId}/pump`} style={{ color: 'inherit', textDecoration: 'none' }}>
           <span className="ri"><Icon name="gear" size={22} /></span>
           <span className="rt"><b>ตั้งเวลาปั๊มน้ำ</b><small>เวลาเปิด เวลาพัก และล้างกรอง</small></span>
           <span style={{ color: 'var(--ink3)' }}><Icon name="chevr" /></span>

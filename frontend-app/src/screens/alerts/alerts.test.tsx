@@ -172,6 +172,8 @@ test('detail of an id the app does not know does not claim it is back to normal'
   renderApp(pondTb([]), '/alerts/nope')
   expect(await screen.findByRole('heading', { name: 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง' })).toBeInTheDocument()
   expect(screen.queryByText('เรื่องนี้กลับมาปกติแล้ว')).toBeNull()
+  // nothing is known about it, so the screen does not wear the green "fine" look either
+  expect(document.querySelector('main .bg-ok')).toBeNull()
   expect(screen.getByRole('link', { name: 'กลับไปแจ้งเตือน' })).toBeInTheDocument()
 })
 

@@ -90,6 +90,8 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
       pending.current++
       const run = queue.current.then(async () => {
         try {
+          // a refetch that started before this save would answer with the copy from before it: drop it
+          await qc.cancelQueries({ queryKey: SETTINGS_KEY })
           const base = server.current ?? {}
           const fishpump = { ...asObject(base.fishpump), ...patch }
           await tb.saveUserSettings({ fishpump })

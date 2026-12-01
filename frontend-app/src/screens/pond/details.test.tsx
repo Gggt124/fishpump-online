@@ -235,3 +235,9 @@ test('pump screen has no start button during a dry-run wait with a timed stop, a
   expect(await screen.findByText((_, el) => el?.classList.contains('mname') === true && /^รอลองใหม่ถึง /.test(el.textContent ?? ''))).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'เปิดปั๊มน้ำ' })).toBeNull()
 })
+
+test("the pump timer row on the pump screen opens this pond's own timer settings", async () => {
+  renderApp(createFakeTb({ snapshots: { d1: withConfig() } }), '/pond/d1/pump')
+  const row = await screen.findByRole('link', { name: /ตั้งเวลาปั๊มน้ำ/ })
+  expect(row).toHaveAttribute('href', '/settings/d1/pump')
+})

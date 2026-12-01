@@ -42,7 +42,7 @@ export function AlertDetailScreen() {
           <h1>แจ้งเตือน</h1>
         </header>
         <main className="empty">
-          <span className="circ c72 bg-ok" style={{ width: 96, height: 96 }}><Icon name="ccheck" size={32} /></span>
+          <span className={`circ c72 ${cleared ? 'bg-ok' : 'bg-off'}`} style={{ width: 96, height: 96 }}><Icon name={cleared ? 'ccheck' : 'info'} size={32} /></span>
           <h2>{cleared ? 'เรื่องนี้กลับมาปกติแล้ว' : 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง'}</h2>
           <Link className="btn pri" to="/alerts" style={{ textDecoration: 'none', width: 'auto' }}>กลับไปแจ้งเตือน</Link>
         </main>

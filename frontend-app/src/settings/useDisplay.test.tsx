@@ -257,3 +257,31 @@ test('two quick saves reach ThingsBoard in order, so the second value is the one
   expect(tb.settings).toEqual({ fishpump: { unitPrice: 6, theme: 'light' } })
   expect(result.current.display.theme).toBe('light')
 })
+
+test('a refetch of the account copy that started before a save cannot put the old copy back', async () => {
+  const tb = signedIn({ fishpump: { unitPrice: 6 } })
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const { result } = renderHook(() => useDisplay(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>
+        <TbProvider client={tb}>
+          <DisplayProvider>{children}</DisplayProvider>
+        </TbProvider>
+      </QueryClientProvider>
+    ),
+  })
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  // the phone comes back to the app: a refetch starts and answers late with the copy from before the save
+  const old = deferred<Record<string, unknown>>()
+  tb.userSettings = () => old.promise
+  void qc.refetchQueries({ queryKey: ['user-settings'] })
+  await act(async () => {
+    await result.current.save({ theme: 'dark' })
+  })
+  await act(async () => old.resolve({ fishpump: { unitPrice: 6 } }))
+  expect(result.current.display.theme).toBe('dark')
+  await act(async () => {
+    await result.current.save({ textSize: 'large' })
+  })
+  expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { unitPrice: 6, theme: 'dark', textSize: 'large' } })
+})
