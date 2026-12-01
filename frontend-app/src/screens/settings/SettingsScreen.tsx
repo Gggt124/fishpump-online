@@ -26,7 +26,7 @@ const ROLE: Record<Role, string> = { customer: 'เจ้าของบ่อ',
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj | undefined => (v && typeof v === 'object' ? (v as Obj) : undefined)
 
-function Row({ icon, title, sub, to, onPress, value, lock, color }: {
+function Row({ icon, title, sub, to, onPress, value, lock, color, mail }: {
   icon: IconName
   title: string
   sub?: string
@@ -36,12 +36,14 @@ function Row({ icon, title, sub, to, onPress, value, lock, color }: {
   /** the row cannot be changed by the customer: a lock instead of the arrow */
   lock?: boolean
   color?: string
+  /** the title is one long word (an e-mail): it may break anywhere instead of sticking out */
+  mail?: boolean
 }) {
   const inner = (
     <>
       <span className="ri" style={color ? { background: 'var(--bad-bg)', color } : undefined}><Icon name={icon} size={22} /></span>
       <span className="rt">
-        <b><Phrases text={title} /></b>
+        {mail ? <b className="mail">{title}</b> : <b><Phrases text={title} /></b>}
         {sub && <small><Phrases text={sub} sep=" · " /></small>}
       </span>
       {value && <span className="rv">{value}</span>}
@@ -162,7 +164,7 @@ export function SettingsScreen() {
         {appRows}
         <ShopGroup />
         <Group title="บัญชี">
-          <Row icon="mail" title={user?.email ?? ''} sub={`${user ? ROLE[roleOf(user)] : ''} · ${ponds.length} บ่อ`} />
+          <Row icon="mail" mail title={user?.email ?? ''} sub={`${user ? ROLE[roleOf(user)] : ''} · ${ponds.length} บ่อ`} />
           <Row icon="lock" title="เปลี่ยนรหัสผ่าน" onPress={() => setPassword(true)} />
           <Row icon="logout" title="ออกจากระบบ" onPress={signOut} color="var(--bad)" />
         </Group>

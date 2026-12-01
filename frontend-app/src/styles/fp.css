@@ -85,7 +85,8 @@
 .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 0 4px var(--ok-bg)}
 .dot.bad{background:var(--bad);box-shadow:0 0 0 4px rgba(191,51,32,.18)}
 .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(9rem,calc(50% - 7px))),1fr));gap:12px}
-.nb{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.nb{display:inline-block}
+.mail{overflow-wrap:anywhere}
 .mtop{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .mtop.canwrap{flex-wrap:wrap}
 .gcard .mtop{margin-bottom:auto}

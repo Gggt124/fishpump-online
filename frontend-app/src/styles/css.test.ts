@@ -61,7 +61,8 @@ test('the meter fault word is right-aligned like the watt value, in the wide row
   expect(fp).not.toMatch(/@container[^{]*\{[^@]*\.pfault\{[^}]*text-align:left/)
 })
 
-test('a phrase that is one long word (an e-mail, a Wi-Fi name) wraps inside its box instead of sticking out of the row', () => {
-  expect(fp).toMatch(/\.nb\{[^}]*max-width:100%/)
-  expect(fp).toMatch(/\.nb\{[^}]*overflow-wrap:anywhere/)
+test('only the account e-mail may break anywhere; Thai phrases keep their own line breaks', () => {
+  expect(fp).toMatch(/\.mail\{[^}]*overflow-wrap:anywhere/)
+  expect(fp).not.toMatch(/\.nb\{[^}]*overflow-wrap/)
+  expect(fp).not.toMatch(/\.nb\{[^}]*max-width/)
 })
