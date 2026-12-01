@@ -23,25 +23,25 @@ test('scanList keeps one row per name, strongest first, and drops empty names', 
 })
 
 test('joined when the board reports the new network after the request', () => {
-  expect(wifiSwitchState('New', 'Old', T, T + 90_000, true, T + 80_000, 'New', T + 85_000)).toEqual({ phase: 'joined', target: 'New', previous: 'Old' })
+  expect(wifiSwitchState('New', 'Old', T, 90_000, true, T + 80_000, 'New', T + 85_000)).toEqual({ phase: 'joined', target: 'New', previous: 'Old' })
 })
 
 test('a rollback is reported as not connected', () =>
-  expect(wifiSwitchState('New', 'Old', T, T + 200_000, true, T + 190_000, 'Old', T + 195_000).phase).toBe('rolled_back'))
+  expect(wifiSwitchState('New', 'Old', T, 200_000, true, T + 190_000, 'Old', T + 195_000).phase).toBe('rolled_back'))
 
 test('the old ssid from before the request is not a rollback', () =>
-  expect(wifiSwitchState('New', 'Old', T, T + 20_000, true, T - 5_000, 'Old', T - 5_000).phase).toBe('restarting'))
+  expect(wifiSwitchState('New', 'Old', T, 20_000, true, T - 5_000, 'Old', T - 5_000).phase).toBe('restarting'))
 
 test('the old ssid re-sent before the board came back is not a rollback', () =>
-  expect(wifiSwitchState('New', 'Old', T, T + 20_000, false, T + 10_000, 'Old', T + 5_000).phase).toBe('restarting'))
+  expect(wifiSwitchState('New', 'Old', T, 20_000, false, T + 10_000, 'Old', T + 5_000).phase).toBe('restarting'))
 
 test('the new ssid from before the request is not joined', () =>
-  expect(wifiSwitchState('New', 'Old', T, T + 20_000, true, T - 5_000, 'New', T - 5_000).phase).toBe('restarting'))
+  expect(wifiSwitchState('New', 'Old', T, 20_000, true, T - 5_000, 'New', T - 5_000).phase).toBe('restarting'))
 
 test('no answer after five minutes is unknown, never joined', () => {
-  expect(wifiSwitchState('New', 'Old', T, T + 300_001, false, T + 1_000, 'Old', T - 1_000).phase).toBe('unknown')
-  expect(wifiSwitchState('New', 'Old', T, T + 299_000, false, T + 1_000, 'Old', T - 1_000).phase).toBe('restarting')
+  expect(wifiSwitchState('New', 'Old', T, 300_001, false, T + 1_000, 'Old', T - 1_000).phase).toBe('unknown')
+  expect(wifiSwitchState('New', 'Old', T, 299_000, false, T + 1_000, 'Old', T - 1_000).phase).toBe('restarting')
 })
 
 test('joined beats unknown when the board answers late', () =>
-  expect(wifiSwitchState('New', 'Old', T, T + 400_000, true, T + 390_000, 'New', T + 395_000).phase).toBe('joined'))
+  expect(wifiSwitchState('New', 'Old', T, 400_000, true, T + 390_000, 'New', T + 395_000).phase).toBe('joined'))

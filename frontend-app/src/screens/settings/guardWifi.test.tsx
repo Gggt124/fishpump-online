@@ -18,15 +18,16 @@ const PROTECTION = (source: string) => ({
   pump: { enabled: true, prime_sec: 20, dry_trip_sec: 10, retry_wait_min: 5, retry_backoff: true, max_retries: 3 },
 })
 
-function snapshot(opts: { active?: boolean; wifi?: unknown; protection?: unknown } = {}) {
+function snapshot(opts: { active?: boolean; wifi?: unknown; protection?: unknown; serverTs?: number } = {}) {
   const base = okSnapshot(NOW)
-  const extra = makeSnapshot({ client: { wifi: WIFI, cfg_protection: opts.protection ?? PROTECTION('stored') } }, NOW - 3000)
+  const sTs = opts.serverTs ?? NOW - 3000
+  const extra = makeSnapshot({ client: { wifi: WIFI, cfg_protection: opts.protection ?? PROTECTION('stored') } }, sTs)
   const client: Record<string, unknown> = { ...base.client, cfg_protection: extra.client.cfg_protection }
   if (opts.wifi !== null) client.wifi = extra.client.wifi
   return {
     telemetry: { ...base.telemetry, wifi_rssi_dbm: { ts: NOW - 3000, value: -55 } },
     client: client as typeof base.client,
-    server: { active: { ts: NOW - 3000, value: opts.active ?? true } },
+    server: { active: { ts: sTs, value: opts.active ?? true } },
   }
 }
 
@@ -266,6 +267,57 @@ describe('wifi screen (ง5)', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('ต่อ HomeWiFi_2.4G ไม่ได้ บอร์ดกลับมาใช้ HomeWiFi_5G แล้ว ตรวจชื่อและรหัส Wi‑Fi แล้วลองอีกครั้ง')
     expect(screen.queryByText(/ต่อ HomeWiFi_2.4G แล้ว/)).toBeNull()
+  })
+
+  test('the network in use is not offered as a choice', async () => {
+    const tb = createFakeTb({ snapshots: { d1: snapshot() } })
+    tb.onRpc('wifi.scan', { ok: true, reply: { ok: true, networks: [{ ssid: 'HomeWiFi_5G', rssi: -40 }, { ssid: 'NeighbourNet', rssi: -65 }] } })
+    await openWifi(tb)
+    await click('ค้นหา Wi‑Fi')
+    const select = await screen.findByRole('combobox', { name: 'ชื่อ Wi‑Fi' })
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['เลือก Wi‑Fi', 'NeighbourNet · สัญญาณพอใช้'])
+  })
+
+  test('a re-scan without the chosen network clears the choice', async () => {
+    const tb = createFakeTb({ snapshots: { d1: snapshot() } })
+    await openWifi(tb)
+    await scanAndPick(tb, 'HomeWiFi_2.4G')
+    expect(screen.getByRole('button', { name: 'ลองต่อ Wi‑Fi นี้' })).toBeEnabled()
+    tb.onRpc('wifi.scan', { ok: true, reply: { ok: true, networks: [{ ssid: 'NeighbourNet', rssi: -60 }] } })
+    await click('ค้นหา Wi‑Fi')
+    await waitFor(() => expect(within(screen.getByRole('combobox', { name: 'ชื่อ Wi‑Fi' })).queryAllByRole('option')).toHaveLength(2))
+    expect(screen.getByRole('combobox', { name: 'ชื่อ Wi‑Fi' })).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'ลองต่อ Wi‑Fi นี้' })).toBeDisabled()
+    expect(tb.rpcCalls.filter((c) => c.method === 'wifi.connect')).toEqual([])
+  })
+
+  test('the delete button in the sheet is disabled when the board goes offline', async () => {
+    const tb = createFakeTb({ snapshots: { d1: snapshot() } })
+    await openWifi(tb)
+    await click('ลบ')
+    const sheet = await screen.findByRole('dialog')
+    act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, Date.now() + 5_000)))
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'ลบ' })).toBeDisabled())
+    expect(within(sheet).getByText(phrase('ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้'))).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'ลบ' }))
+    expect(tb.rpcCalls).toEqual([])
+  })
+
+  test('a phone clock behind the server does not make old board reports look new', async () => {
+    // the server stamped everything 2 minutes ahead of this phone
+    const ahead = Date.now() + 120_000
+    const tb = createFakeTb({ snapshots: { d1: snapshot({ serverTs: ahead }) } })
+    tb.onRpc('wifi.connect', { ok: true, reply: { ok: true, staged: true } })
+    await openWifi(tb)
+    await scanAndPick(tb, 'HomeWiFi_2.4G')
+    await click('ลองต่อ Wi‑Fi นี้')
+    await screen.findByText(phrase('บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2.4G รอสักครู่'))
+    // reports the server stamped before the send, though after the phone's own clock
+    act(() => tb.push('d1', makeSnapshot({ client: { wifi: WIFI }, server: { active: true } }, ahead - 1_000)))
+    act(() => tb.push('d1', makeSnapshot({ client: { wifi: { ...WIFI, ssid: 'HomeWiFi_2.4G' } } }, ahead - 500)))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByText(phrase('บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2.4G รอสักครู่'))).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('without the wifi attribute it says so and cannot send', async () => {

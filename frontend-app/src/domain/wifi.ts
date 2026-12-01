@@ -50,14 +50,16 @@ const GIVE_UP_MS = 5 * 60_000
 /**
  * Where a Wi-Fi change stands. Only what the board reported after the request counts: an old ssid or an old
  * `active` flag proves nothing. A rollback is "not connected", never joined.
+ * `sentAt` and the two timestamps are ThingsBoard time (sentAt is the newest one held when the request went);
+ * `waitedMs` is how long this phone has waited, on the phone's own clock. The two clocks are never compared.
  */
 export function wifiSwitchState(
-  target: string, previous: string | null, sentAt: number, now: number,
+  target: string, previous: string | null, sentAt: number, waitedMs: number,
   active: boolean, activeTs: number, ssid: string | null, ssidTs: number,
 ): SwitchState {
   const state = (phase: SwitchState['phase']): SwitchState => ({ phase, target, previous })
   if (ssid === target && ssidTs > sentAt) return state('joined')
   if (ssid !== null && ssid !== target && ssidTs > sentAt && active && activeTs > sentAt) return state('rolled_back')
-  if (now - sentAt > GIVE_UP_MS) return state('unknown')
+  if (waitedMs > GIVE_UP_MS) return state('unknown')
   return state('restarting')
 }

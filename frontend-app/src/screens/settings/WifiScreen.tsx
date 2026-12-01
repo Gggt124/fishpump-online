@@ -23,8 +23,10 @@ const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
 interface Attempt {
   target: string
   previous: string | null
-  /** when the board took the request (this phone's clock; the board's reports are compared with it) */
+  /** the newest ThingsBoard timestamp held when the request went: a report must be stamped later to count */
   sentAt: number
+  /** this phone's clock when it sent, only to time the wait */
+  phoneAt: number
 }
 
 const RESULT: Record<SwitchState['phase'], { cls: string; icon: IconName; text: (s: SwitchState) => string }> = {
@@ -85,26 +87,31 @@ function Body({ deviceId }: { deviceId: string }) {
   const online = live.view.online
   const state = attempt
     ? wifiSwitchState(
-        attempt.target, attempt.previous, attempt.sentAt, live.now,
+        attempt.target, attempt.previous, attempt.sentAt, live.now - attempt.phoneAt,
         live.snapshot.server.active?.value === true, live.snapshot.server.active?.ts ?? 0,
         wifi?.ssid ?? null, attr?.ts ?? 0,
       )
     : null
   const restarting = state?.phase === 'restarting'
+  // the network in use is not a choice, and a choice the latest scan no longer lists is no choice
+  const networks = scan.networks?.filter((n) => n.ssid !== wifi?.ssid) ?? null
+  const chosen = networks?.some((n) => n.ssid === choice) ? choice : ''
   const locked = busy || scan.busy || restarting || !online
   const profiles = (wifi?.profiles ?? []).filter((p) => gone.ts !== attr?.ts || !gone.ssids.includes(p.ssid))
   const signal = signalWord(num(live.snapshot.telemetry.wifi_rssi_dbm))
 
   const connect = async () => {
-    if (!wifi || !choice) return
-    const target = choice
+    if (!wifi || !chosen) return
+    const target = chosen
+    const sentAt = Math.max(attr?.ts ?? 0, live.snapshot.server.active?.ts ?? 0)
+    const phoneAt = Date.now()
     const sent = password
     // the password leaves the screen as soon as it is sent
     setPassword('')
     setShown(false)
     setLastSent('connect')
     const r = await save('wifi.connect', { ssid: target, password: sent })
-    if (r.ok) setAttempt({ target, previous: wifi.ssid, sentAt: Date.now() })
+    if (r.ok) setAttempt({ target, previous: wifi.ssid, sentAt, phoneAt })
   }
 
   const forget = async () => {
@@ -166,13 +173,13 @@ function Body({ deviceId }: { deviceId: string }) {
               <Icon name="wifi" size={20} />ค้นหา Wi‑Fi
             </Button>
             {scan.error && <Note bad text={scan.error} />}
-            {scan.networks && scan.networks.length === 0 && <Note text="บอร์ดยังไม่เห็น Wi‑Fi ใดเลย กดค้นหาอีกครั้ง" />}
-            {scan.networks && scan.networks.length > 0 && (
+            {networks && networks.length === 0 && <Note text="บอร์ดยังไม่เห็น Wi‑Fi ใดเลย กดค้นหาอีกครั้ง" />}
+            {networks && networks.length > 0 && (
               <div className="fld">
                 <label htmlFor={ssidId}>ชื่อ Wi‑Fi</label>
-                <select id={ssidId} className="inp" value={choice} disabled={locked} onChange={(e) => setChoice(e.target.value)}>
+                <select id={ssidId} className="inp" value={chosen} disabled={locked} onChange={(e) => setChoice(e.target.value)}>
                   <option value="">เลือก Wi‑Fi</option>
-                  {scan.networks.map((n) => (
+                  {networks.map((n) => (
                     <option key={n.ssid} value={n.ssid}>{`${n.ssid} · ${signalWord(n.rssi).word}`}</option>
                   ))}
                 </select>
@@ -205,7 +212,7 @@ function Body({ deviceId }: { deviceId: string }) {
                 <span><Phrases text="ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้" /></span>
               </div>
             )}
-            <Button variant="primary" busy={busy && lastSent === 'connect'} busyText="กำลังส่ง…" disabled={locked || !wifi || !choice} onClick={connect}>
+            <Button variant="primary" busy={busy && lastSent === 'connect'} busyText="กำลังส่ง…" disabled={locked || !wifi || !chosen} onClick={connect}>
               ลองต่อ Wi‑Fi นี้
             </Button>
           </div>
@@ -219,7 +226,13 @@ function Body({ deviceId }: { deviceId: string }) {
           <div><h3 id="forget-t">{`ลบ ${asking ?? ''} ออกจากบอร์ดไหม?`}</h3></div>
         </div>
         {error && lastSent === 'forget' && <Note bad text={error} />}
-        <Button variant="danger" busy={busy} busyText="กำลังลบ…" onClick={forget}>ลบ</Button>
+        {!online && (
+          <div className="note">
+            <span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span>
+            <span><Phrases text="ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้" /></span>
+          </div>
+        )}
+        <Button variant="danger" busy={busy} busyText="กำลังลบ…" disabled={!online} onClick={forget}>ลบ</Button>
         <Button variant="secondary" disabled={busy} onClick={() => setAsking(null)}>ยกเลิก</Button>
       </Sheet>
     </>
