@@ -17,10 +17,10 @@ const ROUTES: Array<{ route: string; shows: string }> = [
   { route: '/alerts', shows: 'ต้องจัดการ' },
   { route: '/alerts/al-lay', shows: 'ค่าที่บอร์ดเห็น 29.3°' },
   { route: '/settings', shows: 'ช่างประจำบ่อ' },
-  { route: '/settings/pump', shows: 'ชุดเวลา 1' },
-  { route: '/settings/safe', shows: 'ค่าออกนอกช่วงปลอดภัย' },
-  { route: '/settings/guard', shows: 'ค่าที่ตั้งไว้' },
-  { route: '/settings/wifi', shows: 'Wi‑Fi ที่บันทึกไว้' },
+  { route: '/settings/pond-a/pump', shows: 'ชุดเวลา 1' },
+  { route: '/settings/pond-a/safe', shows: 'ค่าออกนอกช่วงปลอดภัย' },
+  { route: '/settings/pond-a/guard', shows: 'ค่าที่ตั้งไว้' },
+  { route: '/settings/pond-a/wifi', shows: 'Wi‑Fi ที่บันทึกไว้' },
   { route: '/settings/display', shows: 'ขนาดตัวอักษร' },
 ]
 

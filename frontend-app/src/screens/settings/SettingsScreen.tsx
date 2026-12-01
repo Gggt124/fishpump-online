@@ -1,10 +1,10 @@
 // Board ง1: the settings tab. Each row says what the board has now and opens the screen that changes it.
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { roleOf, type Role } from '@/domain/permissions'
 import { durationText, signalWord } from '@/domain/settingsText'
 import { coolingMode, num, str } from '@/domain/values'
-import { useCurrentPond } from '@/pond/useCurrentPond'
+import { askedPond, useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
 import { useSession } from '@/session'
 import { useDisplay } from '@/settings/useDisplay'
@@ -12,6 +12,7 @@ import { useShop } from '@/settings/useShop'
 import { pondName } from '@/tb/queries'
 import { LoadError, Splash } from '@/theme'
 import { BottomNav } from '@/ui/BottomNav'
+import { PondSwitch } from '@/screens/pond/PondSwitch'
 import { Icon, type IconName } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 import { Toast } from '@/ui/Toast'
@@ -94,15 +95,15 @@ function PondRows({ deviceId }: { deviceId: string }) {
   return (
     <>
       <Group title="บ่อนี้">
-        <Row icon="shield" title="ช่วงปลอดภัยและการแจ้งเตือน" sub={range} to="/settings/safe" />
+        <Row icon="shield" title="ช่วงปลอดภัยและการแจ้งเตือน" sub={range} to={`/settings/${deviceId}/safe`} />
       </Group>
       <Group title="อุปกรณ์">
-        <Row icon="fan" title="ตั้งเวลาปั๊มน้ำ" sub={pump} to="/settings/pump" />
+        <Row icon="fan" title="ตั้งเวลาปั๊มน้ำ" sub={pump} to={`/settings/${deviceId}/pump`} />
         <Row icon="snow" title="ความเย็น" sub={cool} to={`/pond/${deviceId}/cooling`} />
-        <Row icon="guard" title="กันปั๊มเดินแห้ง" sub={guard} to="/settings/guard" lock />
+        <Row icon="guard" title="กันปั๊มเดินแห้ง" sub={guard} to={`/settings/${deviceId}/guard`} lock />
       </Group>
       <Group title="บอร์ดที่บ่อ">
-        <Row icon="wifi" title="Wi‑Fi ของบอร์ด" sub={wifi} to="/settings/wifi" />
+        <Row icon="wifi" title="Wi‑Fi ของบอร์ด" sub={wifi} to={`/settings/${deviceId}/wifi`} />
         <Row icon="cpu" title="รุ่นของบอร์ด" sub={fw ? 'ช่างเป็นคนอัปเดต' : MISSING} value={fw ?? '–'} />
       </Group>
     </>
@@ -131,7 +132,9 @@ function ShopGroup() {
 }
 
 export function SettingsScreen() {
-  const { pond, ponds, loading, error, retry } = useCurrentPond()
+  const { state } = useLocation()
+  const { pond, ponds, loading, error, retry, choose } = useCurrentPond(askedPond(state))
+  const [switching, setSwitching] = useState(false)
   const { user, signOut } = useSession()
   const { display } = useDisplay()
   const [price, setPrice] = useState(false)
@@ -157,7 +160,22 @@ export function SettingsScreen() {
   return (
     <>
       <header className="top">
-        <div className="nm"><b role="heading" aria-level={1}>ตั้งค่า</b>{pond && <small>{pondName(pond)}</small>}</div>
+        <div className="nm">
+          <b role="heading" aria-level={1}>ตั้งค่า</b>
+          {pond && ponds.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => setSwitching(true)}
+              aria-label={`${pondName(pond)} มี ${ponds.length} บ่อในบัญชี แตะเพื่อเลือกบ่อ`}
+              style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: 48, fontSize: '.9375rem', color: 'var(--ink2)', textAlign: 'left' }}
+            >
+              <span><Phrases text={pondName(pond)} /></span>
+              <Icon name="chevd" size={22} />
+            </button>
+          ) : (
+            pond && <small>{pondName(pond)}</small>
+          )}
+        </div>
       </header>
       <main className="body" style={{ gap: 20 }}>
         {pond && <PondRows key={pond.id} deviceId={pond.id} />}
@@ -173,6 +191,7 @@ export function SettingsScreen() {
       <UnitPriceSheet open={price} onClose={() => setPrice(false)} />
       <PasswordSheet open={password} onClose={() => setPassword(false)} onChanged={() => setToast('เปลี่ยนรหัสผ่านแล้ว')} />
       <BottomNav current="settings" />
+      {pond && <PondSwitch open={switching} onClose={() => setSwitching(false)} ponds={ponds} current={pond.id} to={() => '/settings'} onPick={choose} />}
     </>
   )
 }

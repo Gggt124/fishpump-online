@@ -232,6 +232,21 @@ test('with no alarms and every pond online and fresh, the tab says every pond is
   expect(document.querySelector('.empty .circ')).toHaveClass('bg-ok')
 })
 
+test("an alert's graph link opens the graph of the alert's own pond, not the pond in danger", async () => {
+  const tb = createFakeTb({
+    snapshots: { d1: okSnapshot(NOW), d2: lockedSnapshot(NOW) },
+    alarms: { d1: [alarm()], d2: [] },
+    ponds: [
+      { id: 'd1', name: 'pond-1', label: 'บ่อหน้าบ้าน' },
+      { id: 'd2', name: 'pond-2', label: 'บ่อหลังบ้าน' },
+    ],
+  })
+  renderApp(tb, '/alerts')
+  const card = await screen.findByRole('region', { name: 'น้ำอุ่นกว่าปกติ' })
+  await userEvent.click(within(card).getByRole('link', { name: 'ดูกราฟ' }))
+  expect(await screen.findByRole('button', { name: /บ่อหน้าบ้าน มี 2 บ่อ/ })).toBeInTheDocument()
+})
+
 test('the alerts tab badge counts unacknowledged alarms of every pond', async () => {
   const tb = createFakeTb({
     ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }, { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' }],

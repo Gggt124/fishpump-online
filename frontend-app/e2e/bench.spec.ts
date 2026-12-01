@@ -454,15 +454,15 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
   }
 
   // settings: pump timer, safe range, Wi-Fi (forget, scan, switch) and an alert acknowledged
-  await page.goto('/settings/pump')
+  await page.goto('/settings/pond-a/pump')
   await page.getByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }).click()
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(page.getByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeVisible()
-  await page.goto('/settings/safe')
+  await page.goto('/settings/pond-a/safe')
   await page.getByRole('button', { name: 'เพิ่มอุณหภูมิสูงสุด' }).click()
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(page.getByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeVisible()
-  await page.goto('/settings/wifi')
+  await page.goto('/settings/pond-a/wifi')
   await page.locator('.row', { hasText: 'Old-Shed' }).getByRole('button', { name: 'ลบ' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'ลบ', exact: true }).click()
   await expect(page.getByText('ลบ Old-Shed ออกจากบอร์ดแล้ว')).toBeVisible()
@@ -483,7 +483,7 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
   await expect(page.getByRole('heading', { name: 'อุณหภูมิน้ำ' })).toBeVisible()
   await page.goto('/graph/power')
   await expect(page.getByText('ยังไม่มีข้อมูลไฟฟ้าช่วงนี้', { exact: false })).toBeVisible()
-  await page.goto('/settings/guard')
+  await page.goto('/settings/pond-a/guard')
   await expect(page.getByText('ค่าที่ตั้งไว้')).toBeVisible()
   await page.goto('/settings/display')
   await page.getByRole('radio', { name: 'มืด' }).click()

@@ -1,15 +1,12 @@
 // Board ง2: the two timer sets of the water pump, the wash timer and auto start. Saved to the board with one pump.config.set.
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
 import { durationText } from '@/domain/settingsText'
 import { pumpCfgOutOfRange, pumpConfigRequest, pumpFormFrom, samePumpForm, stepDuration, type PumpForm, type StartPhase } from '@/domain/pumpForm'
 import { num } from '@/domain/values'
-import { useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
 import { useBoardSave } from '@/settings/useBoardSave'
 import { PondLoading } from '@/screens/pond/PondLoading'
-import { LoadError, Splash } from '@/theme'
-import { BottomNav } from '@/ui/BottomNav'
+import { PondSettings } from './PondSettings'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
@@ -163,17 +160,5 @@ function Body({ deviceId }: { deviceId: string }) {
 }
 
 export function PumpTimerScreen() {
-  const { pond, loading, error, retry } = useCurrentPond()
-  if (error) return <main className="body" style={{ flex: 1 }}><LoadError title="โหลดรายชื่อบ่อไม่สำเร็จ" onRetry={retry} /></main>
-  if (loading) return <Splash />
-  return (
-    <>
-      <header className="appbar">
-        <Link className="back" to="/settings" aria-label="กลับไปตั้งค่า" style={{ color: 'inherit' }}><Icon name="chevl" size={26} /></Link>
-        <h1>ตั้งเวลาปั๊มน้ำ</h1>
-      </header>
-      {pond && <Body key={pond.id} deviceId={pond.id} />}
-      <BottomNav current="settings" />
-    </>
-  )
+  return <PondSettings title="ตั้งเวลาปั๊มน้ำ">{(deviceId) => <Body key={deviceId} deviceId={deviceId} />}</PondSettings>
 }

@@ -26,7 +26,7 @@ function snapshot(rules: unknown[] | null = SET, opts: { active?: boolean } = {}
 }
 
 async function open(tb: FakeTb) {
-  renderApp(tb, '/settings/safe')
+  renderApp(tb, '/settings/d1/safe')
   await screen.findByRole('heading', { level: 1, name: 'ช่วงปลอดภัยและการแจ้งเตือน' })
 }
 
@@ -235,7 +235,7 @@ test('save is disabled while the pond is offline', async () => {
 })
 
 test('safe range screen has no axe violations', async () => {
-  const { container } = renderApp(createFakeTb({ snapshots: { d1: snapshot() } }), '/settings/safe')
+  const { container } = renderApp(createFakeTb({ snapshots: { d1: snapshot() } }), '/settings/d1/safe')
   await screen.findByRole('heading', { level: 1, name: 'ช่วงปลอดภัยและการแจ้งเตือน' })
   expect(await axe(container)).toHaveNoViolations()
 })

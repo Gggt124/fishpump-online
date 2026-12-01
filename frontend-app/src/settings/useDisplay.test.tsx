@@ -64,7 +64,7 @@ test('the cached display applies before ThingsBoard answers, then ThingsBoard wi
   await waitFor(() => expect(answers.length).toBeGreaterThan(0))
   act(() => answers.forEach((a) => a({ fishpump: { ...DEFAULT_DISPLAY, theme: 'light', textSize: 'large' } })))
   await waitFor(() => expect(shown()).toHaveAttribute('data-theme', 'light'))
-  expect(document.documentElement.style.fontSize).toBe('115%')
+  await waitFor(() => expect(document.documentElement.style.fontSize).toBe('115%'))
   expect(cached()).toMatchObject({ theme: 'light', textSize: 'large' })
 })
 

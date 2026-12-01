@@ -51,7 +51,7 @@ test('S0 the settings home tells what the board has now and every row opens its 
 
 test('S1 saving the pump timer sends exactly what was pressed, keeps the stored polarity, and the pump page shows the new round', async ({ page, request }) => {
   await signInAny(page, accounts.customer)
-  await page.goto('/settings/pump')
+  await page.goto('/settings/pond-a/pump')
   await expect(save(page)).toBeDisabled()
   // set 1 opens for 30 minutes: one step up is 45 minutes
   await page.getByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }).click()
@@ -68,6 +68,8 @@ test('S1 saving the pump timer sends exactly what was pressed, keeps the stored 
   expect(sent[0].params).toMatchObject({
     water_set1_on: 2700, water_set1_off: 1800, water_set2_on: 600, water_set2_off: 3000,
     water_set1_start_phase: 'off', water_set2_start_phase: 'off', water_auto_start: false, relay1_polarity: 'active_low',
+    // the switch is the water pump's: the stored wash auto start goes back as it was
+    wash_auto_start: true,
   })
   expect(JSON.stringify(sent[0].params).length, 'under the 511 bytes the board accepts').toBeLessThan(511)
 
@@ -75,10 +77,32 @@ test('S1 saving the pump timer sends exactly what was pressed, keeps the stored 
   await expect(page.getByText('รอบตอนนี้: เปิด 45 นาที แล้วพัก 30 นาที')).toBeVisible()
 })
 
+test('S1c with the other pond in danger, the settings of the healthy pond can still be chosen and saved, and say which pond they are for', async ({ page, request }) => {
+  await mock(request, 'push', { id: 'pond-b', telemetry: { dry_run_state: 'locked', dry_run_trips: 3, flow_on: false, relay1_on: false, pump_is_running: false, pump_phase: 'IDLE' } })
+  await seedBoard(request, 'pond-b')
+  await signInAny(page, accounts.customer)
+  await page.goto('/settings')
+  // the pond in danger comes first; the healthy one is one tap away
+  await page.getByRole('button', { name: /บ่อหลังบ้าน มี 2 บ่อ/ }).click()
+  await page.getByRole('dialog').getByRole('link', { name: /บ่อหน้าบ้าน/ }).click()
+  await page.getByRole('link', { name: /ตั้งเวลาปั๊มน้ำ/ }).click()
+  await expect(page).toHaveURL(/\/settings\/pond-a\/pump$/)
+  await expect(page.locator('.appbar')).toContainText('บ่อหน้าบ้าน')
+  await page.getByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }).click()
+  await save(page).click()
+  await expect(page.getByText(SAVED)).toBeVisible()
+  const sent = await methodCalls(request, 'pump.config.set')
+  expect(sent.map((c) => c.id)).toEqual(['pond-a'])
+  // an address with a pond that is not in the account saves nothing
+  await page.goto('/settings/pond-zzz/pump')
+  await expect(page.getByRole('heading', { name: 'ไม่พบบ่อนี้ในบัญชี' })).toBeVisible()
+  expect(await methodCalls(request, 'pump.config.set')).toHaveLength(1)
+})
+
 test('S1b no pump settings from the board means nothing to save and nothing is made up', async ({ page, request }) => {
   await mock(request, 'device', { id: A, attributes: { cfg_pump: null } })
   await signInAny(page, accounts.customer)
-  await page.goto('/settings/pump')
+  await page.goto('/settings/pond-a/pump')
   await expect(page.getByText('ยังไม่ได้ค่าจากบอร์ด')).toBeVisible()
   await expect(save(page)).toBeDisabled()
   await page.goto('/settings')
@@ -88,7 +112,7 @@ test('S1b no pump settings from the board means nothing to save and nothing is m
 
 test('S1c a board out of reach cannot be saved to, and a refusal is shown in the same screen', async ({ page, request }) => {
   await signInAny(page, accounts.customer)
-  await page.goto('/settings/pump')
+  await page.goto('/settings/pond-a/pump')
   await page.getByRole('button', { name: 'ลดชุดเวลา 2 พัก' }).click()
   await expect(save(page)).toBeEnabled()
   await mock(request, 'rpc', { id: A, mode: { status: 200, body: { ok: false, error: 'settings_save_failed' } } })
@@ -104,7 +128,7 @@ test('S1c a board out of reach cannot be saved to, and a refusal is shown in the
 
 test('S2 a new safe range is saved as the board rule and the pond gauge uses it', async ({ page, request }) => {
   await signInAny(page, accounts.customer)
-  await page.goto('/settings/safe')
+  await page.goto('/settings/pond-a/safe')
   await expect(save(page)).toBeDisabled()
   await page.getByRole('button', { name: 'เพิ่มอุณหภูมิสูงสุด' }).click()
   await expect(page.getByRole('group', { name: 'อุณหภูมิสูงสุด' })).toContainText('28.5')
@@ -124,7 +148,7 @@ test('S2 a new safe range is saved as the board rule and the pond gauge uses it'
 test('S2b a board with no safe-range rules gets new rules without an id when the alert is switched on', async ({ page, request }) => {
   await mock(request, 'device', { id: A, attributes: { alarm_rules: [] } })
   await signInAny(page, accounts.customer)
-  await page.goto('/settings/safe')
+  await page.goto('/settings/pond-a/safe')
   await expect(save(page)).toBeDisabled()
   await page.getByRole('switch', { name: 'ค่าออกนอกช่วงปลอดภัย' }).click()
   await save(page).click()
@@ -138,7 +162,7 @@ test('S2b a board with no safe-range rules gets new rules without an id when the
 test('S3 changing Wi-Fi: scan, choose, send; the board restarts and the app reports that it joined', async ({ page, request }) => {
   test.setTimeout(60_000)
   await signInAny(page, accounts.customer)
-  await page.goto('/settings/wifi')
+  await page.goto('/settings/pond-a/wifi')
   await expect(page.getByRole('heading', { name: 'Home-Net' })).toBeVisible()
   await page.getByRole('button', { name: SCAN }).click()
   // the network in use is not offered
@@ -161,7 +185,7 @@ test('S3b changing Wi-Fi where the new network cannot be joined: the board comes
   test.setTimeout(60_000)
   await mock(request, 'wifiOutcome', { mode: 'rollback', delayMs: 2000 })
   await signInAny(page, accounts.customer)
-  await page.goto('/settings/wifi')
+  await page.goto('/settings/pond-a/wifi')
   await page.getByRole('button', { name: SCAN }).click()
   await page.getByLabel(WIFI_NAME).selectOption('Neighbour-Net')
   await page.getByLabel(WIFI_PASSWORD).fill(TEST_WIFI_PASSWORD)
@@ -175,7 +199,7 @@ test('S3b changing Wi-Fi where the new network cannot be joined: the board comes
 
 test('S3c a saved network can be forgotten, the one in use cannot', async ({ page, request }) => {
   await signInAny(page, accounts.customer)
-  await page.goto('/settings/wifi')
+  await page.goto('/settings/pond-a/wifi')
   const inUse = page.locator('.row', { hasText: 'Home-Net' })
   await expect(inUse).toContainText('ใช้อยู่ · ลบไม่ได้ระหว่างใช้')
   await expect(inUse.getByRole('button', { name: 'ลบ' })).toHaveCount(0)

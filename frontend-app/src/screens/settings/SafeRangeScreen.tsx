@@ -1,17 +1,14 @@
 // Board ง3: the safe temperature and pH ranges and the alert for leaving them, saved as board alarm rules (two alarms.rules.set, temperature first).
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
 import { explainError } from '@/domain/errors'
 import {
   DEFAULT_RANGES, rangeChanges, rangeFormFrom, rangeRuleRequests, rulesFrom, stepRange,
   type AlarmRule, type Range, type RangeForm, type RangeKind,
 } from '@/domain/rules'
-import { useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
 import { useBoardSave } from '@/settings/useBoardSave'
 import { PondLoading } from '@/screens/pond/PondLoading'
-import { LoadError, Splash } from '@/theme'
-import { BottomNav } from '@/ui/BottomNav'
+import { PondSettings } from './PondSettings'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
@@ -189,17 +186,5 @@ function Body({ deviceId }: { deviceId: string }) {
 }
 
 export function SafeRangeScreen() {
-  const { pond, loading, error, retry } = useCurrentPond()
-  if (error) return <main className="body" style={{ flex: 1 }}><LoadError title="โหลดรายชื่อบ่อไม่สำเร็จ" onRetry={retry} /></main>
-  if (loading) return <Splash />
-  return (
-    <>
-      <header className="appbar">
-        <Link className="back" to="/settings" aria-label="กลับไปตั้งค่า" style={{ color: 'inherit' }}><Icon name="chevl" size={26} /></Link>
-        <h1>ช่วงปลอดภัยและการแจ้งเตือน</h1>
-      </header>
-      {pond && <Body key={pond.id} deviceId={pond.id} />}
-      <BottomNav current="settings" />
-    </>
-  )
+  return <PondSettings title="ช่วงปลอดภัยและการแจ้งเตือน">{(deviceId) => <Body key={deviceId} deviceId={deviceId} />}</PondSettings>
 }

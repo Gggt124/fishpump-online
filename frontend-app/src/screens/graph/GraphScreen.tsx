@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { RANGES, type RangeId } from '@/domain/history'
-import { useCurrentPond } from '@/pond/useCurrentPond'
+import { askedPond, useCurrentPond } from '@/pond/useCurrentPond'
 import { useSession } from '@/session'
 import { pondName } from '@/tb/queries'
 import { LoadError, Splash } from '@/theme'
@@ -27,10 +27,10 @@ function savedRange(): RangeId {
 }
 
 export function GraphScreen({ kind }: { kind: 'water' | 'power' }) {
-  const { pond, ponds, loading, error, retry, choose } = useCurrentPond()
+  const { pathname, state } = useLocation()
+  const { pond, ponds, loading, error, retry, choose } = useCurrentPond(askedPond(state))
   const { signOut } = useSession()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const [range, setRange] = useState<RangeId>(savedRange)
   const [switching, setSwitching] = useState(false)
 
@@ -83,10 +83,10 @@ export function GraphScreen({ kind }: { kind: 'water' | 'power' }) {
       </header>
       <main className="body">
         <div className="seg" role="tablist" aria-label="เลือกข้อมูล">
-          <button type="button" role="tab" aria-selected={kind === 'water'} className={kind === 'water' ? 'on' : undefined} onClick={() => navigate('/graph')}>
+          <button type="button" role="tab" aria-selected={kind === 'water'} className={kind === 'water' ? 'on' : undefined} onClick={() => navigate('/graph', { state: { pondId: pond.id } })}>
             <Icon name="drop" size={20} />คุณภาพน้ำ
           </button>
-          <button type="button" role="tab" aria-selected={kind === 'power'} className={kind === 'power' ? 'on' : undefined} onClick={() => navigate('/graph/power')}>
+          <button type="button" role="tab" aria-selected={kind === 'power'} className={kind === 'power' ? 'on' : undefined} onClick={() => navigate('/graph/power', { state: { pondId: pond.id } })}>
             <Icon name="zap" size={20} />ไฟฟ้า
           </button>
         </div>

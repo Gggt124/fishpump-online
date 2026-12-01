@@ -37,11 +37,11 @@ function snapshot(opts: { active?: boolean; wifi?: unknown; protection?: unknown
 const SHOP = { name: 'ร้านปลาคราฟ', phone: '081-234-5678' }
 
 async function openGuard(tb: FakeTb) {
-  renderApp(tb, '/settings/guard')
+  renderApp(tb, '/settings/d1/guard')
   await screen.findByRole('heading', { level: 1, name: 'กันปั๊มเดินแห้ง' })
 }
 async function openWifi(tb: FakeTb) {
-  renderApp(tb, '/settings/wifi')
+  renderApp(tb, '/settings/d1/wifi')
   await screen.findByRole('heading', { level: 1, name: 'Wi‑Fi ของบอร์ด' })
 }
 const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }))
@@ -338,11 +338,11 @@ describe('wifi screen (ง5)', () => {
 
 test('guard and wifi screens have no axe violations', async () => {
   const tb = createFakeTb({ snapshots: { d1: snapshot() }, shop: SHOP })
-  const g = renderApp(tb, '/settings/guard')
+  const g = renderApp(tb, '/settings/d1/guard')
   await screen.findByRole('heading', { level: 1, name: 'กันปั๊มเดินแห้ง' })
   expect(await axe(g.container)).toHaveNoViolations()
   g.unmount()
-  const w = renderApp(tb, '/settings/wifi')
+  const w = renderApp(tb, '/settings/d1/wifi')
   await screen.findByRole('heading', { level: 1, name: 'Wi‑Fi ของบอร์ด' })
   expect(await axe(w.container)).toHaveNoViolations()
 })

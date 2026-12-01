@@ -1,16 +1,13 @@
 // Board ง4: the dry-run guard, read only. The values are the technician's; the owner can see them and call.
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'react-router'
 import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
 import { durationText } from '@/domain/settingsText'
-import { useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
 import { PondLoading } from '@/screens/pond/PondLoading'
 import { useShop } from '@/settings/useShop'
 import { useTb } from '@/tb/context'
-import { LoadError, Splash } from '@/theme'
-import { BottomNav } from '@/ui/BottomNav'
+import { PondSettings } from './PondSettings'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/SecH'
@@ -103,17 +100,5 @@ function Body({ deviceId }: { deviceId: string }) {
 }
 
 export function GuardScreen() {
-  const { pond, loading, error, retry } = useCurrentPond()
-  if (error) return <main className="body" style={{ flex: 1 }}><LoadError title="โหลดรายชื่อบ่อไม่สำเร็จ" onRetry={retry} /></main>
-  if (loading) return <Splash />
-  return (
-    <>
-      <header className="appbar">
-        <Link className="back" to="/settings" aria-label="กลับไปตั้งค่า" style={{ color: 'inherit' }}><Icon name="chevl" size={26} /></Link>
-        <h1>กันปั๊มเดินแห้ง</h1>
-      </header>
-      {pond && <Body key={pond.id} deviceId={pond.id} />}
-      <BottomNav current="settings" />
-    </>
-  )
+  return <PondSettings title="กันปั๊มเดินแห้ง">{(deviceId) => <Body key={deviceId} deviceId={deviceId} />}</PondSettings>
 }

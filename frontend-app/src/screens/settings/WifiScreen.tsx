@@ -1,16 +1,13 @@
 // Board ง5: the Wi-Fi the board uses. Forget a saved network, or switch to another one and see how it went.
 import { useEffect, useId, useState } from 'react'
-import { Link } from 'react-router'
 import { signalWord } from '@/domain/settingsText'
 import { wifiFrom, wifiSwitchState, type SwitchState } from '@/domain/wifi'
 import { num } from '@/domain/values'
-import { useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
 import { PondLoading } from '@/screens/pond/PondLoading'
 import { useBoardSave } from '@/settings/useBoardSave'
 import { useWifiScan } from '@/settings/useWifiScan'
-import { LoadError, Splash } from '@/theme'
-import { BottomNav } from '@/ui/BottomNav'
+import { PondSettings } from './PondSettings'
 import { Button } from '@/ui/Button'
 import { Icon, type IconName } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
@@ -240,17 +237,5 @@ function Body({ deviceId }: { deviceId: string }) {
 }
 
 export function WifiScreen() {
-  const { pond, loading, error, retry } = useCurrentPond()
-  if (error) return <main className="body" style={{ flex: 1 }}><LoadError title="โหลดรายชื่อบ่อไม่สำเร็จ" onRetry={retry} /></main>
-  if (loading) return <Splash />
-  return (
-    <>
-      <header className="appbar">
-        <Link className="back" to="/settings" aria-label="กลับไปตั้งค่า" style={{ color: 'inherit' }}><Icon name="chevl" size={26} /></Link>
-        <h1>Wi‑Fi ของบอร์ด</h1>
-      </header>
-      {pond && <Body key={pond.id} deviceId={pond.id} />}
-      <BottomNav current="settings" />
-    </>
-  )
+  return <PondSettings title="Wi‑Fi ของบอร์ด">{(deviceId) => <Body key={deviceId} deviceId={deviceId} />}</PondSettings>
 }

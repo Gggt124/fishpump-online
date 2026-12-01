@@ -6,7 +6,7 @@ import { createFakeTb, makeSnapshot, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { PUMP_CFG } from '@/test/pumpCfg'
 import { renderApp } from '@/test/renderApp'
-import { noDataSnapshot, okSnapshot } from '@/test/snapshots'
+import { lockedSnapshot, noDataSnapshot, okSnapshot } from '@/test/snapshots'
 
 const NOW = Date.now()
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
@@ -22,7 +22,7 @@ function snapshot(cfg: Record<string, unknown> | null = PUMP_CFG, opts: { active
 }
 
 async function open(tb: FakeTb) {
-  renderApp(tb, '/settings/pump')
+  renderApp(tb, '/settings/d1/pump')
   await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊มน้ำ' })
 }
 
@@ -197,7 +197,58 @@ test('save is disabled while the pond is offline', async () => {
 
 test('pump timer screen has no axe violations', async () => {
   const tb = createFakeTb({ snapshots: { d1: snapshot() } })
-  const { container } = renderApp(tb, '/settings/pump')
+  const { container } = renderApp(tb, '/settings/d1/pump')
   await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊มน้ำ' })
   expect(await axe(container)).toHaveNoViolations()
+})
+
+function twoPonds() {
+  return createFakeTb({
+    snapshots: { d1: snapshot(PUMP_CFG), d2: lockedSnapshot(NOW) },
+    alarms: { d1: [], d2: [] },
+    ponds: [
+      { id: 'd1', name: 'pond-1', label: 'บ่อหน้าบ้าน' },
+      { id: 'd2', name: 'pond-2', label: 'บ่อหลังบ้าน' },
+    ],
+  })
+}
+
+test('with another pond in danger, the settings can still be opened for the healthy pond and the save goes to it', async () => {
+  const tb = twoPonds()
+  renderApp(tb, '/settings')
+  // the pond in danger is shown first
+  await screen.findByRole('button', { name: /บ่อหลังบ้าน มี 2 บ่อ/ })
+  await userEvent.click(screen.getByRole('button', { name: /บ่อหลังบ้าน มี 2 บ่อ/ }))
+  await userEvent.click(await screen.findByRole('link', { name: /บ่อหน้าบ้าน/ }))
+  await waitFor(() => expect(screen.getByRole('link', { name: /ตั้งเวลาปั๊มน้ำ/ })).toHaveAttribute('href', '/settings/d1/pump'))
+  await userEvent.click(screen.getByRole('link', { name: /ตั้งเวลาปั๊มน้ำ/ }))
+  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊มน้ำ' })
+  expect(screen.getByText('บ่อหน้าบ้าน')).toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }))
+  await userEvent.click(save())
+  await waitFor(() => expect(tb.rpcCalls).toHaveLength(1))
+  expect(tb.rpcCalls[0]).toMatchObject({ deviceId: 'd1', method: 'pump.config.set' })
+})
+
+test('the pond of a settings address is the one the screen names and writes to, even when another is in danger', async () => {
+  const tb = twoPonds()
+  renderApp(tb, '/settings/d2/pump')
+  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊มน้ำ' })
+  expect(screen.getByText('บ่อหลังบ้าน')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'กลับไปตั้งค่า' }))
+  // coming back keeps the pond that was being set up
+  expect(await screen.findByRole('button', { name: /บ่อหลังบ้าน มี 2 บ่อ/ })).toBeInTheDocument()
+})
+
+test('an address with a pond the account does not have shows not found and sends nothing', async () => {
+  const tb = twoPonds()
+  renderApp(tb, '/settings/nope/pump')
+  expect(await screen.findByRole('heading', { name: 'ไม่พบบ่อนี้ในบัญชี' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^(บันทึก|กำลังบันทึก)/ })).toBeNull()
+  expect(tb.rpcCalls).toEqual([])
+})
+
+test.each(['pump', 'safe', 'guard', 'wifi'])('the old /settings/%s address goes to the settings home', async (kind) => {
+  renderApp(twoPonds(), `/settings/${kind}`)
+  expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeInTheDocument()
 })

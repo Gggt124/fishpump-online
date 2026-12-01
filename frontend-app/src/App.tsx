@@ -93,10 +93,14 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
         <Route path="/alerts/:alarmId" element={<AlertDetailScreen />} />
         <Route path="/settings" element={<SettingsScreen />} />
         <Route path="/settings/display" element={<DisplayScreen />} />
-        <Route path="/settings/pump" element={<PumpTimerScreen />} />
-        <Route path="/settings/safe" element={<SafeRangeScreen />} />
-        <Route path="/settings/guard" element={<GuardScreen />} />
-        <Route path="/settings/wifi" element={<WifiScreen />} />
+        <Route path="/settings/:deviceId/pump" element={<PumpTimerScreen />} />
+        <Route path="/settings/:deviceId/safe" element={<SafeRangeScreen />} />
+        <Route path="/settings/:deviceId/guard" element={<GuardScreen />} />
+        <Route path="/settings/:deviceId/wifi" element={<WifiScreen />} />
+        {/* the old addresses did not say which pond: back to the settings, where it is chosen */}
+        {['pump', 'safe', 'guard', 'wifi'].map((old) => (
+          <Route key={old} path={`/settings/${old}`} element={<Navigate to="/settings" replace />} />
+        ))}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

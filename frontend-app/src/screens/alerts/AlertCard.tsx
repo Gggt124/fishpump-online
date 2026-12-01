@@ -9,10 +9,10 @@ import { Tag } from '@/ui/Tag'
 const ICON = { bad: 'alert', warn: 'calert', info: 'info' } as const
 const CIRC = { bad: 'bg-bad', warn: 'bg-warn', info: 'bg-s2' } as const
 
-/** Opens the graph of the alarm's pond (the graph tab shows the pond last chosen). */
+/** Opens the graph of the alarm's own pond, whichever pond the graph tab showed before. */
 export function GraphLink({ deviceId, style }: { deviceId: string; style?: React.CSSProperties }) {
   return (
-    <Link className="btn ghost" to="/graph" onClick={() => rememberPond(deviceId)} style={{ height: 52, textDecoration: 'none', ...style }}>
+    <Link className="btn ghost" to="/graph" state={{ pondId: deviceId }} onClick={() => rememberPond(deviceId)} style={{ height: 52, textDecoration: 'none', ...style }}>
       ดูกราฟ
     </Link>
   )
