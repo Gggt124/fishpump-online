@@ -12,6 +12,8 @@ const RETRY: ErrorText = { text: 'บอร์ดยังไม่ตอบ ย
 const FAILED: ErrorText = { text: 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง', action: 'call_shop' }
 const SHOP: ErrorText = { text: 'คำสั่งนี้ต้องให้ช่างทำ', action: 'call_shop' }
 const MALFORMED: ErrorText = { text: 'แอปส่งคำสั่งผิดรูปแบบ แจ้งช่าง', action: 'call_shop' }
+const REFUSED: ErrorText = { text: 'แอปส่งค่าที่บอร์ดไม่รับ แจ้งช่าง', action: 'call_shop' }
+const NOT_SAVED: ErrorText = { text: 'บอร์ดบันทึกค่าไม่สำเร็จ ลองใหม่อีกครั้ง', action: 'retry_later' }
 const BROKEN: ErrorText = { text: 'ระบบขัดข้อง ยังไม่ได้ทำ ลองใหม่อีกครั้ง', action: 'retry_later' }
 
 const TABLE: Record<string, ErrorText> = {
@@ -37,6 +39,18 @@ const TABLE: Record<string, ErrorText> = {
   invalid_json: MALFORMED,
   invalid_body: MALFORMED,
   too_large: MALFORMED,
+  duration_out_of_range: { text: 'เวลาต้องอยู่ระหว่าง 5 วินาทีถึง 24 ชั่วโมง', action: null },
+  invalid_start_phase: { text: 'บอร์ดนี้เริ่มรอบด้วยแบบที่เลือกไม่ได้', action: null },
+  read_only_field: REFUSED,
+  missing_or_invalid_field: REFUSED,
+  invalid_type: REFUSED,
+  missing_field: REFUSED,
+  min_dwell_out_of_range: REFUSED,
+  invalid_relay_polarity: REFUSED,
+  settings_save_failed: NOT_SAVED,
+  settings_apply_failed: NOT_SAVED,
+  settings_load_failed: NOT_SAVED,
+  storage_failed: NOT_SAVED,
   memory: BROKEN,
   out_of_memory: BROKEN,
   internal_error: BROKEN,

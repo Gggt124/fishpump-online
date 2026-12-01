@@ -4,6 +4,8 @@ const RETRY = 'บอร์ดยังไม่ตอบ ยังไม่ไ�
 const FAILED = 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง'
 const SHOP = 'คำสั่งนี้ต้องให้ช่างทำ'
 const MALFORMED = 'แอปส่งคำสั่งผิดรูปแบบ แจ้งช่าง'
+const REFUSED = 'แอปส่งค่าที่บอร์ดไม่รับ แจ้งช่าง'
+const NOT_SAVED = 'บอร์ดบันทึกค่าไม่สำเร็จ ลองใหม่อีกครั้ง'
 const BROKEN = 'ระบบขัดข้อง ยังไม่ได้ทำ ลองใหม่อีกครั้ง'
 
 test.each([
@@ -33,10 +35,22 @@ test.each([
   ['out_of_memory', BROKEN, 'retry_later'],
   ['internal_error', BROKEN, 'retry_later'],
   ['rpc_failed', BROKEN, 'retry_later'],
+  ['duration_out_of_range', 'เวลาต้องอยู่ระหว่าง 5 วินาทีถึง 24 ชั่วโมง', null],
+  ['invalid_start_phase', 'บอร์ดนี้เริ่มรอบด้วยแบบที่เลือกไม่ได้', null],
+  ['read_only_field', REFUSED, 'call_shop'],
+  ['missing_or_invalid_field', REFUSED, 'call_shop'],
+  ['invalid_type', REFUSED, 'call_shop'],
+  ['missing_field', REFUSED, 'call_shop'],
+  ['min_dwell_out_of_range', REFUSED, 'call_shop'],
+  ['invalid_relay_polarity', REFUSED, 'call_shop'],
+  ['settings_save_failed', NOT_SAVED, 'retry_later'],
+  ['settings_apply_failed', NOT_SAVED, 'retry_later'],
+  ['settings_load_failed', NOT_SAVED, 'retry_later'],
+  ['storage_failed', NOT_SAVED, 'retry_later'],
 ])('%s', (code, text, action) => {
   expect(explainError(code)).toEqual({ text, action })
 })
 
 test('unknown code keeps the code in the text', () => {
-  expect(explainError('settings_save_failed')).toEqual({ text: 'บอร์ดตอบว่าทำไม่ได้ (settings_save_failed)', action: 'call_shop' })
+  expect(explainError('mystery_code')).toEqual({ text: 'บอร์ดตอบว่าทำไม่ได้ (mystery_code)', action: 'call_shop' })
 })

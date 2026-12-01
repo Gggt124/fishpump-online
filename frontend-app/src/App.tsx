@@ -12,6 +12,7 @@ import { CoolingScreen } from '@/screens/pond/CoolingScreen'
 import { PumpScreen } from '@/screens/pond/PumpScreen'
 import { WorkingScreen } from '@/screens/pond/WorkingScreen'
 import { DisplayScreen } from '@/screens/settings/DisplayScreen'
+import { PumpTimerScreen } from '@/screens/settings/PumpTimerScreen'
 import { SettingsScreen } from '@/screens/settings/SettingsScreen'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
@@ -89,6 +90,7 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
         <Route path="/alerts/:alarmId" element={<AlertDetailScreen />} />
         <Route path="/settings" element={<SettingsScreen />} />
         <Route path="/settings/display" element={<DisplayScreen />} />
+        <Route path="/settings/pump" element={<PumpTimerScreen />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
