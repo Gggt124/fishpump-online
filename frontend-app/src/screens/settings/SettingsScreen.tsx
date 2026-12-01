@@ -70,7 +70,8 @@ function PondRows({ deviceId }: { deviceId: string }) {
   const { client, telemetry: t } = live.snapshot
   const { temp, ph } = live.view
 
-  const range = temp.rangeSet && ph.rangeSet ? `น้ำ ${temp.range[0]}–${temp.range[1]}° · pH ${ph.range[0].toFixed(1)}–${ph.range[1].toFixed(1)}` : MISSING
+  const rangeText = `น้ำ ${temp.range[0]}–${temp.range[1]}° · pH ${ph.range[0].toFixed(1)}–${ph.range[1].toFixed(1)}`
+  const range = !client.alarm_rules ? MISSING : temp.rangeSet && ph.rangeSet ? rangeText : `${rangeText} · ยังไม่ได้ตั้ง`
 
   const cfg = obj(client.cfg_pump?.value)
   const set = num(t.pump_active_set) ?? 1

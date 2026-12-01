@@ -14,7 +14,9 @@ const STEP = 0.25
 
 function Body({ onClose }: { onClose: () => void }) {
   const { display, save } = useDisplay()
-  const [price, setPrice] = useState(display.unitPrice)
+  // follows the saved price (it may still be loading) until the user touches the stepper
+  const [touched, setTouched] = useState<number | null>(null)
+  const price = touched ?? display.unitPrice
   const [busy, setBusy] = useState(false)
   const [localOnly, setLocalOnly] = useState(false)
 
@@ -42,7 +44,7 @@ function Body({ onClose }: { onClose: () => void }) {
           text={`${price.toFixed(2)} บาท`}
           min={price <= MIN}
           max={price >= MAX}
-          onStep={(d) => setPrice((p) => Math.min(MAX, Math.max(MIN, p + d * STEP)))}
+          onStep={(d) => setTouched(Math.min(MAX, Math.max(MIN, price + d * STEP)))}
         />
         <span className="hint">ตั้งได้ตั้งแต่ 1.00 ถึง 15.00 บาท ทีละ 0.25</span>
       </div>

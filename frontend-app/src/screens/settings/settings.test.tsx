@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { OWNER, createFakeTb, makeSnapshot } from '@/test/fakeTb'
@@ -78,6 +78,20 @@ test('rows say so when the board values have not arrived, never a made-up number
   expect(within(group('บ่อนี้')).getByText(phrase(MISSING))).toBeInTheDocument()
   expect(within(group('อุปกรณ์')).getAllByText(phrase(MISSING))).toHaveLength(3)
   expect(within(group('บอร์ดที่บ่อ')).getAllByText(phrase(MISSING))).toHaveLength(2)
+})
+
+test('with no range rules the row shows the default range and says it is not set', async () => {
+  const s = fullSnapshot()
+  s.client.alarm_rules = { ts: Date.now(), value: [] }
+  await openSettings(createFakeTb({ snapshots: { d1: s } }))
+  const box = within(group('บ่อนี้'))
+  expect(box.getByText(phrase('น้ำ 24–28° · pH 7.0–8.2 · ยังไม่ได้ตั้ง'))).toBeInTheDocument()
+  expect(box.queryByText(phrase(MISSING))).toBeNull()
+})
+
+test('with both range rules set the row shows the range alone', async () => {
+  await openSettings()
+  expect(within(group('บ่อนี้')).queryByText(/ยังไม่ได้ตั้ง/)).toBeNull()
 })
 
 test('guard off shows the lock and who to call', async () => {
@@ -176,6 +190,19 @@ test('unit price stops at 15 baht', async () => {
   await userEvent.click(within(dlg).getByRole('button', { name: 'เพิ่มราคาต่อหน่วย' }))
   expect(within(dlg).getByText('15.00 บาท')).toBeInTheDocument()
   expect(within(dlg).getByRole('button', { name: 'เพิ่มราคาต่อหน่วย' })).toBeDisabled()
+})
+
+test('a price sheet opened before the saved price arrives follows it, and saves it unchanged', async () => {
+  const tb = createFakeTb({ snapshots: { d1: fullSnapshot() } })
+  let arrive: (v: Record<string, unknown>) => void = () => {}
+  tb.userSettings = () => new Promise((r) => { arrive = r })
+  const dlg = await openPrice(tb)
+  expect(within(dlg).getByText('5.00 บาท')).toBeInTheDocument()
+  await act(async () => arrive({ fishpump: { unitPrice: 7.5 } }))
+  expect(within(dlg).getByText('7.50 บาท')).toBeInTheDocument()
+  await userEvent.click(within(dlg).getByRole('button', { name: 'บันทึก' }))
+  await waitFor(() => expect(tb.savedSettings).toHaveLength(1))
+  expect(tb.savedSettings[0]).toEqual({ fishpump: expect.objectContaining({ unitPrice: 7.5 }) })
 })
 
 test('cancelling the unit price sheet saves nothing', async () => {
