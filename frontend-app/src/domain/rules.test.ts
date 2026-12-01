@@ -1,0 +1,101 @@
+import { DEFAULT_RANGES, findRangeRule, rangeChanges, rangeFormFrom, rangeRuleRequests, rulesFrom, stepRange, type AlarmRule } from './rules'
+
+const PH: AlarmRule = { id: 1, name: 'pH ผิดช่วง', enabled: false, signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8.5, hysteresis: 0.1, delay_sec: 60, severity: 'warning', latch: false }
+const HOT: AlarmRule = { id: 2, name: 'น้ำร้อนเกิน', enabled: false, signal: 'pt100_temp_c', condition: 'above', threshold: 32, hysteresis: 0.5, delay_sec: 60, severity: 'warning', latch: false }
+const TEMP: AlarmRule = {
+  id: 30, name: 'น้ำผิดช่วง ของช่าง', enabled: true, signal: 'pt100_temp_c', condition: 'outside', lo: 25, hi: 29, hysteresis: 0.5, delay_sec: 120,
+  severity: 'critical', latch: true, gate: { signal: 'relay1_on', when: true },
+}
+const FACTORY = [PH, HOT]
+const bytes = (o: unknown) => new TextEncoder().encode(JSON.stringify(o)).length
+
+test('rulesFrom reads an array or an object with alarm_rules, and says null when there is no attribute', () => {
+  expect(rulesFrom(undefined)).toBeNull()
+  expect(rulesFrom('x')).toBeNull()
+  expect(rulesFrom([PH])).toEqual([PH])
+  expect(rulesFrom({ alarm_rules: [PH, HOT] })).toEqual([PH, HOT])
+  expect(rulesFrom([])).toEqual([])
+})
+
+test('findRangeRule prefers the PT100 rule for temperature', () => {
+  const water: AlarmRule = { ...TEMP, id: 31, signal: 'water_temp_c' }
+  expect(findRangeRule([water, TEMP], 'temp')?.id).toBe(30)
+  expect(findRangeRule([water], 'temp')?.id).toBe(31)
+  expect(findRangeRule([HOT], 'temp')).toBeNull()
+  expect(findRangeRule([PH, TEMP], 'ph')?.id).toBe(1)
+})
+
+test('findRangeRule lets an enabled rule win over a disabled one of the same signal', () => {
+  const on: AlarmRule = { ...PH, id: 9, enabled: true }
+  expect(findRangeRule([PH, on], 'ph')?.id).toBe(9)
+  expect(findRangeRule([PH], 'ph')?.id).toBe(1)
+})
+
+test('stepRange keeps lo below hi by the gap and inside the limits', () => {
+  expect(stepRange([24, 25], 0, 1, 'temp')).toEqual([24, 25])
+  expect(stepRange([24, 25], 1, -1, 'temp')).toEqual([24, 25])
+  expect(stepRange([7.0, 8.2], 1, 1, 'ph')).toEqual([7.0, 8.3])
+  expect(stepRange([7.0, 7.2], 1, -1, 'ph')).toEqual([7.0, 7.2])
+  expect(stepRange([15, 28], 0, -1, 'temp')).toEqual([15, 28])
+  expect(stepRange([24, 35], 1, 1, 'temp')).toEqual([24, 35])
+  expect(stepRange([5, 8], 0, -1, 'ph')).toEqual([5, 8])
+  expect(stepRange([24, 28], 0, 1, 'temp')).toEqual([24.5, 28])
+  expect(stepRange([7.3000000000000003, 8.2], 0, 1, 'ph')).toEqual([7.4, 8.2])
+})
+
+test('rangeFormFrom reads the ranges, uses the defaults for a missing rule, and alert follows the enabled rules', () => {
+  expect(rangeFormFrom(FACTORY)).toEqual({ temp: DEFAULT_RANGES.temp, ph: [6.5, 8.5], alert: false })
+  expect(rangeFormFrom([PH, TEMP])).toEqual({ temp: [25, 29], ph: [6.5, 8.5], alert: true })
+  expect(rangeFormFrom([])).toEqual({ temp: [24, 28], ph: [7.0, 8.2], alert: false })
+})
+
+test('a missing temperature rule is created without an id', () => {
+  const [t] = rangeRuleRequests([PH], { temp: [23, 27], ph: [6.5, 8.5], alert: true }, { temp: true, ph: false })
+  expect(t).toEqual({
+    name: 'อุณหภูมิน้ำผิดช่วง', signal: 'pt100_temp_c', condition: 'outside', lo: 23, hi: 27,
+    severity: 'warning', hysteresis: 0.3, delay_sec: 300, latch: false, enabled: true,
+  })
+  expect('id' in t).toBe(false)
+  const [p] = rangeRuleRequests([], { temp: [24, 28], ph: [7, 8.2], alert: false }, { temp: false, ph: true })
+  expect(p).toMatchObject({ name: 'pH ผิดช่วง', signal: 'water_ph', hysteresis: 0.1, delay_sec: 300, enabled: false, lo: 7, hi: 8.2 })
+})
+
+test('an existing rule keeps its id, name, severity and gate and gets the new range', () => {
+  const [t] = rangeRuleRequests([PH, TEMP], { temp: [24, 28], ph: [6.5, 8.5], alert: true }, { temp: true, ph: false })
+  expect(t).toEqual({ ...TEMP, lo: 24, hi: 28, enabled: true, delay_sec: 300 })
+  const [p] = rangeRuleRequests([PH], { temp: [24, 28], ph: [7, 8], alert: true }, { temp: false, ph: true })
+  expect(p).toEqual({ ...PH, lo: 7, hi: 8, enabled: true, delay_sec: 300 })
+})
+
+test('only changed values are sent, and the alert switch sends both rules', () => {
+  const form = { temp: [25, 29] as [number, number], ph: [6.5, 8.5] as [number, number], alert: true }
+  expect(rangeRuleRequests([PH, TEMP], form, { temp: false, ph: false })).toEqual([])
+  expect(rangeRuleRequests([PH, TEMP], form, { temp: false, ph: true }).map((r) => r.id)).toEqual([1])
+  expect(rangeRuleRequests([PH, TEMP], form, { temp: true, ph: true }).map((r) => r.id)).toEqual([30, 1])
+})
+
+test('each rule request fits in 767 bytes', () => {
+  const long = { ...TEMP, name: 'ก'.repeat(20), gate: { signal: 'water_sensor_fault_with_a_long_key', when: true } }
+  for (const r of rangeRuleRequests([PH, long], { temp: [24, 28], ph: [7, 8.2], alert: true }, { temp: true, ph: true })) expect(bytes(r)).toBeLessThanOrEqual(767)
+  for (const r of rangeRuleRequests([], { temp: [24, 28], ph: [7, 8.2], alert: true }, { temp: true, ph: true })) expect(bytes(r)).toBeLessThanOrEqual(767)
+})
+
+test('rangeChanges compares each rule with its own range and enabled flag', () => {
+  const rules = [{ ...PH, enabled: true }, { ...TEMP, enabled: false }]
+  const form = rangeFormFrom(rules)
+  expect(rangeChanges(rules, form)).toEqual({ temp: false, ph: false })
+  expect(rangeChanges(rules, { ...form, ph: [7, 8] })).toEqual({ temp: false, ph: true })
+  // the board shows the alert on (pH is enabled), so an untouched form sends nothing; turning it off only needs the enabled pH rule
+  expect(rangeChanges(rules, { ...form, alert: false })).toEqual({ temp: false, ph: true })
+  // a missing rule is only changed when its range or the alert is
+  expect(rangeChanges([PH], rangeFormFrom([PH]))).toEqual({ temp: false, ph: false })
+  expect(rangeChanges([PH], { ...rangeFormFrom([PH]), temp: [23, 27] })).toEqual({ temp: true, ph: false })
+  expect(rangeChanges([PH], { ...rangeFormFrom([PH]), alert: true })).toEqual({ temp: true, ph: true })
+})
+
+test('rangeChanges still sends the second rule after the first one made the board agree with the switch', () => {
+  const stored = [{ ...PH, enabled: false }, { ...TEMP, enabled: true }]
+  const form = { ...rangeFormFrom(stored), alert: true }
+  expect(rangeChanges(stored, form)).toEqual({ temp: false, ph: false })
+  expect(rangeChanges(stored, form, false)).toEqual({ temp: false, ph: true })
+})

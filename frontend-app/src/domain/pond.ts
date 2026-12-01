@@ -4,6 +4,7 @@ import type { TbAlarm } from '@/tb/queries'
 import { agoText, clockText } from './format'
 import { ageMs, isStale } from './freshness'
 import { coolTile, guardTile, pumpTile, washTile, type TileView } from './tiles'
+import { findRangeRule, rangeOfRule, rulesFrom, type AlarmRule, type RangeKind } from './rules'
 import { bool, dryRunState, num } from './values'
 
 export type Level = 'ok' | 'warn' | 'bad' | 'off'
@@ -54,32 +55,9 @@ export const DRY_RUN_ALARM_TYPE = 'rule_65001'
 const TEMP_DEFAULT: [number, number] = [24, 28]
 const PH_DEFAULT: [number, number] = [7.0, 8.2]
 
-interface Rule {
-  signal?: unknown
-  condition?: unknown
-  enabled?: unknown
-  lo?: unknown
-  hi?: unknown
-}
-
-function rulesOf(s: DeviceSnapshot): Rule[] {
-  const v = s.client.alarm_rules?.value
-  if (Array.isArray(v)) return v as Rule[]
-  if (v && typeof v === 'object' && Array.isArray((v as { alarm_rules?: unknown }).alarm_rules)) {
-    return (v as { alarm_rules: Rule[] }).alarm_rules
-  }
-  return []
-}
-
-/** The normal range of a signal: an enabled "outside" rule's lo..hi. */
-function rangeOf(rules: Rule[], signal: string): [number, number] | null {
-  for (const r of rules) {
-    if (r.signal !== signal || r.condition !== 'outside' || r.enabled === false) continue
-    const lo = Number(r.lo)
-    const hi = Number(r.hi)
-    if (Number.isFinite(lo) && Number.isFinite(hi) && lo < hi) return [lo, hi]
-  }
-  return null
+/** The normal range of a kind: its "outside" rule's lo..hi, enabled or not (the rule's numbers are the owner's range either way). */
+function rangeOf(rules: AlarmRule[], kind: RangeKind): [number, number] | null {
+  return rangeOfRule(findRangeRule(rules, kind))
 }
 
 function gauge(
@@ -117,11 +95,11 @@ function offlineTile(t: TileView): TileView {
  */
 export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, opts: { linkUp?: boolean; linkLost?: boolean } = {}): PondView {
   const t = s.telemetry
-  const rules = rulesOf(s)
+  const rules = rulesFrom(s.client.alarm_rules?.value) ?? []
   const usePt100 = num(t.pt100_temp_c) !== null && bool(t.pt100_fault) !== true
   const tempKey = usePt100 ? 'pt100_temp_c' : 'water_temp_c'
-  const temp = gauge(t[tempKey], '°C', rangeOf(rules, tempKey), TEMP_DEFAULT, [20, 32], now, bool(t.pt100_fault) === true || bool(t.water_sensor_fault) === true)
-  const ph = gauge(t.water_ph, 'pH', rangeOf(rules, 'water_ph'), PH_DEFAULT, [6, 9], now, bool(t.water_sensor_fault) === true)
+  const temp = gauge(t[tempKey], '°C', rangeOf(rules, 'temp'), TEMP_DEFAULT, [20, 32], now, bool(t.pt100_fault) === true || bool(t.water_sensor_fault) === true)
+  const ph = gauge(t.water_ph, 'pH', rangeOf(rules, 'ph'), PH_DEFAULT, [6, 9], now, bool(t.water_sensor_fault) === true)
 
   const tsList = Object.values(t).map((v) => v.ts)
   const lastTs = tsList.length ? Math.max(...tsList) : null

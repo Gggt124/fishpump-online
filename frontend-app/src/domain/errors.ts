@@ -16,9 +16,11 @@ const REFUSED: ErrorText = { text: 'แอปส่งค่าที่บอ�
 const NOT_SAVED: ErrorText = { text: 'บอร์ดบันทึกค่าไม่สำเร็จ ลองใหม่อีกครั้ง', action: 'retry_later' }
 const BROKEN: ErrorText = { text: 'ระบบขัดข้อง ยังไม่ได้ทำ ลองใหม่อีกครั้ง', action: 'retry_later' }
 
+const UNAVAILABLE: ErrorText = { text: 'บอร์ดยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่', action: 'retry_later' }
+
 const TABLE: Record<string, ErrorText> = {
   no_reply: RETRY,
-  unavailable: { text: 'บอร์ดยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่', action: 'retry_later' },
+  unavailable: UNAVAILABLE,
   busy: RETRY,
   board_offline: { text: 'ติดต่อบอร์ดไม่ได้ ยังไม่ได้ทำ', action: null },
   network: { text: 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตของมือถือ แล้วลองอีกครั้ง', action: 'retry_later' },
@@ -34,7 +36,7 @@ const TABLE: Record<string, ErrorText> = {
   not_allowed: SHOP,
   local_only: SHOP,
   invalid_resume: MALFORMED,
-  value_out_of_range: MALFORMED,
+  value_out_of_range: REFUSED,
   invalid_action: MALFORMED,
   invalid_json: MALFORMED,
   invalid_body: MALFORMED,
@@ -52,7 +54,8 @@ const TABLE: Record<string, ErrorText> = {
   settings_load_failed: NOT_SAVED,
   storage_failed: NOT_SAVED,
   memory: BROKEN,
-  out_of_memory: BROKEN,
+  out_of_memory: UNAVAILABLE,
+  rules_full: { text: 'บอร์ดเก็บกฎแจ้งเตือนได้เต็มแล้ว แจ้งช่างให้ลบกฎที่ไม่ใช้', action: 'call_shop' },
   internal_error: BROKEN,
   rpc_failed: BROKEN,
 }

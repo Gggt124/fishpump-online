@@ -112,14 +112,37 @@ test('no rule uses the default range and says it is not set', () => {
   expect(v.ph).toMatchObject({ range: [7, 8.2], rangeSet: false })
 })
 
-test('a disabled or non-outside rule is not a range', () => {
+test('a non-outside rule is not a range', () => {
+  const rules = [{ id: 2, signal: 'pt100_temp_c', condition: 'above', threshold: 32, enabled: true }]
+  expect(derivePond(snap({}, { rules }), [], NOW).temp.rangeSet).toBe(false)
+})
+
+test('the gauge range comes from a disabled outside rule too', () => {
   const rules = [
     { id: 1, signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8.5, enabled: false },
-    { id: 2, signal: 'pt100_temp_c', condition: 'above', threshold: 32, enabled: true },
+    { id: 2, signal: 'pt100_temp_c', condition: 'above', threshold: 32, enabled: false },
   ]
   const v = derivePond(snap({}, { rules }), [], NOW)
-  expect(v.ph.rangeSet).toBe(false)
-  expect(v.temp.rangeSet).toBe(false)
+  expect(v.ph).toMatchObject({ range: [6.5, 8.5], rangeSet: true })
+  expect(v.temp).toMatchObject({ range: [24, 28], rangeSet: false })
+})
+
+test('an enabled outside rule wins over a disabled one of the same signal', () => {
+  const rules = [
+    { id: 1, signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8.5, enabled: false },
+    { id: 3, signal: 'water_ph', condition: 'outside', lo: 7.1, hi: 7.9, enabled: true },
+  ]
+  expect(derivePond(snap({}, { rules }), [], NOW).ph.range).toEqual([7.1, 7.9])
+})
+
+test('the temperature range comes from the PT100 rule while the pH head shows the value', () => {
+  const rules = [
+    { id: 4, signal: 'water_temp_c', condition: 'outside', lo: 20, hi: 30, enabled: true },
+    { id: 2, signal: 'pt100_temp_c', condition: 'outside', lo: 24, hi: 28, enabled: true },
+  ]
+  const v = derivePond(snap({ pt100_fault: true }, { rules }), [], NOW)
+  expect(v.tempKey).toBe('water_temp_c')
+  expect(v.temp).toMatchObject({ value: 25.9, range: [24, 28], rangeSet: true })
 })
 
 test('alarm_rules sent as an object with alarm_rules inside also works', () => {
