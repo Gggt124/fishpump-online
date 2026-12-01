@@ -44,14 +44,15 @@ npm run e2e
 | `src/domain/` | ฟังก์ชันล้วนที่แปลงข้อมูลบอร์ดเป็นสิ่งที่จอแสดง: สถานะบ่อ ค่าเก่า การ์ดอุปกรณ์ ข้อความ error และตารางสิทธิ์ |
 | `src/pond/` | hook ของหน้าบ่อ (`usePond`, `usePonds`) และคำสั่งปั๊ม |
 | `src/ui/` | ชิ้นส่วนหน้าจอ ใช้ class จาก `src/styles/fp.css` ซึ่งยกมาจากกระดานออกแบบ |
-| `src/screens/` | จอตามรหัสบนกระดาน (ก, ข) |
+| `src/screens/` | จอตามรหัสบนกระดาน (ก, ข ของ 3a; กราฟ แจ้งเตือน และตั้งค่าใน `settings/` ของ 3b) |
+| `src/settings/` | hook ของจอตั้งค่า: `useBoardSave` (ทางเดียวที่จอตั้งค่าเขียนลงบอร์ด) `useWifiScan` `useShop` |
 | `src/test/` | ตัวปลอมของ ThingsBoard (`fakeTb`) และข้อมูลตัวอย่าง |
 
 รายการคำสั่งอันตรายอ่านจาก `../thingsboard/rpc_policy.json` ไฟล์เดียวกับที่ rule chain ใช้ แอปไม่ส่งคำสั่งเหล่านี้เป็น RPC ตรง
 
 ## ทดสอบกับ ThingsBoard จริง
 
-ทำตามคู่มือ [`docs/bench-test-frontend-3a.md`](../docs/bench-test-frontend-3a.md)
+ทำตามคู่มือ [`docs/bench-test-frontend-3a.md`](../docs/bench-test-frontend-3a.md) (เข้าสู่ระบบ หน้าบ่อ สั่งปั๊ม) และ [`docs/bench-test-frontend-3b.md`](../docs/bench-test-frontend-3b.md) (กราฟ แจ้งเตือน และตั้งค่า: เวลาปั๊ม ช่วงปลอดภัย Wi-Fi รหัสผ่าน การแสดงผล)
 
 ## วางบนเซิร์ฟเวอร์
 

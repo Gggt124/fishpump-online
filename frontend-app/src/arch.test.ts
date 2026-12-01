@@ -44,3 +44,23 @@ test('the dangerous methods are never written out in app code', () => {
     .map(rel)
   expect(offenders).toEqual([])
 })
+
+// Plan 3b. `app` leaves out every *.test.ts(x) and src/test/, so these checks never match their own text.
+test('every board write from a settings screen goes through useBoardSave', () => {
+  // a settings screen may reach the board only through the hooks in src/settings (useBoardSave, useWifiScan)
+  const offenders = app
+    .filter((p) => rel(p).startsWith('screens/settings/'))
+    .filter((p) => /\.rpc\(|\btb\.rpc\b/.test(readFileSync(p, 'utf8')))
+    .map(rel)
+  expect(offenders).toEqual([])
+})
+
+test('no screen still shows the not-yet page', () => {
+  const offenders = app.filter((p) => readFileSync(p, 'utf8').includes('ส่วนนี้ยังไม่เปิดใช้ในรุ่นนี้')).map(rel)
+  expect(offenders).toEqual([])
+})
+
+test('no screen text promises a phone notification', () => {
+  const offenders = app.filter((p) => readFileSync(p, 'utf8').includes('แจ้งเตือนบนมือถือ')).map(rel)
+  expect(offenders).toEqual([])
+})
