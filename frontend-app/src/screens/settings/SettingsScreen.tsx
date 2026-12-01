@@ -1,5 +1,4 @@
 // Board ง1: the settings tab. Each row says what the board has now and opens the screen that changes it.
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { roleOf, type Role } from '@/domain/permissions'
@@ -9,7 +8,7 @@ import { useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
 import { useSession } from '@/session'
 import { useDisplay } from '@/settings/useDisplay'
-import { useTb } from '@/tb/context'
+import { useShop } from '@/settings/useShop'
 import { pondName } from '@/tb/queries'
 import { LoadError, Splash } from '@/theme'
 import { BottomNav } from '@/ui/BottomNav'
@@ -109,12 +108,7 @@ function PondRows({ deviceId }: { deviceId: string }) {
 }
 
 function ShopGroup() {
-  const tb = useTb()
-  const { user } = useSession()
-  const cid = user?.customerId ?? null
-  const q = useQuery({ queryKey: ['shop', cid], queryFn: () => tb.shopContact(cid!), enabled: !!cid, staleTime: 10 * 60_000 })
-  const name = q.data?.name ?? null
-  const phone = q.data?.phone ?? null
+  const { name, phone } = useShop()
   if (!name && !phone) return null
   return (
     <Group title="ช่างประจำบ่อ">

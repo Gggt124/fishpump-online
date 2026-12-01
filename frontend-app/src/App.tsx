@@ -12,7 +12,9 @@ import { CoolingScreen } from '@/screens/pond/CoolingScreen'
 import { PumpScreen } from '@/screens/pond/PumpScreen'
 import { WorkingScreen } from '@/screens/pond/WorkingScreen'
 import { DisplayScreen } from '@/screens/settings/DisplayScreen'
+import { GuardScreen } from '@/screens/settings/GuardScreen'
 import { PumpTimerScreen } from '@/screens/settings/PumpTimerScreen'
+import { WifiScreen } from '@/screens/settings/WifiScreen'
 import { SafeRangeScreen } from '@/screens/settings/SafeRangeScreen'
 import { SettingsScreen } from '@/screens/settings/SettingsScreen'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
@@ -93,6 +95,8 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
         <Route path="/settings/display" element={<DisplayScreen />} />
         <Route path="/settings/pump" element={<PumpTimerScreen />} />
         <Route path="/settings/safe" element={<SafeRangeScreen />} />
+        <Route path="/settings/guard" element={<GuardScreen />} />
+        <Route path="/settings/wifi" element={<WifiScreen />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

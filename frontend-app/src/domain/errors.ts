@@ -18,6 +18,10 @@ const BROKEN: ErrorText = { text: 'ระบบขัดข้อง ยัง�
 
 const UNAVAILABLE: ErrorText = { text: 'บอร์ดยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่', action: 'retry_later' }
 
+const SCAN_FAILED: ErrorText = { text: 'บอร์ดค้นหา Wi‑Fi ไม่สำเร็จ กดค้นหาอีกครั้ง', action: 'retry_later' }
+const BAD_SSID: ErrorText = { text: 'ชื่อ Wi‑Fi นี้ใช้ไม่ได้ เลือกจากรายชื่อที่บอร์ดเห็น', action: null }
+const BAD_PASSWORD: ErrorText = { text: 'รหัส Wi‑Fi ยาวเกินไปหรือมีตัวอักษรที่ใช้ไม่ได้', action: null }
+
 const TABLE: Record<string, ErrorText> = {
   no_reply: RETRY,
   unavailable: UNAVAILABLE,
@@ -58,6 +62,20 @@ const TABLE: Record<string, ErrorText> = {
   rules_full: { text: 'บอร์ดเก็บกฎแจ้งเตือนได้เต็มแล้ว แจ้งช่างให้ลบกฎที่ไม่ใช้', action: 'call_shop' },
   internal_error: BROKEN,
   rpc_failed: BROKEN,
+  scan_busy: { text: 'บอร์ดกำลังค้นหา Wi‑Fi อยู่ รอสักครู่แล้วกดค้นหาอีกครั้ง', action: 'retry_later' },
+  scan_failed: SCAN_FAILED,
+  scan_timeout: SCAN_FAILED,
+  staging_active: { text: 'บอร์ดกำลังเปลี่ยน Wi‑Fi อยู่แล้ว รอให้เสร็จก่อน', action: null },
+  measure_running: { text: 'ช่างกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', action: null },
+  in_use: { text: 'Wi‑Fi ที่บอร์ดใช้อยู่ตอนนี้แก้หรือลบจากแอปไม่ได้', action: null },
+  invalid_ssid: BAD_SSID,
+  ssid_too_long: BAD_SSID,
+  missing_ssid: BAD_SSID,
+  invalid_password: BAD_PASSWORD,
+  password_too_long: BAD_PASSWORD,
+  stage_failed: FAILED,
+  connect_error: FAILED,
+  forget_failed: FAILED,
 }
 
 export function explainError(code: string): ErrorText {
