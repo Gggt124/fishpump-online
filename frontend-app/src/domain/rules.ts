@@ -75,17 +75,16 @@ export function rangeFormFrom(rules: AlarmRule[]): RangeForm {
 }
 
 /**
- * Which of the two rules has to be sent: its range changed, or the alert switch was moved away from what the board shows
- * and this rule does not already have that setting (a missing rule has none, so it is created).
- * `shownAlert` is the alert the board showed before any save of this screen: once the first rule is saved the rules
- * themselves already agree with the switch, and the second still has to go out.
+ * Which of the two rules has to be sent, each decided on its own from the rules as they are now:
+ * its range differs from the rule's (or from the default when there is none), or it has a rule whose enabled flag
+ * differs from the alert switch, or it has no rule and the alert is on. A missing rule with the alert off is not created.
  */
-export function rangeChanges(rules: AlarmRule[], form: RangeForm, shownAlert = rangeFormFrom(rules).alert): { temp: boolean; ph: boolean } {
-  const base = rangeFormFrom(rules)
+export function rangeChanges(rules: AlarmRule[], form: RangeForm): { temp: boolean; ph: boolean } {
   const differs = (kind: RangeKind) => {
     const rule = findRangeRule(rules, kind)
-    const rangeMoved = form[kind][0] !== base[kind][0] || form[kind][1] !== base[kind][1]
-    const alertMoved = form.alert !== shownAlert && (!rule || (rule.enabled !== false) !== form.alert)
+    const now = rangeOfRule(rule) ?? DEFAULT_RANGES[kind]
+    const rangeMoved = form[kind][0] !== now[0] || form[kind][1] !== now[1]
+    const alertMoved = rule ? (rule.enabled !== false) !== form.alert : form.alert
     return rangeMoved || alertMoved
   }
   return { temp: differs('temp'), ph: differs('ph') }

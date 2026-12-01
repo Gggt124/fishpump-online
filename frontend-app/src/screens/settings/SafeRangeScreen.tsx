@@ -81,7 +81,7 @@ function Body({ deviceId }: { deviceId: string }) {
   const rules = stored && stored.ts === attr?.ts ? stored.rules : attrRules
   const base = rules ? rangeFormFrom(rules) : null
   const form = base ? { ...base, ...edits } : null
-  const changed = rules && form ? rangeChanges(rules, form, rangeFormFrom(attrRules ?? rules).alert) : { temp: false, ph: false }
+  const changed = rules && form ? rangeChanges(rules, form) : { temp: false, ph: false }
   const dirty = changed.temp || changed.ph
   const online = live.view.online
 

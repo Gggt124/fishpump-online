@@ -80,22 +80,27 @@ test('each rule request fits in 767 bytes', () => {
   for (const r of rangeRuleRequests([], { temp: [24, 28], ph: [7, 8.2], alert: true }, { temp: true, ph: true })) expect(bytes(r)).toBeLessThanOrEqual(767)
 })
 
-test('rangeChanges compares each rule with its own range and enabled flag', () => {
-  const rules = [{ ...PH, enabled: true }, { ...TEMP, enabled: false }]
+test('rangeChanges decides each rule on its own', () => {
+  const rules = [{ ...PH, enabled: true }, { ...TEMP, enabled: true }]
   const form = rangeFormFrom(rules)
   expect(rangeChanges(rules, form)).toEqual({ temp: false, ph: false })
+  // (a) the range differs from the rule's range
   expect(rangeChanges(rules, { ...form, ph: [7, 8] })).toEqual({ temp: false, ph: true })
-  // the board shows the alert on (pH is enabled), so an untouched form sends nothing; turning it off only needs the enabled pH rule
-  expect(rangeChanges(rules, { ...form, alert: false })).toEqual({ temp: false, ph: true })
-  // a missing rule is only changed when its range or the alert is
+  // (b) an existing rule whose enabled differs from the switch
+  expect(rangeChanges(rules, { ...form, alert: false })).toEqual({ temp: true, ph: true })
+  expect(rangeChanges([{ ...PH, enabled: true }, { ...TEMP, enabled: false }], { ...form, alert: true })).toEqual({ temp: true, ph: false })
+})
+
+test('rangeChanges: a missing rule is sent for a moved range or when the alert is on, never for alert off', () => {
   expect(rangeChanges([PH], rangeFormFrom([PH]))).toEqual({ temp: false, ph: false })
   expect(rangeChanges([PH], { ...rangeFormFrom([PH]), temp: [23, 27] })).toEqual({ temp: true, ph: false })
   expect(rangeChanges([PH], { ...rangeFormFrom([PH]), alert: true })).toEqual({ temp: true, ph: true })
+  const on = { ...PH, enabled: true }
+  expect(rangeChanges([on], { ...rangeFormFrom([on]), alert: false })).toEqual({ temp: false, ph: true })
 })
 
-test('rangeChanges still sends the second rule after the first one made the board agree with the switch', () => {
-  const stored = [{ ...PH, enabled: false }, { ...TEMP, enabled: true }]
-  const form = { ...rangeFormFrom(stored), alert: true }
-  expect(rangeChanges(stored, form)).toEqual({ temp: false, ph: false })
-  expect(rangeChanges(stored, form, false)).toEqual({ temp: false, ph: true })
+test('rangeChanges after a refresh still finds the unsaved rule', () => {
+  // temp rule created enabled, pH still disabled, the switch is on
+  const refreshed = [{ ...PH, enabled: false }, { ...TEMP, enabled: true }]
+  expect(rangeChanges(refreshed, { ...rangeFormFrom(refreshed), alert: true })).toEqual({ temp: false, ph: true })
 })

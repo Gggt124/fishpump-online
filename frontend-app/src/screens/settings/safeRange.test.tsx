@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import type { RpcResult } from '@/tb/client'
@@ -171,6 +171,36 @@ test('a temperature rule created by the first save is not created again by the r
   expect(tb.rpcCalls).toHaveLength(3)
   expect(tb.rpcCalls[0].params).not.toHaveProperty('id')
   expect(tb.rpcCalls[2].params).toMatchObject({ id: 1 })
+})
+
+test('after a partial save a fresh alarm_rules attribute still lets the pH rule be saved', async () => {
+  const tb = createFakeTb({ snapshots: { d1: snapshot(FACTORY) } })
+  tb.onRpc('alarms.rules.set', (p) =>
+    (p as { id?: number }).id === undefined ? { ok: true, reply: { ok: true, rule: { ...(p as object), id: 40 } } } : { ok: false, error: 'storage_failed', reply: null })
+  await open(tb)
+  await userEvent.click(screen.getByRole('switch', { name: 'ค่าออกนอกช่วงปลอดภัย' }))
+  await userEvent.click(save())
+  expect(await screen.findByRole('alert')).toHaveTextContent('บันทึกอุณหภูมิแล้ว แต่ยังไม่ได้บันทึก pH')
+  const created = (tb.rpcCalls[0].params as object)
+  act(() => {
+    tb.push('d1', makeSnapshot({ client: { alarm_rules: [PH, HOT, { ...created, id: 40 }] } }, NOW))
+  })
+  await waitFor(() => expect(save()).toBeEnabled())
+  tb.onRpc('alarms.rules.set', { ok: true, reply: { ok: true } })
+  await userEvent.click(save())
+  await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')
+  expect(tb.rpcCalls).toHaveLength(3)
+  expect(tb.rpcCalls[2].params).toMatchObject({ id: 1, enabled: true })
+})
+
+test('turning the alert off with only a pH rule sends the pH rule and creates no temperature rule', async () => {
+  const tb = createFakeTb({ snapshots: { d1: snapshot([{ ...PH, enabled: true }]) } })
+  await open(tb)
+  await userEvent.click(screen.getByRole('switch', { name: 'ค่าออกนอกช่วงปลอดภัย' }))
+  await userEvent.click(save())
+  await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')
+  expect(tb.rpcCalls).toHaveLength(1)
+  expect(tb.rpcCalls[0].params).toMatchObject({ id: 1, enabled: false })
 })
 
 test('double tap on save sends one rpc and the button says it is saving', async () => {
