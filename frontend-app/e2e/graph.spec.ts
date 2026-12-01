@@ -73,10 +73,20 @@ test('G2 the bench board with no sensors and no meters says there is no data, an
   await expect(page.locator('main.body')).not.toContainText('0.0')
 })
 
+test('G3b a stretch before with no readings says the data is incomplete and gives no comparison', async ({ page, request }) => {
+  // one day of readings: this 24 h is whole, the day before is missing
+  await setHistory(request, 'pump_energy_wh', meterHistory(25, 100))
+  await setHistory(request, 'chiller_energy_wh', meterHistory(25, 50))
+  await signInAny(page, accounts.customer)
+  await page.goto('/graph/power')
+  await expect(page.getByText('ข้อมูลไม่ครบบางช่วง')).toBeVisible()
+  await expect(page.getByText(/^เทียบ /)).toHaveCount(0)
+})
+
 test('G3 the power graph adds the two meters up, prices them with the unit price and compares with the stretch before', async ({ page, request }) => {
-  // both meters grow 100 Wh and 50 Wh an hour for two days
-  await setHistory(request, 'pump_energy_wh', meterHistory(48, 100))
-  await setHistory(request, 'chiller_energy_wh', meterHistory(48, 50))
+  // both meters grow 100 Wh and 50 Wh an hour for 3 days, so the stretch before has no hole either
+  await setHistory(request, 'pump_energy_wh', meterHistory(72, 100))
+  await setHistory(request, 'chiller_energy_wh', meterHistory(72, 50))
   await signInAny(page, accounts.customer)
   await page.goto('/graph/power')
   await expect(page.getByRole('radio', { name: '24 ชม.' })).toHaveAttribute('aria-checked', 'true')
@@ -89,6 +99,7 @@ test('G3 the power graph adds the two meters up, prices them with the unit price
   await expect(page.getByText('ค่าไฟประมาณ')).toBeVisible()
   await expect(page.getByText(/ค่าไฟคิดจาก 5.00 บาทต่อหน่วย/)).toBeVisible()
   await expect(page.getByText('เท่าเดิม').or(page.getByText(/มากขึ้น|น้อยลง/))).toBeVisible()
+  await expect(page.getByText('ข้อมูลไม่ครบบางช่วง')).toHaveCount(0)
   // tabs between water and power
   await page.getByRole('tab', { name: 'คุณภาพน้ำ' }).click()
   await expect(page).toHaveURL(/\/graph$/)
