@@ -60,10 +60,25 @@ test('outOfRange does not join across a missing bucket', () => {
 })
 
 test('energy across a counter reset is never negative', () => {
-  expect(bucketEnergyWh(1200, 1210, 1300)).toBe(100)
-  expect(bucketEnergyWh(1300, 0, 40)).toBe(40)
-  expect(bucketEnergyWh(null, 500, 520)).toBe(20)
-  expect(bucketEnergyWh(null, 520, 500)).toBe(0)
+  expect(bucketEnergyWh(1200, 1210, 1300, H)).toBe(100)
+  expect(bucketEnergyWh(1300, 0, 40, H)).toBe(40)
+  expect(bucketEnergyWh(null, 500, 520, H)).toBe(20)
+  expect(bucketEnergyWh(null, 520, 500, H)).toBe(0)
+})
+
+test('a reset inside the bucket, or a swapped meter, is missing rather than a jump', () => {
+  expect(bucketEnergyWh(1000, 0, 1300, H)).toBeNull()
+  expect(bucketEnergyWh(1300, 5_000_000, 5_000_100, H)).toBeNull()
+})
+
+test('energyBars shows a bucket with a reset inside as a null bar and keeps its neighbours', () => {
+  const s = at(25, 10)
+  const pump = {
+    min: [b(s, 100), b(s + H, 0), b(s + 2 * H, 10)],
+    max: [b(s, 140), b(s + H, 150), b(s + 2 * H, 50)],
+  }
+  const bars = energyBars(s, s + 3 * H, H, pump, { min: [], max: [] })
+  expect(bars.map((x) => x.pumpWh)).toEqual([40, null, 40])
 })
 
 test('energyBars has one bar per bucket and null where the meter sent nothing', () => {

@@ -65,20 +65,32 @@ export function outOfRange(min: Bucket[], max: Bucket[], range: [number, number]
   return spans
 }
 
-/** Wh used in one bucket of a cumulative meter. min >= prevMax means no reset, so the seam is counted too. */
-export function bucketEnergyWh(prevMax: number | null, min: number, max: number): number {
-  const wh = prevMax !== null && min >= prevMax ? max - prevMax : max - min
+/** The most the PZEM can measure, in watts; no bucket can hold more energy than this running flat out. */
+const METER_MAX_W = 23000
+
+/**
+ * Wh used in one bucket of a cumulative meter, or null when it cannot be told.
+ * min >= prevMax: no reset, the seam is counted. max < prevMax: reset before the bucket's first point.
+ * min < prevMax <= max: reset inside the bucket, energy cannot be split. Beyond what the meter can measure: a swap.
+ */
+export function bucketEnergyWh(prevMax: number | null, min: number, max: number, bucketMs: number): number | null {
+  let wh: number
+  if (prevMax === null) wh = max - min
+  else if (min >= prevMax) wh = max - prevMax
+  else if (max < prevMax) wh = max - min
+  else return null
+  if (wh > (METER_MAX_W * bucketMs) / 3_600_000) return null
   return Math.max(0, wh)
 }
 
 export interface EnergyBar { ts: number; pumpWh: number | null; chillerWh: number | null }
 
-function meterWh(ts: number, prevTs: number, m: { min: Bucket[]; max: Bucket[] }): number | null {
+function meterWh(ts: number, bucketMs: number, m: { min: Bucket[]; max: Bucket[] }): number | null {
   const mn = m.min.find((x) => x.ts === ts)
   const mx = m.max.find((x) => x.ts === ts)
   if (!mn || !mx) return null
-  const prev = m.max.find((x) => x.ts === prevTs)
-  return bucketEnergyWh(prev ? prev.value : null, mn.value, mx.value)
+  const prev = m.max.find((x) => x.ts === ts - bucketMs)
+  return bucketEnergyWh(prev ? prev.value : null, mn.value, mx.value, bucketMs)
 }
 
 /** One bar per bucket from start to end; null where that meter sent nothing. */
@@ -88,7 +100,7 @@ export function energyBars(
 ): EnergyBar[] {
   const bars: EnergyBar[] = []
   for (let ts = start; ts < end; ts += bucketMs) {
-    bars.push({ ts, pumpWh: meterWh(ts, ts - bucketMs, pump), chillerWh: meterWh(ts, ts - bucketMs, chiller) })
+    bars.push({ ts, pumpWh: meterWh(ts, bucketMs, pump), chillerWh: meterWh(ts, bucketMs, chiller) })
   }
   return bars
 }
