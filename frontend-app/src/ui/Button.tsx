@@ -1,6 +1,6 @@
 import { useLayoutEffect, useReducer, useState, type ButtonHTMLAttributes } from 'react'
 import { Icon } from './Icon'
-import { useReducedMotion } from './useReducedMotion'
+import { useMotionAllowed } from '@/settings/useDisplay'
 
 const VARIANT = { primary: 'pri', secondary: 'sec', danger: 'red', ghost: 'ghost' } as const
 
@@ -39,7 +39,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function Button({ variant, pulse, busy, busyText = 'กำลังส่ง…', small, className, children, disabled, type, ...rest }: ButtonProps) {
-  const reduced = useReducedMotion()
+  const reduced = !useMotionAllowed()
   const pulsing = usePulseSlot(!!pulse && !reduced)
   const cls = ['btn', VARIANT[variant], small ? 'sm' : '', pulsing && !busy ? 'pulse' : '', className ?? ''].filter(Boolean).join(' ')
   return (

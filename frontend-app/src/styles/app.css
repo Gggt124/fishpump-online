@@ -45,3 +45,6 @@
 .btn.sec { flex-direction: row }
 .sheet .chip2 { background: var(--surface2) }
 .sheet .chip2.on { background: var(--brand) }
+
+/* the user turned motion off in settings: same as the phone's reduce-motion setting */
+.ph[data-motion="off"] *, .ph[data-motion="off"] *::before, .ph[data-motion="off"] *::after { animation: none !important; transition: none !important }

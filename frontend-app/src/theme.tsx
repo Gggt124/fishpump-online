@@ -1,10 +1,27 @@
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
+import type { ThemeChoice } from '@/settings/display'
+import { useDisplay } from '@/settings/useDisplay'
 import { Button } from '@/ui/Button'
 
-/** The app's themed root. Login sits outside it and keeps its one look (spec 4). Plan 3b reads the theme from user settings. */
-export function ThemeProvider({ theme, children }: { theme: 'light' | 'dark'; children: ReactNode }) {
+const DARK = '(prefers-color-scheme: dark)'
+
+function subscribeDark(cb: () => void) {
+  const mq = window.matchMedia(DARK)
+  mq.addEventListener?.('change', cb)
+  return () => mq.removeEventListener?.('change', cb)
+}
+
+function usePhoneIsDark(): boolean {
+  return useSyncExternalStore(subscribeDark, () => window.matchMedia(DARK).matches, () => false)
+}
+
+/** The app's themed root. Login sits outside it and keeps its one look (spec 4). `system` follows the phone. */
+export function ThemeProvider({ theme, children }: { theme: ThemeChoice; children: ReactNode }) {
+  const phoneDark = usePhoneIsDark()
+  const { display } = useDisplay()
+  const resolved = theme === 'system' ? (phoneDark ? 'dark' : 'light') : theme
   return (
-    <div className="ph" data-theme={theme}>
+    <div className="ph" data-theme={resolved} data-motion={display.motion ? undefined : 'off'}>
       <div className="wrap">{children}</div>
     </div>
   )

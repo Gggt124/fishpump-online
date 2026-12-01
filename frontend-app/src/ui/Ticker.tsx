@@ -1,13 +1,13 @@
 // Number Ticker: runs from the old value to the new one, never from 0 (spec 7.1).
 import { animate } from 'motion'
 import { useEffect, useRef } from 'react'
-import { useReducedMotion } from './useReducedMotion'
+import { useMotionAllowed } from '@/settings/useDisplay'
 
 const fmt = (v: number, decimals: number) =>
   v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
 
 export function Ticker({ value, from, decimals = 0 }: { value: number; from?: number; decimals?: number }) {
-  const reduced = useReducedMotion()
+  const reduced = !useMotionAllowed()
   const ref = useRef<HTMLSpanElement>(null)
   const start = reduced || from === undefined ? value : from
 

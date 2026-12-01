@@ -3,7 +3,7 @@
 import type { TileView } from '@/domain/tiles'
 import { Icon, type IconName } from './Icon'
 import { Phrases } from './Phrases'
-import { useReducedMotion } from './useReducedMotion'
+import { useMotionAllowed } from '@/settings/useDisplay'
 
 export type TileKind = 'pump' | 'cool' | 'filter' | 'guard'
 
@@ -28,7 +28,7 @@ export function Tile({ kind, view, onPress, disabled }: {
   onPress?: () => void
   disabled?: boolean
 }) {
-  const reduced = useReducedMotion()
+  const reduced = !useMotionAllowed()
   const k = KIND[kind]
   const ripple = kind === 'pump' && view.level === 'ok' && !view.stale && !reduced
   const className = ['tile', k.pad, LEVEL_CLASS[view.level]].filter(Boolean).join(' ')

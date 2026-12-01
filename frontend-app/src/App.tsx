@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes } from 'react-router'
 import { LoginScreen } from '@/screens/login/LoginScreen'
 import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
@@ -9,13 +9,15 @@ import { PondScreen } from '@/screens/pond/PondScreen'
 import { CoolingScreen } from '@/screens/pond/CoolingScreen'
 import { PumpScreen } from '@/screens/pond/PumpScreen'
 import { WorkingScreen } from '@/screens/pond/WorkingScreen'
+import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
+import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
 import { SessionProvider, useSession } from '@/session'
 import type { TbClient } from '@/tb/client'
 import { TbProvider } from '@/tb/context'
 import { LoadError, Splash, ThemeProvider } from '@/theme'
 
-/** `theme` is fixed to light in 3a; plan 3b reads it from the user's ThingsBoard settings. */
-export default function App({ tb, theme = 'light' }: { tb: TbClient; theme?: 'light' | 'dark' }) {
+/** `theme`, when given, beats the user's saved theme (tests use it to force one). */
+export default function App({ tb, theme }: { tb: TbClient; theme?: ThemeChoice }) {
   const [qc] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000, networkMode: 'always' } } }),
   )
@@ -30,19 +32,35 @@ export default function App({ tb, theme = 'light' }: { tb: TbClient; theme?: 'li
   )
 }
 
-function RequireSession({ theme }: { theme: 'light' | 'dark' }) {
+function RequireSession({ theme }: { theme?: ThemeChoice }) {
   const { status, retry } = useSession()
-  if (status === 'loading') return <ThemeProvider theme={theme}><Splash /></ThemeProvider>
-  if (status === 'error') return <ThemeProvider theme={theme}><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={retry} /></ThemeProvider>
+  if (status === 'loading') return <ThemeProvider theme={theme ?? 'light'}><Splash /></ThemeProvider>
+  if (status === 'error') return <ThemeProvider theme={theme ?? 'light'}><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={retry} /></ThemeProvider>
   if (status === 'signedOut') return <Navigate to="/login" replace />
   return (
-    <ThemeProvider theme={theme}>
+    <DisplayProvider>
+      <SignedInShell theme={theme} />
+    </DisplayProvider>
+  )
+}
+
+function SignedInShell({ theme }: { theme?: ThemeChoice }) {
+  const { display } = useDisplay()
+  // the root font size is the user's text size, but only inside the app (login keeps its own)
+  useEffect(() => {
+    document.documentElement.style.fontSize = TEXT_SCALE[display.textSize]
+    return () => {
+      document.documentElement.style.fontSize = ''
+    }
+  }, [display.textSize])
+  return (
+    <ThemeProvider theme={theme ?? display.theme}>
       <Outlet />
     </ThemeProvider>
   )
 }
 
-function AppRoutes({ theme }: { theme: 'light' | 'dark' }) {
+function AppRoutes({ theme }: { theme?: ThemeChoice }) {
   const s = useSession()
   const login =
     s.status === 'loading' ? <ThemeProvider theme="light"><Splash /></ThemeProvider>

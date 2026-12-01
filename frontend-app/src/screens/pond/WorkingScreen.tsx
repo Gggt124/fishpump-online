@@ -9,7 +9,7 @@ import { usePonds } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
 import { BottomNav } from '@/ui/BottomNav'
 import { Icon } from '@/ui/Icon'
-import { useReducedMotion } from '@/ui/useReducedMotion'
+import { useMotionAllowed } from '@/settings/useDisplay'
 
 const STEP_TEXT: Record<JobKind, Partial<Record<StepId, string>>> = {
   start: { start: 'ส่งคำสั่งเปิดปั๊มถึงบอร์ดแล้ว', flow: 'เช็กว่าน้ำไหลผ่านปั๊ม' },
@@ -23,7 +23,7 @@ export function WorkingScreen() {
   const j = useJob(key)
   const live = usePond(deviceId)
   const { ponds } = usePonds()
-  const reduced = useReducedMotion()
+  const reduced = !useMotionAllowed()
   const pond = ponds.find((p) => p.id === deviceId)
 
   const limit = flowLimitSec(live.snapshot)

@@ -257,3 +257,38 @@ test('the "เปิดเลย" toast goes away when the board goes into a dry
   await waitFor(() => expect(screen.queryByRole('button', { name: 'เปิดเลย' })).toBeNull())
   expect(methods(tb).filter((m) => m === 'pump.start')).toHaveLength(0)
 })
+
+describe('vibration', () => {
+  const vibrate = vi.fn()
+  beforeEach(() => {
+    vibrate.mockClear()
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate })
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'vibrate')
+  })
+
+  test('confirming the stop buzzes once', async () => {
+    const tb = createFakeTb({ snapshots: { d1: okSnapshot(NOW) } })
+    renderApp(tb, '/pond/d1')
+    const sheet = await openStopSheet()
+    expect(vibrate).not.toHaveBeenCalled()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'หยุดปั๊ม 30 นาที' }))
+    expect(vibrate).toHaveBeenCalledExactlyOnceWith(30)
+  })
+
+  test('the unlock button buzzes, and not when the user turned vibration off', async () => {
+    const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) } })
+    tb.settings = { fishpump: { vibrate: false } }
+    renderApp(tb, '/pond/d1')
+    await userEvent.click(await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
+    expect(vibrate).not.toHaveBeenCalled()
+  })
+
+  test('the unlock button buzzes when vibration is on', async () => {
+    const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) } })
+    renderApp(tb, '/pond/d1')
+    await userEvent.click(await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
+    expect(vibrate).toHaveBeenCalledWith(30)
+  })
+})

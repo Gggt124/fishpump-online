@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { explainError } from '@/domain/errors'
 import { stopRequest, useCommand, type StopChoice } from '@/pond/commands'
+import { buzz, useDisplay } from '@/settings/useDisplay'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Sheet } from '@/ui/Sheet'
@@ -21,6 +22,7 @@ export function StopSheet({ open, onClose, deviceId, contractVersion, onStopped 
   const [choice, setChoice] = useState<StopChoice>(timed ? 30 : 'until_started')
   const [error, setError] = useState<string | null>(null)
   const { send, busy } = useCommand(deviceId)
+  const { display } = useDisplay()
 
   const close = () => {
     if (busy) return
@@ -30,6 +32,7 @@ export function StopSheet({ open, onClose, deviceId, contractVersion, onStopped 
 
   const stop = async () => {
     setError(null)
+    buzz(display)
     const req = stopRequest(choice, contractVersion)
     const r = await send(req.method, req.params)
     if (!r) return

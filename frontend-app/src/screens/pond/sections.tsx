@@ -5,6 +5,7 @@ import { agoText, clockText } from '@/domain/format'
 import { ageMs } from '@/domain/freshness'
 import type { PondView } from '@/domain/pond'
 import type { TileView } from '@/domain/tiles'
+import { buzz, useDisplay } from '@/settings/useDisplay'
 import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
 import { Gauge } from '@/ui/Gauge'
@@ -54,6 +55,7 @@ export function PondPhoto({ view, now, since }: { view: PondView; now: number; s
 
 /** Board ข2: what is wrong, how to fix it, and the one pulsing button. */
 export function DangerCard({ view, phone, onUnlock }: { view: PondView; phone: string | null; onUnlock: () => void }) {
+  const { display } = useDisplay()
   return (
     <section className="card" role="alert" style={{ gap: 16, border: '2px solid var(--bad)' }}>
       <div className="ahead">
@@ -69,7 +71,7 @@ export function DangerCard({ view, phone, onUnlock }: { view: PondView; phone: s
             <li><span className="n">1</span><span>ตรวจว่ามีน้ำในบ่อพัก และท่อหรือกรองไม่อุดตัน</span></li>
             <li><span className="n">2</span><span>แก้แล้วกดปุ่มด้านล่าง บอร์ดจะเปิดปั๊มแล้วเช็กว่าน้ำไหล</span></li>
           </ol>
-          <Button variant="danger" pulse onClick={onUnlock}>ปลดล็อกและเปิดปั๊ม</Button>
+          <Button variant="danger" pulse onClick={() => { buzz(display); onUnlock() }}>ปลดล็อกและเปิดปั๊ม</Button>
         </>
       )}
       {phone && <CallButton phone={phone} />}
