@@ -67,15 +67,22 @@ export function DangerCard({ view, phone, onUnlock }: { view: PondView; phone: s
       </div>
       {view.dryRunLocked && (
         <>
-          <ol className="steps">
-            <li><span className="n">1</span><span>ตรวจว่ามีน้ำในบ่อพัก และท่อหรือกรองไม่อุดตัน</span></li>
-            <li><span className="n">2</span><span>แก้แล้วกดปุ่มด้านล่าง บอร์ดจะเปิดปั๊มแล้วเช็กว่าน้ำไหล</span></li>
-          </ol>
+          <UnlockSteps />
           <Button variant="danger" pulse onClick={() => { buzz(display); onUnlock() }}>ปลดล็อกและเปิดปั๊ม</Button>
         </>
       )}
       {phone && <CallButton phone={phone} />}
     </section>
+  )
+}
+
+/** The two things to do about a locked pump (board ข2, ค4). */
+export function UnlockSteps() {
+  return (
+    <ol className="steps">
+      <li><span className="n">1</span><span>ตรวจว่ามีน้ำในบ่อพัก และท่อหรือกรองไม่อุดตัน</span></li>
+      <li><span className="n">2</span><span>แก้แล้วกดปุ่มด้านล่าง บอร์ดจะเปิดปั๊มแล้วเช็กว่าน้ำไหล</span></li>
+    </ol>
   )
 }
 

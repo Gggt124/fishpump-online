@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import type { GaugeView } from '@/domain/pond'
 import { phrase } from '@/test/phrase'
 import { setReducedMotion } from '@/test/setup'
-import { BottomNav } from './BottomNav'
+import { BottomNavView } from './BottomNav'
 import { BarChart } from './BarChart'
 import { Button } from './Button'
 import { Gauge } from './Gauge'
@@ -206,7 +206,7 @@ test('Sheet is a modal dialog that closes on Escape', async () => {
 })
 
 test('BottomNav marks the current tab and shows the badge', () => {
-  render(<MemoryRouter><BottomNav current="pond" badge={2} /></MemoryRouter>)
+  render(<MemoryRouter><BottomNavView current="pond" badge={2} /></MemoryRouter>)
   expect(screen.getByRole('link', { name: 'บ่อ' })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('link', { name: /แจ้งเตือน/ })).toHaveTextContent('2')
 })

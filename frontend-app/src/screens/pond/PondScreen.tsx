@@ -77,7 +77,7 @@ function PondPage({ deviceId, name, ponds }: { deviceId: string; name: string; p
           </>
         )}
       </main>
-      <BottomNav current="pond" badge={badge} />
+      <BottomNav current="pond" />
       <PondSwitch open={switching} onClose={() => setSwitching(false)} ponds={ponds} current={deviceId} />
       {actions.elements}
     </>

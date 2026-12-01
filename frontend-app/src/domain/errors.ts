@@ -16,6 +16,7 @@ const BROKEN: ErrorText = { text: 'ระบบขัดข้อง ยัง�
 
 const TABLE: Record<string, ErrorText> = {
   no_reply: RETRY,
+  unavailable: { text: 'บอร์ดยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่', action: 'retry_later' },
   busy: RETRY,
   board_offline: { text: 'ติดต่อบอร์ดไม่ได้ ยังไม่ได้ทำ', action: null },
   network: { text: 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตของมือถือ แล้วลองอีกครั้ง', action: 'retry_later' },

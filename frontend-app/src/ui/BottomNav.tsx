@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { useUnackedCount } from '@/alerts/useAlerts'
 import { Icon, type IconName } from './Icon'
 
 export type NavTab = 'pond' | 'graph' | 'alerts' | 'settings'
@@ -10,8 +11,13 @@ const TABS: Array<{ id: NavTab; to: string; label: string; icon: IconName }> = [
   { id: 'settings', to: '/settings', label: 'ตั้งค่า', icon: 'gear' },
 ]
 
+/** The menu of every screen: the alerts tab counts the unacknowledged alarms of all ponds. */
+export function BottomNav({ current }: { current: NavTab }) {
+  return <BottomNavView current={current} badge={useUnackedCount()} />
+}
+
 /** Floating menu with a word under each icon (spec 8). */
-export function BottomNav({ current, badge }: { current: NavTab; badge?: number }) {
+export function BottomNavView({ current, badge }: { current: NavTab; badge?: number }) {
   return (
     <nav className="tabs" aria-label="เมนูหลัก">
       {TABS.map((t) => {

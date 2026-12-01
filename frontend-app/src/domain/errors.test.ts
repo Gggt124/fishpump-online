@@ -9,6 +9,7 @@ const BROKEN = 'ระบบขัดข้อง ยังไม่ได้ท
 test.each([
   ['no_reply', RETRY, 'retry_later'],
   ['busy', RETRY, 'retry_later'],
+  ['unavailable', 'บอร์ดยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่', 'retry_later'],
   ['board_offline', 'ติดต่อบอร์ดไม่ได้ ยังไม่ได้ทำ', null],
   ['network', 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตของมือถือ แล้วลองอีกครั้ง', 'retry_later'],
   ['dry_run_locked', 'ปั๊มถูกล็อก ต้องปลดล็อกก่อน', 'goto_danger'],

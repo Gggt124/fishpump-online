@@ -105,7 +105,6 @@ test('choosing a pond in the switch opens it and remembers it', async () => {
 })
 
 test.each([
-  ['/alerts', 'แจ้งเตือน'],
   ['/settings', 'ตั้งค่า'],
 ])('%s shows the not-yet page', async (path, tab) => {
   renderApp(createFakeTb({ snapshots: { d1: healthy() } }), path)

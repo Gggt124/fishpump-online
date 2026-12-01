@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes } from 'react-router'
 import { LoginScreen } from '@/screens/login/LoginScreen'
 import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
+import { AlertDetailScreen } from '@/screens/alerts/AlertDetailScreen'
+import { AlertsScreen } from '@/screens/alerts/AlertsScreen'
 import { GraphScreen } from '@/screens/graph/GraphScreen'
 import { NotYet } from '@/screens/NotYet'
 import { PondIndex } from '@/screens/pond/PondIndex'
@@ -82,7 +84,8 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
         <Route path="/pond/:deviceId/working/:job" element={<WorkingScreen />} />
         <Route path="/graph" element={<GraphScreen kind="water" />} />
         <Route path="/graph/power" element={<GraphScreen kind="power" />} />
-        <Route path="/alerts" element={<NotYet tab="alerts" title="แจ้งเตือน" />} />
+        <Route path="/alerts" element={<AlertsScreen />} />
+        <Route path="/alerts/:alarmId" element={<AlertDetailScreen />} />
         <Route path="/settings" element={<NotYet tab="settings" title="ตั้งค่า" />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
