@@ -40,6 +40,8 @@ export interface Http {
   get<T>(path: string, query?: Record<string, string | number>, timeoutMs?: number): Promise<T>
   /** never throws for HTTP errors: status 0 is a network failure, 408 an app-side timeout */
   post<T>(path: string, body?: unknown, opts?: PostOptions): Promise<HttpResult<T>>
+  /** same contract as post, with PUT */
+  put<T>(path: string, body?: unknown, opts?: PostOptions): Promise<HttpResult<T>>
   /** the current JWT, refreshed first when it expires within 60 s; null when signed out */
   token(): Promise<string | null>
   setTokens(jwt: string, refresh: string): void
@@ -161,6 +163,17 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
     throw new AuthLostError()
   }
 
+  const write = async <T>(method: string, path: string, body: unknown, o: PostOptions): Promise<HttpResult<T>> => {
+    try {
+      const res = await call(method, path, body, o)
+      return { status: res.status, body: (await readBody(res)) as T | null }
+    } catch (e) {
+      if (e instanceof AuthLostError) throw e
+      if (e instanceof DOMException && e.name === 'AbortError') return { status: 408, body: null }
+      return { status: 0, body: null }
+    }
+  }
+
   return {
     async get<T>(path: string, query?: Record<string, string | number>, timeoutMs = GET_TIMEOUT_MS): Promise<T> {
       const res = await call('GET', withQuery(path, query), undefined, { timeoutMs })
@@ -171,16 +184,9 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
       return body as T
     },
 
-    async post<T>(path: string, body?: unknown, o: PostOptions = {}): Promise<HttpResult<T>> {
-      try {
-        const res = await call('POST', path, body, o)
-        return { status: res.status, body: (await readBody(res)) as T | null }
-      } catch (e) {
-        if (e instanceof AuthLostError) throw e
-        if (e instanceof DOMException && e.name === 'AbortError') return { status: 408, body: null }
-        return { status: 0, body: null }
-      }
-    },
+    post: <T>(path: string, body?: unknown, o: PostOptions = {}) => write<T>('POST', path, body, o),
+
+    put: <T>(path: string, body?: unknown, o: PostOptions = {}) => write<T>('PUT', path, body, o),
 
     async token() {
       const jwt = storage.getItem(JWT_KEY)

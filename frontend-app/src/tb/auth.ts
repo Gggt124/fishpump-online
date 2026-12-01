@@ -19,6 +19,7 @@ export interface Auth {
   requestReset(email: string): Promise<void>
   activate(token: string, password: string): Promise<TbUser>
   resetPassword(token: string, password: string): Promise<TbUser>
+  changePassword(current: string, next: string): Promise<'ok' | 'wrong_current' | 'rejected' | 'network'>
   passwordPolicy(): Promise<{ minimumLength: number }>
   /** called on logout and when the session is lost */
   onLogout(cb: () => void): () => void
@@ -121,6 +122,22 @@ export function createAuth(http: Http, storage: Storage): Auth {
         { noAuth: true, timeoutMs: 20_000 },
       )
       return signIn(res)
+    },
+
+    async changePassword(current, next) {
+      const res = await http.post<TokenPair & { message?: unknown }>(
+        '/api/auth/changePassword',
+        { currentPassword: current, newPassword: next },
+        { timeoutMs: 20_000 },
+      )
+      if (res.status === 0 || res.status === 408) return 'network'
+      if (res.status >= 200 && res.status < 300) {
+        // newer ThingsBoard issues a fresh pair after a password change
+        if (res.body?.token && res.body.refreshToken) http.setTokens(res.body.token, res.body.refreshToken)
+        return 'ok'
+      }
+      if (res.status === 400) return /current password/i.test(String(res.body?.message ?? '')) ? 'wrong_current' : 'rejected'
+      return 'rejected'
     },
 
     async passwordPolicy() {

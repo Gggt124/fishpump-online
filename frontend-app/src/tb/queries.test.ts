@@ -44,8 +44,8 @@ test('activeAlarms maps details.name and details.rule_id', async () => {
     },
   })
   expect(await tb.activeAlarms('d1')).toEqual([
-    { id: 'a1', type: 'rule_65001', severity: 'CRITICAL', acknowledged: false, startTs: 5, name: 'ปั๊มน้ำเดินแห้ง', ruleId: 65001 },
-    { id: 'a2', type: 'rule_3', severity: 'WARNING', acknowledged: true, startTs: 6, name: null, ruleId: 3 },
+    { id: 'a1', type: 'rule_65001', severity: 'CRITICAL', acknowledged: false, startTs: 5, name: 'ปั๊มน้ำเดินแห้ง', ruleId: 65001, deviceId: '', signal: null, value: null, status: 'ACTIVE', clearTs: null },
+    { id: 'a2', type: 'rule_3', severity: 'WARNING', acknowledged: true, startTs: 6, name: null, ruleId: 3, deviceId: '', signal: null, value: null, status: 'ACTIVE', clearTs: null },
   ])
   expect(ff.calls[0].url).toContain('searchStatus=ACTIVE')
 })
@@ -147,4 +147,88 @@ test.each(['timeseries', 'attributes/SERVER_SCOPE'])('snapshot rejects when the 
   routes[`GET /api/plugins/telemetry/DEVICE/d1/values/${part}`] = { status: 502, body: {} }
   const { tb } = setup(routes)
   await expect(tb.snapshot('d1')).rejects.toThrow()
+})
+
+test('aggHistory asks ThingsBoard to aggregate and keys buckets by their start', async () => {
+  const { ff, tb } = setup({
+    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': {
+      body: { water_ph: [{ ts: 1_150_000, value: '7.6' }, { ts: 1_450_000, value: 'x' }] },
+    },
+  })
+  const r = await tb.aggHistory('d1', ['water_ph'], 1_000_000, 1_600_000, 300_000, 'AVG')
+  const q = new URL(ff.calls[0].url, 'http://app.test').searchParams
+  expect(Object.fromEntries(q)).toMatchObject({
+    keys: 'water_ph', startTs: '1000000', endTs: '1600000', agg: 'AVG', interval: '300000',
+    intervalType: 'MILLISECONDS', limit: '1000', orderBy: 'ASC', useStrictDataTypes: 'false',
+  })
+  expect(r.water_ph).toEqual([{ ts: 1_000_000, value: 7.6 }])
+})
+
+test('aggHistory gives an empty list for a key ThingsBoard has no buckets for', async () => {
+  const { tb } = setup({ 'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { body: {} } })
+  expect(await tb.aggHistory('d1', ['water_ph'], 0, 10, 5, 'MAX')).toEqual({ water_ph: [] })
+})
+
+test('clearedAlarms reads the v2 list with CLEARED and maps originator, signal, value and clearTs', async () => {
+  const { ff, tb } = setup({
+    'GET /api/v2/alarm/DEVICE/d1': {
+      body: page([
+        {
+          id: { id: 'a1' }, originator: { id: 'd1' }, type: 'rule_2', severity: 'MAJOR', acknowledged: true,
+          status: 'CLEARED_ACK', startTs: 5, clearTs: 9, details: { name: 'ph ต่ำ', rule_id: 2, signal: 'water_ph', value: 6.1 },
+        },
+      ]),
+    },
+  })
+  expect(await tb.clearedAlarms('d1', 1)).toEqual([
+    {
+      id: 'a1', type: 'rule_2', severity: 'MAJOR', acknowledged: true, startTs: 5, name: 'ph ต่ำ', ruleId: 2,
+      deviceId: 'd1', signal: 'water_ph', value: 6.1, status: 'CLEARED', clearTs: 9,
+    },
+  ])
+  const q = new URL(ff.calls[0].url, 'http://app.test').searchParams
+  expect(Object.fromEntries(q)).toMatchObject({
+    statusList: 'CLEARED', startTime: '1', pageSize: '50', page: '0', sortProperty: 'startTs', sortOrder: 'DESC',
+  })
+})
+
+test('activeAlarms marks status ACTIVE with no clearTs, signal or value when the board sent none', async () => {
+  const { tb } = setup({
+    'GET /api/alarm/DEVICE/d1': {
+      body: page([{ id: { id: 'a1' }, originator: { id: 'd1' }, type: 'rule_3', status: 'ACTIVE_UNACK', startTs: 6 }]),
+    },
+  })
+  expect(await tb.activeAlarms('d1')).toMatchObject([
+    { deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null },
+  ])
+})
+
+test('ackAlarm posts to the alarm ack path', async () => {
+  const { ff, tb } = setup({ 'POST /api/alarm/a1/ack': { body: {} } })
+  await tb.ackAlarm('a1')
+  expect(ff.calls[0]).toMatchObject({ method: 'POST', path: '/api/alarm/a1/ack' })
+})
+
+test('ackAlarm rejects when ThingsBoard refuses', async () => {
+  const { tb } = setup({ 'POST /api/alarm/a1/ack': { status: 404, body: { message: 'x' } } })
+  await expect(tb.ackAlarm('a1')).rejects.toThrow()
+})
+
+test('userSettings reads the saved settings and treats nothing as empty', async () => {
+  const { tb } = setup({ 'GET /api/user/settings': { body: { fishpump: { theme: 'light' } } } })
+  expect(await tb.userSettings()).toEqual({ fishpump: { theme: 'light' } })
+  const { tb: tb2 } = setup({ 'GET /api/user/settings': { body: null } })
+  expect(await tb2.userSettings()).toEqual({})
+})
+
+test('saveUserSettings sends a PUT with only the given keys', async () => {
+  const { ff, tb } = setup({ 'PUT /api/user/settings': { status: 200 } })
+  await tb.saveUserSettings({ fishpump: { theme: 'dark' } })
+  expect(ff.calls[0]).toMatchObject({ method: 'PUT', path: '/api/user/settings', body: { fishpump: { theme: 'dark' } } })
+  expect(ff.calls[0].headers['x-authorization']).toBe('Bearer J1')
+})
+
+test('saveUserSettings rejects when ThingsBoard refuses', async () => {
+  const { tb } = setup({ 'PUT /api/user/settings': { status: 500, body: {} } })
+  await expect(tb.saveUserSettings({ a: 1 })).rejects.toThrow()
 })

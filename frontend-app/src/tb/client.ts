@@ -3,7 +3,7 @@
 import { createAuth, type Auth } from './auth'
 import { createHttp } from './http'
 import { subscribeDevice, type DeviceSnapshot, type TsValue } from './live'
-import { createQueries, type Pond, type ShopContact, type TbAlarm } from './queries'
+import { createQueries, type Agg, type Bucket, type Pond, type ShopContact, type TbAlarm } from './queries'
 import { rpcTwoWay, type RpcOptions, type RpcResult } from './rpc'
 import type { TbUser } from './types'
 
@@ -11,6 +11,11 @@ export interface TbClient extends Auth {
   listPonds(user: TbUser): Promise<Pond[]>
   activeAlarms(deviceId: string): Promise<TbAlarm[]>
   history(deviceId: string, keys: string[], startTs: number, endTs: number): Promise<Record<string, TsValue[]>>
+  aggHistory(deviceId: string, keys: string[], startTs: number, endTs: number, intervalMs: number, agg: Agg): Promise<Record<string, Bucket[]>>
+  clearedAlarms(deviceId: string, sinceTs: number): Promise<TbAlarm[]>
+  ackAlarm(alarmId: string): Promise<void>
+  userSettings(): Promise<Record<string, unknown>>
+  saveUserSettings(patch: Record<string, unknown>): Promise<void>
   alarmCountSince(deviceId: string, type: string, startTs: number): Promise<number>
   snapshot(deviceId: string): Promise<DeviceSnapshot>
   shopContact(customerId: string): Promise<ShopContact>
@@ -40,4 +45,4 @@ export function createTbClient(env: TbEnv): TbClient {
   }
 }
 
-export type { DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TsValue }
+export type { Agg, Bucket, DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TsValue }

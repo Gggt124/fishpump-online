@@ -253,3 +253,34 @@ test('currentUser is null when the server says the session is gone', async () =>
   const { auth } = setup({ 'GET /api/auth/user': { status: 401, body: {} }, 'POST /api/auth/token': { status: 401, body: {} } })
   expect(await auth.currentUser()).toBeNull()
 })
+
+test('changePassword stores the new token pair when ThingsBoard sends one', async () => {
+  const { auth, ff } = setup({ 'POST /api/auth/changePassword': { body: { token: 'J2', refreshToken: 'R2' } } })
+  localStorage.setItem('fp.jwt', 'J1')
+  localStorage.setItem('fp.refresh', 'R1')
+  expect(await auth.changePassword('old-pw', 'new-pw')).toBe('ok')
+  expect(ff.calls[0].body).toEqual({ currentPassword: 'old-pw', newPassword: 'new-pw' })
+  expect(localStorage.getItem('fp.jwt')).toBe('J2')
+  expect(localStorage.getItem('fp.refresh')).toBe('R2')
+})
+
+test('changePassword keeps the old tokens when ThingsBoard sends none', async () => {
+  const { auth } = setup({ 'POST /api/auth/changePassword': { status: 200 } })
+  localStorage.setItem('fp.jwt', 'J1')
+  localStorage.setItem('fp.refresh', 'R1')
+  expect(await auth.changePassword('old-pw', 'new-pw')).toBe('ok')
+  expect(localStorage.getItem('fp.jwt')).toBe('J1')
+  expect(localStorage.getItem('fp.refresh')).toBe('R1')
+})
+
+test('changePassword with a wrong current password is wrong_current', async () => {
+  const { auth } = setup({ 'POST /api/auth/changePassword': { status: 400, body: { message: "Current password doesn't match!" } } })
+  expect(await auth.changePassword('bad', 'new-pw')).toBe('wrong_current')
+})
+
+test('changePassword other 400 is rejected and a dropped connection is network', async () => {
+  const a = setup({ 'POST /api/auth/changePassword': { status: 400, body: { message: 'Password too short' } } })
+  expect(await a.auth.changePassword('old-pw', 'x')).toBe('rejected')
+  const b = setup({ 'POST /api/auth/changePassword': { networkError: true } })
+  expect(await b.auth.changePassword('old-pw', 'new-pw')).toBe('network')
+})

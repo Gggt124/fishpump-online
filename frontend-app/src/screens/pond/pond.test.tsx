@@ -46,7 +46,7 @@ test('renders ข2 with the alert card first and one pulsing button', async () =
 test('a critical alarm that is not the dry-run lock shows its name and no unlock button', async () => {
   const tb = createFakeTb({
     snapshots: { d1: okSnapshot(NOW) },
-    alarms: { d1: [{ id: 'a', type: 'rule_6', severity: 'CRITICAL', acknowledged: false, startTs: NOW - 60_000, name: 'ปั๊มน้ำไม่ทำงานตามคำสั่ง', ruleId: 6 }] },
+    alarms: { d1: [{ id: 'a', type: 'rule_6', severity: 'CRITICAL', acknowledged: false, startTs: NOW - 60_000, name: 'ปั๊มน้ำไม่ทำงานตามคำสั่ง', ruleId: 6, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null }] },
   })
   renderApp(tb, '/pond/d1')
   const alert = await screen.findByRole('alert')

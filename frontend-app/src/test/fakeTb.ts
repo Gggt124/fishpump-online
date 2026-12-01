@@ -2,7 +2,7 @@
 // the board answers, then read rpcCalls to see what the app sent.
 import { canSendDirect } from '@/domain/permissions'
 import { LoginError, type LoginErrorKind } from '@/tb/auth'
-import type { DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TbClient, TsValue } from '@/tb/client'
+import type { Bucket, DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TbClient, TsValue } from '@/tb/client'
 import { emptySnapshot } from '@/tb/live'
 import type { TbUser } from '@/tb/types'
 
@@ -39,6 +39,18 @@ export interface FakeTb extends TbClient {
   snapshots: Record<string, DeviceSnapshot>
   histories: Record<string, Record<string, TsValue[]>>
   alarmCounts: Record<string, number>
+  /** aggregated history per device and key; aggHistory returns the buckets that start inside the range */
+  buckets: Record<string, Record<string, Bucket[]>>
+  clearedAlarmList: Record<string, TbAlarm[]>
+  /** alarm ids the app acknowledged */
+  acked: string[]
+  /** what userSettings returns; saveUserSettings merges into it */
+  settings: Record<string, unknown>
+  /** every patch saveUserSettings got, in order */
+  savedSettings: Record<string, unknown>[]
+  /** what changePassword answers; default 'ok' */
+  passwordChange: 'ok' | 'wrong_current' | 'rejected' | 'network'
+  passwordChanges: Array<{ current: string; next: string }>
   shop: ShopContact
   /** what login does with these credentials; default: password "pw" signs in as `user ?? CUSTOMER` */
   loginAs: (email: string, password: string) => Promise<TbUser>
@@ -79,6 +91,13 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     snapshots: init.snapshots ?? {},
     histories: init.histories ?? {},
     alarmCounts: {},
+    buckets: {},
+    clearedAlarmList: {},
+    acked: [],
+    settings: {},
+    savedSettings: [],
+    passwordChange: 'ok',
+    passwordChanges: [],
     shop: init.shop ?? { name: null, phone: null },
     loginAs: async (_email, password) => {
       if (password !== 'pw') throw new LoginError('bad_credentials')
@@ -108,6 +127,10 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       fake.user = fake.user ?? CUSTOMER
       return fake.user
     },
+    async changePassword(current, next) {
+      fake.passwordChanges.push({ current, next })
+      return fake.passwordChange
+    },
     async passwordPolicy() {
       return { minimumLength: 6 }
     },
@@ -128,6 +151,23 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     async history(deviceId, keys, startTs, endTs) {
       const h = fake.histories[deviceId] ?? {}
       return Object.fromEntries(keys.map((k) => [k, (h[k] ?? []).filter((p) => p.ts >= startTs && p.ts <= endTs)]))
+    },
+    async aggHistory(deviceId, keys, startTs, endTs) {
+      const b = fake.buckets[deviceId] ?? {}
+      return Object.fromEntries(keys.map((k) => [k, (b[k] ?? []).filter((p) => p.ts >= startTs && p.ts < endTs)]))
+    },
+    async clearedAlarms(deviceId, sinceTs) {
+      return (fake.clearedAlarmList[deviceId] ?? []).filter((a) => a.startTs >= sinceTs)
+    },
+    async ackAlarm(alarmId) {
+      fake.acked.push(alarmId)
+    },
+    async userSettings() {
+      return fake.settings
+    },
+    async saveUserSettings(patch) {
+      fake.savedSettings.push(patch)
+      fake.settings = { ...fake.settings, ...patch }
     },
     async alarmCountSince(deviceId, type) {
       return fake.alarmCounts[`${deviceId}/${type}`] ?? 0

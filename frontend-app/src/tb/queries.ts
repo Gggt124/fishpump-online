@@ -1,4 +1,4 @@
-import type { Http } from './http'
+import { HttpError, type Http } from './http'
 import { parseValue, type DeviceSnapshot, type TsValue } from './live'
 import type { TbUser } from './types'
 
@@ -20,6 +20,21 @@ export interface TbAlarm {
   /** the board's rule name (alarm details) */
   name: string | null
   ruleId: number | null
+  deviceId: string
+  /** the telemetry key the rule watched (alarm details) */
+  signal: string | null
+  /** the reading that raised it (alarm details) */
+  value: number | null
+  status: 'ACTIVE' | 'CLEARED'
+  clearTs: number | null
+}
+
+export type Agg = 'AVG' | 'MIN' | 'MAX'
+
+/** one aggregation bucket; ts is when the bucket starts */
+export interface Bucket {
+  ts: number
+  value: number
 }
 
 export interface ShopContact {
@@ -41,7 +56,10 @@ interface RawAlarm {
   severity?: Severity
   acknowledged?: boolean
   startTs?: number
-  details?: { name?: unknown; rule_id?: unknown } | null
+  clearTs?: number
+  status?: string
+  originator?: { id?: string } | null
+  details?: { name?: unknown; rule_id?: unknown; signal?: unknown; value?: unknown } | null
 }
 
 export function pondName(p: Pond): string {
@@ -61,6 +79,11 @@ function toAlarm(a: RawAlarm): TbAlarm {
     startTs: a.startTs ?? 0,
     name: typeof a.details?.name === 'string' ? a.details.name : null,
     ruleId,
+    deviceId: a.originator?.id ?? '',
+    signal: typeof a.details?.signal === 'string' ? a.details.signal : null,
+    value: typeof a.details?.value === 'number' && Number.isFinite(a.details.value) ? a.details.value : null,
+    status: a.status?.startsWith('CLEARED') ? 'CLEARED' : 'ACTIVE',
+    clearTs: typeof a.clearTs === 'number' && a.clearTs > 0 ? a.clearTs : null,
   }
 }
 
@@ -94,6 +117,55 @@ export function createQueries(http: Http) {
           .sort((a, b) => a.ts - b.ts)
       }
       return out
+    },
+
+    /** ThingsBoard aggregates; each bucket is keyed by its start, and anything that is not a number is dropped */
+    async aggHistory(
+      deviceId: string, keys: string[], startTs: number, endTs: number, intervalMs: number, agg: Agg,
+    ): Promise<Record<string, Bucket[]>> {
+      const res = await http.get<Record<string, Array<{ ts: number; value: unknown }>>>(
+        `/api/plugins/telemetry/DEVICE/${deviceId}/values/timeseries`,
+        {
+          keys: keys.join(','), startTs, endTs, interval: intervalMs, intervalType: 'MILLISECONDS', agg,
+          limit: 1000, orderBy: 'ASC', useStrictDataTypes: 'false',
+        },
+        45_000,
+      )
+      const out: Record<string, Bucket[]> = {}
+      for (const k of keys) {
+        const buckets: Bucket[] = []
+        for (const p of res?.[k] ?? []) {
+          const value = parseValue(p.value)
+          if (typeof value !== 'number' || !Number.isFinite(value)) continue
+          buckets.push({ ts: startTs + Math.floor((p.ts - startTs) / intervalMs) * intervalMs, value })
+        }
+        out[k] = buckets
+      }
+      return out
+    },
+
+    /** cleared alarms since sinceTs, newest first */
+    async clearedAlarms(deviceId: string, sinceTs: number): Promise<TbAlarm[]> {
+      const res = await http.get<Page<RawAlarm>>(`/api/v2/alarm/DEVICE/${deviceId}`, {
+        statusList: 'CLEARED', startTime: sinceTs, pageSize: 50, page: 0, sortProperty: 'startTs', sortOrder: 'DESC',
+      })
+      return (res.data ?? []).map(toAlarm)
+    },
+
+    async ackAlarm(alarmId: string): Promise<void> {
+      const res = await http.post(`/api/alarm/${alarmId}/ack`)
+      if (res.status < 200 || res.status >= 300) throw new HttpError(res.status, res.body)
+    },
+
+    async userSettings(): Promise<Record<string, unknown>> {
+      const res = await http.get<Record<string, unknown> | null>('/api/user/settings')
+      return res && typeof res === 'object' ? res : {}
+    },
+
+    /** ThingsBoard merges the PUT body into the saved settings */
+    async saveUserSettings(patch: Record<string, unknown>): Promise<void> {
+      const res = await http.put('/api/user/settings', patch)
+      if (res.status < 200 || res.status >= 300) throw new HttpError(res.status, res.body)
     },
 
     /**
