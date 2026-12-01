@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { durationText } from '@/domain/settingsText'
-import { pumpConfigRequest, pumpFormFrom, samePumpForm, stepDuration, type PumpForm, type StartPhase } from '@/domain/pumpForm'
+import { pumpCfgOutOfRange, pumpConfigRequest, pumpFormFrom, samePumpForm, stepDuration, type PumpForm, type StartPhase } from '@/domain/pumpForm'
 import { num } from '@/domain/values'
 import { useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
@@ -19,6 +19,7 @@ import { Switch } from '@/ui/Switch'
 import { Toast } from '@/ui/Toast'
 
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
+const OUT_OF_RANGE = 'ค่าในบอร์ดอยู่นอกช่วงที่แอปแก้ได้ โทรหาช่าง'
 const START_OPTIONS: Array<{ value: StartPhase; text: string }> = [
   { value: 'on', text: 'เปิดปั๊ม' },
   { value: 'off', text: 'พักก่อน' },
@@ -115,7 +116,7 @@ function Body({ deviceId }: { deviceId: string }) {
       <main className="body" style={{ gap: 20 }}>
         <p style={{ color: 'var(--ink2)' }}><Phrases text="ปั๊มเปิดแล้วพักสลับกันไปเรื่อยๆ บอร์ดเลือกชุดเวลาเองตามระดับน้ำที่ลูกลอยวัดได้" /></p>
         {!form ? (
-          <div className="note"><span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span><span><Phrases text={MISSING} /></span></div>
+          <div className="note"><span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span><span><Phrases text={cfg && pumpCfgOutOfRange(cfg) ? OUT_OF_RANGE : MISSING} /></span></div>
         ) : (
           <>
             {timerSet(1, form)}
@@ -136,7 +137,7 @@ function Body({ deviceId }: { deviceId: string }) {
               <div className="row">
                 <span className="rt">
                   <b><Phrases text="เริ่มทำงานเองเมื่อไฟกลับมา" /></b>
-                  <small><Phrases text="ไฟดับแล้วกลับมา ปั๊มและล้างกรองเริ่มรอบใหม่เอง" /></small>
+                  <small><Phrases text="ปั๊มน้ำเริ่มรอบใหม่เองหลังไฟกลับมา" /></small>
                 </span>
                 <Switch label="เริ่มทำงานเองเมื่อไฟกลับมา" checked={form.autoStart} disabled={busy} onChange={(v) => set('autoStart', v)} />
               </div>

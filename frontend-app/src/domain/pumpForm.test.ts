@@ -58,7 +58,7 @@ test('the request has no read-only keys or aliases and fits in 511 bytes', () =>
     'min_dwell_sec', 'relay1_polarity', 'wash_auto_start', 'wash_off', 'wash_on', 'wash_start_phase', 'water_auto_start',
     'water_set1_off', 'water_set1_on', 'water_set1_start_phase', 'water_set2_off', 'water_set2_on', 'water_set2_start_phase',
   ])
-  expect(req).toMatchObject({ water_set1_on: 45, water_auto_start: false, wash_auto_start: false, min_dwell_sec: 10, wash_start_phase: 'off' })
+  expect(req).toMatchObject({ water_set1_on: 45, water_auto_start: false, wash_auto_start: true, min_dwell_sec: 10, wash_start_phase: 'off' })
   expect(new TextEncoder().encode(JSON.stringify(req)).length).toBeLessThan(511)
 })
 
@@ -67,4 +67,16 @@ test('a board without wash gets no wash keys, and no min_dwell_sec it never had'
   for (const k of ['wash_on', 'wash_off', 'wash_start_phase', 'wash_auto_start', 'min_dwell_sec']) delete bare[k]
   const req = pumpConfigRequest(bare, { ...FORM, washOn: null, washOff: null })
   expect(Object.keys(req).some((k) => k.startsWith('wash_') || k === 'min_dwell_sec')).toBe(false)
+})
+
+test('the wash auto start sent is the stored one, whatever the switch says', () => {
+  expect(pumpConfigRequest({ ...CFG, wash_auto_start: false }, { ...FORM, autoStart: true }).wash_auto_start).toBe(false)
+  expect(pumpConfigRequest({ ...CFG, wash_auto_start: true }, { ...FORM, autoStart: false }).wash_auto_start).toBe(true)
+})
+
+test('a missing or odd stored wash auto start is left out of the request', () => {
+  const noKey: Record<string, unknown> = { ...CFG }
+  delete noKey.wash_auto_start
+  expect('wash_auto_start' in pumpConfigRequest(noKey, FORM)).toBe(false)
+  expect('wash_auto_start' in pumpConfigRequest({ ...CFG, wash_auto_start: 'yes' }, FORM)).toBe(false)
 })

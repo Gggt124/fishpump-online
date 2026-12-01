@@ -160,10 +160,19 @@ test('detail of another alarm shows what the board saw and the ways on', async (
 })
 
 test('detail of an alarm that has cleared says so and goes back', async () => {
-  renderApp(pondTb([]), '/alerts/gone')
+  const tb = pondTb([])
+  tb.clearedAlarmList.d1 = [alarm({ id: 'gone', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 1_800_000 })]
+  renderApp(tb, '/alerts/gone')
   expect(await screen.findByRole('heading', { name: 'เรื่องนี้กลับมาปกติแล้ว' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('link', { name: 'กลับไปแจ้งเตือน' }))
   expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง' })).toBeInTheDocument()
+})
+
+test('detail of an id the app does not know does not claim it is back to normal', async () => {
+  renderApp(pondTb([]), '/alerts/nope')
+  expect(await screen.findByRole('heading', { name: 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง' })).toBeInTheDocument()
+  expect(screen.queryByText('เรื่องนี้กลับมาปกติแล้ว')).toBeNull()
+  expect(screen.getByRole('link', { name: 'กลับไปแจ้งเตือน' })).toBeInTheDocument()
 })
 
 test('no active alarms shows the empty screen and the history on demand', async () => {
@@ -238,7 +247,8 @@ test('detail: while the board waits to retry there is no unlock, the hint says s
 test('detail: an offline pond shows the unlock disabled with the offline line and sends nothing', async () => {
   const tb = lockTb({}, { active: false })
   renderApp(tb, '/alerts/lock')
-  expect(await screen.findByText('ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้')).toBeInTheDocument()
+  expect(await screen.findByText('ติดต่อบ่อไม่ได้ตอนนี้ สั่งไม่ได้')).toBeInTheDocument()
+  expect(screen.queryByText(/บันทึกไม่ได้/)).toBeNull()
   const button = screen.getByRole('button', { name: UNLOCK })
   expect(button).toBeDisabled()
   await userEvent.click(button)

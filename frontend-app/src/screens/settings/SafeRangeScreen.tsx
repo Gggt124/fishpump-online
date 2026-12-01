@@ -93,7 +93,7 @@ function Body({ deviceId }: { deviceId: string }) {
     if (!rules || !form) return
     setPartial(null)
     let now = rules
-    const sent = rangeRuleRequests(rules, form, changed)
+    const sent = rangeRuleRequests(rules, form, changed, live.view.tempKey)
     for (const [i, rule] of sent.entries()) {
       const r = await save('alarms.rules.set', rule)
       if (!r.ok) {

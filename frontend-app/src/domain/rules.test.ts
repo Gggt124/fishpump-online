@@ -62,9 +62,9 @@ test('a missing temperature rule is created without an id', () => {
 
 test('an existing rule keeps its id, name, severity and gate and gets the new range', () => {
   const [t] = rangeRuleRequests([PH, TEMP], { temp: [24, 28], ph: [6.5, 8.5], alert: true }, { temp: true, ph: false })
-  expect(t).toEqual({ ...TEMP, lo: 24, hi: 28, enabled: true, delay_sec: 300 })
+  expect(t).toEqual({ ...TEMP, lo: 24, hi: 28, enabled: true })
   const [p] = rangeRuleRequests([PH], { temp: [24, 28], ph: [7, 8], alert: true }, { temp: false, ph: true })
-  expect(p).toEqual({ ...PH, lo: 7, hi: 8, enabled: true, delay_sec: 300 })
+  expect(p).toEqual({ ...PH, lo: 7, hi: 8, enabled: true })
 })
 
 test('only changed values are sent, and the alert switch sends both rules', () => {
@@ -103,4 +103,22 @@ test('rangeChanges after a refresh still finds the unsaved rule', () => {
   // temp rule created enabled, pH still disabled, the switch is on
   const refreshed = [{ ...PH, enabled: false }, { ...TEMP, enabled: true }]
   expect(rangeChanges(refreshed, { ...rangeFormFrom(refreshed), alert: true })).toEqual({ temp: false, ph: true })
+})
+
+test('an existing rule keeps the technician delay; only a new rule gets 300', () => {
+  const [t] = rangeRuleRequests([PH, TEMP], { temp: [24, 28], ph: [6.5, 8.5], alert: true }, { temp: true, ph: false })
+  expect(t.delay_sec).toBe(120)
+  const [p] = rangeRuleRequests([PH], { temp: [24, 28], ph: [7, 8], alert: true }, { temp: false, ph: true })
+  expect(p.delay_sec).toBe(60)
+})
+
+test('a new temperature rule is made on the signal the gauge reads', () => {
+  const form = { temp: [23, 27] as [number, number], ph: [6.5, 8.5] as [number, number], alert: true }
+  const [w] = rangeRuleRequests([PH], form, { temp: true, ph: false }, 'water_temp_c')
+  expect(w.signal).toBe('water_temp_c')
+  const [d] = rangeRuleRequests([PH], form, { temp: true, ph: false })
+  expect(d.signal).toBe('pt100_temp_c')
+  // an existing rule stays on its own signal
+  const [e] = rangeRuleRequests([PH, TEMP], form, { temp: true, ph: false }, 'water_temp_c')
+  expect(e.signal).toBe('pt100_temp_c')
 })

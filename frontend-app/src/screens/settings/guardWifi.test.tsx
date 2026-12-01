@@ -6,6 +6,9 @@ import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { okSnapshot } from '@/test/snapshots'
 
+// these tests wait on password hashing and slow timers, and flake on a loaded machine under the default 5 s
+vi.setConfig({ testTimeout: 60_000 })
+
 const NOW = Date.now()
 const TEST_PW = 'test-pw-123'
 

@@ -48,7 +48,7 @@ test('the screen shows both timer sets, the wash timer and the one in use', asyn
   expect(within(card('ล้างกรอง')).getByRole('group', { name: 'ล้างนาน' })).toHaveTextContent('2 นาที')
   expect(within(card('ล้างกรอง')).getByRole('group', { name: 'เว้นระหว่างรอบ' })).toHaveTextContent('4 ชม.')
   expect(screen.getByRole('switch', { name: 'เริ่มทำงานเองเมื่อไฟกลับมา' })).toBeChecked()
-  expect(screen.getByText(phrase('ไฟดับแล้วกลับมา ปั๊มและล้างกรองเริ่มรอบใหม่เอง'))).toBeInTheDocument()
+  expect(screen.getByText(phrase('ปั๊มน้ำเริ่มรอบใหม่เองหลังไฟกลับมา'))).toBeInTheDocument()
   expect(screen.getByText(phrase('ตั้งได้ตั้งแต่ 5 วินาทีถึง 24 ชั่วโมง ถ้าเปิดสั้นเกินไป น้ำอาจหมุนเวียนไม่พอ'))).toBeInTheDocument()
   expect(screen.getByText(phrase('บอร์ดใช้ค่าใหม่ทันทีหลังบันทึก'))).toBeInTheDocument()
   expect(save()).toBeDisabled()
@@ -67,6 +67,15 @@ test('no cfg_pump means no save', async () => {
   await open(tb)
   expect(await screen.findByText(phrase(MISSING))).toBeInTheDocument()
   expect(screen.queryByRole('group', { name: /เปิด/ })).toBeNull()
+  expect(save()).toBeDisabled()
+  expect(tb.rpcCalls).toEqual([])
+})
+
+test('a stored timer outside 5 s to 24 h is not called missing, and cannot be saved', async () => {
+  const tb = createFakeTb({ snapshots: { d1: snapshot({ ...PUMP_CFG, water_set1_on: 2 }) } })
+  await open(tb)
+  expect(await screen.findByText(phrase('ค่าในบอร์ดอยู่นอกช่วงที่แอปแก้ได้ โทรหาช่าง'))).toBeInTheDocument()
+  expect(screen.queryByText(phrase(MISSING))).toBeNull()
   expect(save()).toBeDisabled()
   expect(tb.rpcCalls).toEqual([])
 })
@@ -93,7 +102,7 @@ test('steps move along the ladder and save sends the changed form with the store
       params: {
         water_set1_on: 2700, water_set1_off: 1800, water_set2_on: 600, water_set2_off: 3000,
         water_set1_start_phase: 'on', water_set2_start_phase: 'on', water_auto_start: false,
-        relay1_polarity: 'active_high', wash_on: 120, wash_off: 14400, wash_auto_start: false, wash_start_phase: 'off', min_dwell_sec: 10,
+        relay1_polarity: 'active_high', wash_on: 120, wash_off: 14400, wash_auto_start: true, wash_start_phase: 'off', min_dwell_sec: 10,
       },
     },
   ])

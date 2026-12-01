@@ -23,15 +23,18 @@ import { GraphLink, OFFLINE_NOTE } from './AlertCard'
 const DRY_RUN_HAPPENED =
   'ระบบไม่เห็นน้ำไหลผ่านปั๊ม จึงตัดปั๊มกันมอเตอร์ไหม้ แล้วลองเปิดใหม่เองจนครบจำนวนครั้งที่ตั้งไว้ น้ำก็ยังไม่ไหล เลยล็อกปั๊มไว้จนกว่าจะมีคนมาดู'
 const UNLOCK = 'ปลดล็อกและเปิดปั๊ม'
+const UNLOCK_OFFLINE_NOTE = 'ติดต่อบ่อไม่ได้ตอนนี้ สั่งไม่ได้'
 const DRY_RUN_AFTER = 'ถ้าปลดล็อกแล้วน้ำยังไม่ไหล ระบบจะตัดปั๊มอีกครั้ง ปั๊มไม่เสียหาย ลองตรวจใหม่หรือโทรหาช่าง'
 
 export function AlertDetailScreen() {
   const { alarmId = '' } = useParams()
   const a = useAlerts()
   if (a.error) return <main className="body" style={{ flex: 1 }}><LoadError title="โหลดแจ้งเตือนไม่สำเร็จ" onRetry={a.refetch} /></main>
-  if (a.loading) return <Splash />
+  if (a.loading || a.clearedLoading) return <Splash />
   const view = a.active.find((v) => v.id === alarmId)
   if (!view) {
+    // only an alarm seen in the cleared history is known to be over; anything else may be a stale link or a failed read
+    const cleared = a.clearedIds.has(alarmId)
     return (
       <>
         <header className="appbar">
@@ -40,7 +43,7 @@ export function AlertDetailScreen() {
         </header>
         <main className="empty">
           <span className="circ c72 bg-ok" style={{ width: 96, height: 96 }}><Icon name="ccheck" size={32} /></span>
-          <h2>เรื่องนี้กลับมาปกติแล้ว</h2>
+          <h2>{cleared ? 'เรื่องนี้กลับมาปกติแล้ว' : 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง'}</h2>
           <Link className="btn pri" to="/alerts" style={{ textDecoration: 'none', width: 'auto' }}>กลับไปแจ้งเตือน</Link>
         </main>
         <BottomNav current="alerts" />
@@ -116,7 +119,7 @@ function DryRunBody({ view, phone }: { view: AlertView; phone: string | null }) 
           ) : live.loading || !live.view.online ? (
             <>
               <Button variant="danger" disabled>{UNLOCK}</Button>
-              {!live.loading && <p className="when">{OFFLINE_NOTE}</p>}
+              {!live.loading && <p className="when">{UNLOCK_OFFLINE_NOTE}</p>}
             </>
           ) : (
             <>

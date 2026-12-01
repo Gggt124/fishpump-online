@@ -1,4 +1,4 @@
-import {
+import { hasGaps,
   RANGES, rangeWindow, seriesStats, outOfRange, bucketEnergyWh, energyBars, totalKwh, costBaht, compareText, barLabel,
 } from './history'
 
@@ -124,4 +124,11 @@ test('barLabel uses Thai day names for daily bars and clock for hourly', () => {
   expect(barLabel(at(24), 24 * H)).toBe('อ.')
   expect(barLabel(at(29), 24 * H)).toBe('อา.')
   expect(barLabel(at(25, 14), H)).toBe('14:00')
+})
+
+test('hasGaps sees a hole in a meter that otherwise has data, not a meter that is absent', () => {
+  const bar = (pumpWh: number | null, chillerWh: number | null) => ({ ts: 0, pumpWh, chillerWh })
+  expect(hasGaps([bar(1, null), bar(2, null)], [bar(3, null)])).toBe(false)
+  expect(hasGaps([bar(1, null), bar(null, null)], [bar(3, null)])).toBe(true)
+  expect(hasGaps([bar(1, 1)], [bar(1, null)])).toBe(true)
 })

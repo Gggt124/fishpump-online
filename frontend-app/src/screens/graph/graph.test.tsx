@@ -68,12 +68,14 @@ const START_H = Math.floor((NOW - 24 * HOUR) / HOUR) * HOUR
 const PREV_H = START_H - (NOW - START_H)
 
 /** this 24 h: pump 100 Wh an hour, chiller 500 (1000 in hour 5); the 24 h before: 100 and 600 */
+/** the window is 24 h and a bit, so it has 25 hourly bars: the last, running one has used nothing yet */
 function powerBuckets() {
-  const chiller = Array(24).fill(500) as number[]
+  const chiller = [...Array(24).fill(500), 0] as number[]
   chiller[5] = 1000
+  const idle = (wh: number) => [...Array(24).fill(wh), 0] as number[]
   return {
-    pump_energy_wh: both(meter(START_H, Array(24).fill(100)), meter(PREV_H, Array(24).fill(100))),
-    chiller_energy_wh: both(meter(START_H, chiller), meter(PREV_H, Array(24).fill(600))),
+    pump_energy_wh: both(meter(START_H, idle(100)), meter(PREV_H, idle(100))),
+    chiller_energy_wh: both(meter(START_H, chiller), meter(PREV_H, idle(600))),
   }
 }
 
@@ -150,12 +152,37 @@ test('power graph shows kWh, cost from the unit price and the comparison', async
   expect(screen.getByText(phrase('Chiller 12.5 kWh'))).toBeInTheDocument()
   expect(screen.getByText(phrase('ปั๊มน้ำ 2.4 kWh'))).toBeInTheDocument()
   expect(screen.getByText('ใช้มากที่สุด').closest('.kv')).toHaveTextContent(`${barLabel(START_H + 5 * HOUR, HOUR)} 1.1 kWh`)
-  expect(screen.getByText('ใช้น้อยที่สุด').closest('.kv')).toHaveTextContent(`${barLabel(START_H, HOUR)} 0.6 kWh`)
+  expect(screen.getByText('ใช้น้อยที่สุด').closest('.kv')).toHaveTextContent(`${barLabel(START_H + 24 * HOUR, HOUR)} 0.0 kWh`)
   // the 24 h before: 24 * (100 + 600) = 16.8 kWh, now 14.9
   expect(screen.getByText(phrase('เทียบ 24 ชม. ก่อน')).closest('.kv')).toHaveTextContent('น้อยลง 11%')
   const calls = tb.aggCalls.filter((c) => c.keys.includes('pump_energy_wh'))
   expect(calls.map((c) => c.startTs).sort()).toEqual([PREV_H, PREV_H, START_H, START_H])
   expect(calls.every((c) => c.intervalMs === HOUR && (c.agg === 'MIN' || c.agg === 'MAX'))).toBe(true)
+})
+
+test('a missing hour says the data is incomplete and drops the comparison', async () => {
+  const b = powerBuckets()
+  // no pump reading for hour 10 of this window
+  const drop = (list: Bucket[]) => list.filter((x) => x.ts !== START_H + 10 * HOUR)
+  const tb = pondTb({ ...b, pump_energy_wh: { MIN: drop(b.pump_energy_wh.MIN), MAX: drop(b.pump_energy_wh.MAX) } })
+  renderApp(tb, '/graph/power')
+  expect(await screen.findByText(phrase('ข้อมูลไม่ครบบางช่วง'))).toBeInTheDocument()
+  expect(screen.queryByText(phrase('เทียบ 24 ชม. ก่อน'))).toBeNull()
+})
+
+test('a missing hour in the stretch before drops the comparison too', async () => {
+  const b = powerBuckets()
+  const drop = (list: Bucket[]) => list.filter((x) => x.ts !== PREV_H + 3 * HOUR)
+  const tb = pondTb({ ...b, chiller_energy_wh: { MIN: drop(b.chiller_energy_wh.MIN), MAX: drop(b.chiller_energy_wh.MAX) } })
+  renderApp(tb, '/graph/power')
+  expect(await screen.findByText(phrase('ข้อมูลไม่ครบบางช่วง'))).toBeInTheDocument()
+  expect(screen.queryByText(phrase('เทียบ 24 ชม. ก่อน'))).toBeNull()
+})
+
+test('complete data shows no incomplete note', async () => {
+  renderApp(pondTb(powerBuckets()), '/graph/power')
+  await screen.findByText(phrase('เทียบ 24 ชม. ก่อน'))
+  expect(screen.queryByText(phrase('ข้อมูลไม่ครบบางช่วง'))).toBeNull()
 })
 
 test('hourly bars start on the whole hour', async () => {

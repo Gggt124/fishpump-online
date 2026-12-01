@@ -71,7 +71,11 @@ export function useAlerts() {
     for (const x of cleared[i]?.data ?? []) rows.push({ row: historyRow(x, pondName(p), now), at: x.clearTs ?? x.startTs })
   })
   rows.sort((x, y) => y.at - x.at)
+  const clearedIds = new Set(cleared.flatMap((q) => (q.data ?? []).map((x) => x.id)))
   return {
+    /** ids of the alarms that cleared in the last 30 days (not cut to the rows shown) */
+    clearedIds,
+    clearedLoading: cleared.some((q) => q.isPending && !q.isError),
     active: a.active,
     raw: a.raw,
     history: rows.slice(0, HISTORY_ROWS).map((x) => x.row),

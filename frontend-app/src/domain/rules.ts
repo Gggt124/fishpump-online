@@ -108,9 +108,15 @@ const NEW_RULE: Record<RangeKind, Pick<AlarmRule, 'name' | 'signal' | 'hysteresi
 
 /**
  * The alarms.rules.set requests, temperature first. A range that already has a rule gets the whole stored rule back
- * with the new lo, hi and enabled (the board replaces a rule entirely); one that has none gets a new rule without an id.
+ * with the new lo, hi and enabled (the board replaces a rule entirely, so its delay stays); one that has none gets a new rule without an id,
+ * on the signal the temperature gauge reads, with the default delay.
  */
-export function rangeRuleRequests(rules: AlarmRule[], form: RangeForm, changed: { temp: boolean; ph: boolean }): AlarmRule[] {
+export function rangeRuleRequests(
+  rules: AlarmRule[],
+  form: RangeForm,
+  changed: { temp: boolean; ph: boolean },
+  tempSignal: 'pt100_temp_c' | 'water_temp_c' = 'pt100_temp_c',
+): AlarmRule[] {
   const out: AlarmRule[] = []
   for (const kind of ['temp', 'ph'] as const) {
     if (!changed[kind]) continue
@@ -118,8 +124,8 @@ export function rangeRuleRequests(rules: AlarmRule[], form: RangeForm, changed: 
     const old = findRangeRule(rules, kind)
     out.push(
       old
-        ? { ...old, lo, hi, enabled: form.alert, delay_sec: DELAY_SEC }
-        : { ...NEW_RULE[kind], condition: 'outside', lo, hi, severity: 'warning', delay_sec: DELAY_SEC, latch: false, enabled: form.alert },
+        ? { ...old, lo, hi, enabled: form.alert }
+        : { ...NEW_RULE[kind], ...(kind === 'temp' ? { signal: tempSignal } : {}), condition: 'outside', lo, hi, severity: 'warning', delay_sec: DELAY_SEC, latch: false, enabled: form.alert },
     )
   }
   return out

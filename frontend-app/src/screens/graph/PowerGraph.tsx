@@ -1,6 +1,6 @@
 // Board ค2: energy used by the water pump and the chiller, and what it costs.
 import { useQuery } from '@tanstack/react-query'
-import { barLabel, compareText, costBaht, DAY, energyBars, HOUR, RANGES, rangeWindow, totalKwh, type EnergyBar, type RangeId } from '@/domain/history'
+import { barLabel, compareText, costBaht, DAY, energyBars, hasGaps, HOUR, RANGES, rangeWindow, totalKwh, type EnergyBar, type RangeId } from '@/domain/history'
 import { useDisplay } from '@/settings/useDisplay'
 import { useTb } from '@/tb/context'
 import type { Bucket } from '@/tb/queries'
@@ -73,7 +73,9 @@ function PowerCards({ data, range }: { data: PowerData; range: RangeId }) {
     .map((b) => ({ label: barLabel(b.ts, energyBucketMs), kwh: ((b.pumpWh ?? 0) + (b.chillerWh ?? 0)) / 1000 }))
   const most = drawn.reduce((a, b) => (b.kwh > a.kwh ? b : a), drawn[0])
   const least = drawn.reduce((a, b) => (b.kwh < a.kwh ? b : a), drawn[0])
-  const versus = compareText(total, totalKwh(data.before))
+  // a hole in either window makes both totals too low by an unknown amount, so they are not compared
+  const gaps = hasGaps(data.bars, data.before)
+  const versus = gaps ? null : compareText(total, totalKwh(data.before))
   const title = `ไฟที่ใช้${daily ? 'รายวัน' : 'รายชั่วโมง'}`
   const marks = daily
     ? data.bars.map((b) => barLabel(b.ts, energyBucketMs))
@@ -85,6 +87,7 @@ function PowerCards({ data, range }: { data: PowerData; range: RangeId }) {
         <div className="card">
           <span className="when"><Phrases text={`ไฟที่ใช้ ${label}`} /></span>
           <span className="big">{total.toFixed(1)}<small>kWh</small></span>
+          {gaps && <span className="when"><Phrases text="ข้อมูลไม่ครบบางช่วง" /></span>}
         </div>
         <div className="card">
           <span className="when"><Phrases text="ค่าไฟประมาณ" /></span>

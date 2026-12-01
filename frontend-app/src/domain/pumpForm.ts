@@ -65,6 +65,15 @@ export function pumpFormFrom(cfg: unknown): PumpForm | null {
   }
 }
 
+const SEC_KEYS = ['water_set1_on', 'water_set1_off', 'water_set2_on', 'water_set2_off', 'wash_on', 'wash_off']
+
+/** A timer the board stores is a number outside what the app can edit (5 s to 24 h): the config is there, the form just cannot take it. */
+export function pumpCfgOutOfRange(cfg: unknown): boolean {
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return false
+  const c = cfg as Cfg
+  return SEC_KEYS.some((k) => typeof c[k] === 'number' && Number.isFinite(c[k]) && sec(c[k]) === null)
+}
+
 export function samePumpForm(a: PumpForm, b: PumpForm): boolean {
   return (Object.keys(a) as Array<keyof PumpForm>).every((k) => a[k] === b[k])
 }
@@ -87,7 +96,8 @@ export function pumpConfigRequest(cfg: Cfg, form: PumpForm): Record<string, unkn
   if (form.washOn !== null && form.washOff !== null) {
     req.wash_on = form.washOn
     req.wash_off = form.washOff
-    req.wash_auto_start = form.autoStart
+    // the switch is the water pump's; the stored wash auto start goes back unchanged (omitted when the board has none)
+    if (typeof cfg.wash_auto_start === 'boolean') req.wash_auto_start = cfg.wash_auto_start
     const p = phase(cfg.wash_start_phase)
     if (p) req.wash_start_phase = p
   }

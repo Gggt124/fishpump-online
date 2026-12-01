@@ -105,6 +105,18 @@ export function energyBars(
   return bars
 }
 
+/**
+ * True when a meter that sent data in either window has an empty bar in either window. A meter with no data at all
+ * (no chiller on this pond) is not a hole.
+ */
+export function hasGaps(...windows: EnergyBar[][]): boolean {
+  const all = windows.flat()
+  return (['pumpWh', 'chillerWh'] as const).some((part) => {
+    const got = all.filter((b) => b[part] !== null).length
+    return got > 0 && got < all.length
+  })
+}
+
 export function totalKwh(bars: EnergyBar[]): number | null {
   let wh = 0
   let any = false
