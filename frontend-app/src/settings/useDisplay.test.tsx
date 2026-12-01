@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { TbProvider } from '@/tb/context'
@@ -43,10 +44,13 @@ const signedIn = (settings: Record<string, unknown> = {}) => {
 }
 
 function wrapper(tb: FakeTb) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return ({ children }: { children: ReactNode }) => (
-    <TbProvider client={tb}>
-      <DisplayProvider>{children}</DisplayProvider>
-    </TbProvider>
+    <QueryClientProvider client={qc}>
+      <TbProvider client={tb}>
+        <DisplayProvider>{children}</DisplayProvider>
+      </TbProvider>
+    </QueryClientProvider>
   )
 }
 
@@ -85,12 +89,13 @@ test('signing out clears the cached display', async () => {
 test('two saves in the same tick both stick', async () => {
   const tb = signedIn()
   const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.ready).toBe(true))
   await act(async () => {
     void result.current.save({ theme: 'dark' })
     void result.current.save({ textSize: 'large' })
   })
   expect(result.current.display).toMatchObject({ theme: 'dark', textSize: 'large' })
-  expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { ...DEFAULT_DISPLAY, theme: 'dark', textSize: 'large' } })
+  expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { theme: 'dark', textSize: 'large' } })
   expect(cached()).toMatchObject({ theme: 'dark', textSize: 'large' })
 })
 
@@ -134,13 +139,14 @@ test('motion is allowed by default and the phone setting turns it off too', () =
 test('a saved change shows at once, goes to the cache and to ThingsBoard', async () => {
   const tb = signedIn()
   const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.ready).toBe(true))
   let r: string | undefined
   await act(async () => {
     r = await result.current.save({ theme: 'dark', unitPrice: 4.5 })
   })
   expect(r).toBe('ok')
   expect(result.current.display).toMatchObject({ theme: 'dark', unitPrice: 4.5 })
-  expect(tb.savedSettings).toEqual([{ fishpump: { ...DEFAULT_DISPLAY, theme: 'dark', unitPrice: 4.5 } }])
+  expect(tb.savedSettings).toEqual([{ fishpump: { theme: 'dark', unitPrice: 4.5 } }])
   expect(cached().theme).toBe('dark')
 })
 
@@ -150,6 +156,7 @@ test('a failed save keeps the change on this phone and says so', async () => {
     throw new Error('offline')
   }
   const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.ready).toBe(true))
   let r: string | undefined
   await act(async () => {
     r = await result.current.save({ vibrate: false })
@@ -175,4 +182,78 @@ test('buzz vibrates 30 ms only when vibration is on', () => {
   buzz(DEFAULT_DISPLAY)
   expect(vibrate).toHaveBeenCalledWith(30)
   Reflect.deleteProperty(navigator, 'vibrate')
+})
+
+function deferred<T>() {
+  let resolve: (v: T) => void = () => {}
+  let reject: (e: unknown) => void = () => {}
+  const promise = new Promise<T>((a, b) => {
+    resolve = a
+    reject = b
+  })
+  return { promise, resolve, reject }
+}
+
+test('when the account copy cannot be read, a save stays on this phone and sends nothing', async () => {
+  const tb = signedIn()
+  let asked = 0
+  tb.userSettings = async () => {
+    asked++
+    throw new Error('offline')
+  }
+  const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(asked).toBeGreaterThan(0))
+  let r: string | undefined
+  await act(async () => {
+    r = await result.current.save({ theme: 'dark' })
+  })
+  expect(r).toBe('local_only')
+  expect(tb.savedSettings).toEqual([])
+  expect(result.current.display.theme).toBe('dark')
+})
+
+test('a save before the account copy arrives is local; after it arrives the PUT carries the account copy, not defaults', async () => {
+  const tb = signedIn()
+  const late = deferred<Record<string, unknown>>()
+  tb.userSettings = () => late.promise
+  const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  let first: string | undefined
+  await act(async () => {
+    first = await result.current.save({ vibrate: false })
+  })
+  expect(first).toBe('local_only')
+  expect(tb.savedSettings).toEqual([])
+  await act(async () => late.resolve({ fishpump: { theme: 'dark', unitPrice: 7, extra: 'kept' }, other: 1 }))
+  await waitFor(() => expect(result.current.display).toMatchObject({ theme: 'dark', unitPrice: 7 }))
+  await act(async () => {
+    await result.current.save({ textSize: 'large' })
+  })
+  expect(tb.savedSettings).toEqual([{ fishpump: { theme: 'dark', unitPrice: 7, extra: 'kept', textSize: 'large' } }])
+})
+
+test('two quick saves reach ThingsBoard in order, so the second value is the one that stays', async () => {
+  const tb = signedIn({ fishpump: { unitPrice: 6 } })
+  const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  const gate = deferred<void>()
+  const put = tb.saveUserSettings
+  let n = 0
+  tb.saveUserSettings = async (p) => {
+    if (++n === 1) await gate.promise
+    return put(p)
+  }
+  let a: Promise<string> | undefined
+  let b: Promise<string> | undefined
+  await act(async () => {
+    a = result.current.save({ theme: 'dark' })
+    b = result.current.save({ theme: 'light' })
+  })
+  expect(n).toBe(1)
+  await act(async () => {
+    gate.resolve()
+    await Promise.all([a, b])
+  })
+  expect(tb.savedSettings).toEqual([{ fishpump: { unitPrice: 6, theme: 'dark' } }, { fishpump: { unitPrice: 6, theme: 'light' } }])
+  expect(tb.settings).toEqual({ fishpump: { unitPrice: 6, theme: 'light' } })
+  expect(result.current.display.theme).toBe('light')
 })

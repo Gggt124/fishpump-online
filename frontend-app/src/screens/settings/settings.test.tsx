@@ -134,7 +134,7 @@ test('display choices save to user settings and apply at once', async () => {
   await userEvent.click(screen.getByRole('switch', { name: 'สั่นเมื่อกดปุ่มสำคัญ' }))
 
   await waitFor(() => expect(tb.savedSettings).toHaveLength(4))
-  expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { theme: 'dark', textSize: 'large', motion: false, vibrate: false, unitPrice: 5 } })
+  expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { theme: 'dark', textSize: 'large', motion: false, vibrate: false } })
   expect(screen.getByRole('switch', { name: 'ให้ภาพขยับ' })).toHaveAttribute('aria-checked', 'false')
   expect(screen.getByText(phrase('ปิดได้ถ้าเวียนหัว หรืออยากประหยัดแบตเตอรี่'))).toBeInTheDocument()
   expect(screen.getByText(phrase('มีผลเฉพาะในแอป หน้าเข้าสู่ระบบใช้หน้าตาเดียวเสมอ'))).toBeInTheDocument()
@@ -194,12 +194,12 @@ test('unit price stops at 15 baht', async () => {
 
 test('a price sheet opened before the saved price arrives follows it, and saves it unchanged', async () => {
   const tb = createFakeTb({ snapshots: { d1: fullSnapshot() } })
-  let arrive: (v: Record<string, unknown>) => void = () => {}
-  tb.userSettings = () => new Promise((r) => { arrive = r })
+  const arrivals: Array<(v: Record<string, unknown>) => void> = []
+  tb.userSettings = () => new Promise((r) => { arrivals.push(r) })
   const dlg = await openPrice(tb)
   expect(within(dlg).getByText('5.00 บาท')).toBeInTheDocument()
-  await act(async () => arrive({ fishpump: { unitPrice: 7.5 } }))
-  expect(within(dlg).getByText('7.50 บาท')).toBeInTheDocument()
+  await act(async () => arrivals.forEach((arrive) => arrive({ fishpump: { unitPrice: 7.5 } })))
+  expect(await within(dlg).findByText('7.50 บาท')).toBeInTheDocument()
   await userEvent.click(within(dlg).getByRole('button', { name: 'บันทึก' }))
   await waitFor(() => expect(tb.savedSettings).toHaveLength(1))
   expect(tb.savedSettings[0]).toEqual({ fishpump: expect.objectContaining({ unitPrice: 7.5 }) })
