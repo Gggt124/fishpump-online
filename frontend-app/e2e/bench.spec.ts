@@ -243,9 +243,9 @@ test.describe('B6 the board is unplugged, the whole sequence', () => {
       ['408 timeout', 'timeout', 'บอร์ดยังไม่ตอบ ยังไม่ได้ทำ ลองใหม่อีกครั้งในอีกสักครู่'],
       ['504', { status: 504, body: { status: 504, message: 'Gateway Timeout', errorCode: 30 } }, 'บอร์ดยังไม่ตอบ ยังไม่ได้ทำ ลองใหม่อีกครั้งในอีกสักครู่'],
     ]
-    let starts = 0
     for (const [label, mode, copy] of modes) {
       await mock(request, 'rpc', { id: A, mode })
+      const before = (await callsOf(request)).filter((c) => c.method === 'pump.start').length
       await pumpTile(page).click()
       const t0 = Date.now()
       await expect(page.getByRole('alert').filter({ hasText: copy })).toBeVisible({ timeout: 8000 })
@@ -254,8 +254,12 @@ test.describe('B6 the board is unplugged, the whole sequence', () => {
       await expect(heading(page, 'กำลังเปิดปั๊มน้ำ')).toHaveCount(0)
       await expect(page.locator('.ck .now')).toHaveCount(0) // no spinner left
       await expect(page.getByText(DONE)).toHaveCount(0)
-      starts += 1
-      expect((await callsOf(request)).filter((c) => c.method === 'pump.start')).toHaveLength(starts)
+      // one tap, one start from the app. On a 408 that arrives over a reused keep-alive connection Chromium itself sends
+      // the POST once more (seen 2026-12-01: two starts 1.0 s apart, the message after 2.0 s); pump.start is idempotent
+      // on the board (device-api.md), so that browser resend is allowed, but never more
+      const sent = (await callsOf(request)).filter((c) => c.method === 'pump.start').length - before
+      expect(sent, `${label}: starts sent for one tap`).toBeGreaterThanOrEqual(1)
+      expect(sent, `${label}: starts sent for one tap`).toBeLessThanOrEqual(mode === 'timeout' ? 2 : 1)
       await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
       await expect(pumpTile(page)).toBeEnabled({ timeout: 2000 })
       await expect(pumpTile(page)).toContainText('หยุดอยู่')
