@@ -187,6 +187,51 @@ test('no active alarms shows the empty screen and the history on demand', async 
   await waitFor(() => expect(document.querySelectorAll('.list .row')).toHaveLength(1))
 })
 
+function twoPonds(second: ReturnType<typeof okSnapshot> | null) {
+  const tb = createFakeTb({
+    snapshots: { d1: okSnapshot(NOW), ...(second ? { d2: second } : {}) },
+    alarms: { d1: [], d2: [] },
+    ponds: [
+      { id: 'd1', name: 'pond-1', label: 'บ่อหน้าบ้าน' },
+      { id: 'd2', name: 'pond-2', label: 'บ่อหลังบ้าน' },
+    ],
+  })
+  return tb
+}
+
+test('with no alarms but a pond that cannot be reached, the tab does not say every pond is fine', async () => {
+  renderApp(twoPonds(offlineSnapshot(NOW)), '/alerts')
+  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ' })).toBeInTheDocument()
+  expect(screen.getByText(phrase('ติดต่อ บ่อหลังบ้าน ไม่ได้'))).toBeInTheDocument()
+  expect(screen.queryByText(/ทุกบ่อปกติดี/)).toBeNull()
+  expect(document.querySelector('.empty .circ')).not.toHaveClass('bg-ok')
+})
+
+test('with no alarms but a stale pond, the tab says the values are old', async () => {
+  const stale = makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7.6 }, server: { active: true } }, NOW - 10 * 60_000)
+  renderApp(twoPonds(stale), '/alerts')
+  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ' })).toBeInTheDocument()
+  expect(screen.getByText(phrase('บ่อหลังบ้าน ค่าเก่า ยังไม่รู้สถานะตอนนี้'))).toBeInTheDocument()
+  expect(screen.queryByText(/ทุกบ่อปกติดี/)).toBeNull()
+})
+
+test('with no alarms and a pond whose status could not be read, the tab does not say every pond is fine', async () => {
+  const tb = twoPonds(okSnapshot(NOW))
+  const snap = tb.snapshot
+  tb.snapshot = (id) => (id === 'd2' ? Promise.reject(new Error('down')) : snap(id))
+  renderApp(tb, '/alerts')
+  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ' })).toBeInTheDocument()
+  expect(screen.getByText(phrase('บ่อหลังบ้าน ค่าเก่า ยังไม่รู้สถานะตอนนี้'))).toBeInTheDocument()
+  expect(screen.queryByText(/ทุกบ่อปกติดี/)).toBeNull()
+})
+
+test('with no alarms and every pond online and fresh, the tab says every pond is fine', async () => {
+  renderApp(twoPonds(okSnapshot(NOW)), '/alerts')
+  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง' })).toBeInTheDocument()
+  expect(screen.getByText(phrase('ทุกบ่อปกติดี ถ้ามีเรื่องที่ต้องดู จะขึ้นที่นี่และที่หน้าบ่อ'))).toBeInTheDocument()
+  expect(document.querySelector('.empty .circ')).toHaveClass('bg-ok')
+})
+
 test('the alerts tab badge counts unacknowledged alarms of every pond', async () => {
   const tb = createFakeTb({
     ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }, { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' }],

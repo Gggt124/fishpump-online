@@ -101,9 +101,9 @@ test('N2b a warning has its own detail page with acknowledge, the graph and the 
   await page.getByRole('button', { name: 'รับทราบ' }).click()
   await expect(page.getByRole('heading', { name: 'รับทราบแล้ว' })).toBeVisible()
   expect((await acks(request)).map((a) => a.alarmId)).toEqual(['al-hot'])
-  // an alert that is not there any more says so instead of failing
+  // an alert that is not in the list does not claim to be back to normal
   await page.goto('/alerts/al-gone')
-  await expect(page.getByRole('heading', { name: 'เรื่องนี้กลับมาปกติแล้ว' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง' })).toBeVisible()
 })
 
 test('N3 with nothing to handle the page says so, and the 30 day history still opens', async ({ page, request }) => {
@@ -125,4 +125,13 @@ test('N3 with nothing to handle the page says so, and the 30 day history still o
   await expect(row).toContainText('บ่อหน้าบ้าน')
   await expect(row).toContainText('กลับมาปกติ')
   await expect(row).toContainText('วันนี้')
+})
+
+test('N3b with no alarms but a pond that cannot be reached the page does not say every pond is fine', async ({ page, request }) => {
+  await mock(request, 'device', { id: A, active: false })
+  await signInAny(page, accounts.customer)
+  await page.goto('/alerts')
+  await expect(page.getByRole('heading', { name: 'ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ' })).toBeVisible()
+  await expect(page.getByText('ติดต่อ บ่อหน้าบ้าน ไม่ได้')).toBeVisible()
+  await expect(page.getByText(/ทุกบ่อปกติดี/)).toHaveCount(0)
 })

@@ -76,6 +76,7 @@ export function useAlerts() {
     /** ids of the alarms that cleared in the last 30 days (not cut to the rows shown) */
     clearedIds,
     clearedLoading: cleared.some((q) => q.isPending && !q.isError),
+    ponds: a.ponds,
     active: a.active,
     raw: a.raw,
     history: rows.slice(0, HISTORY_ROWS).map((x) => x.row),
