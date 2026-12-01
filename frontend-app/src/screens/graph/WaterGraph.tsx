@@ -1,7 +1,7 @@
 // Board ค1: water temperature and pH over 6 h, 24 h or 7 days.
 import { useQuery } from '@tanstack/react-query'
 import { clockText } from '@/domain/format'
-import { barLabel, outOfRange, RANGES, rangeWindow, seriesStats, type RangeId } from '@/domain/history'
+import { barLabel, DAY, HOUR, outOfRange, RANGES, rangeWindow, seriesStats, type RangeId } from '@/domain/history'
 import { derivePond, type GaugeView } from '@/domain/pond'
 import { useTb } from '@/tb/context'
 import type { Bucket } from '@/tb/queries'
@@ -12,7 +12,6 @@ import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/SecH'
 import { Tag } from '@/ui/Tag'
 
-const DAY = 24 * 3_600_000
 const KEYS = ['pt100_temp_c', 'water_temp_c', 'water_ph']
 
 type Series = Record<string, Bucket[]>
@@ -156,7 +155,7 @@ function Axis({ start, end, range }: { start: number; end: number; range: RangeI
   const marks =
     range === '7d'
       ? Array.from({ length: 7 }, (_, k) => barLabel(start + k * DAY, DAY))
-      : [start, (start + end) / 2, end].map((ts) => barLabel(ts, 3_600_000))
+      : [start, (start + end) / 2, end].map((ts) => barLabel(ts, HOUR))
   return (
     <div className="axis">
       {marks.map((m, i) => <span key={i}>{m}</span>)}

@@ -3,8 +3,8 @@ import type { Bucket } from '@/tb/queries'
 import { clockText } from './format'
 import { startOfToday } from './today'
 
-const HOUR = 3_600_000
-const DAY = 24 * HOUR
+export const HOUR = 3_600_000
+export const DAY = 24 * HOUR
 
 export type RangeId = '6h' | '24h' | '7d'
 

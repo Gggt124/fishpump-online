@@ -47,14 +47,14 @@ function pondTb(buckets: Record<string, unknown> = {}) {
 }
 
 /** cumulative meter: one Wh figure per hour; the min of an hour is where the last one ended */
-function meter(start: number, perHour: number[]) {
+function meter(start: number, perHour: number[], step = HOUR) {
   const min: Bucket[] = []
   const max: Bucket[] = []
   let total = 1000
   perHour.forEach((wh, k) => {
-    min.push({ ts: start + k * HOUR, value: total })
+    min.push({ ts: start + k * step, value: total })
     total += wh
-    max.push({ ts: start + k * HOUR, value: total })
+    max.push({ ts: start + k * step, value: total })
   })
   return { MIN: min, MAX: max }
 }
@@ -63,13 +63,17 @@ function both(a: { MIN: Bucket[]; MAX: Bucket[] }, b: { MIN: Bucket[]; MAX: Buck
   return { MIN: [...a.MIN, ...b.MIN], MAX: [...a.MAX, ...b.MAX] }
 }
 
+/** the power screen's hourly window starts on the hour; the 24 h before is as long as this window */
+const START_H = Math.floor((NOW - 24 * HOUR) / HOUR) * HOUR
+const PREV_H = START_H - (NOW - START_H)
+
 /** this 24 h: pump 100 Wh an hour, chiller 500 (1000 in hour 5); the 24 h before: 100 and 600 */
 function powerBuckets() {
   const chiller = Array(24).fill(500) as number[]
   chiller[5] = 1000
   return {
-    pump_energy_wh: both(meter(START24, Array(24).fill(100)), meter(START24 - 24 * HOUR, Array(24).fill(100))),
-    chiller_energy_wh: both(meter(START24, chiller), meter(START24 - 24 * HOUR, Array(24).fill(600))),
+    pump_energy_wh: both(meter(START_H, Array(24).fill(100)), meter(PREV_H, Array(24).fill(100))),
+    chiller_energy_wh: both(meter(START_H, chiller), meter(PREV_H, Array(24).fill(600))),
   }
 }
 
@@ -145,13 +149,36 @@ test('power graph shows kWh, cost from the unit price and the comparison', async
   expect(screen.getByRole('heading', { name: 'ไฟที่ใช้รายชั่วโมง' })).toBeInTheDocument()
   expect(screen.getByText(phrase('Chiller 12.5 kWh'))).toBeInTheDocument()
   expect(screen.getByText(phrase('ปั๊มน้ำ 2.4 kWh'))).toBeInTheDocument()
-  expect(screen.getByText('ใช้มากที่สุด').closest('.kv')).toHaveTextContent(`${barLabel(START24 + 5 * HOUR, HOUR)} 1.1 kWh`)
-  expect(screen.getByText('ใช้น้อยที่สุด').closest('.kv')).toHaveTextContent(`${barLabel(START24, HOUR)} 0.6 kWh`)
+  expect(screen.getByText('ใช้มากที่สุด').closest('.kv')).toHaveTextContent(`${barLabel(START_H + 5 * HOUR, HOUR)} 1.1 kWh`)
+  expect(screen.getByText('ใช้น้อยที่สุด').closest('.kv')).toHaveTextContent(`${barLabel(START_H, HOUR)} 0.6 kWh`)
   // the 24 h before: 24 * (100 + 600) = 16.8 kWh, now 14.9
   expect(screen.getByText(phrase('เทียบ 24 ชม. ก่อน')).closest('.kv')).toHaveTextContent('น้อยลง 11%')
   const calls = tb.aggCalls.filter((c) => c.keys.includes('pump_energy_wh'))
-  expect(calls.map((c) => c.startTs).sort()).toEqual([START24 - 24 * HOUR, START24 - 24 * HOUR, START24, START24])
+  expect(calls.map((c) => c.startTs).sort()).toEqual([PREV_H, PREV_H, START_H, START_H])
   expect(calls.every((c) => c.intervalMs === HOUR && (c.agg === 'MIN' || c.agg === 'MAX'))).toBe(true)
+})
+
+test('hourly bars start on the whole hour', async () => {
+  const { container } = renderApp(pondTb(powerBuckets()), '/graph/power')
+  await screen.findByRole('heading', { name: 'ไฟที่ใช้รายชั่วโมง' })
+  const marks = [...container.querySelectorAll('.axis span')].map((m) => m.textContent)
+  expect(marks[0]).toBe('15:00')
+  expect(marks.every((m) => m!.endsWith(':00'))).toBe(true)
+})
+
+test('the 7 day comparison uses a window as long as the range', async () => {
+  const { start, end } = rangeWindow('7d', NOW)
+  const prevStart = start - (end - start)
+  const DAY = 24 * HOUR
+  const day = Array(7).fill(1000) as number[]
+  const tb = pondTb({
+    pump_energy_wh: both(meter(start, day, DAY), meter(prevStart, day, DAY)),
+    chiller_energy_wh: both(meter(start, day, DAY), meter(prevStart, day, DAY)),
+  })
+  renderApp(tb, '/graph/power')
+  await userEvent.click(await screen.findByRole('radio', { name: '7 วัน' }))
+  expect((await screen.findByText(phrase('เทียบ 7 วัน ก่อน'))).closest('.kv')).toHaveTextContent('เท่าเดิม')
+  expect(tb.aggCalls.some((c) => c.startTs === prevStart && c.endTs === start)).toBe(true)
 })
 
 test('power graph with no meter data says so instead of zero', async () => {

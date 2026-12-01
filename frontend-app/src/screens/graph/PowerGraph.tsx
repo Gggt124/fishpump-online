@@ -1,6 +1,6 @@
 // Board ค2: energy used by the water pump and the chiller, and what it costs.
 import { useQuery } from '@tanstack/react-query'
-import { barLabel, compareText, costBaht, energyBars, RANGES, rangeWindow, totalKwh, type EnergyBar, type RangeId } from '@/domain/history'
+import { barLabel, compareText, costBaht, DAY, energyBars, HOUR, RANGES, rangeWindow, totalKwh, type EnergyBar, type RangeId } from '@/domain/history'
 import { useDisplay } from '@/settings/useDisplay'
 import { useTb } from '@/tb/context'
 import type { Bucket } from '@/tb/queries'
@@ -9,7 +9,6 @@ import { BarChart } from '@/ui/BarChart'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 
-const DAY = 24 * 3_600_000
 const KEYS = ['pump_energy_wh', 'chiller_energy_wh']
 
 interface Meter { min: Bucket[]; max: Bucket[] }
@@ -27,18 +26,21 @@ export function PowerGraph({ deviceId, range }: { deviceId: string; range: Range
     queryKey: ['graph', deviceId, range, 'power'],
     staleTime: 60_000,
     queryFn: async (): Promise<PowerData> => {
-      const { start, end } = rangeWindow(range, Date.now())
+      const now = Date.now()
       const { spanMs, energyBucketMs } = RANGES[range]
-      // the stretch before is as long as the range, so the two totals can be compared
-      const prevStart = start - spanMs
+      // hourly bars start on the hour; the 7 day window already starts at midnight
+      const start = energyBucketMs === HOUR ? Math.floor((now - spanMs) / HOUR) * HOUR : rangeWindow(range, now).start
+      const end = now
+      // the stretch before is exactly as long as this window, so the two totals can be compared
+      const prevStart = start - (end - start)
       const bars = async (from: number, to: number): Promise<EnergyBar[]> => {
         const ask = (agg: 'MIN' | 'MAX') => tb.aggHistory(deviceId, KEYS, from, to, energyBucketMs, agg)
         const [min, max] = await Promise.all([ask('MIN'), ask('MAX')])
         const meter = (key: string): Meter => ({ min: min[key] ?? [], max: max[key] ?? [] })
         return energyBars(from, to, energyBucketMs, meter('pump_energy_wh'), meter('chiller_energy_wh'))
       }
-      const [now, before] = await Promise.all([bars(start, end), bars(prevStart, start)])
-      return { start, end, bars: now, before }
+      const [current, before] = await Promise.all([bars(start, end), bars(prevStart, start)])
+      return { start, end, bars: current, before }
     },
   })
   if (q.data) return <PowerCards data={q.data} range={range} />
