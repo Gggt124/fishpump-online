@@ -78,6 +78,8 @@ export function useAlerts() {
     unacked: a.unacked,
     loading: a.loading,
     error: a.error,
+    historyError: cleared.some((q) => q.isError && !q.data),
+    refetchHistory: () => cleared.forEach((q) => void q.refetch()),
     refetch: a.refetch,
     /** pond ids the app knows are not reachable (`active` false) */
     offline: new Set(a.ponds.filter((p) => p.view?.online === false).map((p) => p.id)),

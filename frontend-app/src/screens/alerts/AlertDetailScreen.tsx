@@ -2,7 +2,9 @@
 import { Link, useParams } from 'react-router'
 import { useAckAlert, useAlerts } from '@/alerts/useAlerts'
 import { valueText, type AlertView } from '@/domain/alerts'
+import { explainError } from '@/domain/errors'
 import { agoText, clockText } from '@/domain/format'
+import { dryRunState } from '@/domain/values'
 import { usePond } from '@/pond/usePond'
 import { rememberPond } from '@/pond/usePonds'
 import { useShopPhone } from '@/screens/pond/PondScreen'
@@ -20,6 +22,7 @@ import { GraphLink, OFFLINE_NOTE } from './AlertCard'
 
 const DRY_RUN_HAPPENED =
   'ระบบไม่เห็นน้ำไหลผ่านปั๊ม จึงตัดปั๊มกันมอเตอร์ไหม้ แล้วลองเปิดใหม่เองจนครบจำนวนครั้งที่ตั้งไว้ น้ำก็ยังไม่ไหล เลยล็อกปั๊มไว้จนกว่าจะมีคนมาดู'
+const UNLOCK = 'ปลดล็อกและเปิดปั๊ม'
 const DRY_RUN_AFTER = 'ถ้าปลดล็อกแล้วน้ำยังไม่ไหล ระบบจะตัดปั๊มอีกครั้ง ปั๊มไม่เสียหาย ลองตรวจใหม่หรือโทรหาช่าง'
 
 export function AlertDetailScreen() {
@@ -108,7 +111,19 @@ function DryRunBody({ view, phone }: { view: AlertView; phone: string | null }) 
         <SecH title="ต้องทำอะไร" />
         <div className="card alert" style={{ gap: 16 }}>
           <UnlockSteps />
-          <Button variant="danger" pulse onClick={() => { buzz(display); actions.startJob('unlock') }}>ปลดล็อกและเปิดปั๊ม</Button>
+          {live.view.dryRunLocked && live.view.online && !live.loading ? (
+            <Button variant="danger" pulse onClick={() => { buzz(display); actions.startJob('unlock') }}>{UNLOCK}</Button>
+          ) : live.loading || !live.view.online ? (
+            <>
+              <Button variant="danger" disabled>{UNLOCK}</Button>
+              {!live.loading && <p className="when">{OFFLINE_NOTE}</p>}
+            </>
+          ) : (
+            <>
+              {dryRunState(live.snapshot.telemetry.dry_run_state) === 'wait' && <p>{explainError('dry_run_waiting').text}</p>}
+              <Link className="btn ghost" to={`/pond/${view.deviceId}`} onClick={() => rememberPond(view.deviceId)} style={{ textDecoration: 'none' }}>ดูหน้าบ่อ</Link>
+            </>
+          )}
           {phone && <CallButton phone={phone} />}
         </div>
       </section>

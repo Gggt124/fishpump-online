@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { clockText } from '@/domain/format'
 import type { TbAlarm } from '@/tb/client'
-import { createFakeTb } from '@/test/fakeTb'
+import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { lockedSnapshot, offlineSnapshot, okSnapshot } from '@/test/snapshots'
@@ -216,4 +216,61 @@ test('alert screens have no axe violations', async () => {
   const empty = renderApp(pondTb([]), '/alerts')
   await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง' })
   expect(await axe(empty.container)).toHaveNoViolations()
+})
+
+const UNLOCK = 'ปลดล็อกและเปิดปั๊ม'
+
+function lockTb(telemetry: Record<string, unknown> = {}, server: Record<string, unknown> = { active: true }) {
+  const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) }, alarms: { d1: [LOCK] } })
+  tb.snapshots.d1 = makeSnapshot({ telemetry: { ...Object.fromEntries(Object.entries(lockedSnapshot(NOW).telemetry).map(([k, v]) => [k, v.value])), ...telemetry }, server }, NOW - 4000)
+  return tb
+}
+
+test('detail: while the board waits to retry there is no unlock, the hint says so, and nothing is sent', async () => {
+  const tb = lockTb({ dry_run_state: 'wait' })
+  renderApp(tb, '/alerts/lock')
+  expect(await screen.findByText('ปั๊มกำลังรอลองใหม่เอง รอให้ครบเวลาก่อน')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: UNLOCK })).toBeNull()
+  expect(screen.getByRole('link', { name: 'ดูหน้าบ่อ' })).toHaveAttribute('href', '/pond/d1')
+  expect(tb.rpcCalls).toEqual([])
+})
+
+test('detail: an offline pond shows the unlock disabled with the offline line and sends nothing', async () => {
+  const tb = lockTb({}, { active: false })
+  renderApp(tb, '/alerts/lock')
+  expect(await screen.findByText('ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้')).toBeInTheDocument()
+  const button = screen.getByRole('button', { name: UNLOCK })
+  expect(button).toBeDisabled()
+  await userEvent.click(button)
+  expect(tb.rpcCalls).toEqual([])
+})
+
+test('detail: before the pond values arrive the unlock is disabled and sends nothing', async () => {
+  const tb = lockTb()
+  let calls = 0
+  const snap = tb.snapshot
+  tb.snapshot = (id) => (++calls === 1 ? snap(id) : new Promise(() => {}))
+  tb.subscribe = () => () => {}
+  renderApp(tb, '/alerts/lock')
+  const button = await screen.findByRole('button', { name: UNLOCK })
+  expect(button).toBeDisabled()
+  await userEvent.click(button)
+  expect(tb.rpcCalls).toEqual([])
+})
+
+test('detail: once the lock has cleared a stale alarm offers no unlock, only the pond page', async () => {
+  const tb = lockTb({ dry_run_state: 'monitor' })
+  renderApp(tb, '/alerts/lock')
+  expect(await screen.findByRole('link', { name: 'ดูหน้าบ่อ' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: UNLOCK })).toBeNull()
+  expect(tb.rpcCalls).toEqual([])
+})
+
+test('a history that fails to load says so with a retry, and is not shown as empty', async () => {
+  const tb = pondTb([alarm()])
+  tb.clearedAlarms = async () => { throw new Error('down') }
+  renderApp(tb, '/alerts')
+  expect(await screen.findByText('โหลดประวัติไม่สำเร็จ')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ลองอีกครั้ง' })).toBeInTheDocument()
+  expect(screen.queryByText('ไม่มีเรื่องใน 30 วันล่าสุด')).toBeNull()
 })

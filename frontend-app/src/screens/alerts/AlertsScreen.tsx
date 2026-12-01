@@ -10,11 +10,16 @@ import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/SecH'
 import { AlertCard } from './AlertCard'
 
-function History({ rows }: { rows: ReturnType<typeof useAlerts>['history'] }) {
+function History({ rows, error, onRetry }: { rows: ReturnType<typeof useAlerts>['history']; error: boolean; onRetry: () => void }) {
   return (
     <section className="sec" aria-label="ก่อนหน้า">
       <SecH title="ก่อนหน้า" note="30 วันล่าสุด" />
-      {rows.length === 0 ? (
+      {error ? (
+        <div className="card" style={{ gap: 12 }}>
+          <p role="alert">โหลดประวัติไม่สำเร็จ</p>
+          <Button variant="secondary" onClick={onRetry}>ลองอีกครั้ง</Button>
+        </div>
+      ) : rows.length === 0 ? (
         <p className="when">ไม่มีเรื่องใน 30 วันล่าสุด</p>
       ) : (
         <div className="list">
@@ -54,7 +59,7 @@ export function AlertsScreen() {
           <h2>ไม่มีเรื่องค้าง</h2>
           <p><Phrases text="ทุกบ่อปกติดี ถ้ามีเรื่องที่ต้องดู จะขึ้นที่นี่และที่หน้าบ่อ" /></p>
           <Button variant="ghost" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)} style={{ width: 'auto' }}>ดูประวัติ 30 วัน</Button>
-          {showHistory && <div style={{ width: '100%', textAlign: 'left' }}><History rows={a.history} /></div>}
+          {showHistory && <div style={{ width: '100%', textAlign: 'left' }}><History rows={a.history} error={a.historyError} onRetry={a.refetchHistory} /></div>}
         </main>
         <BottomNav current="alerts" />
       </>
@@ -80,7 +85,7 @@ export function AlertsScreen() {
             ))}
           </div>
         </section>
-        <History rows={a.history} />
+        <History rows={a.history} error={a.historyError} onRetry={a.refetchHistory} />
       </main>
       <BottomNav current="alerts" />
     </>
