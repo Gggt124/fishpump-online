@@ -2,8 +2,9 @@
 // phone offline, phone asleep, board unplugged, email links and so on. These read what the owner reads (text, roles).
 // Timings seen are printed as "[B1] ..." lines.
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import policy from '../../thingsboard/rpc_policy.json' with { type: 'json' }
 import {
-  accounts, BARE_BOARD, callsOf, loginButton, mock, resetMock, signInAny, submitLogin, openLogin, watchErrors,
+  accounts, BARE_BOARD, callsOf, loginButton, mock, resetMock, seedBoard, signInAny, submitLogin, openLogin, watchErrors,
   type Account,
 } from './helpers'
 
@@ -406,8 +407,13 @@ test.describe('B9 links from the emails', () => {
 })
 
 test('B10 the app never sends a dangerous command', async ({ page, request }) => {
-  test.setTimeout(60_000)
-  const ALLOWED = ['pump.start', 'pump.stop', 'pump.control', 'alarms.status', 'alarms.ack', 'cooling.mode.set']
+  test.setTimeout(90_000)
+  const ALLOWED = [
+    'pump.start', 'pump.stop', 'pump.control', 'alarms.status', 'alarms.ack', 'cooling.mode.set',
+    // plan 3b: the settings screens
+    'pump.config.set', 'alarms.rules.set', 'wifi.scan', 'wifi.connect', 'wifi.profiles.forget',
+  ]
+  await seedBoard(request)
   await mock(request, 'device', { id: A, alarms: [{ type: 'rule_65001', severity: 'CRITICAL', name: 'ปั๊มเดินแห้ง' }] })
   await push(request, { dry_run_state: 'locked', dry_run_trips: 3, flow_on: false, relay1_on: false, pump_is_running: false, pump_phase: 'IDLE' })
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: { ...RUNNING_FLOW, dry_run_state: 'monitor', dry_run_trips: 0 } })
@@ -447,11 +453,40 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
     await expect.poll(async () => (await callsOf(request)).filter((c) => c.method === 'cooling.mode.set').length).toBeGreaterThan(0)
   }
 
+  // settings: pump timer, safe range, Wi-Fi (forget, scan, switch) and an alert acknowledged
+  await page.goto('/settings/pump')
+  await page.getByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }).click()
+  await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await expect(page.getByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeVisible()
+  await page.goto('/settings/safe')
+  await page.getByRole('button', { name: 'เพิ่มอุณหภูมิสูงสุด' }).click()
+  await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await expect(page.getByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeVisible()
+  await page.goto('/settings/wifi')
+  await page.locator('.row', { hasText: 'Old-Shed' }).getByRole('button', { name: 'ลบ' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ลบ', exact: true }).click()
+  await expect(page.getByText('ลบ Old-Shed ออกจากบอร์ดแล้ว')).toBeVisible()
+  await page.getByRole('button', { name: 'ค้นหา Wi‑Fi' }).click()
+  await page.getByLabel('ชื่อ Wi‑Fi').selectOption('Koi-Shed-2G')
+  await page.getByRole('button', { name: 'ลองต่อ Wi‑Fi นี้' }).click()
+  await expect(page.getByText('บอร์ดกำลังเปลี่ยนไปใช้ Koi-Shed-2G รอสักครู่')).toBeVisible()
+  await expect(page.getByText('ต่อ Koi-Shed-2G แล้ว')).toBeVisible({ timeout: 20_000 }) // the board is back, so the alert can be acknowledged
+  await mock(request, 'device', {
+    id: A, alarms: [{ id: 'al-hot', type: 'rule_2', severity: 'MAJOR', details: { name: 'น้ำร้อน', rule_id: 2, signal: 'pt100_temp_c', value: 29.3 } }],
+  })
+  await page.goto('/alerts')
+  await page.getByRole('button', { name: 'รับทราบ' }).click()
+  await expect(page.getByText('รับทราบแล้ว')).toBeVisible()
+
   const calls = await callsOf(request)
   const methods = calls.map((c) => c.method)
+  for (const m of ['pump.config.set', 'alarms.rules.set', 'alarms.ack', 'wifi.scan', 'wifi.connect', 'wifi.profiles.forget']) {
+    expect(methods, `the test drove ${m}`).toContain(m)
+  }
   say('B10', `methods sent: ${methods.join(', ')}`)
   expect(methods.length, 'the test sent something').toBeGreaterThan(0)
   for (const m of methods) expect(ALLOWED, `method ${m}`).toContain(m)
+  for (const m of methods) expect(policy.dangerous_methods, `dangerous method ${m} was sent`).not.toContain(m)
   const modes = calls.filter((c) => c.method === 'cooling.mode.set').map((c) => c.params.mode)
   expect(modes.length, 'cooling mode was switched').toBeGreaterThanOrEqual(1)
   for (const m of modes) expect(['auto', 'force_off'], `cooling mode ${String(m)}`).toContain(m)

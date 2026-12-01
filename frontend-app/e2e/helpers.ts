@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { PUMP_CFG } from '../src/test/pumpCfg'
 import accounts from './mock-tb/accounts.json' with { type: 'json' }
 
 export const MOCK = 'http://127.0.0.1:18080'
@@ -84,4 +85,36 @@ export const BARE_BOARD = {
   pump_power_w: null, chiller_power_w: null, pump_meter_fault: true, chiller_meter_fault: true,
   relay1_on: false, pump_is_running: false, pump_phase: 'IDLE', flow_on: false, dry_run_state: 'monitor', dry_run_trips: 3,
   cooling_on: false, cooling_sensor_state: 'fault', cooling_fault_code: 'read_failed', cooling_mode_name: 'auto', wash_phase: 'IDLE',
+}
+
+// ---- plan 3b: what the new screens need from a board ----------------------
+
+export { PUMP_CFG }
+
+export const WIFI_ATTR = {
+  ssid: 'Home-Net', ip: '192.168.1.20', auto: true,
+  profiles: [{ ssid: 'Home-Net', connected: true }, { ssid: 'Old-Shed', connected: false }],
+}
+
+/** The attributes the settings screens read and the board would have reported (the mock starts without them). */
+export const BOARD_ATTRS = { cfg_pump: PUMP_CFG, wifi: WIFI_ATTR, tb_link: { fw_version: '0.5.0' } }
+
+export const seedBoard = (request: APIRequestContext, id = MOCK_DEVICE) => mock(request, 'device', { id, attributes: BOARD_ATTRS })
+
+export const HOUR_MS = 3_600_000
+
+/** [ts, value] points every stepMs from `from` to `to`; fn gets the point's time. */
+export function series(from: number, to: number, stepMs: number, fn: (ts: number) => number): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  for (let ts = from; ts <= to; ts += stepMs) out.push([ts, fn(ts)])
+  return out
+}
+
+export const setHistory = (request: APIRequestContext, key: string, points: Array<[number, number]> | null, id = MOCK_DEVICE) =>
+  mock(request, 'history', { id, key, points })
+
+/** a cumulative energy meter that adds whatWhPerHour every hour, for the last `hours` hours */
+export function meterHistory(hours: number, whPerHour: number, now = Date.now()): Array<[number, number]> {
+  const start = now - hours * HOUR_MS
+  return series(start, now, HOUR_MS / 4, (ts) => 1000 + ((ts - start) / HOUR_MS) * whPerHour)
 }

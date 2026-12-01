@@ -66,6 +66,7 @@ function makeDevice(id, label) {
     telemetry: entries(HEALTHY),
     client: entries({ alarm_rules: RULES, contract_version: 2, cfg_protection: CFG_PROTECTION }),
     alarms: [],
+    history: {}, // key -> [[ts, value], ...] for the aggregated queries, set through /__mock/history
     createdTime: 1_760_000_000_000,
   }
 }
@@ -84,6 +85,14 @@ function freshState() {
     jwts: new Map(), // jwt -> { email, exp (s) }
     refreshes: new Map(), // refresh token -> email
     shop: { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678' },
+    userSettings: new Map(), // email -> the settings object ThingsBoard keeps per user
+    passwords: new Map(), // email -> a password set by changePassword (a reset forgets it)
+    acks: [], // alarms acknowledged over REST, as { alarmId, email }
+    wifiScan: [
+      { ssid: 'Koi-Shed-2G', rssi: -52, auth: 'WPA2', channel: 6, connected: false },
+      { ssid: 'Neighbour-Net', rssi: -78, auth: 'WPA2', channel: 11, connected: false },
+    ],
+    wifiOutcome: { mode: 'joined', delayMs: 5000 },
   }
 }
 
@@ -95,6 +104,8 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
   const sockets = new Set() // { ws, user, subs: Map<cmdId, sub> }
   const hung = new Set() // responses that never answer (rpc hang)
   let alarmSeq = 0
+  const wifiBusy = new Set() // devices with a staged Wi-Fi change
+  const timers = new Set() // simulated board restarts, dropped on reset and close
 
   const now = () => Date.now()
   const tsOf = (e, dev) => e.ts ?? now() - dev.ageSec * 1000
@@ -126,6 +137,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     })
 
   const userByEmail = (email) => USERS.find((u) => u.email === email)
+  const passwordOf = (u) => state.passwords.get(u.email) ?? u.password
 
   const issue = (user) => {
     const iat = Math.floor(now() / 1000)
@@ -197,7 +209,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     tenantId: { entityType: 'TENANT', id: TENANT_ID },
     originator: { entityType: 'DEVICE', id: dev.id },
     type: a.type, severity: a.severity, acknowledged: a.acknowledged, cleared: a.cleared,
-    startTs: a.startTs, endTs: a.startTs, ackTs: 0, clearTs: 0,
+    startTs: a.startTs, endTs: a.startTs, ackTs: 0, clearTs: a.clearTs ?? 0,
     status: a.cleared ? (a.acknowledged ? 'CLEARED_ACK' : 'CLEARED_UNACK') : a.acknowledged ? 'ACTIVE_ACK' : 'ACTIVE_UNACK',
     details: a.details ?? null,
   })
@@ -208,6 +220,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     severity: a.severity ?? 'MAJOR',
     acknowledged: a.acknowledged === true,
     cleared: a.cleared === true,
+    clearTs: typeof a.clearTs === 'number' ? a.clearTs : null,
     startTs: a.startTs ?? now(),
     details: a.details ?? null,
   })
@@ -238,6 +251,20 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     }
     if (desc) rows.reverse()
     return rows.slice(0, limit)
+  }
+
+  /** ThingsBoard's aggregation: one row per bucket that holds points, stamped mid-bucket; empty buckets are left out */
+  const aggRows = (dev, key, startTs, endTs, interval, agg, limit) => {
+    const buckets = new Map()
+    for (const [ts, value] of dev.history[key] ?? []) {
+      if (ts < startTs || ts >= endTs || !isNum(Number(value))) continue
+      const i = Math.floor((ts - startTs) / interval)
+      if (!buckets.has(i)) buckets.set(i, [])
+      buckets.get(i).push(Number(value))
+    }
+    const pick = (vs) => (agg === 'MIN' ? Math.min(...vs) : agg === 'MAX' ? Math.max(...vs) : vs.reduce((a, b) => a + b, 0) / vs.length)
+    return [...buckets].sort((a, b) => a[0] - b[0]).slice(0, limit)
+      .map(([i, vs]) => ({ ts: startTs + i * interval + Math.floor(interval / 2), value: fmt(pick(vs)) }))
   }
 
   const attrRows = (dev, scope, keys) => {
@@ -358,6 +385,10 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     for (const c of sockets) c.ws.terminate()
     sockets.clear()
   }
+  const dropTimers = () => {
+    for (const t of timers) clearTimeout(t)
+    timers.clear()
+  }
   const dropHung = () => {
     for (const r of hung) r.destroy()
     hung.clear()
@@ -367,6 +398,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
   const control = async (req, res, path) => {
     if (req.method === 'GET' && path === '/__mock/health') return send(res, 200, { ok: true })
     if (req.method === 'GET' && path === '/__mock/calls') return send(res, 200, state.calls)
+    if (req.method === 'GET' && path === '/__mock/acks') return send(res, 200, state.acks)
     if (req.method === 'GET' && path === '/__mock/logins') return send(res, 200, state.logins)
     if (req.method !== 'POST') return send(res, 404, { message: 'no such control call' })
     const body = await readJson(req)
@@ -375,6 +407,8 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     if (path === '/__mock/reset') {
       closeAllSockets()
       dropHung()
+      dropTimers()
+      wifiBusy.clear()
       state = freshState()
       return send(res, 200, { ok: true })
     }
@@ -411,6 +445,17 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       return send(res, 200, { ok: true })
     }
 
+    if (path === '/__mock/wifiScan') {
+      if (!Array.isArray(body.networks)) return send(res, 400, { message: 'wifiScan needs networks' })
+      state.wifiScan = body.networks
+      return send(res, 200, { ok: true })
+    }
+    if (path === '/__mock/wifiOutcome') {
+      if (body.mode !== 'joined' && body.mode !== 'rollback') return send(res, 400, { message: 'wifiOutcome mode is joined or rollback' })
+      state.wifiOutcome = { mode: body.mode, delayMs: isNum(body.delayMs) ? body.delayMs : 5000 }
+      return send(res, 200, { ok: true })
+    }
+
     const dev = state.devices.get(body.id)
     if (!dev) return send(res, 404, { message: `no device ${body.id}` })
 
@@ -435,6 +480,13 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       }
       return send(res, 200, { ok: true })
     }
+    if (path === '/__mock/history') {
+      if (typeof body.key !== 'string') return send(res, 400, { message: 'history needs a key' })
+      if (body.points === null) delete dev.history[body.key]
+      else if (Array.isArray(body.points)) dev.history[body.key] = body.points
+      else return send(res, 400, { message: 'history needs points: [[ts, value], ...] or null' })
+      return send(res, 200, { ok: true })
+    }
     if (path === '/__mock/push') {
       applyPush(dev, body)
       return send(res, 200, { ok: true })
@@ -455,6 +507,89 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     return send(res, 404, { message: 'no such control call' })
   }
 
+  // ---- board methods that change an attribute ------------------------------
+  // Each answers the way the firmware does (docs/firmware/device-api.md) and updates the attribute the board would report.
+  const fail = (error, message) => ({ status: 200, body: message ? { ok: false, error, message } : { ok: false, error } })
+  const okBody = (body) => ({ status: 200, body: { ok: true, ...body } })
+  const attrValue = (dev, key) => dev.client[key]?.value
+
+  const PUMP_REQUIRED = ['water_set1_on', 'water_set1_off', 'water_set2_on', 'water_set2_off', 'water_set1_start_phase', 'water_set2_start_phase', 'water_auto_start']
+
+  const boardMethods = {
+    'pump.config.set': (dev, p) => {
+      const cur = attrValue(dev, 'cfg_pump')
+      if (!cur || typeof cur !== 'object') return fail('unavailable')
+      if (JSON.stringify(p).length > 511) return fail('invalid_body') // the board refuses more than 511 bytes before reading a field
+      for (const k of ['relay1_polarity', 'relay_polarity', 'relay2_polarity']) {
+        if (k in p && cur[k] !== undefined && p[k] !== cur[k]) return fail('read_only_field', k)
+      }
+      for (const k of PUMP_REQUIRED) if (!(k in p)) return fail('missing_or_invalid_field', k)
+      for (const k of ['water_set1_on', 'water_set1_off', 'water_set2_on', 'water_set2_off', 'wash_on', 'wash_off']) {
+        if (k in p && !(isNum(p[k]) && p[k] >= 5 && p[k] <= 86400)) return fail('duration_out_of_range', k)
+      }
+      const next = { ...cur, ...p }
+      applyPush(dev, { attributes: { cfg_pump: next } })
+      return okBody({ ...next, status: { settings_status: 'stored' } })
+    },
+    'alarms.rules.set': (dev, p) => {
+      const cur = attrValue(dev, 'alarm_rules')
+      const rules = Array.isArray(cur) ? [...cur] : []
+      if (typeof p.signal !== 'string' || typeof p.condition !== 'string') return fail('missing_field', 'signal')
+      let rule
+      if (p.id === undefined) {
+        rule = { ...p, id: rules.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1 }
+        rules.push(rule)
+      } else {
+        const i = rules.findIndex((r) => r.id === p.id)
+        if (i < 0) return fail('not_found')
+        rule = { ...p }
+        rules[i] = rule
+      }
+      applyPush(dev, { attributes: { alarm_rules: rules } })
+      return okBody({ rule })
+    },
+    'alarms.ack': (_dev, p) => (p.all === true || Number.isInteger(p.id) ? okBody({ acked: 1 }) : fail('missing_field', 'id')),
+    'wifi.scan': () => okBody({ networks: structuredClone(state.wifiScan) }),
+    'wifi.profiles.forget': (dev, p) => {
+      const cur = attrValue(dev, 'wifi')
+      if (!cur || typeof p.ssid !== 'string' || !p.ssid) return fail('missing_ssid')
+      if (cur.ssid === p.ssid) return fail('in_use')
+      applyPush(dev, { attributes: { wifi: { ...cur, profiles: (cur.profiles ?? []).filter((x) => x.ssid !== p.ssid) } } })
+      return okBody({})
+    },
+    'wifi.connect': (dev, p) => {
+      const cur = attrValue(dev, 'wifi')
+      if (!cur || typeof p.ssid !== 'string' || !p.ssid) return fail('missing_ssid')
+      if ('ip' in p) return { status: 403, body: { ok: false, error: 'local_only', message: 'Static IP needs the local web app' } }
+      if (wifiBusy.has(dev.id)) return { status: 409, body: { ok: false, error: 'staging_active' } }
+      // staged, then the board restarts: it is silent for a while, then reports the network it ended up on
+      const { mode, delayMs } = state.wifiOutcome
+      wifiBusy.add(dev.id)
+      const later = (ms, fn) => {
+        const t = setTimeout(() => {
+          timers.delete(t)
+          fn()
+        }, ms)
+        timers.add(t)
+      }
+      later(50, () => applyPush(dev, { active: false }))
+      later(50 + delayMs, () => {
+        wifiBusy.delete(dev.id)
+        const old = attrValue(dev, 'wifi') ?? cur
+        if (mode === 'joined') {
+          const known = (old.profiles ?? []).some((x) => x.ssid === p.ssid)
+          const profiles = [...(old.profiles ?? []), ...(known ? [] : [{ ssid: p.ssid, connected: false }])]
+            .map((x) => ({ ...x, connected: x.ssid === p.ssid }))
+          applyPush(dev, { attributes: { wifi: { ...old, ssid: p.ssid, ip: '192.168.1.77', profiles } } })
+        } else {
+          applyPush(dev, { attributes: { wifi: { ...old } } }) // the board came back on the old network
+        }
+        applyPush(dev, { active: true })
+      })
+      return okBody({ staged: true })
+    },
+  }
+
   // ---- thingsboard api ---------------------------------------------------
   const tokenPairFor = (res, user) => send(res, 200, issue(user))
 
@@ -472,7 +607,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
         state.logins.push({ username, ok: false })
         return tbError(res, 401, 'User account is locked due to security policy', 10)
       }
-      const ok = !!user && user.password === b?.password
+      const ok = !!user && passwordOf(user) === b?.password
       state.logins.push({ username, ok })
       if (!ok) return tbError(res, 401, 'Invalid username or password', 10)
       return tokenPairFor(res, user)
@@ -515,6 +650,34 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       return send(res, 200)
     }
 
+    if (m === 'POST' && path === '/api/auth/changePassword') {
+      const b = await readJson(req)
+      if (passwordOf(user) !== b?.currentPassword) return tbError(res, 400, "Current password doesn't match!", 31)
+      if (typeof b?.newPassword !== 'string' || b.newPassword.length < 6) return tbError(res, 400, 'Password must be at least 6 characters long', 45)
+      state.passwords.set(user.email, b.newPassword)
+      return tokenPairFor(res, user)
+    }
+    if (path === '/api/user/settings' && (m === 'GET' || m === 'PUT')) {
+      if (m === 'GET') return send(res, 200, state.userSettings.get(user.email) ?? {})
+      const b = await readJson(req)
+      if (!b || typeof b !== 'object' || Array.isArray(b)) return tbError(res, 400, 'Invalid request body', 31)
+      const merged = { ...(state.userSettings.get(user.email) ?? {}), ...b }
+      state.userSettings.set(user.email, merged)
+      return send(res, 200, merged)
+    }
+    const ack = /^\/api\/alarm\/([^/]+)\/ack$/.exec(path)
+    if (m === 'POST' && ack) {
+      for (const d of state.devices.values()) {
+        const a = d.alarms.find((x) => x.id === ack[1])
+        if (!a) continue
+        if (!canSee(user, d)) return tbError(res, 403, "You don't have permission to perform this operation!", 20)
+        a.acknowledged = true
+        state.acks.push({ alarmId: a.id, email: user.email })
+        return send(res, 200, alarmJson(d, a))
+      }
+      return tbError(res, 404, "Alarm with requested id wasn't found!", 31)
+    }
+
     if (m === 'GET' && path === '/api/tenant/devices') {
       if (user.authority !== 'TENANT_ADMIN') return tbError(res, 403, 'You don\'t have permission to perform this operation!', 20)
       const type = q.get('type')
@@ -554,6 +717,16 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       const endTs = Number(q.get('endTs')) || now()
       const limit = Number(q.get('limit')) || 100
       const out = {}
+      const agg = q.get('agg')
+      if (agg && agg !== 'NONE') {
+        const interval = Number(q.get('interval'))
+        if (!(interval > 0)) return tbError(res, 400, 'interval is required with agg', 31)
+        for (const k of keys ?? Object.keys(dev.history)) {
+          const rows = aggRows(dev, k, startTs, endTs, interval, agg, limit)
+          if (rows.length) out[k] = rows
+        }
+        return send(res, 200, out)
+      }
       for (const k of keys ?? Object.keys(dev.telemetry)) {
         const rows = historyRows(dev, k, startTs, endTs, limit, q.get('orderBy') === 'DESC')
         if (rows.length) out[k] = rows
@@ -572,7 +745,10 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     if (m === 'GET' && g[0].startsWith('/api/v2/alarm/')) {
       const types = q.get('typeList')?.split(',').filter(Boolean)
       const since = Number(q.get('startTime')) || 0
-      const list = dev.alarms.filter((a) => (!types || types.includes(a.type)) && a.startTs >= since)
+      const statuses = q.get('statusList')?.split(',').filter(Boolean)
+      const wanted = (a) => !statuses || statuses.some((st) => (st === 'CLEARED' ? a.cleared : st === 'ACTIVE' ? !a.cleared : st === 'ACK' ? a.acknowledged : st === 'UNACK' ? !a.acknowledged : false))
+      const list = dev.alarms.filter((a) => (!types || types.includes(a.type)) && a.startTs >= since && wanted(a))
+        .sort((a, b) => (q.get('sortOrder') === 'ASC' ? a.startTs - b.startTs : b.startTs - a.startTs))
       return send(res, 200, page(list.map((a) => alarmJson(dev, a)), q))
     }
     if (m === 'POST' && g[0].startsWith('/api/plugins/rpc/twoway/')) {
@@ -592,7 +768,8 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       }
       if (mode === 'offline') return send(res, 409, { status: 409, message: 'Device is not connected', errorCode: 31, timestamp: now() })
       if (mode === 'error') return send(res, 500, { status: 500, message: 'Internal server error', errorCode: 11, timestamp: now() })
-      const answer = typeof mode === 'object' && mode ? mode : { status: 200, body: { ok: true } }
+      const board = typeof mode === 'object' && mode ? null : boardMethods[b.method]?.(dev, b.params ?? {})
+      const answer = typeof mode === 'object' && mode ? mode : board ?? { status: 200, body: { ok: true } }
       send(res, answer.status ?? 200, answer.body)
       if ((answer.status ?? 200) === 200 && answer.body?.ok === true) {
         const effect = state.effects.get(`${dev.id}|${b.method}`)
@@ -650,6 +827,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     close() {
       closeAllSockets()
       dropHung()
+      dropTimers()
       return new Promise((resolve) => {
         wss.close()
         server.close(() => resolve())

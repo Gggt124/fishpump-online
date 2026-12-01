@@ -296,3 +296,132 @@ describe('websocket', () => {
     ws.close()
   })
 })
+
+describe('plan 3b: history, alarms, user settings, password, board settings', () => {
+  const rpc = async (token, method, params = {}) =>
+    (await call('/api/plugins/rpc/twoway/pond-a', { method: 'POST', jwt: token, body: { method, params, timeout: 5000 } })).json()
+  const attrs = async (token, scope = 'CLIENT_SCOPE') =>
+    Object.fromEntries((await (await call(`/api/plugins/telemetry/DEVICE/pond-a/values/attributes/${scope}`, { jwt: token })).json()).map((r) => [r.key, r.value]))
+  const eventually = async (check) => {
+    for (let i = 0; i < 100; i++) {
+      if (await check()) return
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    assert.fail('timed out waiting')
+  }
+
+  it('aggregated timeseries: AVG/MIN/MAX per bucket, stamped mid-bucket, empty buckets left out', async () => {
+    const token = await ownerToken()
+    const start = 1_000_000_000_000
+    const hour = 3_600_000
+    await ctl('history', {
+      id: 'pond-a', key: 'water_ph',
+      points: [[start + 10, 7], [start + 20, 9], [start + 2 * hour + 5, 8]], // bucket 0 has two points, bucket 1 none, bucket 2 one
+    })
+    const get = async (agg) =>
+      (await (await call(`/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=water_ph&startTs=${start}&endTs=${start + 3 * hour}&interval=${hour}&intervalType=MILLISECONDS&agg=${agg}&limit=1000`, { jwt: token })).json()).water_ph
+    assert.deepEqual(await get('AVG'), [{ ts: start + hour / 2, value: '8' }, { ts: start + 2 * hour + hour / 2, value: '8' }])
+    assert.equal((await get('MIN'))[0].value, '7')
+    assert.equal((await get('MAX'))[0].value, '9')
+    await ctl('history', { id: 'pond-a', key: 'water_ph', points: null })
+    const none = await (await call(`/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=water_ph&startTs=${start}&endTs=${start + hour}&interval=${hour}&agg=AVG`, { jwt: token })).json()
+    assert.deepEqual(none, {})
+  })
+
+  it('v2 alarm list filters by statusList and the ack endpoint sets acknowledged', async () => {
+    const token = await ownerToken()
+    const now = Date.now()
+    await ctl('device', {
+      id: 'pond-a',
+      alarms: [
+        { id: 'a1', type: 'rule_1', severity: 'MAJOR', startTs: now - 2000 },
+        { id: 'a2', type: 'rule_2', severity: 'MAJOR', startTs: now - 1000, cleared: true, clearTs: now - 500 },
+      ],
+    })
+    const cleared = await (await call(`/api/v2/alarm/DEVICE/pond-a?statusList=CLEARED&startTime=${now - 5000}&pageSize=50&page=0`, { jwt: token })).json()
+    assert.deepEqual(cleared.data.map((a) => a.id.id), ['a2'])
+    assert.equal(cleared.data[0].clearTs, now - 500)
+    const res = await call('/api/alarm/a1/ack', { method: 'POST', jwt: token })
+    assert.equal(res.status, 200)
+    const active = await (await call('/api/alarm/DEVICE/pond-a?searchStatus=ACTIVE&pageSize=50&page=0', { jwt: token })).json()
+    assert.equal(active.data[0].acknowledged, true)
+    assert.deepEqual(await (await call('/__mock/acks')).json(), [{ alarmId: 'a1', email: 'owner@e2e.test' }])
+    assert.equal((await call('/api/alarm/nope/ack', { method: 'POST', jwt: token })).status, 404)
+  })
+
+  it('user settings are kept per user and a PUT merges into them', async () => {
+    const owner = await ownerToken()
+    const { token: cust } = await (await login('customer@e2e.test', 'e2e-customer-pass')).json()
+    assert.deepEqual(await (await call('/api/user/settings', { jwt: owner })).json(), {})
+    await call('/api/user/settings', { method: 'PUT', jwt: owner, body: { fishpump: { theme: 'dark' } } })
+    await call('/api/user/settings', { method: 'PUT', jwt: owner, body: { other: 1 } })
+    assert.deepEqual(await (await call('/api/user/settings', { jwt: owner })).json(), { fishpump: { theme: 'dark' }, other: 1 })
+    assert.deepEqual(await (await call('/api/user/settings', { jwt: cust })).json(), {})
+  })
+
+  it('changePassword: a wrong current password is 400, the right one gives new tokens and the old password stops working until reset', async () => {
+    const token = await ownerToken()
+    const bad = await call('/api/auth/changePassword', { method: 'POST', jwt: token, body: { currentPassword: 'wrong', newPassword: 'brand-new-test-pw' } })
+    assert.equal(bad.status, 400)
+    assert.equal((await bad.json()).message, "Current password doesn't match!")
+    const ok = await call('/api/auth/changePassword', { method: 'POST', jwt: token, body: { currentPassword: 'e2e-owner-pass', newPassword: 'brand-new-test-pw' } })
+    assert.equal(ok.status, 200)
+    const pair = await ok.json()
+    assert.ok(pair.token && pair.refreshToken)
+    assert.equal((await login('owner@e2e.test', 'e2e-owner-pass')).status, 401)
+    assert.equal((await login('owner@e2e.test', 'brand-new-test-pw')).status, 200)
+    await ctl('reset')
+    assert.equal((await login()).status, 200)
+  })
+
+  it('pump.config.set merges into cfg_pump, keeps the polarity and refuses a different one or an oversized request', async () => {
+    const token = await ownerToken()
+    const cfg = { water_set1_on: 1800, water_set1_off: 1800, water_set2_on: 600, water_set2_off: 3000, water_set1_start_phase: 'on', water_set2_start_phase: 'off', water_auto_start: true, relay1_polarity: 'active_low', gpio: 16 }
+    await ctl('device', { id: 'pond-a', attributes: { cfg_pump: cfg } })
+    const { gpio, ...writable } = cfg
+    const r = await rpc(token, 'pump.config.set', { ...writable, water_set1_on: 900 })
+    assert.equal(r.ok, true)
+    assert.equal(r.water_set1_on, 900)
+    assert.equal((await attrs(token)).cfg_pump.water_set1_on, 900)
+    assert.equal((await attrs(token)).cfg_pump.gpio, gpio)
+    assert.equal((await rpc(token, 'pump.config.set', { ...writable, relay1_polarity: 'active_high' })).error, 'read_only_field')
+    assert.equal((await rpc(token, 'pump.config.set', { ...cfg, pad: 'x'.repeat(600) })).error, 'invalid_body')
+    assert.equal((await rpc(token, 'pump.config.set', { ...writable, water_set1_on: 1 })).error, 'duration_out_of_range')
+  })
+
+  it('alarms.rules.set gives a new rule an id and replaces a rule that has one', async () => {
+    const token = await ownerToken()
+    const made = await rpc(token, 'alarms.rules.set', { name: 'x', signal: 'water_ph', condition: 'outside', lo: 7, hi: 8 })
+    assert.equal(made.ok, true)
+    assert.equal(made.rule.id, 3) // the two default rules are 1 and 2
+    const again = await rpc(token, 'alarms.rules.set', { id: 1, name: 'y', signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8 })
+    assert.equal(again.rule.id, 1)
+    const rules = (await attrs(token)).alarm_rules
+    assert.equal(rules.length, 3)
+    assert.equal(rules.find((r) => r.id === 1).lo, 6.5)
+    assert.equal((await rpc(token, 'alarms.rules.set', { id: 99, signal: 's', condition: 'outside' })).error, 'not_found')
+    assert.equal((await rpc(token, 'alarms.ack', { id: 3 })).ok, true)
+  })
+
+  it('wifi: scan lists networks, forget refuses the one in use, connect is staged then the board restarts onto the new network or rolls back', async () => {
+    const token = await ownerToken()
+    await ctl('device', { id: 'pond-a', attributes: { wifi: { ssid: 'Home', ip: '192.168.1.20', auto: true, profiles: [{ ssid: 'Home', connected: true }, { ssid: 'Old', connected: false }] } } })
+    assert.equal((await rpc(token, 'wifi.scan')).networks.length, 2)
+    assert.equal((await rpc(token, 'wifi.profiles.forget', { ssid: 'Home' })).error, 'in_use')
+    assert.equal((await rpc(token, 'wifi.profiles.forget', { ssid: 'Old' })).ok, true)
+    assert.deepEqual((await attrs(token)).wifi.profiles.map((p) => p.ssid), ['Home'])
+
+    await ctl('wifiOutcome', { mode: 'joined', delayMs: 400 })
+    const r = await rpc(token, 'wifi.connect', { ssid: 'Koi-Shed-2G', password: 'test-wifi-pass' })
+    assert.deepEqual(r, { ok: true, staged: true })
+    await eventually(async () => (await attrs(token, 'SERVER_SCOPE')).active === false)
+    await eventually(async () => (await attrs(token)).wifi.ssid === 'Koi-Shed-2G')
+    await eventually(async () => (await attrs(token, 'SERVER_SCOPE')).active === true)
+
+    await ctl('wifiOutcome', { mode: 'rollback', delayMs: 400 })
+    await rpc(token, 'wifi.connect', { ssid: 'Neighbour-Net', password: 'test-wifi-pass' })
+    await eventually(async () => (await attrs(token, 'SERVER_SCOPE')).active === false)
+    await eventually(async () => (await attrs(token, 'SERVER_SCOPE')).active === true)
+    assert.equal((await attrs(token)).wifi.ssid, 'Koi-Shed-2G')
+  })
+})

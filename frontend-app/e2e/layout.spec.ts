@@ -1,17 +1,35 @@
 // A real phone at 360 px with a board that has no sensors and no meters (bench 2026-11-30):
 // nothing sticks out of a card, the page never scrolls sideways, and phrases are not broken in the middle.
 import { expect, test, type Page } from '@playwright/test'
-import { accounts, BARE_BOARD, loginButton, mock, resetMock, signInAny, watchErrors } from './helpers'
+import { accounts, BARE_BOARD, HOUR_MS, loginButton, meterHistory, mock, resetMock, seedBoard, series, setHistory, signInAny, watchErrors } from './helpers'
 
 const A = 'pond-a'
 
 
-const ROUTES = [`/pond/${A}`, `/pond/${A}/pump`, `/pond/${A}/cooling`]
+// plan 3b screens: each one needs the device state seeded in beforeEach, so it shows its real content and not a load error
+const ROUTES = [
+  `/pond/${A}`, `/pond/${A}/pump`, `/pond/${A}/cooling`,
+  '/graph', '/graph/power', '/alerts', '/alerts/al-lay',
+  '/settings', '/settings/pump', '/settings/safe', '/settings/guard', '/settings/wifi', '/settings/display',
+]
 
 let errors: string[]
 test.beforeEach(async ({ page, request }) => {
   await resetMock(request)
-  await mock(request, 'device', { id: A, telemetry: BARE_BOARD })
+  const now = Date.now()
+  await mock(request, 'device', {
+    id: A,
+    telemetry: BARE_BOARD,
+    alarms: [
+      { id: 'al-lay', type: 'rule_2', severity: 'MAJOR', startTs: now - HOUR_MS, details: { name: 'น้ำร้อน', rule_id: 2, signal: 'pt100_temp_c', value: 29.3 } },
+      { id: 'al-old', type: 'rule_1', severity: 'MAJOR', startTs: now - 3 * HOUR_MS, cleared: true, clearTs: now - 2 * HOUR_MS, details: { name: 'pH ผิดช่วง', rule_id: 1, signal: 'water_ph', value: 6.5 } },
+    ],
+  })
+  await seedBoard(request)
+  await setHistory(request, 'pt100_temp_c', series(now - 24 * HOUR_MS, now, 15 * 60_000, (ts) => (ts > now - 10 * HOUR_MS && ts < now - 8 * HOUR_MS ? 30.2 : 26.4)))
+  await setHistory(request, 'water_ph', series(now - 24 * HOUR_MS, now, 15 * 60_000, () => 7.6))
+  await setHistory(request, 'pump_energy_wh', meterHistory(48, 100, now))
+  await setHistory(request, 'chiller_energy_wh', meterHistory(48, 50, now))
   await page.setViewportSize({ width: 360, height: 800 })
   errors = watchErrors(page)
 })
@@ -21,7 +39,7 @@ test.afterEach(() => {
 
 async function open(page: Page, route: string, fontSize: string | null) {
   await page.goto(route)
-  await expect(page.locator('main.body .card, main.body .tile').first()).toBeVisible()
+  await expect(page.locator('main.body .card, main.body .tile, main.body .list').first()).toBeVisible()
   await expect(page.getByText('กำลังโหลด…')).toHaveCount(0)
   if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f }, fontSize)
   await page.evaluate(() => document.fonts.ready)
@@ -36,7 +54,7 @@ async function expectNoSideScroll(page: Page) {
 async function expectInsideCards(page: Page) {
   const outside = await page.evaluate(() => {
     const bad: string[] = []
-    for (const card of document.querySelectorAll<HTMLElement>('.card, .tile')) {
+    for (const card of document.querySelectorAll<HTMLElement>('.card, .tile, .row')) {
       const c = card.getBoundingClientRect()
       for (const el of card.querySelectorAll<HTMLElement>('*')) {
         if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue
@@ -124,8 +142,8 @@ test('L5 at 200% the tab labels stay on one line and the last section can be scr
     for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.pill + 4 + l.lh * 1.5)
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     const m = await page.evaluate(() => {
-      const secs = document.querySelectorAll('main.body > section')
-      return { last: secs[secs.length - 1].getBoundingClientRect().bottom, bar: document.querySelector('nav.tabs')!.getBoundingClientRect().top }
+      const last = document.querySelector('main.body')!.lastElementChild!
+      return { last: last.getBoundingClientRect().bottom, bar: document.querySelector('nav.tabs')!.getBoundingClientRect().top }
     })
     expect(m.last, `last section bottom vs tab bar top on ${route}`).toBeLessThanOrEqual(m.bar + 1)
   }
