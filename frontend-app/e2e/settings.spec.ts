@@ -1,6 +1,6 @@
 // Settings (plan 3b): pump timers, safe ranges, the guard, Wi-Fi, display and the password, against the mock board.
 import { expect, test, type Page } from '@playwright/test'
-import { accounts, callsOf, mock, mockGet, resetMock, seedBoard, signIn, signInAny, watchErrors } from './helpers'
+import { accounts, callsOf, mock, mockGet, openLogin, resetMock, seedBoard, signIn, signInAny, submitLogin, watchErrors } from './helpers'
 
 const A = 'pond-a'
 const SAVED = 'บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'
@@ -187,6 +187,7 @@ test('S3c a saved network can be forgotten, the one in use cannot', async ({ pag
 })
 
 test('S4 theme and text size come from the account: they survive a reload and a sign-in on another phone', async ({ page, browser }) => {
+  test.setTimeout(60_000)
   await signIn(page, accounts.customer)
   await page.goto('/settings/display')
   await page.getByRole('radio', { name: 'มืด' }).click()
@@ -220,6 +221,7 @@ test('S4 theme and text size come from the account: they survive a reload and a 
 })
 
 test('S5 changing the password: a wrong current one is refused, then a test password is set and works for the next sign-in', async ({ page, request }) => {
+  test.setTimeout(60_000)
   const NEW_TEST_PASSWORD = 'e2e-new-test-pass-9'
   await signIn(page, accounts.customer)
   await page.goto('/settings')
@@ -245,4 +247,13 @@ test('S5 changing the password: a wrong current one is refused, then a test pass
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
   await signIn(page, { email: accounts.customer.email, password: NEW_TEST_PASSWORD })
   expect(await mockGet<Array<{ username: string; ok: boolean }>>(request, 'logins')).toContainEqual({ username: accounts.customer.email, ok: true })
+  // the old password no longer works
+  await page.getByRole('link', { name: 'ตั้งค่า', exact: true }).click()
+  await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
+  await openLogin(page)
+  await submitLogin(page, accounts.customer.email, accounts.customer.password)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page).not.toHaveURL(/\/pond\/pond-/)
+  const logins = await mockGet<Array<{ username: string; ok: boolean }>>(request, 'logins')
+  expect(logins.at(-1)).toEqual({ username: accounts.customer.email, ok: false })
 })

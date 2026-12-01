@@ -478,6 +478,28 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
   await page.getByRole('button', { name: 'รับทราบ' }).click()
   await expect(page.getByText('รับทราบแล้ว')).toBeVisible()
 
+  // the screens that send nothing: graphs, the guard, display choices and the password
+  await page.goto('/graph')
+  await expect(page.getByRole('heading', { name: 'อุณหภูมิน้ำ' })).toBeVisible()
+  await page.goto('/graph/power')
+  await expect(page.getByText('ยังไม่มีข้อมูลไฟฟ้าช่วงนี้', { exact: false })).toBeVisible()
+  await page.goto('/settings/guard')
+  await expect(page.getByText('ค่าที่ตั้งไว้')).toBeVisible()
+  await page.goto('/settings/display')
+  await page.getByRole('radio', { name: 'มืด' }).click()
+  await page.getByRole('radio', { name: 'ใหญ่', exact: true }).click()
+  await page.getByRole('switch', { name: 'ให้ภาพขยับ' }).click()
+  await page.getByRole('switch', { name: 'สั่นเมื่อกดปุ่มสำคัญ' }).click()
+  await expect(page.getByRole('radio', { name: 'ใหญ่', exact: true })).toHaveAttribute('aria-checked', 'true')
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'เปลี่ยนรหัสผ่าน' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('รหัสผ่านตอนนี้').fill(accounts.customer.password)
+  await sheet.getByLabel('รหัสผ่านใหม่', { exact: true }).fill('bench-b10-test-pw')
+  await sheet.getByLabel('รหัสผ่านใหม่อีกครั้ง').fill('bench-b10-test-pw')
+  await sheet.getByRole('button', { name: 'เปลี่ยนรหัสผ่าน' }).click()
+  await expect(page.getByText('เปลี่ยนรหัสผ่านแล้ว')).toBeVisible()
+
   const calls = await callsOf(request)
   const methods = calls.map((c) => c.method)
   for (const m of ['pump.config.set', 'alarms.rules.set', 'alarms.ack', 'wifi.scan', 'wifi.connect', 'wifi.profiles.forget']) {

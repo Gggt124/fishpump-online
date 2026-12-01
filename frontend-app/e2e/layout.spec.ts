@@ -7,10 +7,21 @@ const A = 'pond-a'
 
 
 // plan 3b screens: each one needs the device state seeded in beforeEach, so it shows its real content and not a load error
-const ROUTES = [
-  `/pond/${A}`, `/pond/${A}/pump`, `/pond/${A}/cooling`,
-  '/graph', '/graph/power', '/alerts', '/alerts/al-lay',
-  '/settings', '/settings/pump', '/settings/safe', '/settings/guard', '/settings/wifi', '/settings/display',
+// `shows` is text only that screen has with the seeded board: a route that fell back to an error card fails on it
+const ROUTES: Array<{ route: string; shows: string }> = [
+  { route: `/pond/${A}`, shows: 'อุณหภูมิน้ำ' },
+  { route: `/pond/${A}/pump`, shows: 'รอบตอนนี้' },
+  { route: `/pond/${A}/cooling`, shows: 'ความเย็น' },
+  { route: '/graph', shows: 'ช่วงที่ออกนอกช่วงปกติ' },
+  { route: '/graph/power', shows: 'ค่าไฟประมาณ' },
+  { route: '/alerts', shows: 'ต้องจัดการ' },
+  { route: '/alerts/al-lay', shows: 'ค่าที่บอร์ดเห็น 29.3°' },
+  { route: '/settings', shows: 'ช่างประจำบ่อ' },
+  { route: '/settings/pump', shows: 'ชุดเวลา 1' },
+  { route: '/settings/safe', shows: 'ค่าออกนอกช่วงปลอดภัย' },
+  { route: '/settings/guard', shows: 'ค่าที่ตั้งไว้' },
+  { route: '/settings/wifi', shows: 'Wi‑Fi ที่บันทึกไว้' },
+  { route: '/settings/display', shows: 'ขนาดตัวอักษร' },
 ]
 
 let errors: string[]
@@ -37,8 +48,13 @@ test.afterEach(() => {
   expect(errors, 'uncaught page errors').toEqual([])
 })
 
-async function open(page: Page, route: string, fontSize: string | null) {
+async function open(page: Page, route: string, fontSize: string | null, shows?: string) {
   await page.goto(route)
+  if (shows) {
+    await expect(page.getByText(shows).first(), `${route} shows its own content`).toBeVisible()
+    await expect(page.getByText('ไม่สำเร็จ'), `${route} shows no load error`).toHaveCount(0)
+    await expect(page.getByText('ยังไม่ได้ค่าจากบอร์ด'), `${route} has every board value`).toHaveCount(0)
+  }
   await expect(page.locator('main.body .card, main.body .tile, main.body .list').first()).toBeVisible()
   await expect(page.getByText('กำลังโหลด…')).toHaveCount(0)
   if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f }, fontSize)
@@ -85,9 +101,10 @@ async function expectOneLine(page: Page, selector: string, text: string) {
 
 for (const [name, fontSize] of [['default text', null], ['text at 200%', '200%']] as const) {
   test(`L1 ${name}: no sideways scroll and nothing sticks out of a card, on every page`, async ({ page }) => {
+    test.setTimeout(120_000)
     await signInAny(page, accounts.customer)
-    for (const route of ROUTES) {
-      await open(page, route, fontSize)
+    for (const { route, shows } of ROUTES) {
+      await open(page, route, fontSize, shows)
       await expectNoSideScroll(page)
       await expectInsideCards(page)
     }
@@ -132,9 +149,10 @@ test('L4 the power card head is one row at default text: icon, title and value s
 })
 
 test('L5 at 200% the tab labels stay on one line and the last section can be scrolled above the tab bar', async ({ page }) => {
+  test.setTimeout(120_000)
   await signInAny(page, accounts.customer)
-  for (const route of ROUTES) {
-    await open(page, route, '200%')
+  for (const { route, shows } of ROUTES) {
+    await open(page, route, '200%', shows)
     const labels = await page.locator('.tab').evaluateAll((els) => els.map((e) => {
       const cs = getComputedStyle(e)
       return { text: e.textContent, h: e.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight), pill: e.querySelector('.pill')!.getBoundingClientRect().height }
