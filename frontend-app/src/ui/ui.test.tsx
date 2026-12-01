@@ -5,6 +5,7 @@ import type { GaugeView } from '@/domain/pond'
 import { phrase } from '@/test/phrase'
 import { setReducedMotion } from '@/test/setup'
 import { BottomNav } from './BottomNav'
+import { BarChart } from './BarChart'
 import { Button } from './Button'
 import { Gauge } from './Gauge'
 import { MiniChart } from './MiniChart'
@@ -245,4 +246,29 @@ test('a gauge card carries the class that aligns its arc with its neighbour', ()
 test('the power card is a container the rows can query', () => {
   const { container } = render(<PowerCard pumpW={1} chillerW={1} stale={false} />)
   expect(container.querySelector('section')).toHaveClass('pwrc')
+})
+
+test('BarChart skips null bars and names its range', () => {
+  const bars = [
+    { ts: 0, pumpWh: 100, chillerWh: 500 },
+    { ts: 3_600_000, pumpWh: null, chillerWh: null },
+    { ts: 7_200_000, pumpWh: 200, chillerWh: null },
+  ]
+  const { container } = render(<BarChart bars={bars} label="กราฟแท่งไฟที่ใช้" />)
+  expect(screen.getByRole('img', { name: 'กราฟแท่งไฟที่ใช้ ต่ำสุด 0.2 ถึงสูงสุด 0.6 kWh ต่อแท่ง' })).toBeInTheDocument()
+  expect(container.querySelectorAll('[data-bar="chiller"]')).toHaveLength(1)
+  expect(container.querySelectorAll('[data-bar="pump"]')).toHaveLength(2)
+})
+
+test('BarChart with nothing to draw says there is no data', () => {
+  const { container } = render(<BarChart bars={[{ ts: 0, pumpWh: null, chillerWh: null }]} label="กราฟแท่งไฟที่ใช้" />)
+  expect(screen.getByRole('img', { name: 'กราฟแท่งไฟที่ใช้ ยังไม่มีข้อมูล' })).toBeInTheDocument()
+  expect(container.querySelectorAll('rect')).toHaveLength(0)
+})
+
+test('MiniChart takes a height and labels for the ends of the normal band', () => {
+  const { container } = render(<MiniChart points={[{ ts: 0, value: 7.6 }, { ts: 60_000, value: 7.7 }]} range={[7, 8.2]} gapMs={120_000} start={0} end={60_000} label="กราฟ" unit="" height={100} bandLabels={['7.0', '8.2']} />)
+  expect(container.querySelector('svg')).toHaveAttribute('viewBox', '0 -6 326 112')
+  expect(screen.getByText('7.0')).toBeInTheDocument()
+  expect(screen.getByText('8.2')).toBeInTheDocument()
 })

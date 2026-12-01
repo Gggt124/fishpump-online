@@ -105,13 +105,18 @@ test('choosing a pond in the switch opens it and remembers it', async () => {
 })
 
 test.each([
-  ['/graph', 'กราฟ'],
   ['/alerts', 'แจ้งเตือน'],
   ['/settings', 'ตั้งค่า'],
 ])('%s shows the not-yet page', async (path, tab) => {
   renderApp(createFakeTb({ snapshots: { d1: healthy() } }), path)
   expect(await screen.findByText('ส่วนนี้ยังไม่เปิดใช้ในรุ่นนี้')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page')
+})
+
+test('/graph opens the graph screen with its tab current', async () => {
+  renderApp(createFakeTb({ snapshots: { d1: healthy() } }), '/graph')
+  expect(await screen.findByRole('tab', { name: 'คุณภาพน้ำ', selected: true })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'กราฟ' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('sign out clears tokens and returns to login', async () => {

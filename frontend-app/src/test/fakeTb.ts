@@ -2,7 +2,7 @@
 // the board answers, then read rpcCalls to see what the app sent.
 import { canSendDirect } from '@/domain/permissions'
 import { LoginError, type LoginErrorKind } from '@/tb/auth'
-import type { Bucket, DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TbClient, TsValue } from '@/tb/client'
+import type { Agg, Bucket, DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TbClient, TsValue } from '@/tb/client'
 import { emptySnapshot } from '@/tb/live'
 import type { TbUser } from '@/tb/types'
 
@@ -31,6 +31,15 @@ export interface RpcCall {
   params: object | undefined
 }
 
+export interface AggCall {
+  deviceId: string
+  keys: string[]
+  startTs: number
+  endTs: number
+  intervalMs: number
+  agg: Agg
+}
+
 export interface FakeTb extends TbClient {
   rpcCalls: RpcCall[]
   user: TbUser | null
@@ -39,8 +48,11 @@ export interface FakeTb extends TbClient {
   snapshots: Record<string, DeviceSnapshot>
   histories: Record<string, Record<string, TsValue[]>>
   alarmCounts: Record<string, number>
-  /** aggregated history per device and key; aggHistory returns the buckets that start inside the range */
-  buckets: Record<string, Record<string, Bucket[]>>
+  /** aggregated history per device and key; aggHistory returns the buckets that start inside the range.
+   *  A plain list answers every aggregate; `{ AVG, MIN, MAX }` gives each its own. */
+  buckets: Record<string, Record<string, Bucket[] | Partial<Record<Agg, Bucket[]>>>>
+  /** every aggHistory request, in order */
+  aggCalls: AggCall[]
   clearedAlarmList: Record<string, TbAlarm[]>
   /** alarm ids the app acknowledged */
   acked: string[]
@@ -92,6 +104,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     histories: init.histories ?? {},
     alarmCounts: {},
     buckets: {},
+    aggCalls: [],
     clearedAlarmList: {},
     acked: [],
     settings: {},
@@ -152,9 +165,14 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       const h = fake.histories[deviceId] ?? {}
       return Object.fromEntries(keys.map((k) => [k, (h[k] ?? []).filter((p) => p.ts >= startTs && p.ts <= endTs)]))
     },
-    async aggHistory(deviceId, keys, startTs, endTs) {
+    async aggHistory(deviceId, keys, startTs, endTs, intervalMs, agg) {
+      fake.aggCalls.push({ deviceId, keys, startTs, endTs, intervalMs, agg })
       const b = fake.buckets[deviceId] ?? {}
-      return Object.fromEntries(keys.map((k) => [k, (b[k] ?? []).filter((p) => p.ts >= startTs && p.ts < endTs)]))
+      const of = (k: string): Bucket[] => {
+        const v = b[k]
+        return (Array.isArray(v) ? v : v?.[agg]) ?? []
+      }
+      return Object.fromEntries(keys.map((k) => [k, of(k).filter((p) => p.ts >= startTs && p.ts < endTs)]))
     },
     async clearedAlarms(deviceId, sinceTs) {
       return (fake.clearedAlarmList[deviceId] ?? []).filter((a) => a.startTs >= sinceTs)

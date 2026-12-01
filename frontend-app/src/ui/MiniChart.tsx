@@ -3,7 +3,6 @@
 import type { TsValue } from '@/tb/live'
 
 const W = 326
-const H = 120
 
 interface Props {
   points: TsValue[]
@@ -14,9 +13,14 @@ interface Props {
   end: number
   label: string
   unit: string
+  /** drawing height; the viewBox keeps the width, so a taller chart is a taller picture */
+  height?: number
+  /** text for the lower and upper edge of the green band, instead of the range with its unit */
+  bandLabels?: [string, string]
 }
 
-export function MiniChart({ points, range, gapMs, start, end, label, unit }: Props) {
+export function MiniChart({ points, range, gapMs, start, end, label, unit, height = 120, bandLabels }: Props) {
+  const H = height
   const pts = points.filter((p): p is { ts: number; value: number } => typeof p.value === 'number' && Number.isFinite(p.value))
   const values = pts.map((p) => p.value)
   const span = range[1] - range[0] || 1
@@ -44,10 +48,10 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit }: Pro
   const line = { fill: 'none', stroke: 'var(--p-pump-i)', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
   return (
-    <svg className="chart" viewBox={`0 -6 ${W} 132`} role="img" aria-label={label}>
+    <svg className="chart" viewBox={`0 -6 ${W} ${H + 12}`} role="img" aria-label={label}>
       <rect x="0" y={y(range[1])} width={W} height={y(range[0]) - y(range[1])} rx="10" style={{ fill: 'var(--ok-bg)' }} />
-      <text x="6" y={y(range[1]) - 6} style={{ fill: 'var(--ok)', fontSize: '.8125rem', fontWeight: 600 }}>{fmt(range[1])}{unit}</text>
-      <text x="6" y={y(range[0]) + 17} style={{ fill: 'var(--ok)', fontSize: '.8125rem', fontWeight: 600 }}>{fmt(range[0])}{unit}</text>
+      <text x="6" y={y(range[1]) - 6} style={{ fill: 'var(--ok)', fontSize: '.8125rem', fontWeight: 600 }}>{bandLabels ? bandLabels[1] : `${fmt(range[1])}${unit}`}</text>
+      <text x="6" y={y(range[0]) + 17} style={{ fill: 'var(--ok)', fontSize: '.8125rem', fontWeight: 600 }}>{bandLabels ? bandLabels[0] : `${fmt(range[0])}${unit}`}</text>
       {segments.map((seg, i) =>
         seg.length > 1 ? (
           <polyline key={i} data-line="" points={seg.map((p) => `${x(p.ts).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')} style={line} />

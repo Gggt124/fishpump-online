@@ -182,6 +182,9 @@ export function TempChartCard({ deviceId, view, now }: { deviceId: string; view:
               : view.lastTs !== null ? `ข้อมูลหยุดเมื่อ ${clockText(view.lastTs)}` : ''}
           </span>
         </div>
+        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 48, fontWeight: 600, color: 'var(--brand)' }}>
+          ดูกราฟทั้งหมด<Icon name="chevr" size={20} />
+        </span>
       </Link>
     </section>
   )

@@ -34,6 +34,7 @@ HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasEl
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  sessionStorage.clear()
   reduced = false
   resetJobs()
 })

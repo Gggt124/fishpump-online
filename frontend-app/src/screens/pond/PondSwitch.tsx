@@ -23,7 +23,18 @@ function summary(p: PondItem): string {
   return parts.join(' · ')
 }
 
-export function PondSwitch({ open, onClose, ponds, current }: { open: boolean; onClose: () => void; ponds: PondItem[]; current: string }) {
+interface SwitchProps {
+  open: boolean
+  onClose: () => void
+  ponds: PondItem[]
+  current: string
+  /** where a row goes; the pond page by default. Another screen stays where it is. */
+  to?: (id: string) => string
+  /** called instead of remembering the pond here, when the screen keeps its own choice */
+  onPick?: (id: string) => void
+}
+
+export function PondSwitch({ open, onClose, ponds, current, to, onPick }: SwitchProps) {
   return (
     <Sheet open={open} onClose={onClose} labelledBy="sw-t">
       <div className="shh" style={{ display: 'flex', alignItems: 'center' }}>
@@ -39,11 +50,12 @@ export function PondSwitch({ open, onClose, ponds, current }: { open: boolean; o
             <Link
               key={p.id}
               className="row"
-              to={`/pond/${p.id}`}
+              to={to ? to(p.id) : `/pond/${p.id}`}
               aria-current={here ? 'true' : undefined}
               style={{ color: 'inherit', textDecoration: 'none' }}
               onClick={() => {
-                rememberPond(p.id)
+                if (onPick) onPick(p.id)
+                else rememberPond(p.id)
                 onClose()
               }}
             >

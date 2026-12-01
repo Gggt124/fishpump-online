@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes } from 'react-router'
 import { LoginScreen } from '@/screens/login/LoginScreen'
 import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
+import { GraphScreen } from '@/screens/graph/GraphScreen'
 import { NotYet } from '@/screens/NotYet'
 import { PondIndex } from '@/screens/pond/PondIndex'
 import { PondScreen } from '@/screens/pond/PondScreen'
@@ -79,7 +80,8 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
         <Route path="/pond/:deviceId/pump" element={<PumpScreen />} />
         <Route path="/pond/:deviceId/cooling" element={<CoolingScreen />} />
         <Route path="/pond/:deviceId/working/:job" element={<WorkingScreen />} />
-        <Route path="/graph" element={<NotYet tab="graph" title="กราฟ" />} />
+        <Route path="/graph" element={<GraphScreen kind="water" />} />
+        <Route path="/graph/power" element={<GraphScreen kind="power" />} />
         <Route path="/alerts" element={<NotYet tab="alerts" title="แจ้งเตือน" />} />
         <Route path="/settings" element={<NotYet tab="settings" title="ตั้งค่า" />} />
       </Route>
