@@ -64,6 +64,36 @@ test('the cached display applies before ThingsBoard answers, then ThingsBoard wi
   expect(cached()).toMatchObject({ theme: 'light', textSize: 'large' })
 })
 
+test("another user's cached display is not kept when this user has none saved", async () => {
+  localStorage.setItem('fp.display', JSON.stringify({ ...DEFAULT_DISPLAY, theme: 'dark', textSize: 'xlarge' }))
+  const tb = signedIn({})
+  renderApp(tb, '/settings')
+  await waitFor(() => expect(shown()).toHaveAttribute('data-theme', 'light'))
+  await waitFor(() => expect(document.documentElement.style.fontSize).toBe('100%'))
+  expect(cached()).toEqual(DEFAULT_DISPLAY)
+})
+
+test('signing out clears the cached display', async () => {
+  const tb = signedIn({ fishpump: { ...DEFAULT_DISPLAY, theme: 'dark' } })
+  renderApp(tb, '/settings')
+  await waitFor(() => expect(shown()).toHaveAttribute('data-theme', 'dark'))
+  expect(cached()).not.toBeNull()
+  act(() => tb.loseSession())
+  await waitFor(() => expect(localStorage.getItem('fp.display')).toBeNull())
+})
+
+test('two saves in the same tick both stick', async () => {
+  const tb = signedIn()
+  const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await act(async () => {
+    void result.current.save({ theme: 'dark' })
+    void result.current.save({ textSize: 'large' })
+  })
+  expect(result.current.display).toMatchObject({ theme: 'dark', textSize: 'large' })
+  expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { ...DEFAULT_DISPLAY, theme: 'dark', textSize: 'large' } })
+  expect(cached()).toMatchObject({ theme: 'dark', textSize: 'large' })
+})
+
 test('a theme given to App beats the saved one', async () => {
   renderApp(signedIn({ fishpump: { ...DEFAULT_DISPLAY, theme: 'dark' } }), '/settings', { theme: 'light' })
   await waitFor(() => expect(shown()).toBeInTheDocument())

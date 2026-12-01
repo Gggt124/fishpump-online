@@ -280,8 +280,15 @@ describe('vibration', () => {
   test('the unlock button buzzes, and not when the user turned vibration off', async () => {
     const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) } })
     tb.settings = { fishpump: { vibrate: false } }
+    let settled!: Promise<unknown>
+    const ask = tb.userSettings
+    tb.userSettings = () => (settled = ask())
     renderApp(tb, '/pond/d1')
-    await userEvent.click(await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
+    const unlock = await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })
+    await waitFor(() => expect(settled).toBeDefined())
+    await settled
+    await act(async () => {})
+    await userEvent.click(unlock)
     expect(vibrate).not.toHaveBeenCalled()
   })
 

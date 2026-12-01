@@ -22,6 +22,15 @@ function readCache(): Display {
   }
 }
 
+/** Called when the session ends, so the next person on this phone starts from their own settings. */
+export function clearDisplayCache() {
+  try {
+    localStorage.removeItem(CACHE_KEY)
+  } catch {
+    // nothing stored we could reach
+  }
+}
+
 function writeCache(d: Display) {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(d))
@@ -35,13 +44,16 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   const tb = useTb()
   const [display, setDisplay] = useState<Display>(readCache)
   const changed = useRef(false)
+  const latest = useRef(display)
 
   useEffect(() => {
     let live = true
     tb.userSettings().then(
       (s) => {
-        if (!live || changed.current || !s || !('fishpump' in s)) return
-        const d = parseDisplay(s.fishpump)
+        if (!live || changed.current) return
+        // no saved settings (a new user, or a phone another user used before): the defaults, not the cached copy
+        const d = parseDisplay(s?.fishpump)
+        latest.current = d
         setDisplay(d)
         writeCache(d)
       },
@@ -55,7 +67,8 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   const save = useCallback(
     async (patch: Partial<Display>) => {
       changed.current = true
-      const next = parseDisplay({ ...display, ...patch })
+      const next = parseDisplay({ ...latest.current, ...patch })
+      latest.current = next
       setDisplay(next)
       writeCache(next)
       try {
@@ -65,7 +78,7 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
         return 'local_only' as const
       }
     },
-    [tb, display],
+    [tb],
   )
 
   return <Context.Provider value={{ display, save }}>{children}</Context.Provider>
