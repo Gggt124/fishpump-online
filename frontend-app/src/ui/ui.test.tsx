@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import type { GaugeView } from '@/domain/pond'
@@ -10,7 +10,10 @@ import { Button } from './Button'
 import { Gauge } from './Gauge'
 import { MiniChart } from './MiniChart'
 import { PowerCard } from './PowerCard'
+import { Segmented } from './Segmented'
 import { Sheet } from './Sheet'
+import { Stepper } from './Stepper'
+import { Switch } from './Switch'
 import { Tag } from './Tag'
 import { Ticker } from './Ticker'
 import { Tile } from './Tile'
@@ -271,4 +274,51 @@ test('MiniChart takes a height and labels for the ends of the normal band', () =
   expect(container.querySelector('svg')).toHaveAttribute('viewBox', '0 -6 326 112')
   expect(screen.getByText('7.0')).toBeInTheDocument()
   expect(screen.getByText('8.2')).toBeInTheDocument()
+})
+
+test('Stepper buttons are 48 px, named, and disabled at the ends', async () => {
+  const onStep = vi.fn()
+  const { rerender } = render(<Stepper label="ค่าไฟ" value={5} text="5.00 บาท" onStep={onStep} min={false} max={false} />)
+  const less = screen.getByRole('button', { name: 'ลดค่าไฟ' })
+  const more = screen.getByRole('button', { name: 'เพิ่มค่าไฟ' })
+  for (const b of [less, more]) {
+    expect(b).toHaveStyle({ minHeight: '48px', minWidth: '48px' })
+    expect(b).toBeEnabled()
+  }
+  expect(screen.getByText('5.00 บาท')).toHaveAttribute('aria-live', 'polite')
+  await userEvent.click(more)
+  await userEvent.click(less)
+  expect(onStep.mock.calls).toEqual([[1], [-1]])
+  rerender(<Stepper label="ค่าไฟ" value={1} text="1.00 บาท" onStep={onStep} min max={false} />)
+  expect(screen.getByRole('button', { name: 'ลดค่าไฟ' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'เพิ่มค่าไฟ' })).toBeEnabled()
+  rerender(<Stepper label="ค่าไฟ" value={15} text="15.00 บาท" onStep={onStep} min={false} max />)
+  expect(screen.getByRole('button', { name: 'เพิ่มค่าไฟ' })).toBeDisabled()
+})
+
+test('Switch and Segmented expose their roles and checked state', async () => {
+  const onSwitch = vi.fn()
+  const onSeg = vi.fn()
+  render(
+    <>
+      <Switch label="ให้ภาพขยับ" checked onChange={onSwitch} />
+      <Segmented label="ธีม" value="a" options={[{ value: 'a', text: 'สว่าง' }, { value: 'b', text: 'มืด' }]} onChange={onSeg} />
+    </>,
+  )
+  const sw = screen.getByRole('switch', { name: 'ให้ภาพขยับ' })
+  expect(sw).toHaveAttribute('aria-checked', 'true')
+  await userEvent.click(sw)
+  expect(onSwitch).toHaveBeenCalledWith(false)
+  const group = screen.getByRole('radiogroup', { name: 'ธีม' })
+  expect(within(group).getByRole('radio', { name: 'สว่าง' })).toBeChecked()
+  expect(within(group).getByRole('radio', { name: 'มืด' })).not.toBeChecked()
+  await userEvent.click(within(group).getByRole('radio', { name: 'มืด' }))
+  expect(onSeg).toHaveBeenCalledWith('b')
+})
+
+test('a disabled Switch does not change', async () => {
+  const onChange = vi.fn()
+  render(<Switch label="x" checked={false} onChange={onChange} disabled />)
+  await userEvent.click(screen.getByRole('switch', { name: 'x' }))
+  expect(onChange).not.toHaveBeenCalled()
 })

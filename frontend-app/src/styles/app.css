@@ -48,3 +48,14 @@
 
 /* the user turned motion off in settings: same as the phone's reduce-motion setting */
 .ph[data-motion="off"] *, .ph[data-motion="off"] *::before, .ph[data-motion="off"] *::after { animation: none !important; transition: none !important }
+
+/* settings (board ง1-ง6) */
+a.row, button.row { color: inherit; text-decoration: none; cursor: pointer }
+.row .rt b { line-height: 1.4 }
+.sw { cursor: pointer }
+.sw::before { content: ""; position: absolute; inset: -8px 0 }
+.sw[disabled] { opacity: .5 }
+.preview .hero { border: 0; padding: 0; box-shadow: none; background: none }
+.inp { width: 100%; min-height: 56px; padding: 0 14px; border: 1.5px solid var(--field-line); border-radius: 16px; background: var(--field); color: var(--ink); font: inherit; font-size: 1.125rem }
+.inp[aria-invalid="true"] { border-color: var(--bad) }
+.ferr { display: flex; gap: 6px; align-items: flex-start; font-size: .9375rem; color: var(--bad); line-height: 1.4 }

@@ -6,12 +6,13 @@ import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
 import { AlertDetailScreen } from '@/screens/alerts/AlertDetailScreen'
 import { AlertsScreen } from '@/screens/alerts/AlertsScreen'
 import { GraphScreen } from '@/screens/graph/GraphScreen'
-import { NotYet } from '@/screens/NotYet'
 import { PondIndex } from '@/screens/pond/PondIndex'
 import { PondScreen } from '@/screens/pond/PondScreen'
 import { CoolingScreen } from '@/screens/pond/CoolingScreen'
 import { PumpScreen } from '@/screens/pond/PumpScreen'
 import { WorkingScreen } from '@/screens/pond/WorkingScreen'
+import { DisplayScreen } from '@/screens/settings/DisplayScreen'
+import { SettingsScreen } from '@/screens/settings/SettingsScreen'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
 import { SessionProvider, useSession } from '@/session'
@@ -86,7 +87,8 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
         <Route path="/graph/power" element={<GraphScreen kind="power" />} />
         <Route path="/alerts" element={<AlertsScreen />} />
         <Route path="/alerts/:alarmId" element={<AlertDetailScreen />} />
-        <Route path="/settings" element={<NotYet tab="settings" title="ตั้งค่า" />} />
+        <Route path="/settings" element={<SettingsScreen />} />
+        <Route path="/settings/display" element={<DisplayScreen />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

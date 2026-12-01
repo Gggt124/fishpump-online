@@ -104,12 +104,10 @@ test('choosing a pond in the switch opens it and remembers it', async () => {
   expect(localStorage.getItem('fp.pond')).toBe('d2')
 })
 
-test.each([
-  ['/settings', 'ตั้งค่า'],
-])('%s shows the not-yet page', async (path, tab) => {
-  renderApp(createFakeTb({ snapshots: { d1: healthy() } }), path)
-  expect(await screen.findByText('ส่วนนี้ยังไม่เปิดใช้ในรุ่นนี้')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page')
+test('/settings opens the settings screen with its tab current', async () => {
+  renderApp(createFakeTb({ snapshots: { d1: healthy() } }), '/settings')
+  expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'ตั้งค่า' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('/graph opens the graph screen with its tab current', async () => {
