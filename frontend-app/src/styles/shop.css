@@ -78,3 +78,17 @@
   .cpts td{border:0;padding:6px 0}
   .cpts td[data-label]::before{content:attr(data-label);display:block;font-size:.875rem;color:var(--ink3);padding-bottom:4px}
 }
+
+/* customers (board จ3) */
+.split{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.split>.panel{flex:999 1 560px;min-width:0}
+.split>.drawer{flex:1 1 360px;min-width:0}
+.tbl.cust{min-width:640px}
+.dhead{display:flex;align-items:center;gap:8px}
+.dhead h2{flex:1;font-size:1.375rem}
+.pick{min-height:56px;cursor:pointer}
+.pick input{width:26px;height:26px;flex:none;accent-color:var(--brand)}
+.inv{display:flex;flex-direction:column;gap:16px}
+.sheet:has(.inv){max-height:92dvh;overflow-y:auto}
+.cust .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.row.cust{flex-wrap:wrap;align-items:flex-start}

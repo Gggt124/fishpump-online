@@ -100,6 +100,8 @@ export interface FakeTb extends TbClient {
   mailServer: boolean
   invited: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean }>
   resent: string[]
+  /** the shop-admin writes in the order they happened, e.g. `createCustomer`, `assignDevice:d1` */
+  log: string[]
   deletedUsers: string[]
   /** what login does with these credentials; default: password "pw" signs in as `user ?? CUSTOMER` */
   loginAs: (email: string, password: string) => Promise<TbUser>
@@ -171,6 +173,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     mailServer: true,
     invited: [],
     resent: [],
+    log: [],
     deletedUsers: [],
     loginAs: async (_email, password) => {
       if (password !== 'pw') throw new LoginError('bad_credentials')
@@ -266,6 +269,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       return fake.customers
     },
     async createCustomer(c) {
+      fake.log.push('createCustomer')
       const made = { id: `c${fake.customers.length + 1}`, ...c }
       fake.customers.push(made)
       return made
@@ -277,6 +281,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       return fake.admins
     },
     async inviteUser(u) {
+      fake.log.push('inviteUser')
       fake.invited.push(u)
       const user: AppUser = {
         id: `u-${u.email}`, email: u.email, firstName: u.firstName,
@@ -299,6 +304,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       for (const k of Object.keys(fake.users)) fake.users[k] = fake.users[k].filter((u) => u.id !== userId)
     },
     async assignDevice(customerId, deviceId) {
+      fake.log.push(`assignDevice:${deviceId}`)
       fake.assigned[deviceId] = customerId
     },
     async setDeviceLabel(deviceId, label) {
@@ -320,6 +326,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       fake.shopProfileValue = p
     },
     async writeCustomerShop(customerId, p) {
+      fake.log.push('writeCustomerShop')
       fake.customerShop[customerId] = p
     },
     async provisionInfo() {
