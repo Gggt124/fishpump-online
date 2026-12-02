@@ -114,9 +114,21 @@ test('inviteUser without a mail server creates the user anyway and says so', asy
   expect(posts[1].url).toContain('sendActivationMail=false')
 })
 
-test('inviteUser throws other failures', async () => {
-  const { tb } = setup({ 'POST /api/user': { status: 400, body: { message: 'User with email already exists' } } })
+test('inviteUser throws other failures without a second post', async () => {
+  const { ff, tb } = setup({ 'POST /api/user': { status: 400, body: { message: 'User with email already exists' } } })
   await expect(tb.inviteUser({ email: 'k@b.co', firstName: null, customerId: 'c1' })).rejects.toBeInstanceOf(HttpError)
+  expect(sent(ff, 'POST', '/api/user')).toHaveLength(1)
+})
+
+test('inviteUser retries without mail on an SMTP failure', async () => {
+  const { ff, tb } = setup({
+    'POST /api/user': [
+      { status: 500, body: { message: 'SMTP connection refused' } },
+      { body: { id: { id: 'u8' }, email: 'k@b.co', authority: 'CUSTOMER_USER' } },
+    ],
+  })
+  expect((await tb.inviteUser({ email: 'k@b.co', firstName: null, customerId: 'c1' })).mailSent).toBe(false)
+  expect(sent(ff, 'POST', '/api/user')[1].url).toContain('sendActivationMail=false')
 })
 
 test('activationLink, resendInvite, deleteUser', async () => {

@@ -212,7 +212,7 @@ export function createShopAdmin(http: Http) {
       let mailSent = true
       let res = await http.post<RawUser>('/api/user?sendActivationMail=true', body)
       const message = String((res.body as { message?: unknown } | null)?.message ?? '')
-      if (res.status >= 400 && /mail/i.test(message)) {
+      if (res.status >= 400 && /(?<!e)mail|smtp/i.test(message)) {
         mailSent = false
         res = await http.post<RawUser>('/api/user?sendActivationMail=false', body)
       }
