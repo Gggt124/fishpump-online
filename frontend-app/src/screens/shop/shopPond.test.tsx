@@ -352,7 +352,7 @@ test('history mixes alarms and audit rows, newest first', async () => {
   const rows = h.getAllByRole('row').slice(1)
   expect(rows[0]).toHaveTextContent('สั่ง เปิดปั๊มน้ำ')
   expect(rows[0]).toHaveTextContent('tech@shop.co')
-  expect(rows[0]).toHaveTextContent('สำเร็จ')
+  expect(rows[0]).toHaveTextContent('ส่งคำสั่งแล้ว')
   expect(rows[1]).toHaveTextContent('ช่างแก้ กันปั๊มเดินแห้ง')
   expect(rows[1]).toHaveTextContent('ไม่สำเร็จ')
   expect(rows[2]).toHaveTextContent('น้ำร้อน')

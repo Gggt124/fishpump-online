@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { explainError } from '@/domain/errors'
 import { useSession } from '@/session'
 import type { RpcResult } from '@/tb/client'
+import { AuthLostError } from '@/tb/http'
 import { useTb } from '@/tb/context'
 
 export function useShopSave(deviceId: string) {
@@ -33,8 +34,9 @@ export function useShopSave(deviceId: string) {
         else {
           try {
             r = await tb.applyViaShop(deviceId, method, params)
-          } catch {
-            r = { ok: false, error: 'network', reply: null }
+          } catch (e) {
+            // a lost session while waiting for the result: the request may already be on the board
+            r = { ok: false, error: e instanceof AuthLostError ? 'unknown_result' : 'network', reply: null }
           }
         }
         pending.current = null
@@ -42,8 +44,10 @@ export function useShopSave(deviceId: string) {
           setBusy(false)
           if (r.ok) setDone(true)
           else {
-            const text = explainError(r.error).text
-            setError(r.error === 'unknown_result' ? text : `ยังไม่ได้บันทึก ${text}`)
+            // no_reply: the rule chain gave up waiting, so what the board did is not known either
+            const unknown = r.error === 'unknown_result' || r.error === 'no_reply'
+            const text = explainError(unknown ? 'unknown_result' : r.error).text
+            setError(unknown ? text : `ยังไม่ได้บันทึก ${text}`)
           }
         }
         return r

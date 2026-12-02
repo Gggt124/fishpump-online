@@ -1,6 +1,6 @@
 import policy from '../../../thingsboard/rpc_policy.json'
 import { createFakeFetch } from '@/test/fakeFetch'
-import { createHttp } from './http'
+import { AuthLostError, createHttp } from './http'
 import { createShopPath } from './shopPath'
 
 const SHOP = policy.shop
@@ -119,9 +119,9 @@ test('a board with no shop asset is no_shop_asset', async () => {
   expect(posts(ASSET_ATTRS)).toHaveLength(0)
 })
 
-test('a network failure writing the request is network, other failures are rpc_failed', async () => {
+test('a rejected send of the request is unknown_result (it may have landed), other failures are rpc_failed', async () => {
   const a = setup({ [`POST ${ASSET_ATTRS}`]: { networkError: true } })
-  expect(await a.shop.applyViaShop('d1', 'protection.set', { pump: PUMP })).toMatchObject({ error: 'network' })
+  expect(await a.shop.applyViaShop('d1', 'protection.set', { pump: PUMP })).toMatchObject({ error: 'unknown_result' })
   const b = setup({ [`POST ${ASSET_ATTRS}`]: { status: 400, body: {} } })
   expect(await b.shop.applyViaShop('d1', 'protection.set', { pump: PUMP })).toMatchObject({ error: 'rpc_failed' })
 })
@@ -133,6 +133,39 @@ test.each([408, 500, 502, 503, 504])('HTTP %i writing the request is unknown_res
   })
   expect(posts(ASSET_ATTRS)).toHaveLength(1)
   expect(ff.calls.some((c) => c.path === ASSET_VALUES)).toBe(false)
+})
+
+test('the request POST has a 15 s timeout so a hung ThingsBoard ends as unknown_result', async () => {
+  vi.useFakeTimers()
+  try {
+    localStorage.setItem('fp.jwt', 'J1')
+    const fetchFn = vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return new Promise<Response>((_res, rej) => init.signal?.addEventListener('abort', () => rej(new DOMException('a', 'AbortError'))))
+      }
+      const body = url.includes('/api/device/') ? { id: { id: 'd1' }, name: 'fishpump-aa' } : { id: { id: 'as1' } }
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+    })
+    const http = createHttp({ fetch: fetchFn as unknown as typeof fetch, storage: localStorage, onAuthLost: () => {} })
+    const p = createShopPath(http).applyViaShop('d1', 'protection.set', { pump: PUMP })
+    await vi.advanceTimersByTimeAsync(10)
+    await vi.advanceTimersByTimeAsync(15_001)
+    expect(await p).toEqual({ ok: false, error: 'unknown_result', reply: null })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('an auth loss while polling is rethrown', async () => {
+  localStorage.setItem('fp.refresh', 'R1')
+  const { shop } = setup({ [`GET ${ASSET_VALUES}`]: { status: 401, body: {} }, 'POST /api/auth/token': { status: 401, body: {} } })
+  await expect(shop.applyViaShop('d1', 'protection.set', { pump: PUMP }, { pollMs: 1 })).rejects.toBeInstanceOf(AuthLostError)
+})
+
+test('a lookup that fails before anything is written stays network', async () => {
+  const { shop, posts } = setup({ 'GET /api/device/d1': { networkError: true } })
+  expect(await shop.applyViaShop('d1', 'protection.set', { pump: PUMP })).toMatchObject({ error: 'network' })
+  expect(posts(ASSET_ATTRS)).toHaveLength(0)
 })
 
 // ---- ensureShopAsset against a small stateful ThingsBoard ----

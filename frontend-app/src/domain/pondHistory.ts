@@ -29,24 +29,28 @@ const word = (method: string) => METHOD_WORD[method] ?? method
 const RESULT = {
   ok: { text: 'สำเร็จ', level: 'ok' },
   bad: { text: 'ไม่สำเร็จ', level: 'bad' },
+  // ThingsBoard only knows the command was accepted and sent, not that the board did it
+  sent: { text: 'ส่งคำสั่งแล้ว', level: 'off' },
 } as const
 
 /** One audit row as a line, or null when it is not something the shop needs to read.
  *  assetId is the shop asset the rows were read from: a row that names another entity is not this pond's. */
 export function auditLine(a: AuditRow, assetId: string): HistoryLine | null {
   const data = asObject(a.data)
-  const make = (text: string): HistoryLine => ({ ts: a.ts, text, by: a.user ?? 'ระบบ', result: a.ok ? RESULT.ok : RESULT.bad })
+  const make = (text: string, confirmed = true): HistoryLine => ({
+    ts: a.ts, text, by: a.user ?? 'ระบบ', result: !a.ok ? RESULT.bad : confirmed ? RESULT.ok : RESULT.sent,
+  })
   switch (a.action) {
     case 'RPC_CALL': {
       const m = data?.method
-      return typeof m === 'string' && m ? make(`สั่ง ${word(m)}`) : null
+      return typeof m === 'string' && m ? make(`สั่ง ${word(m)}`, false) : null
     }
     case 'ATTRIBUTES_UPDATED': {
       const entity = asObject(data?.entityId)?.id
       if (typeof entity === 'string' && entity !== assetId) return null
       const req = asObject(asObject(data?.attributes)?.apply_request)
       const m = req?.method
-      return typeof m === 'string' && m ? make(`ช่างแก้ ${word(m)}`) : null
+      return typeof m === 'string' && m ? make(`ช่างแก้ ${word(m)}`, false) : null
     }
     case 'ASSIGNED_TO_CUSTOMER':
       return make('มอบบ่อให้ลูกค้า')

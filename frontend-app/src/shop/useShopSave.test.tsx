@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { vi } from 'vitest'
 import type { Role } from '@/domain/permissions'
 import type { RpcResult } from '@/tb/client'
+import { AuthLostError } from '@/tb/http'
 import { TbProvider } from '@/tb/context'
 import { createFakeTb } from '@/test/fakeTb'
 import { useShopSave } from './useShopSave'
@@ -93,4 +94,25 @@ test('a request that throws is reported as no connection', async () => {
     await result.current.save(METHOD, PARAMS)
   })
   expect(result.current.error).toMatch(/^ยังไม่ได้บันทึก ติดต่อเซิร์ฟเวอร์ไม่ได้/)
+})
+
+test('an auth loss while waiting for the result is shown as not known, not as not saved', async () => {
+  const { tb, result } = setup()
+  tb.applyViaShop = async () => {
+    throw new AuthLostError()
+  }
+  await act(async () => {
+    await result.current.save(METHOD, PARAMS)
+  })
+  expect(result.current.error).toBe('ยังไม่รู้ผลจากบอร์ด ตรวจค่าในบอร์ดก่อนสั่งใหม่')
+})
+
+test('no_reply from the rule chain is shown as not known, not as not saved', async () => {
+  const { tb, result } = setup()
+  tb.onShop(METHOD, { ok: false, error: 'no_reply', reply: null })
+  await act(async () => {
+    const r = await result.current.save(METHOD, PARAMS)
+    expect(r.error).toBe('no_reply')
+  })
+  expect(result.current.error).toBe('ยังไม่รู้ผลจากบอร์ด ตรวจค่าในบอร์ดก่อนสั่งใหม่')
 })

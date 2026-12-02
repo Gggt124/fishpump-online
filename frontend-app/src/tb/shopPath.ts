@@ -35,6 +35,7 @@ interface AttrRow {
 
 const NULL_ID = '13814000-1dd2-11b2-8080-808080808080'
 const POLL_GET_TIMEOUT_MS = 5000
+const REQUEST_TIMEOUT_MS = 15_000
 
 const shopAssetName = (boardName: string) => `${SHOP.asset_name_prefix}${boardName}`
 const attrsPath = (type: 'ASSET' | 'DEVICE', id: string) => `/api/plugins/telemetry/${type}/${id}/attributes/SERVER_SCOPE`
@@ -107,10 +108,13 @@ export function createShopPath(http: Http): ShopPath {
 
     const requestId = crypto.randomUUID()
     // written once; a repeat could change the pump twice
-    const sent = await http.post(attrsPath('ASSET', assetId), { [SHOP.request_key]: { request_id: requestId, method, params } })
-    if (sent.status === 0) return { ok: false, error: 'network', reply: null }
-    // the write may have landed and the rule chain may still run, so the result is not known
-    if (sent.status === 408 || sent.status >= 500) return { ok: false, error: 'unknown_result', reply: null }
+    const sent = await http.post(
+      attrsPath('ASSET', assetId),
+      { [SHOP.request_key]: { request_id: requestId, method, params } },
+      { timeoutMs: REQUEST_TIMEOUT_MS },
+    )
+    // the write may have landed (a rejected send, a hang or a 5xx) and the rule chain may still run, so the result is not known
+    if (sent.status === 0 || sent.status === 408 || sent.status >= 500) return { ok: false, error: 'unknown_result', reply: null }
     if (!ok2xx(sent.status)) return { ok: false, error: 'rpc_failed', reply: null }
 
     const waitMs = opts.waitMs ?? 30_000

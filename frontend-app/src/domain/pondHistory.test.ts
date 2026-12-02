@@ -6,7 +6,7 @@ import { SHOP_METHOD } from './permissions'
 const row = (over: Partial<AuditRow>): AuditRow => ({ ts: 1000, user: 'tech@shop.co', action: 'RPC_CALL', data: { method: 'pump.start' }, ok: true, ...over })
 
 test('auditLine names who did what and drops actions nobody needs', () => {
-  expect(auditLine(row({}), 'a1')).toEqual({ ts: 1000, text: 'สั่ง เปิดปั๊มน้ำ', by: 'tech@shop.co', result: { text: 'สำเร็จ', level: 'ok' } })
+  expect(auditLine(row({}), 'a1')).toEqual({ ts: 1000, text: 'สั่ง เปิดปั๊มน้ำ', by: 'tech@shop.co', result: { text: 'ส่งคำสั่งแล้ว', level: 'off' } })
   expect(auditLine(row({ ok: false }), 'a1')?.result).toEqual({ text: 'ไม่สำเร็จ', level: 'bad' })
   expect(auditLine(row({ action: 'ASSIGNED_TO_CUSTOMER', data: null }), 'a1')?.text).toBe('มอบบ่อให้ลูกค้า')
   expect(auditLine(row({ action: 'UNASSIGNED_FROM_CUSTOMER', data: null }), 'a1')?.text).toBe('ถอนบ่อจากลูกค้า')
@@ -16,6 +16,14 @@ test('auditLine names who did what and drops actions nobody needs', () => {
   expect(auditLine(row({ user: null }), 'a1')?.by).toBe('ระบบ')
   expect(auditLine(row({ data: { method: 'weird.method' } }), 'a1')?.text).toBe('สั่ง weird.method')
   expect(auditLine(row({ data: null }), 'a1')).toBeNull()
+})
+
+test('only rows the board never confirms say sent; other successes still say สำเร็จ', () => {
+  const req = { attributes: { apply_request: { method: SHOP_METHOD.protection } } }
+  expect(auditLine(row({ action: 'ATTRIBUTES_UPDATED', data: req }), 'a1')?.result).toEqual({ text: 'ส่งคำสั่งแล้ว', level: 'off' })
+  expect(auditLine(row({ action: 'ATTRIBUTES_UPDATED', data: req, ok: false }), 'a1')?.result).toEqual({ text: 'ไม่สำเร็จ', level: 'bad' })
+  expect(auditLine(row({ action: 'UPDATED', data: null }), 'a1')?.result).toEqual({ text: 'สำเร็จ', level: 'ok' })
+  expect(auditLine(row({ action: 'ASSIGNED_TO_CUSTOMER', data: null }), 'a1')?.result).toEqual({ text: 'สำเร็จ', level: 'ok' })
 })
 
 test('a shop change on the asset is written as a technician change', () => {
