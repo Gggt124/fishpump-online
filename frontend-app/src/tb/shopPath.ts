@@ -19,6 +19,8 @@ export interface ShopPath {
   applyViaShop(deviceId: string, method: string, params: object, opts?: ShopWaitOptions): Promise<RpcResult>
   /** make sure the board has its shop asset like tb_setup.py does; returns the asset id */
   ensureShopAsset(device: { id: string; name: string }): Promise<string>
+  /** the shop asset id of a board, read only (no creating, no fixing); null when the board or its asset does not exist */
+  findShopAsset(deviceId: string): Promise<string | null>
 }
 
 type EntityId = { id?: string }
@@ -178,5 +180,5 @@ export function createShopPath(http: Http): ShopPath {
     return assetId
   }
 
-  return { applyViaShop, ensureShopAsset }
+  return { applyViaShop, ensureShopAsset, findShopAsset: findAssetId }
 }

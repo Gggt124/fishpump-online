@@ -2,16 +2,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { wifiFrom } from '@/domain/wifi'
 import type { PondLive } from '@/pond/usePond'
+import { fwOf } from '@/pond/usePonds'
 import { useTb } from '@/tb/context'
-import { parseValue } from '@/tb/live'
 import { None, Note } from './parts'
 
 export function BoardPanel({ deviceId, deviceName, live }: { deviceId: string; deviceName: string; live: PondLive }) {
   const tb = useTb()
   const fw = useQuery({ queryKey: ['device-firmware', deviceId], queryFn: () => tb.deviceFirmware(deviceId) })
-  const link = parseValue(live.snapshot.client.tb_link?.value)
-  const v = link && typeof link === 'object' ? (link as Record<string, unknown>).fw_version : null
-  const version = (typeof v === 'string' && v ? v : null) ?? fw.data?.running ?? null
+  const version = fwOf(live.snapshot.client.tb_link?.value) ?? fw.data?.running ?? null
   const wifi = wifiFrom(live.snapshot.client.wifi?.value)
   return (
     <section className="panel" aria-label="บอร์ด">

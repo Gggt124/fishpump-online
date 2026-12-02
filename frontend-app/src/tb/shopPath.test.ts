@@ -231,3 +231,21 @@ test('ensureShopAsset without the shop asset profile is no_asset_profile and cre
   await expect(shop.ensureShopAsset(DEVICE)).rejects.toThrow('no_asset_profile')
   expect(st.log).not.toContain('POST /api/asset')
 })
+
+test('findShopAsset only reads: it finds the asset by board name, remembers it, and is null without one', async () => {
+  const { ff, shop } = setup({})
+  expect(await shop.findShopAsset('d1')).toBe('as1')
+  expect(await shop.findShopAsset('d1')).toBe('as1')
+  expect(ff.calls.every((c) => c.method === 'GET')).toBe(true)
+  expect(ff.calls.filter((c) => c.path === '/api/tenant/assets')).toHaveLength(1)
+  const none = setup({ 'GET /api/tenant/assets': { status: 404, body: {} } })
+  expect(await none.shop.findShopAsset('d1')).toBeNull()
+  expect(none.ff.calls.every((c) => c.method === 'GET')).toBe(true)
+  const noDevice = setup({ 'GET /api/device/d1': { status: 404, body: {} } })
+  expect(await noDevice.shop.findShopAsset('d1')).toBeNull()
+})
+
+test('findShopAsset lets other errors through', async () => {
+  const { shop } = setup({ 'GET /api/tenant/assets': { status: 500, body: {} } })
+  await expect(shop.findShopAsset('d1')).rejects.toBeTruthy()
+})

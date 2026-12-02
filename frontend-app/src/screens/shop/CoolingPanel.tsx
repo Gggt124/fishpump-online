@@ -1,17 +1,16 @@
 // Board จ2: the cooling curve the technician sets. Sent through the shop path; the stored millivolts and
 // polarity travel back unchanged (see coolingRequest). Without values from the board it is read only.
-import { useState } from 'react'
 import { durationText } from '@/domain/format'
 import { SHOP_METHOD } from '@/domain/permissions'
-import { asObject, coolingFrom, coolingRequest, curveProblem, stepIn, type CoolingForm } from '@/domain/shopForms'
+import { asObject, coolingFrom, coolingRequest, curveProblem, stepIn } from '@/domain/shopForms'
 import type { PondLive } from '@/pond/usePond'
 import { useShopSave } from '@/shop/useShopSave'
 import { Button } from '@/ui/Button'
 import { Stepper } from '@/ui/Stepper'
 import { Toast } from '@/ui/Toast'
 import { Field, None, Note, useFlash } from './parts'
+import { useDraft } from './useDraft'
 
-const same = (a: CoolingForm, b: CoolingForm | null) => !!b && JSON.stringify(a) === JSON.stringify(b)
 const TEMP_RANGE: [number, number] = [-50, 150]
 const PCT_RANGE: [number, number] = [0, 100]
 
@@ -20,23 +19,23 @@ export function CoolingPanel({ deviceId, live, offline }: { deviceId: string; li
   const attr = live.snapshot.client.cfg_cooling?.value
   const base = coolingFrom(attr)
   const cfg = asObject(attr)
-  const [draft, setDraft] = useState<CoolingForm | null>(null)
-  const [accepted, setAccepted] = useState<CoolingForm | null>(null)
+  const draft = useDraft(base?.form ?? null)
   const [toast, flash] = useFlash()
 
   const body = (() => {
     if (!base || !cfg) return <p><None /></p>
     const { limits } = base
-    const form = draft ?? base.form
+    const form = draft.form ?? base.form
     const problem = curveProblem(form, limits)
-    const dirty = !same(form, base.form) && !same(form, accepted)
+    const dirty = draft.dirty
+    const setDraft = draft.edit
     const setPoint = (i: number, patch: { tempC?: number; pct?: number }) =>
       setDraft({ ...form, points: form.points.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
     const last = form.points[form.points.length - 1]
     const doSave = async () => {
       const r = await save.save(SHOP_METHOD.cooling, coolingRequest(cfg, form, limits))
       if (r.ok) {
-        setAccepted(form)
+        draft.accept(form)
         flash()
       }
     }

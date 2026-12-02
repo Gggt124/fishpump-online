@@ -274,7 +274,7 @@ test('cooling save keeps the stored polarity and the stored millivolts of untouc
   })
 })
 
-test('cooling points can be added to the end and removed down to the minimum', async () => {
+test('cooling points can be added to the end', async () => {
   const user = userEvent.setup()
   const tb = setup()
   await open(tb)
@@ -284,8 +284,6 @@ test('cooling points can be added to the end and removed down to the minimum', a
   await user.click(c.getByRole('button', { name: 'บันทึก' }))
   await waitFor(() => expect(tb.shopCalls).toHaveLength(1))
   expect((tb.shopCalls[0].params as { points: unknown[] }).points.at(-1)).toEqual({ temp_c_x10: 290, output_mv: 10000 })
-  const tb2 = setup({ client: { cfg_cooling: { ...COOLING, points: COOLING.points.slice(0, 2) } } })
-  expect(tb2).toBeTruthy()
 })
 
 test('at the minimum number of points nothing can be removed', async () => {
@@ -385,4 +383,102 @@ test('shop pond screen has no axe violations at 1280 and 360 px', async () => {
     expect(await axe(r.container)).toHaveNoViolations()
     r.unmount()
   }
+})
+
+test('cooling points can be removed down to the minimum and the save carries the rest', async () => {
+  const user = userEvent.setup()
+  const tb = setup()
+  await open(tb)
+  const c = panel('กราฟความเย็น')
+  await user.click(c.getByRole('button', { name: 'ลบจุด 1' }))
+  expect(c.queryByRole('button', { name: 'ลดอุณหภูมิจุดที่ 3' })).toBeNull()
+  // two points left: the minimum, nothing more to remove
+  expect(c.queryByRole('button', { name: /^ลบจุด/ })).toBeNull()
+  await user.click(c.getByRole('button', { name: 'บันทึก' }))
+  await waitFor(() => expect(tb.shopCalls).toHaveLength(1))
+  expect((tb.shopCalls[0].params as { points: unknown[] }).points).toEqual([{ temp_c_x10: 270, output_mv: 4950 }, { temp_c_x10: 280, output_mv: 10000 }])
+})
+
+test('opening the pond screen never writes to ThingsBoard', async () => {
+  const tb = setup()
+  await open(tb)
+  await panel('ประวัติของบ่อนี้').findByText(/ยังไม่มีเหตุการณ์|สั่ง|ช่างแก้/)
+  expect(tb.ensuredAssets).toEqual([])
+  expect(tb.shopCalls).toEqual([])
+  expect(tb.rpcCalls.every((c) => c.method === 'protection.measure.get')).toBe(true)
+})
+
+test('a pond without a shop asset shows the device history and alarms only', async () => {
+  const tb = setup()
+  tb.shopAssetIds.d1 = null
+  tb.alarms = { d1: [alarm({})] }
+  tb.audit = { d1: [{ ts: NOW - 600_000, user: 'tech@shop.co', action: 'RPC_CALL', data: { method: 'pump.start' }, ok: true }] }
+  await open(tb)
+  const h = panel('ประวัติของบ่อนี้')
+  expect(await h.findByText('สั่ง เปิดปั๊มน้ำ')).toBeInTheDocument()
+  expect(h.getByText('น้ำร้อน')).toBeInTheDocument()
+  expect(h.queryByText('อ่านบันทึกการสั่งงานไม่ได้')).toBeNull()
+})
+
+test('after a save the board reports a clamped value: the panel follows the board and is not dirty', async () => {
+  const tb = setup()
+  const user = userEvent.setup()
+  await open(tb)
+  const p = panel('กันปั๊มเดินแห้ง')
+  await user.click(p.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }))
+  await user.click(p.getByRole('button', { name: 'บันทึก' }))
+  await waitFor(() => expect(tb.shopCalls).toHaveLength(1))
+  expect(await p.findByText('บอร์ดใช้ค่าใหม่แล้ว')).toBeInTheDocument()
+  expect(p.getByText('16 วินาที', { selector: '[data-value="16"]' })).toBeInTheDocument()
+  act(() => tb.push('d1', makeSnapshot({ client: { cfg_protection: { ...PROTECTION, pump: { ...PROTECTION.pump, prime_sec: 18 } } } }, Date.now())))
+  expect(await p.findByText('18 วินาที', { selector: '[data-value="18"]' })).toBeInTheDocument()
+  expect(p.getByRole('button', { name: 'บันทึก' })).toBeDisabled()
+})
+
+test('a change the board reports while nobody is editing is shown, also while a draft was left behind', async () => {
+  const tb = setup()
+  const user = userEvent.setup()
+  await open(tb)
+  const p = panel('กันปั๊มเดินแห้ง')
+  act(() => tb.push('d1', makeSnapshot({ client: { cfg_protection: { ...PROTECTION, pump: { ...PROTECTION.pump, prime_sec: 25 } } } }, Date.now())))
+  expect(await p.findByText('25 วินาที', { selector: '[data-value="25"]' })).toBeInTheDocument()
+  // a draft, then another technician changes the board: the board's value wins
+  await user.click(p.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }))
+  expect(p.getByText('26 วินาที', { selector: '[data-value="26"]' })).toBeInTheDocument()
+  act(() => tb.push('d1', makeSnapshot({ client: { cfg_protection: { ...PROTECTION, pump: { ...PROTECTION.pump, prime_sec: 40 } } } }, Date.now())))
+  expect(await p.findByText('40 วินาที', { selector: '[data-value="40"]' })).toBeInTheDocument()
+  expect(p.getByRole('button', { name: 'บันทึก' })).toBeDisabled()
+})
+
+test('the cooling panel follows the board after a save and a later change', async () => {
+  const tb = setup()
+  const user = userEvent.setup()
+  await open(tb)
+  const c = panel('กราฟความเย็น')
+  await user.click(c.getByRole('button', { name: 'เพิ่มแรงจุดที่ 1' }))
+  await user.click(c.getByRole('button', { name: 'บันทึก' }))
+  await waitFor(() => expect(tb.shopCalls).toHaveLength(1))
+  expect(await c.findByText('บอร์ดใช้ค่าใหม่แล้ว')).toBeInTheDocument()
+  const pts = (mv: number) => COOLING.points.map((p, i) => (i === 0 ? { ...p, output_mv: mv } : p))
+  act(() => tb.push('d1', makeSnapshot({ client: { cfg_cooling: { ...COOLING, points: pts(2000) } } }, Date.now())))
+  expect(await c.findByText('20%', { selector: '[data-value="20"]' })).toBeInTheDocument()
+  expect(c.getByRole('button', { name: 'บันทึก' })).toBeDisabled()
+})
+
+test('one failed read of the measurement keeps the last known state, so the button does not come back', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  const tb = setup()
+  let reads = 0
+  tb.onRpc('protection.measure.get', () => (reads++ >= 1 ? { ok: false, error: 'network', reply: null } : { ok: true, reply: { state: 'idle' } }))
+  tb.onShop('protection.measure.set', { ok: true, reply: { state: 'running', elapsed_ms: 1000 } })
+  await open(tb)
+  const p = panel('กันปั๊มเดินแห้ง')
+  await user.click(p.getByRole('button', { name: 'วัดเวลาน้ำขึ้นใหม่' }))
+  expect(await p.findByRole('button', { name: 'หยุดวัด' })).toBeInTheDocument()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2100)
+  })
+  expect(p.getByRole('button', { name: 'หยุดวัด' })).toBeInTheDocument()
+  expect(p.queryByRole('button', { name: 'วัดเวลาน้ำขึ้นใหม่' })).toBeNull()
 })

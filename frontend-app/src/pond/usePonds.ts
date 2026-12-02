@@ -15,7 +15,7 @@ export type PondItem = Pond & {
   lastSeen: number | null
 }
 
-function fwOf(raw: unknown): string | null {
+export function fwOf(raw: unknown): string | null {
   const link = parseValue(raw)
   const v = link && typeof link === 'object' ? (link as Record<string, unknown>).fw_version : null
   return typeof v === 'string' && v ? v : null

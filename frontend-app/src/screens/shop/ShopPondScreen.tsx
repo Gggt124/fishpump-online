@@ -7,7 +7,7 @@ import { alarmLines, auditLine, historyTime, recentHistory, type HistoryLine } f
 import type { GaugeView } from '@/domain/pond'
 import { signalWord } from '@/domain/settingsText'
 import { num } from '@/domain/values'
-import { rememberPond } from '@/pond/usePonds'
+import { fwOf, rememberPond } from '@/pond/usePonds'
 import { usePond, type PondLive } from '@/pond/usePond'
 import { PondLoading } from '@/screens/pond/PondLoading'
 import { useShopPonds } from '@/shop/useShopPonds'
@@ -40,7 +40,7 @@ function gaugeKpi(g: GaugeView, label: string, digits: number, unit: string) {
   }
 }
 
-function History({ deviceId, deviceName, live }: { deviceId: string; deviceName: string; live: PondLive }) {
+function History({ deviceId, live }: { deviceId: string; live: PondLive }) {
   const tb = useTb()
   const [since] = useState(() => Date.now() - 7 * DAY_MS)
   const q = useQuery({
@@ -49,12 +49,12 @@ function History({ deviceId, deviceName, live }: { deviceId: string; deviceName:
       const cleared = await tb.clearedAlarms(deviceId, since)
       let audit: HistoryLine[] | null = null
       try {
-        const assetId = await tb.ensureShopAsset({ id: deviceId, name: deviceName })
+        const assetId = await tb.findShopAsset(deviceId)
         const rows = [
           ...(await tb.auditLog({ type: 'DEVICE', id: deviceId }, since)),
-          ...(await tb.auditLog({ type: 'ASSET', id: assetId }, since)),
+          ...(assetId ? await tb.auditLog({ type: 'ASSET', id: assetId }, since) : []),
         ]
-        audit = rows.flatMap((r) => auditLine(r, assetId) ?? [])
+        audit = rows.flatMap((r) => auditLine(r, assetId ?? '') ?? [])
       } catch {
         audit = null
       }
@@ -109,8 +109,7 @@ function Body({ deviceId, name, deviceName, customer, phone, live }: {
   const ph = gaugeKpi(v.ph, 'pH', 1, '')
   const watts = [v.powerW.pump, v.powerW.chiller].filter((w): w is number => w !== null)
   const kw = watts.length ? `${(watts.reduce((a, b) => a + b, 0) / 1000).toFixed(2)} kW` : null
-  const fwRaw = live.snapshot.client.tb_link?.value
-  const fw = fwRaw && typeof fwRaw === 'object' && typeof (fwRaw as { fw_version?: unknown }).fw_version === 'string' ? (fwRaw as { fw_version: string }).fw_version : null
+  const fw = fwOf(live.snapshot.client.tb_link?.value)
   const signal = signalWord(num(t.wifi_rssi_dbm))
   const watt = (w: number | null) => (w === null ? '–' : `${Math.round(w)}`)
   const sub = `${customer ?? 'ยังไม่มีลูกค้า'} · บอร์ด ${deviceName}`
@@ -156,7 +155,7 @@ function Body({ deviceId, name, deviceName, customer, phone, live }: {
         <CoolingPanel deviceId={deviceId} live={live} offline={offline} />
         <BoardPanel deviceId={deviceId} deviceName={deviceName} live={live} />
       </div>
-      <History deviceId={deviceId} deviceName={deviceName} live={live} />
+      <History deviceId={deviceId} live={live} />
     </ShopShell>
   )
 }

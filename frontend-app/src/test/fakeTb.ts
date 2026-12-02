@@ -52,6 +52,8 @@ export interface FakeTb extends TbClient {
   shopCalls: ShopCall[]
   /** device ids ensureShopAsset was asked about */
   ensuredAssets: Array<{ id: string; name: string }>
+  /** the shop asset id findShopAsset answers per device id; default `shop-<device id>`, null = no asset */
+  shopAssetIds: Record<string, string | null>
   user: TbUser | null
   ponds: Pond[]
   alarms: Record<string, TbAlarm[]>
@@ -137,6 +139,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     rpcCalls: [],
     shopCalls: [],
     ensuredAssets: [],
+    shopAssetIds: {},
     user: init.user === undefined ? CUSTOMER : init.user,
     ponds: init.ponds ?? [{ id: 'd1', name: 'fishpump-1de564', label: 'บ่อหน้าบ้าน' }],
     alarms: init.alarms ?? {},
@@ -343,6 +346,9 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       const a = shopAnswers.get(method)
       if (!a) return { ok: true, reply: { ok: true } }
       return typeof a === 'function' ? a(params) : a
+    },
+    async findShopAsset(deviceId) {
+      return deviceId in fake.shopAssetIds ? fake.shopAssetIds[deviceId] : `shop-${deviceId}`
     },
     async ensureShopAsset(device) {
       fake.ensuredAssets.push(device)

@@ -12,6 +12,7 @@ import { Stepper } from '@/ui/Stepper'
 import { Switch } from '@/ui/Switch'
 import { Toast } from '@/ui/Toast'
 import { Field, None, Note, useFlash } from './parts'
+import { useDraft } from './useDraft'
 
 const OFFLINE_TEXT = 'ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้'
 const MEASURE_EVERY_MS = 2000
@@ -30,16 +31,12 @@ function readMeasure(reply: Record<string, unknown> | null): Measure | null {
   }
 }
 
-const same = (a: ProtectionForm, b: ProtectionForm | null) => !!b && JSON.stringify(a) === JSON.stringify(b)
-
 export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string; live: PondLive; offline: boolean }) {
   const tb = useTb()
   const save = useShopSave(deviceId)
   const measureSave = useShopSave(deviceId)
   const base = protectionFrom(live.snapshot.client.cfg_protection?.value)
-  const [draft, setDraft] = useState<ProtectionForm | null>(null)
-  // what the board last accepted: until its own attribute catches up, it is not a pending change
-  const [accepted, setAccepted] = useState<ProtectionForm | null>(null)
+  const draft = useDraft(base?.form ?? null)
   const [asking, setAsking] = useState(false)
   const [toast, flash] = useFlash()
   const [measure, setMeasure] = useState<Measure | null>(null)
@@ -55,8 +52,8 @@ export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string;
       const r = await tb.rpc(deviceId, 'protection.measure.get')
       if (!alive) return
       if (!r.ok) {
+        // one failed look says nothing about the board: keep what is known
         setMeasureError(true)
-        setMeasure(null)
         return
       }
       setMeasureError(false)
@@ -78,10 +75,10 @@ export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string;
   const body = (() => {
     if (!base) return <p><None /></p>
     const { limits } = base
-    const form = draft ?? base.form
+    const form = draft.form ?? base.form
     const readOnly = limits === null
-    const dirty = !same(form, base.form) && !same(form, accepted)
-    const edit = (patch: Partial<ProtectionForm>) => setDraft({ ...form, ...patch })
+    const dirty = draft.dirty
+    const edit = (patch: Partial<ProtectionForm>) => draft.edit({ ...form, ...patch })
     const step = (key: 'primeSec' | 'dryTripSec' | 'retryWaitMin' | 'maxRetries', range: 'primeSec' | 'dryTripSec' | 'retryWaitMin' | 'maxRetries') => (dir: -1 | 1) =>
       limits && edit({ [key]: stepIn(form[key], dir, limits[range]) })
     const stepper = (label: string, key: 'primeSec' | 'dryTripSec' | 'retryWaitMin' | 'maxRetries', unit: string) => (
@@ -99,7 +96,7 @@ export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string;
     const doSave = async () => {
       const r = await save.save(SHOP_METHOD.protection, protectionRequest(form))
       if (r.ok) {
-        setAccepted(form)
+        draft.accept(form)
         flash()
       }
     }

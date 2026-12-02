@@ -25,6 +25,8 @@ export interface TbClient extends Auth {
   /** a dangerous method through the shop asset; waits up to 30 s for the board's answer, never resends */
   applyViaShop(deviceId: string, method: string, params: object, opts?: ShopWaitOptions): Promise<RpcResult>
   ensureShopAsset(device: { id: string; name: string }): Promise<string>
+  /** read only: the shop asset id of a board, or null when it has none yet */
+  findShopAsset(deviceId: string): Promise<string | null>
   listShopDevices(): Promise<ShopDevice[]>
   listCustomers(): Promise<Customer[]>
   createCustomer(c: { title: string; phone: string | null; email: string | null }): Promise<Customer>
@@ -71,6 +73,7 @@ export function createTbClient(env: TbEnv): TbClient {
     rpc: (deviceId, method, params, opts) => rpcTwoWay(http, deviceId, method, params, opts),
     applyViaShop: shop.applyViaShop,
     ensureShopAsset: shop.ensureShopAsset,
+    findShopAsset: shop.findShopAsset,
     subscribe: (deviceId, onSnapshot, onLink) =>
       subscribeDevice({ token: () => http.token(), socket: env.socket, url: wsUrl }, deviceId, onSnapshot, onLink),
   }

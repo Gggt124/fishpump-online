@@ -1,6 +1,7 @@
 // "ประวัติของบ่อนี้" (board จ2): board alarms and ThingsBoard audit rows as one list of plain lines.
 import type { AuditRow, TbAlarm } from '@/tb/client'
 import { SHOP_METHOD } from './permissions'
+import { asObject } from './shopForms'
 
 export interface HistoryLine {
   ts: number
@@ -25,19 +26,6 @@ export const METHOD_WORD: Record<string, string> = {
 
 const word = (method: string) => METHOD_WORD[method] ?? method
 
-type Obj = Record<string, unknown>
-const obj = (v: unknown): Obj | null => {
-  let x = v
-  if (typeof x === 'string') {
-    try {
-      x = JSON.parse(x)
-    } catch {
-      return null
-    }
-  }
-  return x && typeof x === 'object' && !Array.isArray(x) ? (x as Obj) : null
-}
-
 const RESULT = {
   ok: { text: 'สำเร็จ', level: 'ok' },
   bad: { text: 'ไม่สำเร็จ', level: 'bad' },
@@ -46,7 +34,7 @@ const RESULT = {
 /** One audit row as a line, or null when it is not something the shop needs to read.
  *  assetId is the shop asset the rows were read from: a row that names another entity is not this pond's. */
 export function auditLine(a: AuditRow, assetId: string): HistoryLine | null {
-  const data = obj(a.data)
+  const data = asObject(a.data)
   const make = (text: string): HistoryLine => ({ ts: a.ts, text, by: a.user ?? 'ระบบ', result: a.ok ? RESULT.ok : RESULT.bad })
   switch (a.action) {
     case 'RPC_CALL': {
@@ -54,9 +42,9 @@ export function auditLine(a: AuditRow, assetId: string): HistoryLine | null {
       return typeof m === 'string' && m ? make(`สั่ง ${word(m)}`) : null
     }
     case 'ATTRIBUTES_UPDATED': {
-      const entity = obj(data?.entityId)?.id
+      const entity = asObject(data?.entityId)?.id
       if (typeof entity === 'string' && entity !== assetId) return null
-      const req = obj(obj(data?.attributes)?.apply_request)
+      const req = asObject(asObject(data?.attributes)?.apply_request)
       const m = req?.method
       return typeof m === 'string' && m ? make(`ช่างแก้ ${word(m)}`) : null
     }
