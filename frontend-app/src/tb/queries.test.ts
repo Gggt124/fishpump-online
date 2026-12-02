@@ -92,6 +92,15 @@ test('shopContact reads the customer attributes', async () => {
   expect(await tb.shopContact('c1')).toEqual({ name: 'ร้านปลา', phone: '0812345678' })
 })
 
+test('shopContact reads a tel: phone, and a phone ThingsBoard turned into a number as none', async () => {
+  for (const [stored, phone] of [['tel:0812345678', '0812345678'], [812345678, null]] as const) {
+    const { tb } = setup({
+      'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': { body: [{ key: 'shop_phone', value: stored }] },
+    })
+    expect((await tb.shopContact('c1')).phone).toBe(phone)
+  }
+})
+
 test('shopContact returns nulls when the attributes are missing', async () => {
   const { tb } = setup({ 'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': { body: [] } })
   expect(await tb.shopContact('c1')).toEqual({ name: null, phone: null })

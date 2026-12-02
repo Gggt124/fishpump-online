@@ -318,7 +318,7 @@ test('saveShopProfile makes the profile asset once and writes on it, never on th
   expect(sent(ff, 'POST', PROFILE_WRITE)[0].body).toEqual({ shop_name: 'ร้านปลา', shop_phone: '', shop_server: 'tb.example' })
   await tb.saveShopProfile({ name: 'ร้านปลา 2', phone: '081', server: null })
   expect(sent(ff, 'POST', '/api/asset')).toHaveLength(1)
-  expect(sent(ff, 'POST', PROFILE_WRITE)[1].body).toEqual({ shop_name: 'ร้านปลา 2', shop_phone: '081', shop_server: '' })
+  expect(sent(ff, 'POST', PROFILE_WRITE)[1].body).toEqual({ shop_name: 'ร้านปลา 2', shop_phone: 'tel:081', shop_server: '' })
   expect(ff.calls.some((c) => c.path.includes('/TENANT/'))).toBe(false)
 })
 
@@ -334,6 +334,24 @@ test('writeCustomerShop clears a missing phone with empty text', async () => {
   const { ff, tb } = setup({ 'POST /api/plugins/telemetry/CUSTOMER/c1/attributes/SERVER_SCOPE': { body: {} } })
   await tb.writeCustomerShop('c1', { name: 'ร้านปลา', phone: null })
   expect(ff.calls[0].body).toEqual({ shop_name: 'ร้านปลา', shop_phone: '' })
+})
+
+// bench 2026-12-03: CE 4.3.1 stores a digits-only text attribute as a number ("0800000000" became 800000000),
+// so the phone is written as "tel:<phone>", which stays text
+test('writeCustomerShop writes the phone as tel: text, which ThingsBoard keeps as text', async () => {
+  const { ff, tb } = setup({ 'POST /api/plugins/telemetry/CUSTOMER/c1/attributes/SERVER_SCOPE': { body: {} } })
+  await tb.writeCustomerShop('c1', { name: 'ร้านปลา', phone: '0812345678' })
+  expect(ff.calls[0].body).toEqual({ shop_name: 'ร้านปลา', shop_phone: 'tel:0812345678' })
+})
+
+test('shopProfile reads a tel: phone and an older plain one, and a phone ThingsBoard made a number as none', async () => {
+  for (const [stored, phone] of [['tel:0812345678', '0812345678'], ['0812345678', '0812345678'], [812345678, null]] as const) {
+    const { tb } = setup({
+      'GET /api/tenant/assets': { body: { id: { id: 'p1', entityType: 'ASSET' } } },
+      [`GET ${PROFILE_VALUES}`]: { body: [{ key: 'shop_phone', value: stored }] },
+    })
+    expect((await tb.shopProfile()).phone).toBe(phone)
+  }
 })
 
 test('provisionInfo reads the key and secret of the fishpump profile', async () => {

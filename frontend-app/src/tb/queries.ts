@@ -1,5 +1,6 @@
 import { HttpError, type Http } from './http'
 import { parseValue, type DeviceSnapshot, type TsValue } from './live'
+import { phoneFromAttr } from './phoneAttr'
 import type { TbUser } from './types'
 
 export interface Pond {
@@ -210,7 +211,7 @@ export function createQueries(http: Http) {
           const v = rows?.find((r) => r.key === k)?.value
           return typeof v === 'string' && v.trim() ? v.trim() : null
         }
-        return { name: get('shop_name'), phone: get('shop_phone') }
+        return { name: get('shop_name'), phone: phoneFromAttr(get('shop_phone')) }
       } catch {
         return { name: null, phone: null }
       }

@@ -2,6 +2,7 @@
 import { HttpError, type Http, type HttpResult } from './http'
 import { compareVersion } from '@/domain/ota'
 import { parseValue } from './live'
+import { phoneFromAttr, phoneToAttr } from './phoneAttr'
 import { NULL_ID, type Authority } from './types'
 
 export interface ShopDevice {
@@ -310,7 +311,7 @@ export function createShopAdmin(http: Http) {
       const get = asset
         ? await attrs('ASSET', asset, PROFILE_KEYS)
         : await attrs('TENANT', await tenantId(), PROFILE_KEYS)
-      return { name: get('shop_name'), phone: get('shop_phone'), server: get('shop_server') }
+      return { name: get('shop_name'), phone: phoneFromAttr(get('shop_phone')), server: get('shop_server') }
     },
 
     async saveShopProfile(p: ShopProfile): Promise<void> {
@@ -321,12 +322,12 @@ export function createShopAdmin(http: Http) {
         if (!asset) throw new HttpError(0, 'no profile asset id')
         profileAsset = asset
       }
-      await writeAttrs('ASSET', asset, { shop_name: p.name ?? '', shop_phone: p.phone ?? '', shop_server: p.server ?? '' })
+      await writeAttrs('ASSET', asset, { shop_name: p.name ?? '', shop_phone: phoneToAttr(p.phone), shop_server: p.server ?? '' })
     },
 
-    /** null is sent as empty text: that clears the old value, and shopContact reads empty text as "none" */
+    /** null is sent as empty text: that clears the old value, and shopContact reads empty text as "none"; the phone goes as tel: text (phoneAttr.ts) */
     writeCustomerShop: (customerId: string, p: { name: string | null; phone: string | null }): Promise<void> =>
-      writeAttrs('CUSTOMER', customerId, { shop_name: p.name ?? '', shop_phone: p.phone ?? '' }),
+      writeAttrs('CUSTOMER', customerId, { shop_name: p.name ?? '', shop_phone: phoneToAttr(p.phone) }),
 
     async provisionInfo(): Promise<{ key: string; secret: string } | null> {
       const res = await http.get<Page<{ name?: string; provisionDeviceKey?: string | null; profileData?: { provisionConfiguration?: { provisionDeviceSecret?: string | null } | null } | null }>>(

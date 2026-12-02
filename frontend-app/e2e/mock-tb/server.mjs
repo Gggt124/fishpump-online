@@ -83,6 +83,10 @@ function makeDevice(id, label) {
   }
 }
 
+/** like CE 4.3.1 (bench 2026-12-03): an attribute written as digits-only text is stored as a number ("0812" -> 812) */
+const castLikeTb = (b) =>
+  Object.fromEntries(Object.entries(b).map(([k, v]) => [k, typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v]))
+
 function freshState() {
   const shop = { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678' } // what the customer reads about the shop
   return {
@@ -984,7 +988,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       ['POST', T('CUSTOMER', WRITE), async ([, id]) => {
         const b = await readJson(req)
         if (!b || typeof b !== 'object' || !state.customers.has(id)) return tbError(res, 400, 'Invalid request', 31)
-        Object.assign(state.customerAttrs.get(id), b)
+        Object.assign(state.customerAttrs.get(id), castLikeTb(b))
         return send(res, 200)
       }],
       ['GET', T('ASSET', VALUES), ([, id]) => {
@@ -997,7 +1001,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
         const a = state.assets.get(id)
         const b = await readJson(req)
         if (!a || !b || typeof b !== 'object') return tbError(res, 400, 'Invalid request', 31)
-        for (const [k, v] of Object.entries(b)) putAsset(a, k, v)
+        for (const [k, v] of Object.entries(castLikeTb(b))) putAsset(a, k, v)
         auditRow('ASSET', a.id, user.email, 'ATTRIBUTES_UPDATED', { entityId: { entityType: 'ASSET', id: a.id }, attributes: b })
         if (SHOP.request_key in b) runShopRequest(a, b[SHOP.request_key])
         return send(res, 200)
@@ -1007,7 +1011,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
         const b = await readJson(req)
         if (!dev || !b || typeof b !== 'object') return tbError(res, 400, 'Invalid request', 31)
         dev.server ??= {}
-        for (const [k, v] of Object.entries(b)) dev.server[k] = { value: v, ts: now() }
+        for (const [k, v] of Object.entries(castLikeTb(b))) dev.server[k] = { value: v, ts: now() }
         return send(res, 200)
       }],
       ['GET', /^\/api\/audit\/logs\/entity\/(DEVICE|ASSET)\/([^/]+)$/, ([, type, id]) => {

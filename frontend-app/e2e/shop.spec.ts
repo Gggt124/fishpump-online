@@ -261,8 +261,11 @@ test('O7 shop settings: a new phone reaches every customer, a technician is adde
   await expect(page.getByText('บันทึกแล้ว ลูกค้าทุกรายเห็นชื่อร้านและเบอร์ใหม่')).toBeVisible({ timeout: 15_000 })
   const customers = await mockGet<Array<{ attrs: Record<string, string> }>>(request, 'customers')
   expect(customers.length).toBeGreaterThan(0)
-  for (const c of customers) expect(c.attrs.shop_phone).toBe('0899998888')
-  expect((await mockGet<Record<string, string>>(request, 'tenant')).shop_phone).toBe('0899998888')
+  // the mock stores digits-only text as a number like CE 4.3.1, so the phone goes as tel: text
+  for (const c of customers) expect(c.attrs.shop_phone).toBe('tel:0899998888')
+  expect((await mockGet<Record<string, string>>(request, 'tenant')).shop_phone).toBe('tel:0899998888')
+  await page.reload()
+  await expect(page.getByLabel('เบอร์ช่าง')).toHaveValue('0899998888')
 
   await page.getByRole('button', { name: 'เพิ่มช่าง' }).click()
   const sheet = page.getByRole('dialog')
