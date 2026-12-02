@@ -1,5 +1,5 @@
 // Small pieces the pond panels of the shop share.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 
@@ -34,6 +34,20 @@ export function Field({ label, children }: { label: string; children: ReactNode 
     <div className="fld">
       <span className="lb">{label}</span>
       {children}
+    </div>
+  )
+}
+
+/** A labelled field with an optional hint and an error shown under it (checked when a button is pressed). */
+export function Input({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: (a: { id: string; describedBy?: string; invalid?: 'true' }) => React.ReactNode }) {
+  const id = useId()
+  const describedBy = [hint ? `${id}-h` : '', error ? `${id}-e` : ''].filter(Boolean).join(' ') || undefined
+  return (
+    <div className="fld">
+      <label htmlFor={id}>{label}</label>
+      {children({ id, describedBy, invalid: error ? 'true' : undefined })}
+      {hint && <span className="hint" id={`${id}-h`}>{hint}</span>}
+      {error && <p className="ferr" id={`${id}-e`}><Icon name="calert" size={18} /><span><Phrases text={error} /></span></p>}
     </div>
   )
 }

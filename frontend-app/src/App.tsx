@@ -25,7 +25,8 @@ import { CustomersScreen } from '@/screens/shop/CustomersScreen'
 import { FirmwareScreen } from '@/screens/shop/FirmwareScreen'
 import { OverviewScreen } from '@/screens/shop/OverviewScreen'
 import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
-import { RequireShop, ShopShell, type ShopPage } from '@/screens/shop/ShopShell'
+import { RequireShop } from '@/screens/shop/ShopShell'
+import { ShopSettingsScreen } from '@/screens/shop/ShopSettingsScreen'
 import { SessionProvider, useSession } from '@/session'
 import type { TbClient } from '@/tb/client'
 import { TbProvider } from '@/tb/context'
@@ -80,11 +81,6 @@ function homeOf(role: Role | null) {
   return role === 'owner' || role === 'technician' ? '/shop' : '/pond'
 }
 
-/** Until the real screens arrive, each shop address shows its frame and title only. */
-function ShopPlaceholder({ page, title }: { page: ShopPage; title: string }) {
-  return <ShopShell page={page} title={title}>{null}</ShopShell>
-}
-
 function AppRoutes({ theme }: { theme?: ThemeChoice }) {
   const s = useSession()
   const login =
@@ -108,7 +104,7 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
           <Route path="/shop/firmware" element={<FirmwareScreen />} />
         </Route>
         <Route element={<RequireShop ownerOnly />}>
-          <Route path="/shop/settings" element={<ShopPlaceholder page="settings" title="ตั้งค่าร้าน" />} />
+          <Route path="/shop/settings" element={<ShopSettingsScreen />} />
         </Route>
         <Route path="/pond" element={<PondIndex />} />
         <Route path="/pond/:deviceId" element={<PondScreen />} />

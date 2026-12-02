@@ -12,7 +12,7 @@ import { HttpError } from '@/tb/http'
 export const SEND = 'ส่งลิงก์เชิญทางอีเมล'
 
 /** ThingsBoard says "already exists" with a 400 when a title or an email is taken */
-const isTaken = (e: unknown): boolean =>
+export const isTaken = (e: unknown): boolean =>
   e instanceof HttpError && e.status === 400 && /already/i.test(String((e.body as { message?: unknown } | null)?.message ?? ''))
 
 interface Progress {

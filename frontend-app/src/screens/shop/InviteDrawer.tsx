@@ -1,24 +1,11 @@
 // Board จ3: the add-customer form. The flow itself (steps, memory of what is done) is in useAddCustomer.
-import { useId } from 'react'
 import type { ShopPond } from '@/shop/useShopPonds'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 import { Sheet } from '@/ui/Sheet'
+import { Input } from './parts'
 import { SEND, type AddFlow } from './useAddCustomer'
-
-function Input({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: (a: { id: string; describedBy?: string; invalid?: 'true' }) => React.ReactNode }) {
-  const id = useId()
-  const describedBy = [hint ? `${id}-h` : '', error ? `${id}-e` : ''].filter(Boolean).join(' ') || undefined
-  return (
-    <div className="fld">
-      <label htmlFor={id}>{label}</label>
-      {children({ id, describedBy, invalid: error ? 'true' : undefined })}
-      {hint && <span className="hint" id={`${id}-h`}>{hint}</span>}
-      {error && <p className="ferr" id={`${id}-e`}><Icon name="calert" size={18} /><span><Phrases text={error} /></span></p>}
-    </div>
-  )
-}
 
 function Body({ f, free, onClose }: { f: AddFlow; free: ShopPond[]; onClose: () => void }) {
   const { busy, created, link } = f

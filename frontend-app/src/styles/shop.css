@@ -112,3 +112,17 @@
 .row.fw .rt .btn{align-self:flex-start;margin-top:4px}
 .fwlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .fwlist li{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-weight:600;padding:8px 0;border-bottom:1px solid var(--line)}
+
+/* who may do what (board จ8) */
+.kpi.rl{flex-direction:column;align-items:flex-start;gap:12px}
+.kpi.rl .who{display:flex;gap:12px;align-items:center}
+.kpi.rl b{font-size:1.25rem;line-height:1.3}
+.av span:nth-child(4n+1){background:var(--p-pump);color:var(--p-pump-i)}
+.av span:nth-child(4n+2){background:var(--p-cool);color:var(--p-cool-i)}
+.av span:nth-child(4n+3){background:var(--p-filter);color:var(--p-filter-i)}
+.av span:nth-child(4n){background:var(--p-guard);color:var(--p-guard-i)}
+.av span.more{background:var(--brand);color:var(--brand-ink)}
+.pm{min-width:560px}
+.pm td small{display:block;color:var(--ink3);font-size:.875rem}
+.panel .list{border:0;border-radius:0}
+progress.pg{width:100%;height:10px;accent-color:var(--ok);display:block;margin-top:6px}
