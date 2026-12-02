@@ -63,7 +63,7 @@ test('a suggestion at the ceiling says the pipe fills too slowly', () => {
 
 test('coolingFrom turns millivolts into percent of the board maximum', () => {
   const r = coolingFrom(CFG_COOLING)!
-  expect(r.form).toEqual({ points: [{ tempC: 26, pct: 20 }, { tempC: 30, pct: 80 }], minOffSec: 180 })
+  expect(r.form).toEqual({ points: [{ tempC: 26, pct: 20, mv: 2000 }, { tempC: 30, pct: 80, mv: 8000 }], minOffSec: 180 })
   expect(r.limits).toEqual(CL)
 })
 
@@ -101,4 +101,23 @@ test('the cooling request fits in 1536 bytes with eight points', () => {
   expect(JSON.stringify(r).length).toBeLessThanOrEqual(1536)
   expect((r.points as unknown[]).length).toBe(8)
   expect((r.points as Array<{ temp_c_x10: number }>)[1].temp_c_x10).toBe(215)
+})
+
+test('an untouched point is sent back exactly as stored', () => {
+  const cfg = { ...CFG_COOLING, points: [
+    { temp_c: 26.3, temp_c_x10: 263, output_mv: 2345 },
+    { temp_c: 30, temp_c_x10: 300, output_mv: 8000 },
+  ] }
+  const { form, limits } = coolingFrom(cfg)!
+  const same = coolingRequest(cfg, { ...form, minOffSec: 400 }, limits)
+  expect(same.points).toEqual([{ temp_c_x10: 263, output_mv: 2345 }, { temp_c_x10: 300, output_mv: 8000 }])
+  const edited = { ...form, points: [{ ...form.points[0], pct: 50 }, form.points[1]] }
+  expect((coolingRequest(cfg, edited, limits).points as Array<{ output_mv: number }>)[0].output_mv).toBe(5000)
+})
+
+test('coolingFrom needs every stored field the request copies', () => {
+  for (const k of ['curve_type', 'auto_enable', 'test_timeout_sec', 'cooling_relay_polarity'])
+    expect(coolingFrom({ ...CFG_COOLING, [k]: undefined })).toBeNull()
+  expect(coolingFrom({ ...CFG_COOLING, auto_enable: 'yes' })).toBeNull()
+  expect(coolingFrom(CFG_COOLING)).not.toBeNull()
 })

@@ -95,6 +95,8 @@ export interface CurvePoint {
   tempC: number
   /** 0..100, share of the board's maximum output */
   pct: number
+  /** the stored output_mv; sent back unchanged while pct still matches it */
+  mv?: number
 }
 
 export interface CoolingForm {
@@ -122,13 +124,15 @@ export function coolingFrom(attr: unknown): { form: CoolingForm; limits: Cooling
   const minOffSec = num(a.min_off_sec)
   if (minPoints === null || maxPoints === null || maxOutputMv === null || maxOutputMv <= 0) return null
   if (lo === null || hi === null || minOffSec === null) return null
+  if (typeof a.curve_type !== 'string' || typeof a.auto_enable !== 'boolean') return null
+  if (num(a.test_timeout_sec) === null || typeof a.cooling_relay_polarity !== 'string') return null
   const points: CurvePoint[] = []
   for (const raw of a.points) {
     const o = asObject(raw)
     const x10 = o ? (num(o.temp_c_x10) ?? (num(o.temp_c) !== null ? Math.round((o.temp_c as number) * 10) : null)) : null
     const mv = o ? num(o.output_mv) : null
     if (x10 === null || mv === null) return null
-    points.push({ tempC: x10 / 10, pct: Math.round((mv / maxOutputMv) * 100) })
+    points.push({ tempC: x10 / 10, pct: Math.round((mv / maxOutputMv) * 100), mv })
   }
   return { form: { points, minOffSec }, limits: { minPoints, maxPoints, maxOutputMv, minOff: [lo, hi] } }
 }
@@ -147,7 +151,9 @@ export function coolingRequest(cfg: Record<string, unknown>, f: CoolingForm, l: 
   const req: Record<string, unknown> = {
     points: f.points.map((p) => ({
       temp_c_x10: Math.round(p.tempC * 10),
-      output_mv: Math.round((Math.min(100, Math.max(0, p.pct)) / 100) * l.maxOutputMv),
+      output_mv: p.mv !== undefined && Math.round((p.mv / l.maxOutputMv) * 100) === p.pct
+        ? p.mv
+        : Math.round((Math.min(100, Math.max(0, p.pct)) * l.maxOutputMv) / 100),
     })),
     curve_type: cfg.curve_type,
     auto_enable: cfg.auto_enable,
