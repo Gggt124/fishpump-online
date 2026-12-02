@@ -22,7 +22,7 @@ export interface ProtectionLimits {
 type Obj = Record<string, unknown>
 
 /** an attribute value may arrive as an object or as JSON text */
-function asObject(v: unknown): Obj | null {
+export function asObject(v: unknown): Obj | null {
   let x = v
   if (typeof x === 'string') {
     try {

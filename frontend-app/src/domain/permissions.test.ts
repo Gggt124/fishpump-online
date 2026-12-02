@@ -1,6 +1,6 @@
 import policy from '../../../thingsboard/rpc_policy.json'
 import type { TbUser } from '@/tb/types'
-import { canChange, canSendDirect, isDangerous, roleOf, type Role } from './permissions'
+import { canChange, canSendDirect, isDangerous, roleOf, SHOP_METHOD, type Role } from './permissions'
 
 // spec 6.2, every row
 test.each<[Role, string, object, boolean]>([
@@ -67,4 +67,13 @@ test('roleOf maps authority and fishpump_role', () => {
   expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'technician' }))).toBe('technician')
   // a customer user is a customer whatever additionalInfo says
   expect(roleOf(user({ fishpumpRole: 'owner' }))).toBe('customer')
+})
+
+test('SHOP_METHOD names the dangerous methods the shop panels send, read from the policy', () => {
+  expect(SHOP_METHOD).toEqual({
+    protection: 'protection.set',
+    measure: 'protection.measure.set',
+    cooling: 'cooling.config.set',
+  })
+  for (const m of Object.values(SHOP_METHOD)) expect(isDangerous(m)).toBe(true)
 })

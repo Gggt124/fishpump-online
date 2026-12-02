@@ -10,6 +10,19 @@ const LOCAL_ONLY = new Set(['hardware.map.set', 'wifi.disconnect'])
 
 const DANGEROUS = new Set<string>(policy.dangerous_methods)
 
+const dangerous = (test: (m: string) => boolean): string => {
+  const m = policy.dangerous_methods.find(test)
+  if (!m) throw new Error('rpc_policy.json has no matching dangerous method')
+  return m
+}
+
+/** The dangerous methods the shop panels send, taken from the policy so no screen spells them out. */
+export const SHOP_METHOD = {
+  protection: dangerous((m) => m.startsWith('protection.') && !m.includes('measure')),
+  measure: dangerous((m) => m.startsWith('protection.') && m.includes('measure')),
+  cooling: dangerous((m) => m.startsWith('cooling.config.')),
+} as const
+
 export function roleOf(user: TbUser): Role {
   if (user.authority !== 'TENANT_ADMIN') return 'customer'
   return user.fishpumpRole ?? 'owner'

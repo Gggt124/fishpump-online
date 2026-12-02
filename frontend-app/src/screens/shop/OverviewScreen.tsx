@@ -14,13 +14,13 @@ import { LoadError, Splash } from '@/theme'
 import { Icon, type IconName } from '@/ui/Icon'
 import { SecH } from '@/ui/SecH'
 import { useWide } from '@/ui/useWide'
+import { None } from './parts'
 import { ShopShell } from './ShopShell'
 
 const ICON: Record<Level, IconName> = { bad: 'alert', off: 'wifioff', warn: 'temp', ok: 'check' }
 const KPI_ICON: Record<Level, IconName> = { bad: 'alert', off: 'wifioff', warn: 'temp', ok: 'shield' }
 const CIRC: Record<Level, string> = { bad: 'bg-bad', off: 'bg-off', warn: 'bg-warn', ok: 'bg-ok' }
 const COLOR: Record<Level, string> = { bad: 'var(--bad)', off: 'var(--off)', warn: 'var(--warn)', ok: 'var(--ok)' }
-const NO_VALUE = 'ยังไม่ได้ค่าจากบอร์ด'
 const UNREADABLE = 'อ่านสถานะไม่ได้'
 
 /** not read yet: no status and no failure either */
@@ -31,8 +31,6 @@ function statusWord(p: ShopPond): string {
   if (!p.view) return 'กำลังอ่านสถานะ'
   return p.view.title
 }
-
-const None = () => <span className="none">{NO_VALUE}</span>
 
 /** the line under a pond name on a phone */
 function statusLine(p: ShopPond, now: number): string {

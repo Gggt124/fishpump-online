@@ -21,6 +21,7 @@ import type { Role } from '@/domain/permissions'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
 import { OverviewScreen } from '@/screens/shop/OverviewScreen'
+import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
 import { RequireShop, ShopShell, type ShopPage } from '@/screens/shop/ShopShell'
 import { SessionProvider, useSession } from '@/session'
 import type { TbClient } from '@/tb/client'
@@ -98,7 +99,7 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
         <Route element={<RequireShop />}>
           <Route path="/shop" element={<OverviewScreen />} />
           <Route path="/shop/ponds" element={<OverviewScreen all />} />
-          <Route path="/shop/pond/:deviceId" element={<ShopPlaceholder page="ponds" title="บ่อ" />} />
+          <Route path="/shop/pond/:deviceId" element={<ShopPondScreen />} />
           <Route path="/shop/customers" element={<ShopPlaceholder page="customers" title="ลูกค้า" />} />
           <Route path="/shop/add" element={<ShopPlaceholder page="customers" title="เพิ่มบ่อ" />} />
           <Route path="/shop/firmware" element={<ShopPlaceholder page="firmware" title="อัปเดตบอร์ด" />} />
