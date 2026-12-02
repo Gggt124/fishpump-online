@@ -273,7 +273,8 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
   const device = all.find((d) => d.id === w.deviceId) ?? null
   const boards = freeBoards(all, w.since)
   const progress = bindProgress(device, snap.data ?? null)
-  const customer = customers.data?.find((c) => c.id === w.customerId)?.title ?? null
+  const customer = customers.data?.find((c) => c.id === w.customerId)?.title
+    ?? (w.customerId ? (customers.isError ? 'อ่านไม่ได้' : 'กำลังโหลด…') : 'ยังไม่มอบให้ใคร')
 
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -299,6 +300,7 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
       ['label', () => tb.setDeviceLabel(device.id, wref.current.pond.trim())],
       ['assign', async () => { if (wref.current.customerId) await tb.assignDevice(wref.current.customerId, device.id) }],
     ]
+    const bound = device.id
     const done = [...wref.current.done]
     try {
       for (const [part, run] of parts) {
@@ -309,10 +311,12 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
           setFail(failureText(part, e))
           return
         }
+        // the wizard moved to another board meanwhile: this result is not its
+        if (wref.current.deviceId !== bound) return
         done.push(part)
         set({ done: [...done] })
       }
-      set({ step: 3 })
+      if (wref.current.deviceId === bound) set({ step: 3 })
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -320,7 +324,9 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
   }
 
   const pick = (d: ShopDevice) => {
-    if (d.id !== w.deviceId) set({ deviceId: d.id, pickedAt: Date.now(), done: [] })
+    if (busyRef.current || d.id === w.deviceId) return
+    setFail(null)
+    set({ deviceId: d.id, pickedAt: Date.now(), done: [] })
   }
   const bindLabel = fail ? 'ลองอีกครั้ง' : `ผูกบอร์ดนี้กับ ${w.pond}`
   const cancel = <Link to="/shop" className="btn sec" onClick={reset}>ยกเลิก</Link>
@@ -329,13 +335,19 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
     <div className="list" role="radiogroup" aria-label="บอร์ดที่ลงทะเบียนแล้ว">
       {boards.map((d) => (
         <label className="row pick" key={d.id}>
-          <input type="radio" name="add-board" checked={d.id === w.deviceId} onChange={() => pick(d)} aria-label={`${d.name} · ลงทะเบียน ${lastSeenText(d.createdTime, Date.now())}`} />
+          <input type="radio" name="add-board" checked={d.id === w.deviceId} disabled={busy} onChange={() => pick(d)} aria-label={`${d.name} · ลงทะเบียน ${lastSeenText(d.createdTime, Date.now())}`} />
           <span className="rt"><b>{d.name}</b><small>ลงทะเบียน {lastSeenText(d.createdTime, Date.now())}</small></span>
         </label>
       ))}
     </div>
   )
-  const waiting = device === null && boards.length === 0 && (
+  const waiting = device === null && boards.length === 0 && devices.isPending && (
+    <div className="pbody">
+      <span className="circ c72 bg-s2"><Icon name="loader" size={32} /></span>
+      <p>กำลังโหลด…</p>
+    </div>
+  )
+  const empty = device === null && boards.length === 0 && devices.isSuccess && (
     <div className="pbody">
       <span className="circ c72 bg-s2"><Icon name="loader" size={32} /></span>
       <p>ยังไม่เห็นบอร์ดใหม่ หน้านี้เปลี่ยนเองเมื่อบอร์ดลงทะเบียน ปกติไม่เกิน 1 นาทีหลังบันทึกในหน้าเว็บของบอร์ด</p>
@@ -345,13 +357,14 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
     <>
       {devices.isError && <Note level="warn" text="อ่านรายการบอร์ดไม่ได้ หน้านี้จะลองอ่านใหม่เองทุก 5 วินาที" />}
       {waiting}
+      {empty}
       {list}
       {device && (
         <>
           {!wide && <BoardMap progress={progress} picked />}
           <div>
             <div className="kv"><span>บ่อ</span><b>{w.pond}</b></div>
-            <div className="kv"><span>ลูกค้า</span><b>{customer ?? 'ยังไม่มอบให้ใคร'}</b></div>
+            <div className="kv"><span>ลูกค้า</span><b>{customer}</b></div>
           </div>
           <Checklist progress={progress} />
           {snap.isError && <Note level="warn" text="อ่านค่าจากบอร์ดไม่ได้ หน้านี้จะลองอ่านใหม่เองทุก 5 วินาที" />}

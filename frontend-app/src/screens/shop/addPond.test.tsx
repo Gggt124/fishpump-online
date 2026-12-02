@@ -294,3 +294,59 @@ test('add pond screens have no axe violations at 1280 and 360 px', async () => {
     }
   }
 })
+
+test('the customer line says loading or unreadable, never "not given to anyone", while the list is unknown', async () => {
+  seed({ deviceId: 'new', pickedAt: NOW })
+  const tb = setup({ board: 'online' })
+  tb.listCustomers = async () => { throw new Error('boom') }
+  await open(tb)
+  const row = async () => (await screen.findByText('ลูกค้า', { selector: 'span' })).closest('.kv')!
+  await waitFor(async () => expect(await row()).toHaveTextContent('อ่านไม่ได้'))
+  expect(await row()).not.toHaveTextContent('ยังไม่มอบให้ใคร')
+})
+
+test('the customer line says loading while the list is loading', async () => {
+  seed({ deviceId: 'new', pickedAt: NOW })
+  const tb = setup({ board: 'online' })
+  tb.listCustomers = () => new Promise(() => {})
+  await open(tb)
+  const kv = (await screen.findByText('ลูกค้า', { selector: 'span' })).closest('.kv')!
+  expect(kv).toHaveTextContent('กำลังโหลด…')
+})
+
+test('boards cannot be switched during a bind, and a new pick after a failure clears the error', async () => {
+  seed({ pickedAt: NOW })
+  const tb = setup({ board: 'online' })
+  tb.devices.push(dev('other', 'fishpump-other', NOW + 1))
+  tb.snapshots.other = ONLINE()
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => { release = r })
+  tb.assignDevice = async () => { await gate; throw new Error('boom') }
+  await open(tb)
+  await userEvent.click(await screen.findByRole('radio', { name: /fishpump-7a2c90/ }))
+  await waitFor(() => expect(bindButton()).toBeEnabled())
+  await userEvent.click(bindButton())
+  expect(screen.getByRole('radio', { name: /fishpump-other/ })).toBeDisabled()
+  release()
+  expect(await screen.findByRole('alert')).toHaveTextContent('มอบบ่อให้ลูกค้าไม่สำเร็จ')
+  expect(bindButton()).toHaveTextContent('ลองอีกครั้ง')
+  await userEvent.click(screen.getByRole('radio', { name: /fishpump-other/ }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(bindButton()).toHaveTextContent('ผูกบอร์ดนี้กับ')
+  expect(JSON.parse(sessionStorage.getItem('fp.add')!)).toMatchObject({ deviceId: 'other', done: [] })
+})
+
+test('a board list still loading or failed is not called empty', async () => {
+  seed({})
+  const tb = setup()
+  tb.listShopDevices = () => new Promise(() => {})
+  const a = await open(tb)
+  expect(screen.getByText('กำลังโหลด…', { selector: 'p' })).toBeInTheDocument()
+  expect(screen.queryByText(phrase('ยังไม่เห็นบอร์ดใหม่ หน้านี้เปลี่ยนเองเมื่อบอร์ดลงทะเบียน ปกติไม่เกิน 1 นาทีหลังบันทึกในหน้าเว็บของบอร์ด'))).not.toBeInTheDocument()
+  a.unmount()
+  const tb2 = setup()
+  tb2.listShopDevices = async () => { throw new Error('boom') }
+  await open(tb2)
+  expect(await screen.findByText(phrase('อ่านรายการบอร์ดไม่ได้ หน้านี้จะลองอ่านใหม่เองทุก 5 วินาที'))).toBeInTheDocument()
+  expect(screen.queryByText(phrase('ยังไม่เห็นบอร์ดใหม่ หน้านี้เปลี่ยนเองเมื่อบอร์ดลงทะเบียน ปกติไม่เกิน 1 นาทีหลังบันทึกในหน้าเว็บของบอร์ด'))).not.toBeInTheDocument()
+})
