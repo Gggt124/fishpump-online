@@ -96,6 +96,13 @@ function toCustomer(c: RawCustomer): Customer {
   return { id: c.id?.id ?? '', title: c.title ?? '', phone: str(c.phone), email: str(c.email) }
 }
 
+/** ThingsBoard list endpoints may leave out userCredentialsEnabled: then an account that has logged in is active, one that never did is waiting */
+function isActivated(info: Record<string, unknown>): boolean {
+  const flag = info.userCredentialsEnabled
+  if (typeof flag === 'boolean') return flag
+  return typeof info.lastLoginTs === 'number'
+}
+
 function toAppUser(u: RawUser): AppUser {
   const info = u.additionalInfo ?? {}
   const authority = u.authority ?? 'CUSTOMER_USER'
@@ -108,7 +115,7 @@ function toAppUser(u: RawUser): AppUser {
     authority,
     role,
     lastLoginTs: typeof info.lastLoginTs === 'number' ? info.lastLoginTs : null,
-    activated: info.userCredentialsEnabled !== false,
+    activated: isActivated(info),
   }
 }
 

@@ -127,14 +127,63 @@ test('a customer still waiting on the invite says so and can be sent the link ag
   expect(await screen.findByText('ส่งลิงก์ไปที่ wilai@example.com แล้ว')).toBeInTheDocument()
 })
 
-test('a failed resend is said in Thai', async () => {
+test('a resend where the mail cannot go gives the customer link to copy', async () => {
   const tb = setup()
   tb.resendInvite = async () => {
+    throw new HttpError(500, { message: 'Unable to send mail' })
+  }
+  const written: string[] = []
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
+  await open(tb)
+  await userEvent.click(await within(rowOf('คุณวิไล')).findByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
+  expect(await screen.findByText(phrase('ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ลูกค้าเองทาง LINE'))).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี คุณวิไล' }))
+  expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u4'])
+  expect(await screen.findByText('คัดลอกลิงก์แล้ว')).toBeInTheDocument()
+})
+
+test('when the clipboard is refused the customer link is shown to select by hand', async () => {
+  const tb = setup()
+  tb.resendInvite = async () => {
+    throw new HttpError(500, null)
+  }
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied') } } })
+  await open(tb)
+  await userEvent.click(await within(rowOf('คุณวิไล')).findByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี คุณวิไล' }))
+  expect(await screen.findByRole('textbox', { name: 'ลิงก์เปิดบัญชี' })).toHaveValue('https://fishpump.test/login/activate?activateToken=u4')
+})
+
+test('a failed resend with no link either is said in Thai', async () => {
+  const tb = setup()
+  tb.resendInvite = async () => {
+    throw new HttpError(500, null)
+  }
+  tb.activationLink = async () => {
     throw new HttpError(500, null)
   }
   await open(tb)
   await userEvent.click(await within(rowOf('คุณวิไล')).findByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
   expect(await screen.findByRole('alert')).toHaveTextContent('ระบบขัดข้อง')
+})
+
+test('a resend that ThingsBoard refuses because the account is active says so and reads the accounts again', async () => {
+  const tb = setup()
+  tb.resendInvite = async () => {
+    throw new HttpError(400, { message: 'User is already activated' })
+  }
+  let links = 0
+  tb.activationLink = async () => {
+    links++
+    return 'x'
+  }
+  await open(tb)
+  const before = tb.users.c3
+  tb.users.c3 = [{ ...before[0], activated: true }]
+  await userEvent.click(await within(rowOf('คุณวิไล')).findByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('บัญชีนี้เปิดใช้แล้ว')
+  expect(links).toBe(0)
+  await waitFor(() => expect(within(rowOf('คุณวิไล')).queryByRole('button', { name: /ส่งลิงก์อีกครั้ง/ })).toBeNull())
 })
 
 test('search finds a customer by name, phone or email', async () => {

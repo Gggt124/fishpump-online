@@ -65,6 +65,24 @@ test('tenantAdmins keeps tenant admins only and reads their role', async () => {
   ])
 })
 
+test('activated: the flag when ThingsBoard sends it, else whether the account ever logged in', async () => {
+  const user = (id: string, info: Record<string, unknown>) => ({ id: { id }, email: `${id}@b.co`, authority: 'TENANT_ADMIN', additionalInfo: info })
+  const { tb } = setup({
+    'GET /api/users': {
+      body: page([
+        user('a', { userCredentialsEnabled: true }),
+        user('b', { userCredentialsEnabled: false, lastLoginTs: 5 }),
+        user('c', { lastLoginTs: 5 }),
+        user('d', {}),
+        user('e', { userCredentialsEnabled: null }),
+      ]),
+    },
+  })
+  expect((await tb.tenantAdmins()).map((u) => [u.id, u.activated])).toEqual([
+    ['a', true], ['b', false], ['c', true], ['d', false], ['e', false],
+  ])
+})
+
 test('customerUsers reads the users of one customer', async () => {
   const { tb } = setup({
     'GET /api/customer/c1/users': { body: page([{ id: { id: 'u9' }, email: 'x@b.co', authority: 'CUSTOMER_USER', additionalInfo: { fishpump_role: 'owner' } }]) },

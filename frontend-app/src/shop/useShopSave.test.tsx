@@ -112,7 +112,7 @@ test('no_reply from the rule chain is shown as not known, not as not saved', asy
   tb.onShop(METHOD, { ok: false, error: 'no_reply', reply: null })
   await act(async () => {
     const r = await result.current.save(METHOD, PARAMS)
-    expect(r.error).toBe('no_reply')
+    expect(r).toMatchObject({ error: 'no_reply' })
   })
   expect(result.current.error).toBe('ยังไม่รู้ผลจากบอร์ด ตรวจค่าในบอร์ดก่อนสั่งใหม่')
 })

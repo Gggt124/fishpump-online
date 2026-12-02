@@ -224,7 +224,8 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     name: u.email,
     additionalInfo: {
       ...(u.role ? { fishpump_role: u.role } : {}),
-      userCredentialsEnabled: u.activated !== false,
+      // the real list endpoints may leave the flag out: accounts made through the app (pending, then active after the link) never carry it, so the app has to fall back on lastLoginTs
+      ...(state.extraUsers.includes(u) ? {} : { userCredentialsEnabled: u.activated !== false }),
       ...(state.lastLogin.has(u.email) ? { lastLoginTs: state.lastLogin.get(u.email) } : {}),
     },
   })

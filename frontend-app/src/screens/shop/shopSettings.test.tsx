@@ -356,6 +356,17 @@ test('when the mail cannot be sent the waiting technician gets the link to copy'
   expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=t2'])
 })
 
+test('a waiting technician that ThingsBoard says is already active gets that said', async () => {
+  const tb = setup()
+  tb.resendInvite = async () => {
+    throw new HttpError(400, { message: 'User is already activated' })
+  }
+  await open(tb)
+  const list = await screen.findByRole('list', { name: 'บัญชีช่าง' })
+  await userEvent.click(within(list).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' }))
+  expect(await within(list).findByRole('alert')).toHaveTextContent('บัญชีนี้เปิดใช้แล้ว')
+})
+
 test('counts that could not be read say so and can be retried, not "loading" forever', async () => {
   const tb = setup()
   tb.tenantAdmins = async () => {

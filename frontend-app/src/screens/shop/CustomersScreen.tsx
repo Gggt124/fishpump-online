@@ -1,8 +1,7 @@
 // Boards จ3 (computer) and จ6 (phone): who the customers are, how their ponds are, and adding one.
-import { useQueries, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { countLevels, lastSeenText } from '@/domain/overview'
-import { failText } from '@/shop/failText'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
@@ -12,7 +11,7 @@ import { Icon } from '@/ui/Icon'
 import { Toast } from '@/ui/Toast'
 import { useWide } from '@/ui/useWide'
 import { InviteDrawer } from './InviteDrawer'
-import { Note } from './parts'
+import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 import { ShopShell } from './ShopShell'
 import { useAddCustomer } from './useAddCustomer'
 
@@ -81,11 +80,13 @@ export function CustomersScreen() {
     queries: (customers.data ?? []).map((c) => ({ queryKey: ['customer-users', c.id], queryFn: () => tb.customerUsers(c.id) })),
   })
   const [q, setQ] = useState('')
-  const [problem, setProblem] = useState<string | null>(null)
-  const [resending, setResending] = useState<string | null>(null)
-  const sending = useRef(false)
+  const qc = useQueryClient()
   const [adding, setAdding] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const recovery = useInviteRecovery(
+    (message) => setToast(message),
+    () => void qc.invalidateQueries({ queryKey: ['customer-users'] }),
+  )
   const flow = useAddCustomer((message) => {
     setAdding(false)
     setToast(message)
@@ -115,22 +116,12 @@ export function CustomersScreen() {
   const shown = rows.filter((r) => matches(r, q))
   const free = shop.ponds.filter((p) => p.customerId === null)
 
-  const resend = async (r: Row) => {
+  const resend = (r: Row) => {
     const target = r.users?.find((u) => !u.activated)
-    if (!target || sending.current) return
-    sending.current = true
-    setResending(r.customer.id)
-    setProblem(null)
-    try {
-      await tb.resendInvite(target.email)
-      setToast(`ส่งลิงก์ไปที่ ${target.email} แล้ว`)
-    } catch (e) {
-      setProblem(`ส่งลิงก์ไม่สำเร็จ ${failText(e)}`)
-    } finally {
-      sending.current = false
-      setResending(null)
-    }
+    if (target) void recovery.resend(target.id, target.email)
   }
+  const pending = (r: Row) => r.users?.find((u) => !u.activated)
+  const recovering = rows.find((r) => r.users?.some((u) => u.id === recovery.state?.id))
 
   const search = (
     <label className="search">
@@ -145,7 +136,7 @@ export function CustomersScreen() {
     : shown.length === 0 ? <p className="note" role="status">ไม่พบลูกค้าที่ค้นหา</p> : null
   const messages = (
     <>
-      {problem && <Note level="bad" alert text={problem} />}
+      {recovering && <InviteRecoveryView state={recovery.state} id={recovery.state?.id ?? ''} who="ลูกค้า" label={recovering.customer.title} onCopy={() => void recovery.copy()} />}
       {toast && <Toast>{toast}</Toast>}
     </>
   )
@@ -178,7 +169,7 @@ export function CustomersScreen() {
                         <td>{r.ponds.length} บ่อ</td>
                         <td><Status ponds={r.ponds} /></td>
                         <td><Seen ts={lastLogin(r)} now={now} loaded={r.users !== null} /></td>
-                        <td>{waiting(r) && <Resend row={r} busy={resending === r.customer.id} onPress={() => void resend(r)} />}</td>
+                        <td>{waiting(r) && <Resend row={r} busy={recovery.state?.id === pending(r)?.id && !!recovery.state?.busy} onPress={() => resend(r)} />}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -213,7 +204,7 @@ export function CustomersScreen() {
                   <span className="when">{r.ponds.length} บ่อ · เข้าแอป <Seen ts={lastLogin(r)} now={now} loaded={r.users !== null} /></span>
                 </span>
               </span>
-              {waiting(r) && <Resend row={r} busy={resending === r.customer.id} onPress={() => void resend(r)} />}
+              {waiting(r) && <Resend row={r} busy={recovery.state?.id === pending(r)?.id && !!recovery.state?.busy} onPress={() => resend(r)} />}
             </div>
           ))}
         </div>

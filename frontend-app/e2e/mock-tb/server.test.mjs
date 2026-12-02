@@ -574,7 +574,8 @@ describe('plan 3c: the shop side', () => {
     assert.match((await refused.json()).message, /mail/i)
     assert.equal((await get(owner, `/api/customer/${cid}/users?pageSize=10&page=0`)).data.length, 0)
     const user = await (await post(owner, '/api/user?sendActivationMail=false', body)).json()
-    assert.equal(user.additionalInfo.userCredentialsEnabled, false)
+    assert.equal('userCredentialsEnabled' in user.additionalInfo, false)
+    assert.equal('lastLoginTs' in user.additionalInfo, false)
     assert.equal((await post(owner, '/api/user?sendActivationMail=false', body)).status, 400)
     const link = await (await call(`/api/user/${user.id.id}/activationLink`, { jwt: owner })).text()
     const token = new URL(link).searchParams.get('activateToken')
@@ -586,7 +587,7 @@ describe('plan 3c: the shop side', () => {
     const me = await get(t, '/api/auth/user')
     assert.equal(me.customerId.id, cid)
     assert.deepEqual((await get(t, `/api/customer/${cid}/devices?pageSize=10&page=0`)).data.map((d) => d.id.id), ['pond-b'])
-    assert.equal((await call(`/api/customer/${cid}/users?pageSize=10&page=0`, { jwt: owner }).then((r) => r.json())).data[0].additionalInfo.userCredentialsEnabled, true)
+    assert.equal((await call(`/api/customer/${cid}/users?pageSize=10&page=0`, { jwt: owner }).then((r) => r.json())).data[0].additionalInfo.lastLoginTs > 0, true)
     // mail on: the invite is "sent" and the link can be read from the mock
     await ctl('mailServer', { mode: 'on' })
     await post(owner, '/api/user?sendActivationMail=true', { email: 'tech@e2e.test', firstName: 'ช่าง', authority: 'TENANT_ADMIN', tenantId: { id: 'x', entityType: 'TENANT' }, additionalInfo: { fishpump_role: 'technician' } })

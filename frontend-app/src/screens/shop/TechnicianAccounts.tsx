@@ -13,6 +13,7 @@ import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 import { Sheet } from '@/ui/Sheet'
 import { Toast } from '@/ui/Toast'
+import { useInviteRecovery, InviteRecoveryView } from './inviteRecovery'
 import { Input, Note, useFlash } from './parts'
 import { isTaken, SEND } from './useAddCustomer'
 
@@ -150,42 +151,18 @@ function AddForm({ onClose, onSent }: { onClose: () => void; onSent: (message: s
 
 export function TechnicianAccounts({ admins, loading, error, retry }: { admins: AppUser[]; loading: boolean; error: boolean; retry: () => void }) {
   const { user: me } = useSession()
-  const tb = useTb()
+  const qc = useQueryClient()
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<AppUser | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [toastOn, flash] = useFlash()
-  const [waiting, setWaiting] = useState<{ id: string; busy: boolean; link: { url: string; manual: boolean; copied: boolean } | null; problem: string | null } | null>(null)
-  const sending = useRef(false)
-  const resend = async (u: AppUser) => {
-    if (sending.current) return
-    sending.current = true
-    setWaiting({ id: u.id, busy: true, link: null, problem: null })
-    try {
-      await tb.resendInvite(u.email)
-      setWaiting(null)
-      setToast(`ส่งลิงก์ไปที่ ${u.email} แล้ว`)
+  const recovery = useInviteRecovery(
+    (message) => {
+      setToast(message)
       flash()
-    } catch {
-      // the mail could not go: the link itself is the way left
-      try {
-        setWaiting({ id: u.id, busy: false, link: { url: await tb.activationLink(u.id), manual: false, copied: false }, problem: null })
-      } catch (e) {
-        setWaiting({ id: u.id, busy: false, link: null, problem: `ส่งลิงก์ไม่สำเร็จ ${failText(e)}` })
-      }
-    } finally {
-      sending.current = false
-    }
-  }
-  const copyLink = async () => {
-    if (!waiting?.link) return
-    try {
-      await navigator.clipboard.writeText(waiting.link.url)
-      setWaiting({ ...waiting, link: { ...waiting.link, copied: true, manual: false } })
-    } catch {
-      setWaiting({ ...waiting, link: { ...waiting.link, copied: false, manual: true } })
-    }
-  }
+    },
+    () => void qc.invalidateQueries({ queryKey: ADMINS_KEY }),
+  )
   const now = Date.now()
   const techs = admins.filter((u) => u.role === 'technician')
 
@@ -208,17 +185,9 @@ export function TechnicianAccounts({ admins, loading, error, retry }: { admins: 
           <li className="row tech" key={u.id}>
             <span className="rt"><b>{nameOf(u)}</b><small>{secondLine(u, now)}</small></span>
             {!u.activated && (
-              <Button variant="secondary" small busy={waiting?.id === u.id && waiting.busy} busyText="กำลังส่ง…" aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`} onClick={() => void resend(u)}>ส่งลิงก์อีกครั้ง</Button>
+              <Button variant="secondary" small busy={recovery.state?.id === u.id && recovery.state.busy} busyText="กำลังส่ง…" aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`} onClick={() => void recovery.resend(u.id, u.email)}>ส่งลิงก์อีกครั้ง</Button>
             )}
-            {waiting?.id === u.id && waiting.problem && <Note level="bad" alert text={waiting.problem} />}
-            {waiting?.id === u.id && waiting.link && (
-              <div className="inv">
-                <Note level="warn" icon="mail" text="ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ช่างเองทาง LINE" />
-                {waiting.link.manual && <input className="inp" readOnly value={waiting.link.url} aria-label="ลิงก์เปิดบัญชี" onFocus={(e) => e.currentTarget.select()} />}
-                <Button variant="primary" small aria-label={`คัดลอกลิงก์เปิดบัญชี ${u.email}`} onClick={() => void copyLink()}>คัดลอกลิงก์เปิดบัญชี</Button>
-                {waiting.link.copied && <Note level="ok" icon="check" text="คัดลอกลิงก์แล้ว" />}
-              </div>
-            )}
+            <InviteRecoveryView state={recovery.state} id={u.id} who="ช่าง" label={u.email} onCopy={() => void recovery.copy()} />
             {me && canDeleteUser(me, u) && (
               <Button variant="secondary" small aria-label={`ลบ ${nameOf(u)}`} onClick={() => setDeleting(u)}>ลบ</Button>
             )}
