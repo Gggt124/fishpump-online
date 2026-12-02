@@ -64,3 +64,40 @@ test('no screen text promises a phone notification', () => {
   const offenders = app.filter((p) => readFileSync(p, 'utf8').includes('แจ้งเตือนบนมือถือ')).map(rel)
   expect(offenders).toEqual([])
 })
+
+// Plan 3c.
+test('dangerous methods are only sent through useShopSave', () => {
+  // applyViaShop may be named only in src/tb (client + shopPath) and the one hook that calls it
+  const offenders = app
+    .filter((p) => !rel(p).startsWith('tb/') && rel(p) !== 'shop/useShopSave.ts')
+    .filter((p) => /\bapplyViaShop\b/.test(readFileSync(p, 'utf8')))
+    .map(rel)
+  expect(offenders).toEqual([])
+})
+
+test('shop asset names come from rpc_policy.json', () => {
+  const offenders = app
+    .filter((p) => /['"`](shop-['"`]|apply_request|apply_result|fishpump_board)/.test(readFileSync(p, 'utf8')))
+    .map(rel)
+  expect(offenders).toEqual([])
+})
+
+test('the app never writes bench_allow_direct', () => {
+  expect(app.filter((p) => readFileSync(p, 'utf8').includes('bench_allow_direct')).map(rel)).toEqual([])
+  // the only write of the bench key is `false`, and only after reading that the asset has none
+  const src = readFileSync(join(SRC, 'tb/shopPath.ts'), 'utf8')
+  const uses = src.match(/SHOP\.bench_key/g) ?? []
+  expect(uses).toHaveLength(3) // read (keys), has-check, write
+  expect(src).toMatch(/\[SHOP\.bench_key\]: false\b/)
+  expect(src).not.toMatch(/\[SHOP\.bench_key\]: (true|[^f\s])/)
+  expect(src.indexOf('!have.some')).toBeGreaterThan(-1)
+  expect(src.indexOf('!have.some')).toBeLessThan(src.indexOf('[SHOP.bench_key]: false'))
+})
+
+test('customer screens have no shop path', () => {
+  const offenders = app
+    .filter((p) => /^screens\/(pond|graph|alerts|settings)\//.test(rel(p)))
+    .filter((p) => /\buseShopSave\b|\bapplyViaShop\b/.test(readFileSync(p, 'utf8')))
+    .map(rel)
+  expect(offenders).toEqual([])
+})

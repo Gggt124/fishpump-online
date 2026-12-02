@@ -40,19 +40,40 @@ npm run e2e
 
 | ที่ | ทำอะไร |
 |---|---|
-| `src/tb/` | ที่เดียวที่คุยกับ ThingsBoard: เข้าสู่ระบบ, REST, WebSocket และ RPC (`TbClient`) |
+| `src/tb/` | ที่เดียวที่คุยกับ ThingsBoard: เข้าสู่ระบบ, REST, WebSocket และ RPC (`TbClient`) รวมทางของร้าน (`shopPath.ts`: `applyViaShop`, `ensureShopAsset`) และงานผู้ดูแลร้าน (`shopAdmin.ts`: ลูกค้า ผู้ใช้ ผูกบอร์ด OTA) |
 | `src/domain/` | ฟังก์ชันล้วนที่แปลงข้อมูลบอร์ดเป็นสิ่งที่จอแสดง: สถานะบ่อ ค่าเก่า การ์ดอุปกรณ์ ข้อความ error และตารางสิทธิ์ |
 | `src/pond/` | hook ของหน้าบ่อ (`usePond`, `usePonds`) และคำสั่งปั๊ม |
 | `src/ui/` | ชิ้นส่วนหน้าจอ ใช้ class จาก `src/styles/fp.css` ซึ่งยกมาจากกระดานออกแบบ |
-| `src/screens/` | จอตามรหัสบนกระดาน (ก, ข ของ 3a; กราฟ แจ้งเตือน และตั้งค่าใน `settings/` ของ 3b) |
+| `src/screens/` | จอตามรหัสบนกระดาน (ก, ข ของ 3a; กราฟ แจ้งเตือน และตั้งค่าใน `settings/` ของ 3b; จอของร้าน จ1–จ8 ใน `shop/` ของ 3c) |
 | `src/settings/` | hook ของจอตั้งค่า: `useBoardSave` (ทางเดียวที่จอตั้งค่าเขียนลงบอร์ด) `useWifiScan` `useShop` |
+| `src/shop/` | hook ของหน้าของร้าน: `useShopSave` (ทางเดียวที่ส่งค่าอันตรายลงบอร์ด) `useShopPonds` `useShopProfile` `failText` |
 | `src/test/` | ตัวปลอมของ ThingsBoard (`fakeTb`) และข้อมูลตัวอย่าง |
 
 รายการคำสั่งอันตรายอ่านจาก `../thingsboard/rpc_policy.json` ไฟล์เดียวกับที่ rule chain ใช้ แอปไม่ส่งคำสั่งเหล่านี้เป็น RPC ตรง
 
+## หน้าของร้าน (`/shop`)
+
+เจ้าของร้านและช่างเข้าสู่ระบบแล้วไปที่ `/shop` (ลูกค้าไปที่ `/pond`) หน้าของร้านมี 8 จอ: ภาพรวม `/shop` และ `/shop/ponds`, บ่อของลูกค้า `/shop/pond/:deviceId` (กันปั๊มเดินแห้ง วัดเวลาน้ำขึ้น กราฟความเย็น ประวัติการแก้), ลูกค้า `/shop/customers` (เชิญทางอีเมล หรือคัดลอกลิงก์), เพิ่มบ่อและผูกบอร์ด `/shop/add`, อัปเดตบอร์ด `/shop/firmware`, ตั้งค่าร้าน `/shop/settings` (เฉพาะเจ้าของร้าน)
+
+บทบาทอ่านจาก `authority` และ `additionalInfo.fishpump_role` ของผู้ใช้ (`src/domain/permissions.ts`, `roles.ts`):
+
+| บทบาท | ใน ThingsBoard | เห็นอะไร |
+|---|---|---|
+| เจ้าของร้าน `owner` | tenant admin | ทุกจอของร้าน รวมตั้งค่าร้านและบัญชีช่าง |
+| ช่าง `technician` | tenant admin | จอของร้านทั้งหมด ยกเว้นตั้งค่าร้าน |
+| ลูกค้า | customer user | บ่อของตัวเองเท่านั้น ไม่มีปุ่มแก้ค่าอันตราย |
+
+ค่าอันตราย (กันปั๊มเดินแห้ง วัดเวลาน้ำขึ้น กราฟความเย็น คาลิเบรต) ไม่ส่งเป็น RPC ตรง แอปเขียน `apply_request` บน asset `shop-<บอร์ด>` แล้วรอ `apply_result` ไม่เกิน 30 วินาที ถ้าไม่มาจะบอกว่า "ยังไม่รู้ผล" และไม่ส่งซ้ำเอง รายชื่อ method และชื่อ asset อ่านจาก `thingsboard/rpc_policy.json` (ตรวจใน `src/arch.test.ts`)
+
+**ค่าที่ต้องมีใน ThingsBoard ก่อนใช้หน้าของร้าน**
+
+- รัน `python thingsboard/tb_setup.py --user <อีเมล tenant admin>` แล้ว (rule chain `fishpump_shop`, asset profile `fishpump_shop`, asset `shop-<บอร์ด>` ทุกบอร์ด) บอร์ดที่เพิ่งผูกในแอปจะสร้าง asset ให้เองเมื่อกดบันทึกครั้งแรก
+- ตั้ง mail server ใน ThingsBoard (System settings → Mail server) และ base URL ใน General settings ให้ชี้โดเมนของแอป ลิงก์เชิญจึงไปที่ `/login/createPassword` ถ้าไม่มี mail server แอปให้คัดลอกลิงก์เชิญแทน
+- tenant attribute `shop_server` (เซิร์ฟเวอร์ที่แสดงในจอผูกบอร์ด) กรอกได้ที่ ตั้งค่าร้าน ส่วน `shop_name` กับ `shop_phone` ก็ตั้งที่นั่น (ดู `thingsboard/README.md`)
+
 ## ทดสอบกับ ThingsBoard จริง
 
-ทำตามคู่มือ [`docs/bench-test-frontend-3a.md`](../docs/bench-test-frontend-3a.md) (เข้าสู่ระบบ หน้าบ่อ สั่งปั๊ม) และ [`docs/bench-test-frontend-3b.md`](../docs/bench-test-frontend-3b.md) (กราฟ แจ้งเตือน และตั้งค่า: เวลาปั๊ม ช่วงปลอดภัย Wi-Fi รหัสผ่าน การแสดงผล)
+ทำตามคู่มือ [`docs/bench-test-frontend-3a.md`](../docs/bench-test-frontend-3a.md) (เข้าสู่ระบบ หน้าบ่อ สั่งปั๊ม) และ [`docs/bench-test-frontend-3b.md`](../docs/bench-test-frontend-3b.md) (กราฟ แจ้งเตือน และตั้งค่า: เวลาปั๊ม ช่วงปลอดภัย Wi-Fi รหัสผ่าน การแสดงผล) และ [`docs/bench-test-frontend-3c.md`](../docs/bench-test-frontend-3c.md) (หน้าของร้าน: บทบาท ทางของร้าน ลูกค้าใหม่ ผูกบอร์ด อัปเดตบอร์ด)
 
 ## วางบนเซิร์ฟเวอร์
 

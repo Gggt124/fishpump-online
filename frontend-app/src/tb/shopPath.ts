@@ -170,7 +170,7 @@ export function createShopPath(http: Http): ShopPath {
         type: SHOP.relation_type, typeGroup: 'COMMON',
       })
     }
-    // bench_allow_direct is only ever created as false here, never changed
+    // the bench key is only ever created as false here, never changed
     const have = await http.get<AttrRow[]>(valuesPath('ASSET', assetId), { keys: SHOP.bench_key })
     if (!Array.isArray(have) || !have.some((r) => r.key === SHOP.bench_key)) {
       await writeOk(attrsPath('ASSET', assetId), { [SHOP.bench_key]: false })
