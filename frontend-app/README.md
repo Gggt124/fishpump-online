@@ -67,7 +67,7 @@ npm run e2e
 
 **ค่าที่ต้องมีใน ThingsBoard ก่อนใช้หน้าของร้าน**
 
-- รัน `python thingsboard/tb_setup.py --user <อีเมล tenant admin>` แล้ว (rule chain `fishpump_shop`, asset profile `fishpump_shop`, asset `shop-<บอร์ด>` ทุกบอร์ด) บอร์ดที่เพิ่งผูกในแอปจะสร้าง asset ให้เองเมื่อกดบันทึกครั้งแรก
+- รัน `python thingsboard/tb_setup.py --user <อีเมล tenant admin>` แล้ว (rule chain `fishpump_shop`, asset profile `fishpump_shop`, asset `shop-<บอร์ด>` ทุกบอร์ด) บอร์ดที่ผูกด้วยจอเพิ่มบ่อ (`/shop/add`) จะได้ asset ตอนผูก แต่หน้าบ่อของร้านไม่สร้าง asset เอง ถ้าไม่มี asset การบันทึกค่าอันตรายจะไม่สำเร็จ ต้องผูกบอร์ดหรือรัน `tb_setup.py` ก่อน
 - ตั้ง mail server ใน ThingsBoard (System settings → Mail server) และ base URL ใน General settings ให้ชี้โดเมนของแอป ลิงก์เชิญจึงไปที่ `/login/createPassword` ถ้าไม่มี mail server แอปให้คัดลอกลิงก์เชิญแทน
 - tenant attribute `shop_server` (เซิร์ฟเวอร์ที่แสดงในจอผูกบอร์ด) กรอกได้ที่ ตั้งค่าร้าน ส่วน `shop_name` กับ `shop_phone` ก็ตั้งที่นั่น (ดู `thingsboard/README.md`)
 
