@@ -350,3 +350,24 @@ test('a board list still loading or failed is not called empty', async () => {
   expect(await screen.findByText(phrase('อ่านรายการบอร์ดไม่ได้ หน้านี้จะลองอ่านใหม่เองทุก 5 วินาที'))).toBeInTheDocument()
   expect(screen.queryByText(phrase('ยังไม่เห็นบอร์ดใหม่ หน้านี้เปลี่ยนเองเมื่อบอร์ดลงทะเบียน ปกติไม่เกิน 1 นาทีหลังบันทึกในหน้าเว็บของบอร์ด'))).not.toBeInTheDocument()
 })
+
+test('a pond bound here is found by its page even though the overview read the pond list a moment before', async () => {
+  seed({ deviceId: 'new', pickedAt: NOW })
+  const tb = setup({ board: 'online' })
+  const ensure = tb.ensureShopAsset.bind(tb)
+  // the board becomes a pond of the shop at the moment it is bound
+  tb.ensureShopAsset = async (d) => {
+    const id = await ensure(d)
+    tb.ponds.push({ id: 'new', name: 'fishpump-7a2c90', label: 'บ่อสวนญี่ปุ่น' })
+    return id
+  }
+  renderApp(tb, '/shop')
+  await screen.findByRole('heading', { name: 'ภาพรวมทุกบ่อ' })
+  await userEvent.click(await screen.findByRole('link', { name: 'เพิ่มบ่อ' }))
+  await waitFor(() => expect(bindButton()).toBeEnabled())
+  await userEvent.click(bindButton())
+  await userEvent.click(await screen.findByRole('button', { name: 'ข้ามไปก่อน' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'เปิดหน้าบ่อนี้' }))
+  expect(await screen.findByRole('heading', { name: 'บ่อสวนญี่ปุ่น', level: 1 })).toBeInTheDocument()
+  expect(screen.queryByText('ไม่พบบ่อนี้ในบัญชี')).not.toBeInTheDocument()
+})

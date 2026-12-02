@@ -1,6 +1,6 @@
 // Boards จ4 (computer) and จ7 (phone): name a pond, bind the board that registers itself, set the safe range, check.
 // The wizard keeps its place in sessionStorage (fp.add) so a trip to the customers or safe range screens comes back to the same step.
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { bindProgress, freeBoards, type BindStep } from '@/domain/bind'
@@ -263,6 +263,7 @@ function BoardMap({ progress, picked }: { progress: Record<BindStep, boolean>; p
 
 function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; reset: () => void }) {
   const tb = useTb()
+  const qc = useQueryClient()
   const wide = useWide()
   const customers = useQuery({ queryKey: ['shop-customers'], queryFn: () => tb.listCustomers() })
   const devices = useQuery({ queryKey: ['add-devices'], queryFn: () => tb.listShopDevices(), refetchInterval: POLL_MS })
@@ -316,6 +317,10 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
         done.push(part)
         set({ done: [...done] })
       }
+      // the pond lists the other shop screens keep for a while were read before this board was bound
+      void qc.invalidateQueries({ queryKey: ['ponds'] })
+      void qc.invalidateQueries({ queryKey: ['shop-devices'] })
+      void qc.invalidateQueries({ queryKey: ['shop-customers'] })
       if (wref.current.deviceId === bound) set({ step: 3 })
     } finally {
       busyRef.current = false
