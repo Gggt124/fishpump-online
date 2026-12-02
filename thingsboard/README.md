@@ -75,7 +75,7 @@ telemetry ปกติถูกบันทึกเหมือนเดิม 
 
 ## ค่าที่แอปหน้าบ้าน (`frontend-app/`) อ่านจาก ThingsBoard
 
-- **ชื่อร้านและเบอร์ช่าง:** เจ้าของร้านกรอกในแอป หน้า ตั้งค่าร้าน (`/shop/settings`) แอปเขียน tenant attribute `shop_name`, `shop_phone` และ `shop_server` (เซิร์ฟเวอร์ที่แสดงในจอผูกบอร์ด) แล้วคัดลอก `shop_name`/`shop_phone` ไปเป็น server attribute บน Customer ทุกรายที่เลือก ปุ่ม "โทรหาช่าง" ในแอปลูกค้าอ่านจาก Customer และขึ้นเมื่อมี `shop_phone` เท่านั้น ยังตั้งเองได้ที่ Customers → (ลูกค้า) → Attributes → Server attributes
+- **ชื่อร้านและเบอร์ช่าง:** เจ้าของร้านกรอกในแอป หน้า ตั้งค่าร้าน (`/shop/settings`) แอปเขียน server attribute `shop_name`, `shop_phone` และ `shop_server` (เซิร์ฟเวอร์ที่แสดงในจอผูกบอร์ด) บน asset `fishpump-shop-profile` (ชนิด `fishpump_shop_profile` แอปสร้างให้ตอนบันทึกครั้งแรก) เพราะ CE 4.3.1 ไม่ให้ tenant admin เขียน attribute ของ tenant (ตอบ 403) ถ้ายังไม่มี asset นี้ แอปอ่าน tenant attribute ชื่อเดียวกันแทน (sysadmin ตั้งได้) แล้วคัดลอก `shop_name`/`shop_phone` ไปเป็น server attribute บน Customer ทุกรายที่เลือก ปุ่ม "โทรหาช่าง" ในแอปลูกค้าอ่านจาก Customer และขึ้นเมื่อมี `shop_phone` เท่านั้น ยังตั้งเองได้ที่ Customers → (ลูกค้า) → Attributes → Server attributes
 - **บ่อที่ลูกค้าเห็น:** device ที่ profile เป็น `fishpump` และมอบ (assign) ให้ Customer นั้น ชื่อที่แสดงคือ Label ของ device ถ้าไม่มีจะใช้ชื่อ device
 - **บทบาท:** แอปอ่าน `authority` ของผู้ใช้ และ `additionalInfo.fishpump_role` (`owner` / `technician`) ของ tenant admin (spec ข้อ 6.1)
 

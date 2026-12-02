@@ -69,7 +69,7 @@ npm run e2e
 
 - รัน `python thingsboard/tb_setup.py --user <อีเมล tenant admin>` แล้ว (rule chain `fishpump_shop`, asset profile `fishpump_shop`, asset `shop-<บอร์ด>` ทุกบอร์ด) บอร์ดที่ผูกด้วยจอเพิ่มบ่อ (`/shop/add`) จะได้ asset ตอนผูก แต่หน้าบ่อของร้านไม่สร้าง asset เอง ถ้าไม่มี asset การบันทึกค่าอันตรายจะไม่สำเร็จ ต้องผูกบอร์ดหรือรัน `tb_setup.py` ก่อน
 - ตั้ง mail server ใน ThingsBoard (System settings → Mail server) และ base URL ใน General settings ให้ชี้โดเมนของแอป ลิงก์เชิญจึงไปที่ `/login/createPassword` ถ้าไม่มี mail server แอปให้คัดลอกลิงก์เชิญแทน
-- tenant attribute `shop_server` (เซิร์ฟเวอร์ที่แสดงในจอผูกบอร์ด) กรอกได้ที่ ตั้งค่าร้าน ส่วน `shop_name` กับ `shop_phone` ก็ตั้งที่นั่น (ดู `thingsboard/README.md`)
+- `shop_server` (เซิร์ฟเวอร์ที่แสดงในจอผูกบอร์ด) `shop_name` และ `shop_phone` กรอกได้ที่ ตั้งค่าร้าน แอปเก็บไว้บน asset `fishpump-shop-profile` เพราะ CE 4.3.1 ไม่ให้ tenant admin เขียน attribute ของ tenant (ดู `thingsboard/README.md`)
 
 ## ทดสอบกับ ThingsBoard จริง
 
@@ -78,6 +78,15 @@ npm run e2e
 ## วางบนเซิร์ฟเวอร์
 
 `dist/` เป็นไฟล์นิ่ง ให้วางที่ราก (`/`) ของโดเมนที่ลูกค้าใช้ หลัง reverse proxy เดียวกับ ThingsBoard แล้วส่ง `/api` และ `/api/ws` ต่อให้ ThingsBoard จึงไม่ต้องตั้ง CORS (spec ข้อ 11) การตั้งจริงบน VPS อยู่ในโปรเจกต์ deploy
+
+**ตัวทดสอบในวง LAN** (`deploy/`): nginx ใน Docker ข้าง ThingsBoard บนเครื่องเดียวกัน เข้าทาง network `tb_network` ของ ThingsBoard แล้วส่ง `/api` และ `/api/ws` ไปที่ `tb-node:8080`
+
+```
+bash deploy/deploy.sh
+```
+
+- สคริปต์ build แล้วคัดลอก `dist/`, `nginx.conf`, `docker-compose.yml` ไปที่ `~/infra/fishpump-app` ของเครื่อง (ssh alias `copter` หรือตั้ง `FP_HOST=user@host`) แล้วรีสตาร์ต container `fishpump-app` เปิดที่ `http://<เครื่อง>/` (พอร์ต 80 เปลี่ยนได้ด้วย `APP_PORT`)
+- ตัวทดสอบเป็น http ธรรมดา เบราว์เซอร์จึงไม่ถือว่าเป็นหน้าปลอดภัย: ปุ่มคัดลอกใช้ไม่ได้ (แอปแสดงลิงก์ให้เลือกเอง) และไม่มี service worker บน VPS จริงต้องเป็น https
 
 service worker ของ PWA เก็บเฉพาะไฟล์ของแอป ไม่เก็บข้อมูลบ่อ
 

@@ -155,3 +155,13 @@ Final: fix wave dispatched (FIX_BASE 9902234) — list in final-fixes.md
 Final: fix wave done 9902234..96250e5 (unit 1071, e2e per-file pass, full run lost Vite). Re-review dispatched; controller running full e2e (final-e2e.txt).
 Final: fix wave re-review Clean (F1–F12 addressed). Residual minors: resend failure not "already active" always falls back to link; AuthLost before send shows unknown; isAlreadyActive /already|activated/ broad (bench D5.6).
 Final: controller full e2e 95/97, the 2 failures were Vite ERR_CONNECTION_REFUSED at the end; rerun alone 2/2 pass. Unit 1071, typecheck clean (fix-wave report).
+
+## Real-ThingsBoard bench on the LAN deploy (2026-12-02)
+
+Results per step are in `docs/bench-test-frontend-3c.md` (section "ผลทดสอบ 2026-12-02"). Rulings made there:
+
+- Ruling: the shop profile (`shop_name`, `shop_phone`, `shop_server`) lives on a tenant asset `fishpump-shop-profile` (type `fishpump_shop_profile`), created by the app on the first save; tenant attributes are still read when the asset does not exist — CE 4.3.1 answers 403 when a tenant admin writes its own tenant's attributes, so the spec's tenant attributes could never be saved — if wrong: one more asset per tenant; moving back is a read fallback away.
+- Ruling: "select all" on จ5 leaves out boards that already run a newer version than the chosen package, and the send sheet warns for each board that would roll back; a rollback by hand stays possible — the firmware accepts an older image and ThingsBoard held only 0.4.0 while the bench board ran 0.5.0 — if wrong: one more tick for a deliberate fleet rollback.
+- Ruling: the measure button is disabled with the reason while dry-run is `locked` or `wait` — `dry_run_guard_measure_start` refuses then with the same message as "pump running" — if wrong: none, the board refuses anyway.
+- Ruling: a locked pump is dated by its active dry-run alarm (`rule_65001`), and the pump tile says "ต้องปลดล็อกก่อนเปิด" instead of a time — the board resends `dry_run_state` every 30 s, so its timestamp is the last report — if wrong: no time shown when the alarm is missing.
+- Ruling: history drops two-way RPCs that only read (`*.get|status|summary|values|signals|scan|preview`) — ThingsBoard audits every RPC, and the app's own reads filled the list — if wrong: a future write method with such a suffix would be hidden.
