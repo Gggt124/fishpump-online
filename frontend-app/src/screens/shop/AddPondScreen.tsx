@@ -317,12 +317,12 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
         done.push(part)
         set({ done: [...done] })
       }
-      // the pond lists the other shop screens keep for a while were read before this board was bound
+      if (wref.current.deviceId === bound) set({ step: 3 })
+    } finally {
+      // the asset or the name may be made even when a later part failed: the lists other shop screens keep were read before that
       void qc.invalidateQueries({ queryKey: ['ponds'] })
       void qc.invalidateQueries({ queryKey: ['shop-devices'] })
       void qc.invalidateQueries({ queryKey: ['shop-customers'] })
-      if (wref.current.deviceId === bound) set({ step: 3 })
-    } finally {
       busyRef.current = false
       setBusy(false)
     }

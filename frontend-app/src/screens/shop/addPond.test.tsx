@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient } from '@tanstack/react-query'
 import { axe } from 'vitest-axe'
 import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
@@ -351,23 +352,36 @@ test('a board list still loading or failed is not called empty', async () => {
   expect(screen.queryByText(phrase('ยังไม่เห็นบอร์ดใหม่ หน้านี้เปลี่ยนเองเมื่อบอร์ดลงทะเบียน ปกติไม่เกิน 1 นาทีหลังบันทึกในหน้าเว็บของบอร์ด'))).not.toBeInTheDocument()
 })
 
-test('a pond bound here is found by its page even though the overview read the pond list a moment before', async () => {
+const invalidated = (spy: { mock: { calls: unknown[][] } }) =>
+  spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey?: unknown } | undefined)?.queryKey))
+
+test('binding marks the pond lists and the customer list for a new read, so the pond page finds the new pond', async () => {
+  const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
   seed({ deviceId: 'new', pickedAt: NOW })
   const tb = setup({ board: 'online' })
-  const ensure = tb.ensureShopAsset.bind(tb)
-  // the board becomes a pond of the shop at the moment it is bound
-  tb.ensureShopAsset = async (d) => {
-    const id = await ensure(d)
-    tb.ponds.push({ id: 'new', name: 'fishpump-7a2c90', label: 'บ่อสวนญี่ปุ่น' })
-    return id
-  }
-  renderApp(tb, '/shop')
-  await screen.findByRole('heading', { name: 'ภาพรวมทุกบ่อ' })
-  await userEvent.click(await screen.findByRole('link', { name: 'เพิ่มบ่อ' }))
+  await open(tb)
   await waitFor(() => expect(bindButton()).toBeEnabled())
+  spy.mockClear()
   await userEvent.click(bindButton())
-  await userEvent.click(await screen.findByRole('button', { name: 'ข้ามไปก่อน' }))
-  await userEvent.click(await screen.findByRole('link', { name: 'เปิดหน้าบ่อนี้' }))
-  expect(await screen.findByRole('heading', { name: 'บ่อสวนญี่ปุ่น', level: 1 })).toBeInTheDocument()
-  expect(screen.queryByText('ไม่พบบ่อนี้ในบัญชี')).not.toBeInTheDocument()
+  await screen.findByText('ตั้งช่วงที่ปลอดภัยของบ่อนี้ก่อนให้ลูกค้าใช้')
+  // the lists the pond screens keep for 10 s were read before this board was bound
+  expect(invalidated(spy)).toEqual(expect.arrayContaining(['["ponds"]', '["shop-devices"]', '["shop-customers"]']))
+  spy.mockRestore()
+})
+
+test('a bind that fails after the asset and the name were made still marks the lists, because the pond is already a pond of the shop', async () => {
+  const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+  seed({ deviceId: 'new', pickedAt: NOW })
+  const tb = setup({ board: 'online' })
+  tb.assignDevice = async () => {
+    throw new Error('boom')
+  }
+  await open(tb)
+  await waitFor(() => expect(bindButton()).toBeEnabled())
+  spy.mockClear()
+  await userEvent.click(bindButton())
+  expect(await screen.findByRole('alert')).toHaveTextContent('มอบบ่อให้ลูกค้าไม่สำเร็จ')
+  expect(tb.ensuredAssets).toHaveLength(1)
+  expect(invalidated(spy)).toEqual(expect.arrayContaining(['["ponds"]', '["shop-devices"]', '["shop-customers"]']))
+  spy.mockRestore()
 })
