@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { TbProvider } from '@/tb/context'
 import { createFakeTb, makeSnapshot, type FakeTb } from '@/test/fakeTb'
 import { usePond } from './usePond'
+import { usePonds } from './usePonds'
 
 function wrapper(tb: FakeTb) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -13,6 +14,8 @@ function wrapper(tb: FakeTb) {
     </QueryClientProvider>
   )
 }
+
+vi.mock('@/session', () => ({ useSession: () => ({ user: { id: 'u2', authority: 'TENANT_ADMIN', customerId: null }, role: 'owner' }) }))
 
 const NOW = Date.now()
 
@@ -109,4 +112,16 @@ test('usePond: a link that comes up within 10 s of mount cancels the timer', asy
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('usePonds carries the board version and the newest value time for the shop', async () => {
+  const tb = createFakeTb({
+    ponds: [{ id: 'd1', name: 'fishpump-aa', label: null }],
+    snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.6 }, client: { tb_link: { fw_version: '0.4.0' } }, server: { active: true } }, NOW - 5000) },
+  })
+  const { result } = renderHook(() => usePonds(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.settled).toBe(true))
+  expect(result.current.ponds[0].fw).toBe('0.4.0')
+  expect(result.current.ponds[0].lastSeen).toBe(NOW - 5000)
+  expect(result.current.updatedAt).not.toBeNull()
 })

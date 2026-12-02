@@ -60,7 +60,7 @@ test('the graph button is for the water signals only', () => {
 test('historyRow names the alarm with its value, when it came back, and the day', () => {
   const clearTs = NOW - 3_600_000
   const row = historyRow(alarm({ status: 'CLEARED', clearTs, signal: 'water_ph', value: 6.8, name: 'ค่า pH ต่ำกว่าปกติ' }), 'บ่อหลังบ้าน', NOW)
-  expect(row).toEqual({ title: 'ค่า pH ต่ำกว่าปกติ pH 6.8', sub: `บ่อหลังบ้าน · กลับมาปกติ ${clockText(clearTs)}`, when: 'วันนี้' })
+  expect(row).toEqual({ title: 'ค่า pH ต่ำกว่าปกติ pH 6.8', sub: `บ่อหลังบ้าน · กลับมาปกติ ${clockText(clearTs)}`, when: 'วันนี้', pond: 'บ่อหลังบ้าน', at: clearTs })
 })
 
 test('historyRow says yesterday, and gives a short date after that', () => {

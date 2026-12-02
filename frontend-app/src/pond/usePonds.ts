@@ -1,14 +1,28 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { derivePond, sortPonds, type PondView } from '@/domain/pond'
+import { parseValue } from '@/tb/live'
 import { useSession } from '@/session'
 import { useTb } from '@/tb/context'
 import { pondName, type Pond } from '@/tb/queries'
 
 /** view: null while loading, or when its status could not be read (failed: true) */
-export type PondItem = Pond & { view: PondView | null; failed: boolean }
+export type PondItem = Pond & {
+  view: PondView | null
+  failed: boolean
+  /** the board's running version (tb_link.fw_version), null until it reported one */
+  fw: string | null
+  /** when the newest value of the board arrived */
+  lastSeen: number | null
+}
+
+function fwOf(raw: unknown): string | null {
+  const link = parseValue(raw)
+  const v = link && typeof link === 'object' ? (link as Record<string, unknown>).fw_version : null
+  return typeof v === 'string' && v ? v : null
+}
 
 /** The ponds this user can see, each with a status read over REST once a minute. */
-export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: boolean; error: boolean; retry: () => void } {
+export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: boolean; error: boolean; retry: () => void; updatedAt: number | null } {
   const tb = useTb()
   const { user } = useSession()
   const list = useQuery({
@@ -22,13 +36,21 @@ export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: bool
       queryKey: ['pond-summary', p.id],
       queryFn: async () => {
         const [s, a] = await Promise.all([tb.snapshot(p.id), tb.activeAlarms(p.id)])
-        return derivePond(s, a, Date.now())
+        const view = derivePond(s, a, Date.now())
+        return { view, fw: fwOf(s.client.tb_link?.value), lastSeen: view.lastTs }
       },
       refetchInterval: 60_000,
     })),
   })
   return {
-    ponds: ponds.map((p, i) => ({ ...p, view: details[i]?.data ?? null, failed: details[i]?.isError === true && !details[i]?.data })),
+    ponds: ponds.map((p, i) => ({
+      ...p,
+      view: details[i]?.data?.view ?? null,
+      failed: details[i]?.isError === true && !details[i]?.data,
+      fw: details[i]?.data?.fw ?? null,
+      lastSeen: details[i]?.data?.lastSeen ?? null,
+    })),
+    updatedAt: details.reduce<number | null>((m, d) => (d.dataUpdatedAt ? Math.max(m ?? 0, d.dataUpdatedAt) : m), null),
     loading: list.isPending && !list.isError,
     settled: !list.isPending && details.every((d) => !d.isPending),
     error: list.isError && !list.data,

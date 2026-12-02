@@ -1,5 +1,6 @@
 // The shop's own ThingsBoard requests: boards, customers, invites, firmware, shop profile, audit log (plan 3c).
 import { HttpError, type Http, type HttpResult } from './http'
+import { compareVersion } from '@/domain/ota'
 import { parseValue } from './live'
 import { NULL_ID, type Authority } from './types'
 
@@ -111,19 +112,9 @@ function toAppUser(u: RawUser): AppUser {
   }
 }
 
-function toNumbers(version: string): number[] {
-  return version.split(/[.\-+]/).map((p) => Number.parseInt(p, 10) || 0)
-}
-
 /** newest first; x.y.z compared as numbers so 0.10.0 is above 0.9.1 */
 function newerFirst(a: FwPackage, b: FwPackage): number {
-  const x = toNumbers(a.version)
-  const y = toNumbers(b.version)
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    const d = (y[i] ?? 0) - (x[i] ?? 0)
-    if (d !== 0) return d
-  }
-  return b.createdTime - a.createdTime
+  return compareVersion(b.version, a.version) || b.createdTime - a.createdTime
 }
 
 function must<T>(res: HttpResult<T>): T | null {

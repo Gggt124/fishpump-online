@@ -57,3 +57,7 @@
 
 @media (prefers-reduced-motion:reduce){.dk *,.dk *::before,.dk *::after{animation:none!important;transition:none!important}}
 [data-motion="off"] .dk *,[data-motion="off"] .dk *::before,[data-motion="off"] .dk *::after{animation:none!important;transition:none!important}
+
+/* the pond search of the overview: a real input inside the board's field look */
+.search input{flex:1;min-width:0;min-height:44px;border:0;background:none;color:var(--ink);font:inherit;outline-offset:4px}
+.search input::placeholder{color:var(--ink3)}

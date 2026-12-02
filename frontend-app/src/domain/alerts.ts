@@ -70,9 +70,9 @@ function dayLabel(ts: number, now: number): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`
 }
 
-export function historyRow(a: TbAlarm, pondName: string, now: number): { title: string; sub: string; when: string } {
+export function historyRow(a: TbAlarm, pondName: string, now: number): { title: string; sub: string; when: string; pond: string; at: number } {
   const value = valueText(a)
   const title = value ? `${titleOf(a)} ${value}` : titleOf(a)
   const back = a.clearTs === null ? 'กลับมาปกติ' : `กลับมาปกติ ${clockText(a.clearTs)}`
-  return { title, sub: `${pondName} · ${back}`, when: dayLabel(a.clearTs ?? a.startTs, now) }
+  return { title, sub: `${pondName} · ${back}`, when: dayLabel(a.clearTs ?? a.startTs, now), pond: pondName, at: a.clearTs ?? a.startTs }
 }

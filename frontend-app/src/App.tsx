@@ -20,6 +20,7 @@ import { SettingsScreen } from '@/screens/settings/SettingsScreen'
 import type { Role } from '@/domain/permissions'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
+import { OverviewScreen } from '@/screens/shop/OverviewScreen'
 import { RequireShop, ShopShell, type ShopPage } from '@/screens/shop/ShopShell'
 import { SessionProvider, useSession } from '@/session'
 import type { TbClient } from '@/tb/client'
@@ -95,8 +96,8 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
       <Route element={<RequireSession theme={theme} />}>
         <Route path="/" element={<Navigate to={homeOf(s.role)} replace />} />
         <Route element={<RequireShop />}>
-          <Route path="/shop" element={<ShopPlaceholder page="overview" title="ภาพรวมทุกบ่อ" />} />
-          <Route path="/shop/ponds" element={<ShopPlaceholder page="ponds" title="บ่อทั้งหมด" />} />
+          <Route path="/shop" element={<OverviewScreen />} />
+          <Route path="/shop/ponds" element={<OverviewScreen all />} />
           <Route path="/shop/pond/:deviceId" element={<ShopPlaceholder page="ponds" title="บ่อ" />} />
           <Route path="/shop/customers" element={<ShopPlaceholder page="customers" title="ลูกค้า" />} />
           <Route path="/shop/add" element={<ShopPlaceholder page="customers" title="เพิ่มบ่อ" />} />
