@@ -24,7 +24,19 @@ const BAD_PASSWORD: ErrorText = { text: 'รหัส Wi‑Fi ยาวเกิ
 
 const NO_SHOP: ErrorText = { text: 'บอร์ดนี้ยังไม่ได้ผูกกับร้าน ผูกบอร์ดใหม่จากหน้าเพิ่มบ่อ', action: null }
 
+const BAD_CURVE: ErrorText = { text: 'กราฟความเย็นนี้บอร์ดไม่รับ ตรวจจุดแล้วลองใหม่', action: null }
+
 const TABLE: Record<string, ErrorText> = {
+  hardware_safety: { text: 'พักคอมเพรสเซอร์สั้นเกินไป บอร์ดไม่รับ', action: null },
+  invalid_points_count: BAD_CURVE,
+  invalid_point: BAD_CURVE,
+  invalid_curve_points: BAD_CURVE,
+  invalid_curve_type: BAD_CURVE,
+  invalid_cooling_mode: BAD_CURVE,
+  test_mode_not_persistent: BAD_CURVE,
+  flow_already_on: { text: 'น้ำไหลอยู่แล้ว วัดเวลาน้ำขึ้นไม่ได้ หยุดปั๊มก่อนแล้ววัดใหม่', action: null },
+  measure_unavailable: { text: 'วัดตอนปั๊มน้ำทำงานไม่ได้ หยุดปั๊มก่อนแล้ววัดใหม่', action: null },
+  flow_unavailable: { text: 'บอร์ดอ่านเซ็นเซอร์น้ำไหลไม่ได้ ตรวจสายเซ็นเซอร์', action: 'call_shop' },
   unknown_result: { text: 'ยังไม่รู้ผลจากบอร์ด ตรวจค่าในบอร์ดก่อนสั่งใหม่', action: null },
   no_shop_asset: NO_SHOP,
   no_board: NO_SHOP,

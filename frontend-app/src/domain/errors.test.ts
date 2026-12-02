@@ -84,3 +84,12 @@ test.each([
 test('unknown code keeps the code in the text', () => {
   expect(explainError('mystery_code')).toEqual({ text: 'บอร์ดตอบว่าทำไม่ได้ (mystery_code)', action: 'call_shop' })
 })
+
+test('the shop form codes have Thai text', () => {
+  expect(explainError('hardware_safety')).toEqual({ text: 'พักคอมเพรสเซอร์สั้นเกินไป บอร์ดไม่รับ', action: null })
+  for (const c of ['invalid_points_count', 'invalid_point', 'invalid_curve_points', 'invalid_curve_type', 'invalid_cooling_mode', 'test_mode_not_persistent'])
+    expect(explainError(c)).toEqual({ text: 'กราฟความเย็นนี้บอร์ดไม่รับ ตรวจจุดแล้วลองใหม่', action: null })
+  expect(explainError('flow_already_on').action).toBeNull()
+  expect(explainError('measure_unavailable').action).toBeNull()
+  expect(explainError('flow_unavailable')).toEqual({ text: 'บอร์ดอ่านเซ็นเซอร์น้ำไหลไม่ได้ ตรวจสายเซ็นเซอร์', action: 'call_shop' })
+})
