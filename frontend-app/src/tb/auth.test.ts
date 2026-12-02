@@ -1,5 +1,5 @@
 import { createFakeFetch } from '@/test/fakeFetch'
-import { createAuth, LoginError } from './auth'
+import { createAuth, LoginError, toUser } from './auth'
 import { AuthLostError, createHttp } from './http'
 
 const NULL_ID = '13814000-1dd2-11b2-8080-808080808080'
@@ -50,6 +50,11 @@ test('a tenant admin has no customer and reads fishpump_role', async () => {
   })
   const user = await auth.login('a@b.co', 'pw')
   expect(user).toMatchObject({ authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'technician' })
+})
+
+test('toUser reads the tenant id, and an empty string when it is missing', () => {
+  expect(toUser({ ...customerUser, tenantId: { id: 't1' } } as never).tenantId).toBe('t1')
+  expect(toUser(customerUser as never).tenantId).toBe('')
 })
 
 test('401 on login is bad_credentials and keeps no token', async () => {

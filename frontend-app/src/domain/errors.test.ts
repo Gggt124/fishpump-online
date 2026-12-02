@@ -71,6 +71,16 @@ test.each([
   expect(explainError(code)).toEqual({ text, action })
 })
 
+test.each([
+  ['unknown_result', 'ยังไม่รู้ผลจากบอร์ด ตรวจค่าในบอร์ดก่อนสั่งใหม่'],
+  ['no_shop_asset', 'บอร์ดนี้ยังไม่ได้ผูกกับร้าน ผูกบอร์ดใหม่จากหน้าเพิ่มบ่อ'],
+  ['no_board', 'บอร์ดนี้ยังไม่ได้ผูกกับร้าน ผูกบอร์ดใหม่จากหน้าเพิ่มบ่อ'],
+  ['bad_request', 'แอปส่งคำขอผิดรูปแบบ แจ้งผู้พัฒนา'],
+  ['no_asset_profile', 'ThingsBoard ยังไม่ได้ตั้งทางของร้าน ให้ผู้พัฒนารัน tb_setup.py'],
+])('shop path code %s', (code, text) => {
+  expect(explainError(code)).toEqual({ text, action: null })
+})
+
 test('unknown code keeps the code in the text', () => {
   expect(explainError('mystery_code')).toEqual({ text: 'บอร์ดตอบว่าทำไม่ได้ (mystery_code)', action: 'call_shop' })
 })

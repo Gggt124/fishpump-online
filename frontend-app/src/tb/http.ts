@@ -42,6 +42,8 @@ export interface Http {
   post<T>(path: string, body?: unknown, opts?: PostOptions): Promise<HttpResult<T>>
   /** same contract as post, with PUT */
   put<T>(path: string, body?: unknown, opts?: PostOptions): Promise<HttpResult<T>>
+  /** same contract as post, with DELETE */
+  del<T>(path: string, opts?: PostOptions): Promise<HttpResult<T>>
   /** the current JWT, refreshed first when it expires within 60 s; null when signed out */
   token(): Promise<string | null>
   setTokens(jwt: string, refresh: string): void
@@ -187,6 +189,8 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
     post: <T>(path: string, body?: unknown, o: PostOptions = {}) => write<T>('POST', path, body, o),
 
     put: <T>(path: string, body?: unknown, o: PostOptions = {}) => write<T>('PUT', path, body, o),
+
+    del: <T>(path: string, o: PostOptions = {}) => write<T>('DELETE', path, undefined, o),
 
     async token() {
       const jwt = storage.getItem(JWT_KEY)

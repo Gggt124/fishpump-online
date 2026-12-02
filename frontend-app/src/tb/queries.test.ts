@@ -3,7 +3,7 @@ import { createSocketFactory } from '@/test/fakeSocket'
 import { createTbClient } from './client'
 import type { TbUser } from './types'
 
-const customer: TbUser = { id: 'u1', email: 'a@b.co', authority: 'CUSTOMER_USER', customerId: 'c1', firstName: null, fishpumpRole: null }
+const customer: TbUser = { id: 'u1', email: 'a@b.co', authority: 'CUSTOMER_USER', customerId: 'c1', firstName: null, tenantId: 't1', fishpumpRole: null }
 const tenant: TbUser = { ...customer, authority: 'TENANT_ADMIN', customerId: null }
 
 function setup(routes: Parameters<typeof createFakeFetch>[0]) {

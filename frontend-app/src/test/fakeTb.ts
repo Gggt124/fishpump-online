@@ -1,13 +1,13 @@
 // A fake TbClient for screen tests. Tests set what ThingsBoard holds and what
 // the board answers, then read rpcCalls to see what the app sent.
-import { canSendDirect } from '@/domain/permissions'
+import { canSendDirect, isDangerous } from '@/domain/permissions'
 import { LoginError, type LoginErrorKind } from '@/tb/auth'
 import type { Agg, Bucket, DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TbClient, TsValue } from '@/tb/client'
 import { emptySnapshot } from '@/tb/live'
 import type { TbUser } from '@/tb/types'
 
 export const CUSTOMER: TbUser = {
-  id: 'u1', email: 'somchai@gmail.com', authority: 'CUSTOMER_USER', customerId: 'c1', firstName: 'สมชาย', fishpumpRole: null,
+  id: 'u1', email: 'somchai@gmail.com', authority: 'CUSTOMER_USER', customerId: 'c1', firstName: 'สมชาย', tenantId: 't1', fishpumpRole: null,
 }
 export const OWNER: TbUser = { ...CUSTOMER, id: 'u2', authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'owner' }
 
@@ -31,6 +31,12 @@ export interface RpcCall {
   params: object | undefined
 }
 
+export interface ShopCall {
+  deviceId: string
+  method: string
+  params: object
+}
+
 export interface AggCall {
   deviceId: string
   keys: string[]
@@ -42,6 +48,10 @@ export interface AggCall {
 
 export interface FakeTb extends TbClient {
   rpcCalls: RpcCall[]
+  /** every applyViaShop that reached the shop path (dangerous methods only) */
+  shopCalls: ShopCall[]
+  /** device ids ensureShopAsset was asked about */
+  ensuredAssets: Array<{ id: string; name: string }>
   user: TbUser | null
   ponds: Pond[]
   alarms: Record<string, TbAlarm[]>
@@ -68,6 +78,8 @@ export interface FakeTb extends TbClient {
   loginAs: (email: string, password: string) => Promise<TbUser>
   /** the board's answer per method; default { ok: true, reply: { ok: true } } */
   onRpc(method: string, answer: RpcAnswer): void
+  /** the answer of the shop path per method; default { ok: true, reply: { ok: true } } */
+  onShop(method: string, answer: RpcAnswer): void
   /** merge values into a board's snapshot and tell its subscribers */
   push(deviceId: string, s: DeviceSnapshot): void
   setLink(deviceId: string, up: boolean): void
@@ -92,11 +104,14 @@ export function loginFails(kind: LoginErrorKind) {
 
 export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alarms' | 'snapshots' | 'histories' | 'shop'>> = {}): FakeTb {
   const answers = new Map<string, RpcAnswer>()
+  const shopAnswers = new Map<string, RpcAnswer>()
   const subs = new Map<string, Set<{ onSnapshot: (s: DeviceSnapshot) => void; onLink?: (up: boolean) => void }>>()
   const logoutListeners = new Set<() => void>()
 
   const fake: FakeTb = {
     rpcCalls: [],
+    shopCalls: [],
+    ensuredAssets: [],
     user: init.user === undefined ? CUSTOMER : init.user,
     ponds: init.ponds ?? [{ id: 'd1', name: 'fishpump-1de564', label: 'บ่อหน้าบ้าน' }],
     alarms: init.alarms ?? {},
@@ -205,6 +220,18 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       return typeof a === 'function' ? a(params) : a
     },
 
+    async applyViaShop(deviceId, method, params) {
+      if (!isDangerous(method, params)) return { ok: false, error: 'not_allowed', reply: null }
+      fake.shopCalls.push({ deviceId, method, params })
+      const a = shopAnswers.get(method)
+      if (!a) return { ok: true, reply: { ok: true } }
+      return typeof a === 'function' ? a(params) : a
+    },
+    async ensureShopAsset(device) {
+      fake.ensuredAssets.push(device)
+      return `shop-${device.id}`
+    },
+
     subscribe(deviceId, onSnapshot, onLink) {
       const entry = { onSnapshot, onLink }
       if (!subs.has(deviceId)) subs.set(deviceId, new Set())
@@ -225,6 +252,9 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     // test side
     onRpc(method, answer) {
       answers.set(method, answer)
+    },
+    onShop(method, answer) {
+      shopAnswers.set(method, answer)
     },
     push(deviceId, s) {
       fake.snapshots[deviceId] = merge(fake.snapshots[deviceId] ?? emptySnapshot(), s)

@@ -7,6 +7,8 @@ export interface TbUser {
   /** null for tenant admins (ThingsBoard gives them the null customer id) */
   customerId: string | null
   firstName: string | null
+  /** the tenant the user belongs to; '' when ThingsBoard did not say */
+  tenantId: string
   /** additionalInfo.fishpump_role of the user (spec 6.1); null when unset */
   fishpumpRole: 'owner' | 'technician' | null
 }

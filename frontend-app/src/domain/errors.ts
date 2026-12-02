@@ -22,7 +22,14 @@ const SCAN_FAILED: ErrorText = { text: 'บอร์ดค้นหา Wi‑Fi �
 const BAD_SSID: ErrorText = { text: 'ชื่อ Wi‑Fi นี้ใช้ไม่ได้ เลือกจากรายชื่อที่บอร์ดเห็น', action: null }
 const BAD_PASSWORD: ErrorText = { text: 'รหัส Wi‑Fi ยาวเกินไปหรือมีตัวอักษรที่ใช้ไม่ได้', action: null }
 
+const NO_SHOP: ErrorText = { text: 'บอร์ดนี้ยังไม่ได้ผูกกับร้าน ผูกบอร์ดใหม่จากหน้าเพิ่มบ่อ', action: null }
+
 const TABLE: Record<string, ErrorText> = {
+  unknown_result: { text: 'ยังไม่รู้ผลจากบอร์ด ตรวจค่าในบอร์ดก่อนสั่งใหม่', action: null },
+  no_shop_asset: NO_SHOP,
+  no_board: NO_SHOP,
+  bad_request: { text: 'แอปส่งคำขอผิดรูปแบบ แจ้งผู้พัฒนา', action: null },
+  no_asset_profile: { text: 'ThingsBoard ยังไม่ได้ตั้งทางของร้าน ให้ผู้พัฒนารัน tb_setup.py', action: null },
   no_reply: RETRY,
   unavailable: UNAVAILABLE,
   busy: RETRY,

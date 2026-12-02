@@ -58,7 +58,7 @@ test('local-only methods are refused direct', () => {
 })
 
 const user = (u: Partial<TbUser>): TbUser => ({
-  id: 'u', email: 'e', authority: 'CUSTOMER_USER', customerId: 'c', firstName: null, fishpumpRole: null, ...u,
+  id: 'u', email: 'e', authority: 'CUSTOMER_USER', customerId: 'c', firstName: null, tenantId: 't1', fishpumpRole: null, ...u,
 })
 
 test('roleOf maps authority and fishpump_role', () => {

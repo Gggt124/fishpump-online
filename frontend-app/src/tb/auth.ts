@@ -30,6 +30,7 @@ interface RawUser {
   email?: string
   authority?: TbUser['authority']
   customerId?: { id?: string } | null
+  tenantId?: { id?: string } | null
   firstName?: string | null
   additionalInfo?: { fishpump_role?: unknown } | null
 }
@@ -43,6 +44,7 @@ export function toUser(raw: RawUser): TbUser {
     authority: raw.authority ?? 'CUSTOMER_USER',
     customerId: cid && cid !== NULL_ID ? cid : null,
     firstName: raw.firstName ?? null,
+    tenantId: raw.tenantId?.id ?? '',
     fishpumpRole: role === 'owner' || role === 'technician' ? role : null,
   }
 }
