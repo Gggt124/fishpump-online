@@ -19,7 +19,7 @@ export interface ShopPond {
 }
 
 /** Every pond of the shop with its customer, status, board version and last contact. */
-export function useShopPonds(): { ponds: ShopPond[]; loading: boolean; error: boolean; retry(): void; updatedAt: number | null } {
+export function useShopPonds(): { ponds: ShopPond[]; loading: boolean; settled: boolean; error: boolean; retry(): void; updatedAt: number | null } {
   const tb = useTb()
   const { user } = useSession()
   const list = usePonds()
@@ -38,6 +38,7 @@ export function useShopPonds(): { ponds: ShopPond[]; loading: boolean; error: bo
       lastSeen: p.lastSeen,
     })),
     loading: list.loading || (devices.isPending && !devices.isError),
+    settled: list.settled,
     error: list.error || (devices.isError && !devices.data),
     retry: () => {
       list.retry()

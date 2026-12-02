@@ -71,7 +71,7 @@ test('overview lists the ponds that need a look and hides the normal ones', asyn
   expect(rows[0]).toHaveClass('hl')
   expect(rows[0]).toHaveTextContent('บ่อหน้าบ้าน')
   expect(rows[0]).toHaveTextContent('คุณสมชาย')
-  expect(rows[0]).toHaveTextContent('ปั๊มน้ำถูกล็อก')
+  expect(rows[0]).toHaveTextContent('ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก')
   expect(rows[1]).toHaveTextContent('บ่อเสีย')
   expect(rows[2]).toHaveTextContent('บ่อหลังบ้าน')
   expect(rows[2]).toHaveTextContent('ยังไม่มีลูกค้า')
@@ -186,4 +186,49 @@ test('overview screens have no axe violations at 1280 and 360 px', async () => {
     expect(await axe(r.container)).toHaveNoViolations()
     r.unmount()
   }
+})
+
+test('a value the board never sent says so, not a dash', async () => {
+  const tb = createFakeTb({
+    user: OWNER,
+    ponds: [{ id: 'd5', name: 'fishpump-ee', label: 'บ่อใหม่' }],
+    snapshots: { d5: makeSnapshot({ telemetry: { relay1_on: true }, server: { active: true } }, NOW - 5000) },
+  })
+  tb.devices = [dev('d5', 'fishpump-ee', null)]
+  renderApp(tb, '/shop/ponds')
+  const row = (await screen.findByText('บ่อใหม่')).closest('tr')!
+  await waitFor(() => expect(row).toHaveTextContent('ยังไม่ได้ค่าจากบอร์ด'))
+  expect(within(row).getAllByText('ยังไม่ได้ค่าจากบอร์ด').length).toBeGreaterThanOrEqual(3)
+  expect(row.textContent).not.toContain('—')
+})
+
+test('the open link and the search box are at least 48px tall', async () => {
+  renderApp(setup(), '/shop/ponds')
+  const table = await screen.findByRole('table')
+  const link = (await within(table).findAllByRole('link', { name: /^เปิดดู/ }))[0]
+  expect(link.style.height).toBe('')
+  expect(link.getAttribute('style') ?? '').not.toMatch(/height/)
+})
+
+test('ponds still being read are not counted as offline and show a loader', async () => {
+  const tb = setup()
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => { release = r })
+  const read = tb.snapshot
+  tb.snapshot = async (id: string) => {
+    if (id === 'd3') await gate
+    return read(id)
+  }
+  tb.alarms = {}
+  renderApp(tb, '/shop/ponds')
+  const row = (await screen.findByText('บ่อล็อบบี้')).closest('tr')!
+  expect(row).toHaveTextContent('กำลังอ่านสถานะ')
+  expect(row.querySelector('.i-wifioff')).toBeNull()
+  expect(row.querySelector('.i-loader')).not.toBeNull()
+  const kpi = screen.getByText('ติดต่อไม่ได้', { selector: '.kpi span' }).closest('.kpi')!
+  expect(kpi).toHaveTextContent('กำลังอ่าน')
+  expect(kpi).not.toHaveTextContent(/\d/)
+  release()
+  await waitFor(() => expect(kpi).not.toHaveTextContent('กำลังอ่าน'))
+  expect(kpi).toHaveTextContent('1')
 })

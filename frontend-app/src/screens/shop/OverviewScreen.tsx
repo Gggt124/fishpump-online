@@ -20,14 +20,19 @@ const ICON: Record<Level, IconName> = { bad: 'alert', off: 'wifioff', warn: 'tem
 const KPI_ICON: Record<Level, IconName> = { bad: 'alert', off: 'wifioff', warn: 'temp', ok: 'shield' }
 const CIRC: Record<Level, string> = { bad: 'bg-bad', off: 'bg-off', warn: 'bg-warn', ok: 'bg-ok' }
 const COLOR: Record<Level, string> = { bad: 'var(--bad)', off: 'var(--off)', warn: 'var(--warn)', ok: 'var(--ok)' }
-const DANGER_PREFIX = 'ต้องแก้ตอนนี้: '
+const NO_VALUE = 'ยังไม่ได้ค่าจากบอร์ด'
 const UNREADABLE = 'อ่านสถานะไม่ได้'
+
+/** not read yet: no status and no failure either */
+const isLoading = (p: ShopPond) => !p.view && !p.failed
 
 function statusWord(p: ShopPond): string {
   if (p.failed) return UNREADABLE
   if (!p.view) return 'กำลังอ่านสถานะ'
-  return p.view.title.replace(DANGER_PREFIX, '')
+  return p.view.title
 }
+
+const None = () => <span className="none">{NO_VALUE}</span>
 
 /** the line under a pond name on a phone */
 function statusLine(p: ShopPond, now: number): string {
@@ -44,7 +49,7 @@ function valueOld(p: ShopPond): boolean {
 
 function Value({ p, kind }: { p: ShopPond; kind: 'temp' | 'ph' }) {
   const g = p.view?.[kind]
-  if (!g || g.value === null) return <>—</>
+  if (!g || g.value === null) return <None />
   const text = kind === 'temp' ? `${g.value.toFixed(1)}°` : g.value.toFixed(1)
   if (valueOld(p)) return <span style={{ color: 'var(--ink3)' }}>{text} ค่าเก่า</span>
   return <span style={g.level === 'warn' ? { color: 'var(--warn)', fontWeight: 600 } : undefined}>{text}</span>
@@ -60,17 +65,18 @@ function PondTable({ ponds, now }: { ponds: ShopPond[]; now: number }) {
         <tbody>
           {ponds.map((p) => {
             const level = levelOf(p)
+            const loading = isLoading(p)
             return (
               <tr key={p.id} className={level === 'bad' ? 'hl' : undefined}>
                 <td><b>{p.name}</b><small>{p.customerTitle ?? 'ยังไม่มีลูกค้า'}</small></td>
-                <td><span className={`st ${level}`}><Icon name={ICON[level]} size={15} />{statusWord(p)}</span></td>
+                <td><span className={loading ? 'st' : `st ${level}`}><Icon name={loading ? 'loader' : ICON[level]} size={15} />{statusWord(p)}</span></td>
                 <td><Value p={p} kind="temp" /></td>
                 <td><Value p={p} kind="ph" /></td>
-                <td style={p.view?.level === 'off' ? { color: 'var(--ink3)' } : undefined}>{p.view?.pump.state ?? '—'}</td>
+                <td style={p.view?.level === 'off' ? { color: 'var(--ink3)' } : undefined}>{p.view ? p.view.pump.state : <None />}</td>
                 <td>{lastSeenText(p.lastSeen, now)}</td>
-                <td>{p.fw ?? '—'}</td>
+                <td>{p.fw ?? <None />}</td>
                 <td>
-                  <Link to={`/shop/pond/${p.id}`} className={`btn ${level === 'bad' ? 'red' : 'sec'} sm`} style={{ textDecoration: 'none', height: 44 }} aria-label={`เปิดดู ${p.name}`}>เปิดดู</Link>
+                  <Link to={`/shop/pond/${p.id}`} className={`btn ${level === 'bad' ? 'red' : 'sec'} sm`} style={{ textDecoration: 'none' }} aria-label={`เปิดดู ${p.name}`}>เปิดดู</Link>
                 </td>
               </tr>
             )
@@ -86,9 +92,10 @@ function PondRows({ ponds, now }: { ponds: ShopPond[]; now: number }) {
     <div className="list">
       {ponds.map((p) => {
         const level = levelOf(p)
+        const loading = isLoading(p)
         return (
           <Link key={p.id} to={`/shop/pond/${p.id}`} className="row" style={{ color: 'inherit', textDecoration: 'none', background: level === 'bad' ? 'var(--bad-bg)' : undefined }}>
-            <span className={`circ c48 ${CIRC[level]}`}><Icon name={ICON[level]} size={26} /></span>
+            <span className={loading ? 'circ c48 bg-s2' : `circ c48 ${CIRC[level]}`} style={loading ? { color: 'var(--ink)' } : undefined}><Icon name={loading ? 'loader' : ICON[level]} size={26} /></span>
             <span className="rt">
               <b>{p.name}{p.customerTitle ? ` · ${p.customerTitle}` : ''}</b>
               <small style={level === 'bad' || level === 'warn' ? { color: COLOR[level], fontWeight: 600 } : undefined}>{statusLine(p, now)}</small>
@@ -168,6 +175,8 @@ export function OverviewScreen({ all }: { all?: boolean }) {
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาบ่อ ลูกค้า หรือชื่อบอร์ด" />
     </label>
   )
+  const count = (level: Level) =>
+    shop.settled ? counts[level] : <><span aria-hidden="true">…</span><span className="sr-only">กำลังอ่าน</span></>
   const KPIS: Array<[Level, string]> = [['bad', 'ต้องแก้ตอนนี้'], ['off', 'ติดต่อไม่ได้'], ['warn', 'ต้องดู'], ['ok', 'ปกติ']]
 
   const body = shop.ponds.length === 0 ? (
@@ -193,7 +202,7 @@ export function OverviewScreen({ all }: { all?: boolean }) {
           {KPIS.map(([level, label]) => (
             <div className="kpi" key={level} style={level === 'bad' && counts.bad > 0 ? { border: '1.5px solid var(--bad)' } : undefined}>
               <span className={`circ c48 ${CIRC[level]}`}><Icon name={KPI_ICON[level]} size={26} /></span>
-              <div><b>{counts[level]}</b><span>{label}</span></div>
+              <div><b>{count(level)}</b><span>{label}</span></div>
             </div>
           ))}
         </div>
@@ -227,7 +236,7 @@ export function OverviewScreen({ all }: { all?: boolean }) {
           {KPIS.map(([level, label]) => (
             <div className="card" key={level} style={{ gap: 6, border: level === 'bad' && counts.bad > 0 ? '1.5px solid var(--bad)' : undefined }}>
               <span className={`circ c40 ${CIRC[level]}`}><Icon name={KPI_ICON[level]} size={22} /></span>
-              <span className="big">{counts[level]}</span>
+              <span className="big">{count(level)}</span>
               <span className="when" style={{ color: 'var(--ink2)' }}>{label}</span>
             </div>
           ))}
