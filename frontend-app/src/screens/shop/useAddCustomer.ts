@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { validateEmail } from '@/screens/login/validate'
+import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { failText } from '@/shop/failText'
 import { useShopProfile } from '@/shop/useShopProfile'
 import type { AppUser, Customer } from '@/tb/client'
@@ -118,7 +119,7 @@ export function useAddCustomer(onDone: (message: string) => void) {
     } finally {
       running.current = false
       setBusy(false)
-      void qc.invalidateQueries({ queryKey: ['customers'] })
+      void qc.invalidateQueries({ queryKey: CUSTOMERS_KEY })
       void qc.invalidateQueries({ queryKey: ['customer-users'] })
       void qc.invalidateQueries({ queryKey: ['shop-devices'] })
       if (finished) {

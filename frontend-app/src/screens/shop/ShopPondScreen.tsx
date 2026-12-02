@@ -10,6 +10,7 @@ import { num } from '@/domain/values'
 import { fwOf, rememberPond } from '@/pond/usePonds'
 import { usePond, type PondLive } from '@/pond/usePond'
 import { PondLoading } from '@/screens/pond/PondLoading'
+import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { useShopPonds } from '@/shop/useShopPonds'
 import { useTb } from '@/tb/context'
 import { LoadError, Splash } from '@/theme'
@@ -166,7 +167,7 @@ function Body({ deviceId, name, deviceName, customer, phone, live }: {
 function Loaded({ deviceId }: { deviceId: string }) {
   const tb = useTb()
   const shop = useShopPonds()
-  const customers = useQuery({ queryKey: ['shop-customers'], queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
   const live = usePond(deviceId)
   useEffect(() => rememberPond(deviceId), [deviceId])
   const pond = shop.ponds.find((p) => p.id === deviceId)

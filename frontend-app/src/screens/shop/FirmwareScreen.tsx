@@ -3,6 +3,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { levelOf } from '@/domain/overview'
 import { compareVersion, otaRow, type OtaRow } from '@/domain/ota'
+import { FW_PACKAGES_KEY } from '@/shop/queryKeys'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import { useSession } from '@/session'
 import type { DeviceFirmware } from '@/tb/client'
@@ -45,7 +46,7 @@ export function FirmwareScreen() {
   const qc = useQueryClient()
   const { user } = useSession()
   const shop = useShopPonds()
-  const packages = useQuery({ queryKey: ['fw-packages'], queryFn: () => tb.firmwarePackages() })
+  const packages = useQuery({ queryKey: FW_PACKAGES_KEY, queryFn: () => tb.firmwarePackages() })
   const devices = useQuery({ queryKey: ['shop-devices', user?.id], queryFn: () => tb.listShopDevices(), enabled: !!user })
   const [chosen, setChosen] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())

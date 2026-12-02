@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { avatarLetters, copyToCustomers, isYes, ROLE_ROWS } from '@/domain/roles'
+import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { failText } from '@/shop/failText'
 import { useShopProfile } from '@/shop/useShopProfile'
 import { useSession } from '@/session'
@@ -213,7 +214,7 @@ export function ShopSettingsScreen() {
   const tb = useTb()
   const { user } = useSession()
   const shop = useShopProfile()
-  const customers = useQuery({ queryKey: ['customers'], queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
   const admins = useQuery({ queryKey: ADMINS_KEY, queryFn: () => tb.tenantAdmins() })
   const devices = useQuery({ queryKey: ['shop-devices', user?.id], queryFn: () => tb.listShopDevices(), enabled: !!user })
 

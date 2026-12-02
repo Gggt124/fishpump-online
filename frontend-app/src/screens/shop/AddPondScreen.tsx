@@ -7,6 +7,7 @@ import { bindProgress, freeBoards, type BindStep } from '@/domain/bind'
 import { explainError } from '@/domain/errors'
 import { lastSeenText } from '@/domain/overview'
 import { derivePond } from '@/domain/pond'
+import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { failText } from '@/shop/failText'
 import { useShopProfile } from '@/shop/useShopProfile'
 import { useSession } from '@/session'
@@ -116,7 +117,7 @@ function Steps({ step }: { step: number }) {
 
 function NameStep({ w, set }: { w: Wiz; set: (p: Partial<Wiz>) => void }) {
   const tb = useTb()
-  const customers = useQuery({ queryKey: ['shop-customers'], queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
   const blocked = customers.isPending || customers.isError
   return (
     <Box title="ตั้งชื่อบ่อและลูกค้า">
@@ -265,7 +266,7 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
   const tb = useTb()
   const qc = useQueryClient()
   const wide = useWide()
-  const customers = useQuery({ queryKey: ['shop-customers'], queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
   const devices = useQuery({ queryKey: ['add-devices'], queryFn: () => tb.listShopDevices(), refetchInterval: POLL_MS })
   const snap = useQuery({
     queryKey: ['add-snap', w.deviceId], queryFn: () => tb.snapshot(w.deviceId!), enabled: w.deviceId !== null, refetchInterval: POLL_MS,
@@ -322,7 +323,7 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
       // the asset or the name may be made even when a later part failed: the lists other shop screens keep were read before that
       void qc.invalidateQueries({ queryKey: ['ponds'] })
       void qc.invalidateQueries({ queryKey: ['shop-devices'] })
-      void qc.invalidateQueries({ queryKey: ['shop-customers'] })
+      void qc.invalidateQueries({ queryKey: CUSTOMERS_KEY })
       busyRef.current = false
       setBusy(false)
     }
@@ -401,7 +402,7 @@ function SafeStep({ w, set }: { w: Wiz; set: (p: Partial<Wiz>) => void }) {
 
 function DoneStep({ w, reset }: { w: Wiz; reset: () => void }) {
   const tb = useTb()
-  const customers = useQuery({ queryKey: ['shop-customers'], queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
   const devices = useQuery({ queryKey: ['add-devices'], queryFn: () => tb.listShopDevices() })
   const snap = useQuery({ queryKey: ['add-snap', w.deviceId], queryFn: () => tb.snapshot(w.deviceId!), enabled: w.deviceId !== null })
   const device = devices.data?.find((d) => d.id === w.deviceId)

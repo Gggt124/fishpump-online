@@ -2,6 +2,7 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { countLevels, lastSeenText } from '@/domain/overview'
+import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
@@ -75,7 +76,7 @@ export function CustomersScreen() {
   const tb = useTb()
   const wide = useWide()
   const shop = useShopPonds()
-  const customers = useQuery({ queryKey: ['customers'], queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
   const accounts = useQueries({
     queries: (customers.data ?? []).map((c) => ({ queryKey: ['customer-users', c.id], queryFn: () => tb.customerUsers(c.id) })),
   })
