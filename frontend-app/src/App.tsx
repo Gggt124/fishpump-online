@@ -22,6 +22,7 @@ import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
 import { AddPondScreen } from '@/screens/shop/AddPondScreen'
 import { CustomersScreen } from '@/screens/shop/CustomersScreen'
+import { FirmwareScreen } from '@/screens/shop/FirmwareScreen'
 import { OverviewScreen } from '@/screens/shop/OverviewScreen'
 import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
 import { RequireShop, ShopShell, type ShopPage } from '@/screens/shop/ShopShell'
@@ -104,7 +105,7 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
           <Route path="/shop/pond/:deviceId" element={<ShopPondScreen />} />
           <Route path="/shop/customers" element={<CustomersScreen />} />
           <Route path="/shop/add" element={<AddPondScreen />} />
-          <Route path="/shop/firmware" element={<ShopPlaceholder page="firmware" title="อัปเดตบอร์ด" />} />
+          <Route path="/shop/firmware" element={<FirmwareScreen />} />
         </Route>
         <Route element={<RequireShop ownerOnly />}>
           <Route path="/shop/settings" element={<ShopPlaceholder page="settings" title="ตั้งค่าร้าน" />} />
