@@ -2,7 +2,7 @@
 // polarity travel back unchanged (see coolingRequest). Without values from the board it is read only.
 import { durationText } from '@/domain/format'
 import { SHOP_METHOD } from '@/domain/permissions'
-import { asObject, coolingFrom, coolingRequest, curveProblem, stepIn } from '@/domain/shopForms'
+import { asObject, coolingFrom, coolingStored, coolingRequest, curveProblem, stepIn } from '@/domain/shopForms'
 import type { PondLive } from '@/pond/usePond'
 import { useShopSave } from '@/shop/useShopSave'
 import { Button } from '@/ui/Button'
@@ -23,7 +23,28 @@ export function CoolingPanel({ deviceId, live, offline }: { deviceId: string; li
   const [toast, flash] = useFlash()
 
   const body = (() => {
-    if (!base || !cfg) return <p><None /></p>
+    if (!base || !cfg) {
+      // a board that sends the curve but no limits: show what is stored, change nothing
+      const stored = coolingStored(attr)
+      if (!stored) return <p><None /></p>
+      return (
+        <>
+          <Note level="warn" text="บอร์ดรุ่นนี้ไม่บอกขีดปลอดภัย อัปเดตบอร์ดก่อนแก้ค่า" />
+          <table className="tbl cpts">
+            <thead><tr><th>อุณหภูมิน้ำ</th><th>แรงทำความเย็น</th></tr></thead>
+            <tbody>
+              {stored.points.map((p, i) => (
+                <tr key={i}>
+                  <td data-label="อุณหภูมิน้ำ">{p.tempC.toFixed(1)}°</td>
+                  <td data-label="แรงทำความเย็น">{`${p.volts} V`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {stored.minOffSec !== null && <p className="when">พักคอมเพรสเซอร์หลังปิด {durationText(stored.minOffSec)}</p>}
+        </>
+      )
+    }
     const { limits } = base
     const form = draft.form ?? base.form
     const problem = curveProblem(form, limits)

@@ -12,7 +12,7 @@ const person = (over: Partial<AppUser>): AppUser => ({
 
 test('the role table agrees with what the app lets each role change', () => {
   const row = (text: string) => ROLE_ROWS.find((r) => r.text === text)!
-  const guard = row('กันปั๊มเดินแห้ง กราฟความเย็น และขาบอร์ด')
+  const guard = row('กันปั๊มเดินแห้งและกราฟความเย็น')
   expect(isYes(guard.customer)).toBe(canChange('customer', 'protection.set'))
   expect(canChange('customer', 'protection.set')).toBe(false)
   expect(isYes(guard.customer)).toBe(false)
@@ -62,4 +62,8 @@ test('copyToCustomers keeps going past a failure and names who failed', async ()
 test('avatar letters are the first letter of the name or else the email', () => {
   expect(avatarLetters(person({ firstName: 'ธนา' }))).toBe('ธ')
   expect(avatarLetters(person({ firstName: null, email: 'wichai@example.com' }))).toBe('W')
+})
+
+test('no role row promises the board pins in the app: they are only on the board page', () => {
+  expect(ROLE_ROWS.map((r) => r.text).join(' ')).not.toContain('ขาบอร์ด')
 })

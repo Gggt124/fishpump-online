@@ -137,6 +137,22 @@ export function coolingFrom(attr: unknown): { form: CoolingForm; limits: Cooling
   return { form: { points, minOffSec }, limits: { minPoints, maxPoints, maxOutputMv, minOff: [lo, hi] } }
 }
 
+/** The stored curve as the board reports it, for a board that does not send limits (older firmware): read only.
+ *  null when there are no points to show. */
+export function coolingStored(attr: unknown): { points: Array<{ tempC: number; volts: number }>; minOffSec: number | null } | null {
+  const a = asObject(attr)
+  if (!a || !Array.isArray(a.points) || a.points.length === 0) return null
+  const points: Array<{ tempC: number; volts: number }> = []
+  for (const raw of a.points) {
+    const o = asObject(raw)
+    const x10 = o ? (num(o.temp_c_x10) ?? (num(o.temp_c) !== null ? Math.round((o.temp_c as number) * 10) : null)) : null
+    const volts = o ? (num(o.output_volts) ?? (num(o.output_mv) !== null ? (o.output_mv as number) / 1000 : null)) : null
+    if (x10 === null || volts === null) return null
+    points.push({ tempC: x10 / 10, volts })
+  }
+  return { points, minOffSec: num(a.min_off_sec) }
+}
+
 /** why the curve cannot be saved, in Thai, or null when it can */
 export function curveProblem(f: CoolingForm, l: CoolingLimits): string | null {
   if (f.points.length < l.minPoints || f.points.length > l.maxPoints) return `ต้องมี ${l.minPoints} ถึง ${l.maxPoints} จุด`

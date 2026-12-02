@@ -63,7 +63,10 @@ function History({ deviceId, live }: { deviceId: string; live: PondLive }) {
     refetchInterval: 60_000,
   })
   const now = Date.now()
-  const lines = q.data ? recentHistory([...alarmLines(live.alarms, q.data.cleared), ...(q.data.audit ?? [])]) : []
+  // a failed read still shows the alarms already open: they came from the live view, not from this query
+  const lines = q.data
+    ? recentHistory([...alarmLines(live.alarms, q.data.cleared), ...(q.data.audit ?? [])])
+    : q.isError ? recentHistory(alarmLines(live.alarms, [])) : []
   return (
     <section className="panel" aria-label="ประวัติของบ่อนี้">
       <div className="ph2"><h2>ประวัติของบ่อนี้</h2><span className="when">7 วัน</span></div>
@@ -72,7 +75,7 @@ function History({ deviceId, live }: { deviceId: string; live: PondLive }) {
       {q.isPending ? (
         <p className="when pbody">กำลังโหลด…</p>
       ) : lines.length === 0 ? (
-        <p className="when pbody">ยังไม่มีเหตุการณ์ใน 7 วัน</p>
+        q.isError ? null : <p className="when pbody">ยังไม่มีเหตุการณ์ใน 7 วัน</p>
       ) : (
         <div className="wx">
           <table className="tbl">

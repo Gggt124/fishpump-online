@@ -94,8 +94,8 @@
 .row.cust{flex-wrap:wrap;align-items:flex-start}
 
 /* add a pond (boards จ4 and จ7) */
-.kv .val{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;min-width:0}
-.kv .val b{overflow-wrap:anywhere}
+.kv .kvv{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+.kv .kvv b{overflow-wrap:anywhere}
 .bmn.bm{margin-bottom:8px}
 
 /* board updates (board จ5) */

@@ -159,7 +159,7 @@ function Copyable({ label, value, hide }: { label: string; value: string; hide?:
     <>
       <div className="kv">
         <span>{label}</span>
-        <span className="val">
+        <span className="kvv">
           <b>{shown ? value : '••••••••'}</b>
           {hide && <Button variant="ghost" small aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'ซ่อน' : 'แสดง'}</Button>}
           <Button variant="ghost" small aria-label={`คัดลอก ${label}`} onClick={() => void copy()}>คัดลอก</Button>

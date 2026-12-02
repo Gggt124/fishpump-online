@@ -81,3 +81,10 @@ test('the cooling curve table is stacked at every width and is not held open by 
   expect(media, 'the stacked rules are not inside the phone media query').toBe(-1)
   expect(shop).toMatch(/\.cpts tbody,\.cpts tr,\.cpts td\{display:block/)
 })
+
+test('the value cell of a key/value row never reuses the big-number class .val', () => {
+  const shop = readFileSync('src/styles/shop.css', 'utf8')
+  expect(shop).not.toMatch(/\.kv \.val\b/)
+  expect(readFileSync('src/screens/shop/AddPondScreen.tsx', 'utf8')).not.toMatch(/className="val"/)
+  expect(shop).toMatch(/\.kv \.kvv\{[^}]*flex-wrap:wrap/)
+})

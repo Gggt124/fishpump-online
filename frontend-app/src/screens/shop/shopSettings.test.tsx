@@ -183,7 +183,7 @@ test('the who-can-do-what part counts the people and shows the table with icons 
   expect(card('ช่าง')).toHaveTextContent('ช่าง2 คน')
   expect(card('ลูกค้า')).toHaveTextContent('ลูกค้า3 ราย · 1 บ่อ')
   const table = screen.getByRole('table', { name: 'สิทธิ์ของแต่ละคน' })
-  const row = within(table).getByText('กันปั๊มเดินแห้ง กราฟความเย็น และขาบอร์ด').closest('tr')!
+  const row = within(table).getByText('กันปั๊มเดินแห้งและกราฟความเย็น').closest('tr')!
   expect(row).toHaveTextContent('ไม่ได้')
   expect(row.querySelectorAll('.i-x').length).toBe(1)
   expect(row.querySelectorAll('.i-check').length).toBe(2)

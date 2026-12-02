@@ -194,6 +194,18 @@ test('a board that sends no limits is read only and says to update it', async ()
   expect(p.getByRole('switch', { name: 'เปิดการกันปั๊มเดินแห้ง' })).toBeDisabled()
 })
 
+test('an older board with a stored curve but no limits shows the curve read only', async () => {
+  const { limits: _limits, ...older } = COOLING
+  await open(setup({ client: { cfg_cooling: older } }))
+  const c = panel('กราฟความเย็น')
+  expect(await c.findByText('อัปเดตบอร์ดก่อนแก้ค่า', { exact: false })).toBeInTheDocument()
+  expect(c.queryByText('ยังไม่ได้ค่าจากบอร์ด')).toBeNull()
+  expect(c.getByText('26.0°')).toBeInTheDocument()
+  expect(c.getByText('4.95 V')).toBeInTheDocument()
+  expect(c.queryByRole('button', { name: 'บันทึก' })).toBeNull()
+  expect(c.queryByRole('button', { name: 'เพิ่มจุด' })).toBeNull()
+})
+
 test('a board without protection or cooling values says so and fills no default', async () => {
   await open(setup({ client: { cfg_protection: undefined, cfg_cooling: undefined } }))
   expect(panel('กันปั๊มเดินแห้ง').getByText('ยังไม่ได้ค่าจากบอร์ด')).toBeInTheDocument()
@@ -331,6 +343,19 @@ test('a board with the test key is warned about', async () => {
   tb.deviceFw.d1 = { running: '0.4.0', state: null, error: null, stateTs: null, keyFp: 'deadbeef', devKey: true }
   await open(tb)
   expect(await panel('บอร์ด').findByText(phrase('บอร์ดนี้ใช้คีย์ทดสอบ อัปเดตทางเว็บของบอร์ดไม่ปลอดภัย'))).toBeInTheDocument()
+})
+
+test('a history that cannot be read says so, not "no events", and keeps the alarms already known', async () => {
+  const tb = setup()
+  tb.alarms = { d1: [alarm({ id: 'a1', startTs: NOW - 3_600_000, name: 'น้ำร้อน' })] }
+  tb.clearedAlarms = async () => {
+    throw new Error('boom')
+  }
+  await open(tb)
+  const h = panel('ประวัติของบ่อนี้')
+  expect(await h.findByText('อ่านประวัติไม่ได้')).toBeInTheDocument()
+  expect(h.queryByText('ยังไม่มีเหตุการณ์ใน 7 วัน')).toBeNull()
+  expect(h.getByText('น้ำร้อน')).toBeInTheDocument()
 })
 
 test('history mixes alarms and audit rows, newest first', async () => {
