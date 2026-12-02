@@ -1,12 +1,11 @@
 // Boards จ3 (computer) and จ6 (phone): who the customers are, how their ponds are, and adding one.
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { explainError } from '@/domain/errors'
+import { useEffect, useRef, useState } from 'react'
 import { countLevels, lastSeenText } from '@/domain/overview'
+import { failText } from '@/shop/failText'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
-import { HttpError } from '@/tb/http'
 import { LoadError, Splash } from '@/theme'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
@@ -15,6 +14,7 @@ import { useWide } from '@/ui/useWide'
 import { InviteDrawer } from './InviteDrawer'
 import { Note } from './parts'
 import { ShopShell } from './ShopShell'
+import { useAddCustomer } from './useAddCustomer'
 
 /** not read yet: no status and no failure either */
 const isLoading = (p: ShopPond) => !p.view && !p.failed
@@ -52,7 +52,8 @@ function Status({ ponds }: { ponds: ShopPond[] }) {
   return <span className="st ok"><Icon name="check" size={15} />ปกติ</span>
 }
 
-function Seen({ ts, now }: { ts: number | null; now: number }) {
+function Seen({ ts, now, loaded }: { ts: number | null; now: number; loaded: boolean }) {
+  if (!loaded) return <span className="none">กำลังโหลด…</span>
   return ts === null ? <span className="none">ยังไม่เคยเข้า</span> : <>{lastSeenText(ts, now)}</>
 }
 
@@ -80,10 +81,15 @@ export function CustomersScreen() {
     queries: (customers.data ?? []).map((c) => ({ queryKey: ['customer-users', c.id], queryFn: () => tb.customerUsers(c.id) })),
   })
   const [q, setQ] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [resending, setResending] = useState<string | null>(null)
+  const sending = useRef(false)
+  const [adding, setAdding] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const flow = useAddCustomer((message) => {
+    setAdding(false)
+    setToast(message)
+  })
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 8000)
@@ -111,15 +117,17 @@ export function CustomersScreen() {
 
   const resend = async (r: Row) => {
     const target = r.users?.find((u) => !u.activated)
-    if (!target || resending) return
+    if (!target || sending.current) return
+    sending.current = true
     setResending(r.customer.id)
     setProblem(null)
     try {
       await tb.resendInvite(target.email)
       setToast(`ส่งลิงก์ไปที่ ${target.email} แล้ว`)
     } catch (e) {
-      setProblem(`ส่งลิงก์ไม่สำเร็จ ${explainError(e instanceof HttpError ? 'internal_error' : 'network').text}`)
+      setProblem(`ส่งลิงก์ไม่สำเร็จ ${failText(e)}`)
     } finally {
+      sending.current = false
       setResending(null)
     }
   }
@@ -131,11 +139,7 @@ export function CustomersScreen() {
     </label>
   )
   const close = () => setAdding(false)
-  const done = (message: string) => {
-    setAdding(false)
-    setToast(message)
-  }
-  const drawer = adding && <InviteDrawer wide={wide} free={free} onClose={close} onDone={done} />
+  const drawer = adding && <InviteDrawer wide={wide} flow={flow} free={free} onClose={close} />
   const empty = rows.length === 0
     ? <p className="note">ยังไม่มีลูกค้า กดเพิ่มลูกค้าเพื่อเชิญคนแรก</p>
     : shown.length === 0 ? <p className="note" role="status">ไม่พบลูกค้าที่ค้นหา</p> : null
@@ -173,7 +177,7 @@ export function CustomersScreen() {
                         <td><b>{r.customer.title}</b><small>{secondLine(r)}</small></td>
                         <td>{r.ponds.length} บ่อ</td>
                         <td><Status ponds={r.ponds} /></td>
-                        <td><Seen ts={lastLogin(r)} now={now} /></td>
+                        <td><Seen ts={lastLogin(r)} now={now} loaded={r.users !== null} /></td>
                         <td>{waiting(r) && <Resend row={r} busy={resending === r.customer.id} onPress={() => void resend(r)} />}</td>
                       </tr>
                     ))}
@@ -206,7 +210,7 @@ export function CustomersScreen() {
                 <small>{secondLine(r)}</small>
                 <span className="meta">
                   <Status ponds={r.ponds} />
-                  <span className="when">{r.ponds.length} บ่อ · เข้าแอป <Seen ts={lastLogin(r)} now={now} /></span>
+                  <span className="when">{r.ponds.length} บ่อ · เข้าแอป <Seen ts={lastLogin(r)} now={now} loaded={r.users !== null} /></span>
                 </span>
               </span>
               {waiting(r) && <Resend row={r} busy={resending === r.customer.id} onPress={() => void resend(r)} />}

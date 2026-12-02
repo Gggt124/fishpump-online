@@ -215,7 +215,7 @@ test('a failed assignment is reported and pressing again does not create a secon
   await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างสอง/ }))
   await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
   const alert = await d.findByRole('alert')
-  expect(alert).toHaveTextContent('สร้างลูกค้าแล้ว แต่ยังมอบบ่อ บ่อว่างสอง ไม่ได้ ลองมอบอีกครั้งจากรายการลูกค้า')
+  expect(alert).toHaveTextContent('มอบบ่อ บ่อว่างสอง ไม่สำเร็จ กด "ส่งลิงก์เชิญทางอีเมล" อีกครั้งเพื่อทำต่อ ลูกค้าถูกเพิ่มแล้ว')
   expect(tb.invited).toEqual([])
   fail = false
   await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
@@ -285,7 +285,86 @@ test('an email that already has an account says so', async () => {
   await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
   await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
   await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-  expect(await d.findByRole('alert')).toHaveTextContent('อีเมลนี้มีบัญชีอยู่แล้ว')
+  expect(await d.findByRole('alert')).toHaveTextContent('อีเมลนี้มีบัญชีอยู่แล้ว ลูกค้าถูกเพิ่มแล้ว แก้อีเมลแล้วกด "ส่งลิงก์เชิญทางอีเมล" อีกครั้ง')
+})
+
+test('closing the drawer after a failure and opening it again resumes without a second customer', async () => {
+  const tb = setup()
+  const assign = tb.assignDevice
+  let fail = true
+  tb.assignDevice = async (c, id) => {
+    if (fail) throw new HttpError(500, null)
+    await assign(c, id)
+  }
+  await open(tb)
+  let d = within(await openDrawer())
+  await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
+  await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
+  await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
+  await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+  await d.findByRole('alert')
+  await userEvent.click(d.getByRole('button', { name: 'ปิด' }))
+  expect(screen.queryByRole('region', { name: 'เพิ่มลูกค้า' })).toBeNull()
+  d = within(await openDrawer())
+  expect(d.getByLabelText('อีเมล')).toHaveValue('mana@example.com')
+  expect(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ })).toBeDisabled()
+  fail = false
+  await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+  expect(await screen.findByText('ส่งลิงก์เชิญไปที่ mana@example.com แล้ว')).toBeInTheDocument()
+  expect(tb.log.filter((x) => x === 'createCustomer')).toHaveLength(1)
+  expect(tb.log).toContain('assignDevice:d2')
+  d = within(await openDrawer())
+  expect(d.getByLabelText('อีเมล')).toHaveValue('')
+})
+
+test('start over clears the form and the next press makes a new customer', async () => {
+  const tb = setup()
+  tb.assignDevice = async () => {
+    throw new HttpError(500, null)
+  }
+  await open(tb)
+  const d = within(await openDrawer())
+  expect(d.queryByRole('button', { name: 'เริ่มใหม่' })).toBeNull()
+  await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
+  await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
+  await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
+  await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+  await d.findByRole('alert')
+  await userEvent.click(d.getByRole('button', { name: 'เริ่มใหม่' }))
+  expect(d.getByLabelText('อีเมล')).toHaveValue('')
+  expect(d.getByLabelText('ชื่อลูกค้าหรือร้าน')).toBeEnabled()
+  expect(d.queryByRole('alert')).toBeNull()
+  await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณสอง')
+  await userEvent.type(d.getByLabelText('อีเมล'), 'two@example.com')
+  await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+  await waitFor(() => expect(tb.log.filter((x) => x === 'createCustomer')).toHaveLength(2))
+  expect(tb.deletedUsers).toEqual([])
+})
+
+test('when the shop details cannot be read the press is blocked until they load', async () => {
+  const tb = setup()
+  let broken = true
+  tb.shopProfile = async () => {
+    if (broken) throw new HttpError(500, null)
+    return { name: 'ร้านปลาสวย', phone: '02-000-0000', server: null }
+  }
+  await open(tb)
+  const d = within(await openDrawer())
+  expect(await d.findByText('โหลดข้อมูลร้านไม่สำเร็จ')).toBeInTheDocument()
+  expect(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' })).toBeDisabled()
+  broken = false
+  await userEvent.click(d.getByRole('button', { name: 'ลองอีกครั้ง' }))
+  await waitFor(() => expect(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' })).toBeEnabled())
+  expect(d.queryByText('โหลดข้อมูลร้านไม่สำเร็จ')).toBeNull()
+})
+
+test('last sign in says loading while the accounts are still being read', async () => {
+  const tb = setup()
+  tb.customerUsers = () => new Promise(() => {})
+  await open(tb)
+  const row = rowOf('คุณสมชาย')
+  expect(row).toHaveTextContent('กำลังโหลด…')
+  expect(row).not.toHaveTextContent('ยังไม่เคยเข้า')
 })
 
 test('the phone layout opens the drawer as a sheet', async () => {
