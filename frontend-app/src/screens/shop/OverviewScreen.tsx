@@ -250,16 +250,17 @@ export function OverviewScreen({ all }: { all?: boolean }) {
           <Link to="/shop/ponds" className="btn ghost" style={{ textDecoration: 'none' }}>ดูทุกบ่อ {shop.ponds.length} บ่อ</Link>
         )}
       </section>
-      {!all && (oldBoards > 0 || role === 'owner') && (
+      {!all && (
         <section className="sec">
           <SecH title="อัปเดตบอร์ด" />
-          {oldBoards > 0 && (
-            <Link to="/shop/firmware" className="row list" style={{ color: 'inherit', textDecoration: 'none' }}>
-              <span className="ri"><Icon name="download" size={22} /></span>
-              <span className="rt"><b>ยังเป็นรุ่นเก่า {oldBoards} บอร์ด</b></span>
-              <Icon name="chevr" />
-            </Link>
-          )}
+          <Link to="/shop/firmware" className="row list" style={{ color: 'inherit', textDecoration: 'none' }}>
+            <span className="ri"><Icon name="download" size={22} /></span>
+            <span className="rt">
+              <b>{oldBoards > 0 ? `ยังเป็นรุ่นเก่า ${oldBoards} บอร์ด` : 'อัปเดตบอร์ด'}</b>
+              {oldBoards > 0 && <small>ไปหน้าอัปเดตบอร์ด</small>}
+            </span>
+            <Icon name="chevr" />
+          </Link>
           {role === 'owner' && (
             <Link to="/shop/settings" className="row list" style={{ color: 'inherit', textDecoration: 'none' }}>
               <span className="ri"><Icon name="gear" size={22} /></span>

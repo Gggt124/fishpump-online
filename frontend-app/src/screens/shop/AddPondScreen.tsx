@@ -276,7 +276,7 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
   const boards = freeBoards(all, w.since)
   const progress = bindProgress(device, snap.data ?? null)
   const customer = customers.data?.find((c) => c.id === w.customerId)?.title
-    ?? (w.customerId ? (customers.isError ? 'อ่านไม่ได้' : 'กำลังโหลด…') : 'ยังไม่มอบให้ใคร')
+    ?? (w.customerId ? (customers.isError || customers.data ? 'อ่านไม่ได้' : 'กำลังโหลด…') : 'ยังไม่มอบให้ใคร')
 
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -412,7 +412,7 @@ function DoneStep({ w, reset }: { w: Wiz; reset: () => void }) {
     <Box title="ตรวจและเปิดใช้">
       <div>
         <div className="kv"><span>บ่อ</span><b>{w.pond}</b></div>
-        <div className="kv"><span>ลูกค้า</span><b>{customer ?? (customers.isError ? 'อ่านไม่ได้' : 'กำลังโหลด…')}</b></div>
+        <div className="kv"><span>ลูกค้า</span><b>{customer ?? (customers.isError || customers.data ? 'อ่านไม่ได้' : 'กำลังโหลด…')}</b></div>
         <div className="kv"><span>บอร์ด</span><b>{device?.name ?? (devices.isError ? 'อ่านไม่ได้' : 'กำลังโหลด…')}</b></div>
         <div className="kv"><span>สถานะ</span><b>{status}</b></div>
       </div>

@@ -155,7 +155,7 @@ test('the phone layout shows cards, rows and the firmware line', async () => {
   expect(screen.getByRole('link', { name: /ตั้งค่าร้าน/ })).toHaveAttribute('href', '/shop/settings')
 })
 
-test('a technician has no shop settings row and no old-board line when all boards are current', async () => {
+test('a technician has no shop settings row; the update-boards row is always there, with the old-board count only when some are old', async () => {
   width(false)
   const tb = setup(TECH)
   tb.snapshots.d1 = makeSnapshot({ telemetry: { ...GOOD, dry_run_state: 'locked' }, client: link('0.4.0'), server: { active: true } }, NOW - 5000)
@@ -163,6 +163,7 @@ test('a technician has no shop settings row and no old-board line when all board
   await screen.findByRole('heading', { name: 'บ่อที่ต้องดูก่อน' })
   await waitFor(() => expect(screen.getAllByRole('link', { name: /บ่อหน้าบ้าน/ })).toHaveLength(1))
   expect(screen.queryByText(/ยังเป็นรุ่นเก่า/)).toBeNull()
+  expect(screen.getByRole('link', { name: /อัปเดตบอร์ด/ })).toHaveAttribute('href', '/shop/firmware')
   expect(screen.queryByRole('link', { name: /ตั้งค่าร้าน/ })).toBeNull()
 })
 

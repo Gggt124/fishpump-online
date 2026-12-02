@@ -306,6 +306,14 @@ test('the customer line says loading or unreadable, never "not given to anyone",
   expect(await row()).not.toHaveTextContent('ยังไม่มอบให้ใคร')
 })
 
+test('a chosen customer that is not in the loaded list says unreadable, not loading forever', async () => {
+  seed({ deviceId: 'new', pickedAt: NOW, customerId: 'gone' })
+  await open(setup({ board: 'online' }))
+  const row = async () => (await screen.findByText('ลูกค้า', { selector: 'span' })).closest('.kv')!
+  await waitFor(async () => expect(await row()).toHaveTextContent('อ่านไม่ได้'))
+  expect(await row()).not.toHaveTextContent('กำลังโหลด')
+})
+
 test('the customer line says loading while the list is loading', async () => {
   seed({ deviceId: 'new', pickedAt: NOW })
   const tb = setup({ board: 'online' })
