@@ -187,6 +187,31 @@ test('L7 on the login page an input fills its field box, so the whole box takes 
   }
 })
 
+// bench 2026-12-03: in a short window (740×351, a phone turned sideways) the button sat on the wordmark,
+// because the wordmark hung 150 px from the top and the button 40 px from the bottom whatever the height
+for (const [name, width, height, fontSize] of [['740×351 (phone sideways)', 740, 351, null], ['360×640', 360, 640, null], ['360×800 at 200% text', 360, 800, '200%']] as const) {
+  test(`L9 login at ${name}: the wordmark, the button and the sheet never overlap, and the whole sheet can be reached`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('/login')
+    if (fontSize) await page.evaluate((s) => { document.documentElement.style.fontSize = s }, fontSize)
+    const box = (sel: string) => page.locator(sel).first().evaluate((e) => { const b = e.getBoundingClientRect(); return { top: b.top + scrollY, bottom: b.bottom + scrollY } })
+    await expect(loginButton(page)).toBeVisible()
+    const brand = await box('.brand')
+    const welcome = await box('.welcome')
+    expect(welcome.top, `welcome ${JSON.stringify(welcome)} vs wordmark ${JSON.stringify(brand)}`).toBeGreaterThanOrEqual(brand.bottom)
+
+    await loginButton(page).click()
+    await expect(page.getByLabel('อีเมล')).toBeAttached()
+    const small = await box('.brand')
+    const sheet = await box('.glass')
+    expect(sheet.top, `sheet ${JSON.stringify(sheet)} vs wordmark ${JSON.stringify(small)}`).toBeGreaterThanOrEqual(small.bottom)
+    await page.getByLabel('อีเมล').scrollIntoViewIfNeeded()
+    await expect(page.getByLabel('อีเมล')).toBeInViewport()
+    await loginButton(page).scrollIntoViewIfNeeded()
+    await expect(loginButton(page)).toBeInViewport()
+  })
+}
+
 // ---- plan 3c: the shop screens, on a phone (normal and 200% text) and on a computer ----------------------------------
 const SHOP_ROUTES: Array<{ route: string; shows: string }> = [
   { route: '/shop', shows: 'บ่อที่ต้องดูก่อน' },

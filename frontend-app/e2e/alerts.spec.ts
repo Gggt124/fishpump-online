@@ -108,10 +108,12 @@ test('N2b a warning has its own detail page with acknowledge, the graph and the 
 
 test('N3 with nothing to handle the page says so, and the 30 day history still opens', async ({ page, request }) => {
   const now = Date.now()
+  // inside today, so the row says "วันนี้" even when the run starts just after midnight
+  const start = Math.max(now - 3 * HOUR, new Date(now).setHours(0, 0, 0, 0))
   await mock(request, 'device', {
     id: A,
     alarms: [{
-      id: 'al-old', type: 'rule_1', severity: 'MAJOR', startTs: now - 3 * HOUR, cleared: true, clearTs: now - 2 * HOUR,
+      id: 'al-old', type: 'rule_1', severity: 'MAJOR', startTs: start, cleared: true, clearTs: start + (now - start) / 2,
       details: { name: 'pH ผิดช่วง', rule_id: 1, signal: 'water_ph', value: 6.5 },
     }],
   })
