@@ -1,0 +1,18 @@
+# Test deploy: `bash deploy/deploy.sh` from frontend-app/ copies this folder and dist/ to the host and starts it.
+# Joins the network of the ThingsBoard compose (container tb-node).
+services:
+  fishpump-app:
+    image: nginx:1.27-alpine
+    container_name: fishpump-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-80}:80"
+    volumes:
+      - ./dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - tb_network
+
+networks:
+  tb_network:
+    external: true
