@@ -107,6 +107,8 @@ export function createShopPath(http: Http): ShopPath {
     // written once; a repeat could change the pump twice
     const sent = await http.post(attrsPath('ASSET', assetId), { [SHOP.request_key]: { request_id: requestId, method, params } })
     if (sent.status === 0) return { ok: false, error: 'network', reply: null }
+    // the write may have landed and the rule chain may still run, so the result is not known
+    if (sent.status === 408 || sent.status >= 500) return { ok: false, error: 'unknown_result', reply: null }
     if (!ok2xx(sent.status)) return { ok: false, error: 'rpc_failed', reply: null }
 
     const waitMs = opts.waitMs ?? 30_000

@@ -122,8 +122,17 @@ test('a board with no shop asset is no_shop_asset', async () => {
 test('a network failure writing the request is network, other failures are rpc_failed', async () => {
   const a = setup({ [`POST ${ASSET_ATTRS}`]: { networkError: true } })
   expect(await a.shop.applyViaShop('d1', 'protection.set', { pump: PUMP })).toMatchObject({ error: 'network' })
-  const b = setup({ [`POST ${ASSET_ATTRS}`]: { status: 500, body: {} } })
+  const b = setup({ [`POST ${ASSET_ATTRS}`]: { status: 400, body: {} } })
   expect(await b.shop.applyViaShop('d1', 'protection.set', { pump: PUMP })).toMatchObject({ error: 'rpc_failed' })
+})
+
+test.each([408, 500, 502, 503, 504])('HTTP %i writing the request is unknown_result: one POST, no polling', async (status) => {
+  const { ff, shop, posts } = setup({ [`POST ${ASSET_ATTRS}`]: { status, body: {} }, [`GET ${ASSET_VALUES}`]: { body: [] } })
+  expect(await shop.applyViaShop('d1', 'protection.set', { pump: PUMP }, { pollMs: 1 })).toEqual({
+    ok: false, error: 'unknown_result', reply: null,
+  })
+  expect(posts(ASSET_ATTRS)).toHaveLength(1)
+  expect(ff.calls.some((c) => c.path === ASSET_VALUES)).toBe(false)
 })
 
 // ---- ensureShopAsset against a small stateful ThingsBoard ----
