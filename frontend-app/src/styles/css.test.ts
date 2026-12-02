@@ -72,3 +72,12 @@ test('shop.css has no hex colours and no px font sizes', () => {
   expect(shop).not.toMatch(/#[0-9a-fA-F]{3,8}/)
   expect(shop).not.toMatch(/font-size:\s*[\d.]+px/)
 })
+
+test('the cooling curve table is stacked at every width and is not held open by the 880 px table minimum', () => {
+  const shop = readFileSync('src/styles/shop.css', 'utf8')
+  // it sits in a third-width column on a computer: a table 880 px wide pushed the page sideways (e2e L8)
+  expect(shop).toMatch(/\.tbl\.cpts\{[^}]*min-width:0/)
+  const media = shop.indexOf('@media (max-width:640px){\n  .cpts')
+  expect(media, 'the stacked rules are not inside the phone media query').toBe(-1)
+  expect(shop).toMatch(/\.cpts tbody,\.cpts tr,\.cpts td\{display:block/)
+})

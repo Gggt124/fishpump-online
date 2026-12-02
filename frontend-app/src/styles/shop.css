@@ -69,15 +69,15 @@
 .links{display:flex;gap:10px;flex-wrap:wrap}
 .swrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;font-weight:600}
 .acts{display:flex;gap:10px;flex-wrap:wrap}
+.tbl.cpts{min-width:0}
 .cpts td{vertical-align:middle}
-.cpts .stepper{min-width:200px}
-@media (max-width:640px){
-  .cpts thead{display:none}
-  .cpts,.cpts tbody,.cpts tr,.cpts td{display:block;min-width:0;width:100%}
-  .cpts tr{padding:10px 0;border-bottom:1px solid var(--line)}
-  .cpts td{border:0;padding:6px 0}
-  .cpts td[data-label]::before{content:attr(data-label);display:block;font-size:.875rem;color:var(--ink3);padding-bottom:4px}
-}
+.cpts .stepper{min-width:200px;max-width:100%}
+/* a third-width column on a computer is as narrow as a phone: the points stack at every width */
+.cpts thead{display:none}
+.cpts,.cpts tbody,.cpts tr,.cpts td{display:block;min-width:0;width:100%}
+.cpts tr{padding:10px 0;border-bottom:1px solid var(--line)}
+.cpts td{border:0;padding:6px 0}
+.cpts td[data-label]::before{content:attr(data-label);display:block;font-size:.875rem;color:var(--ink3);padding-bottom:4px}
 
 /* customers (board จ3) */
 .split{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
