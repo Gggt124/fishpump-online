@@ -546,12 +546,10 @@ test('B10b every shop screen opened and every save pressed: no dangerous command
   await expect(page.getByText('บันทึกแล้ว ลูกค้าทุกรายเห็นชื่อร้านและเบอร์ใหม่')).toBeVisible({ timeout: 15_000 })
 
   const calls = await allCalls(request)
-  const seen = new Set(calls.map((c) => c.method))
-  for (const m of ['protection.set', 'protection.measure.set', 'cooling.config.set']) expect(seen.has(m), `${m} was sent`).toBe(true)
   expect(calls.filter((c) => c.dropped), 'dangerous commands dropped by the rule chain').toEqual([])
+  // exactly the three dangerous commands the screens sent, once each, all through the shop path
   const dangerous = calls.filter((c) => policy.dangerous_methods.includes(c.method))
-  expect(dangerous.length).toBeGreaterThanOrEqual(3)
-  for (const c of dangerous) expect(c.via, `${c.method} went through the shop path`).toBe('shop')
-  // and nothing the policy lists went straight, whatever the screen
-  expect(calls.filter((c) => policy.dangerous_methods.includes(c.method) && c.via !== 'shop')).toEqual([])
+  expect(dangerous.map((c) => [c.method, c.via])).toEqual([
+    ['protection.set', 'shop'], ['protection.measure.set', 'shop'], ['cooling.config.set', 'shop'],
+  ])
 })

@@ -684,3 +684,22 @@ describe('plan 3c: bindShop', () => {
     assert.equal((await (await call('/__mock/relations')).json()).length, 1)
   })
 })
+
+describe('plan 3c: dropped dangerous commands and extra customers', () => {
+  it('cooling.mode.set is dangerous only when its mode field is a test mode, not when the word is elsewhere in the params', async () => {
+    const owner = await ownerToken()
+    const send = (params) => call('/api/plugins/rpc/twoway/pond-a', { method: 'POST', jwt: owner, body: { method: 'cooling.mode.set', params } })
+    assert.equal((await send({ mode: 'auto', note: 'test_on is not asked for' })).status, 200)
+    assert.equal((await send({ mode: 'test' })).status, 408)
+    const calls = await (await call('/__mock/calls')).json()
+    assert.deepEqual(calls.map((c) => c.dropped === true), [false, true])
+  })
+  it('addCustomer makes a customer who owns the given boards', async () => {
+    const owner = await ownerToken()
+    await ctl('addCustomer', { title: 'คุณวิไล', devices: ['pond-b'] })
+    const list = (await (await call('/api/customers?pageSize=10&page=0', { jwt: owner })).json()).data
+    assert.deepEqual(list.map((c) => c.title).sort(), ['คุณวิไล', 'คุณสมชาย'].sort())
+    const infos = (await (await call('/api/tenant/deviceInfos?pageSize=10&page=0', { jwt: owner })).json()).data
+    assert.equal(infos.find((d) => d.name === 'pond-b').customerTitle, 'คุณวิไล')
+  })
+})

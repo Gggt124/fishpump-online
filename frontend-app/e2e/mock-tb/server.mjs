@@ -542,6 +542,13 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       return send(res, 200, { ok: true })
     }
     if (path === '/__mock/register') return register(res, body)
+    if (path === '/__mock/addCustomer') {
+      const c = { id: newId('c0'), title: String(body.title), phone: body.phone ?? null, email: body.email ?? null }
+      state.customers.set(c.id, c)
+      state.customerAttrs.set(c.id, {})
+      for (const id of body.devices ?? []) if (state.devices.has(id)) state.devices.get(id).customerId = c.id
+      return send(res, 200, { ok: true, id: c.id })
+    }
 
     const dev = state.devices.get(body.id)
     if (!dev) return send(res, 404, { message: `no device ${body.id}` })
@@ -758,12 +765,11 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
   const auditRow = (entityType, entityId, userName, actionType, actionData = {}) =>
     state.audit.push({ createdTime: now(), entityType, entityId, userName, actionType, actionData, actionStatus: 'SUCCESS' })
 
-  /** Same test as thingsboard/rpc_policy.json is_dangerous: these never go straight to a board. */
+  /** These never go straight to a board: the policy's methods, and cooling.mode.set when its `mode` is a test mode (the field, not any text in the params). */
   const isDangerousCall = (method, params) => {
     if (policy.dangerous_methods.includes(method)) return true
     if (method !== 'cooling.mode.set') return false
-    const text = JSON.stringify(params ?? {})
-    return policy.dangerous_cooling_modes.some((mode) => text.includes(mode))
+    return policy.dangerous_cooling_modes.includes(params?.mode)
   }
 
   /** what the board answers to one command, and what the test asked to happen after a good answer */

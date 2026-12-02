@@ -6,7 +6,7 @@ import {
 const BAD = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
 const banner = (page: Page) => page.getByRole('alert')
 // the account the login tests use: a customer lands on the pond page (the shop's accounts land on /shop, see shop.spec.ts)
-const OWNER = accounts.customer
+const ACCOUNT = accounts.customer
 
 let errors: string[]
 test.beforeEach(async ({ page, request }) => {
@@ -24,12 +24,12 @@ test('L1 correct owner login lands on the pond page', async ({ page }) => {
 
 test('L2 wrong password shows the banner, the button settles, fixing it signs in', async ({ page }) => {
   await openLogin(page)
-  await submitLogin(page, OWNER.email, 'wrong-password')
+  await submitLogin(page, ACCOUNT.email, 'wrong-password')
   await expect(banner(page)).toContainText(BAD)
   await expectSettled(loginButton(page))
   await expect(page.getByLabel('อีเมล')).toBeEditable()
   await expect(page.getByLabel('รหัสผ่าน', { exact: true })).toBeEditable()
-  await page.getByLabel('รหัสผ่าน', { exact: true }).fill(OWNER.password)
+  await page.getByLabel('รหัสผ่าน', { exact: true }).fill(ACCOUNT.password)
   await loginButton(page).click()
   await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
 })
@@ -37,7 +37,7 @@ test('L2 wrong password shows the banner, the button settles, fixing it signs in
 test('L3 wrong password three times in a row settles every time', async ({ page }) => {
   await openLogin(page)
   for (let i = 0; i < 3; i++) {
-    await submitLogin(page, OWNER.email, `wrong-${i}`)
+    await submitLogin(page, ACCOUNT.email, `wrong-${i}`)
     await expect(banner(page)).toContainText(BAD)
     await expectSettled(loginButton(page))
   }
@@ -55,7 +55,7 @@ test('L4 locked account shows the locked banner and settles', async ({ page }) =
 test('L5 server down shows a retry banner; after reset the next submit signs in', async ({ page, request }) => {
   await openLogin(page)
   await mock(request, 'scenario', { name: 'down' })
-  await submitLogin(page, OWNER.email, OWNER.password)
+  await submitLogin(page, ACCOUNT.email, ACCOUNT.password)
   await expect(banner(page)).toContainText(/ระบบขัดข้อง|ติดต่อเซิร์ฟเวอร์ไม่ได้/)
   await expectSettled(loginButton(page))
   await resetMock(request)
@@ -66,7 +66,7 @@ test('L5 server down shows a retry banner; after reset the next submit signs in'
 test('L5b no connection at all shows the network banner and settles; back online it signs in', async ({ page, context }) => {
   await openLogin(page)
   await context.setOffline(true)
-  await submitLogin(page, OWNER.email, OWNER.password)
+  await submitLogin(page, ACCOUNT.email, ACCOUNT.password)
   await expect(banner(page)).toContainText('ติดต่อเซิร์ฟเวอร์ไม่ได้')
   await expectSettled(loginButton(page))
   await context.setOffline(false)
@@ -77,7 +77,7 @@ test('L5b no connection at all shows the network banner and settles; back online
 test('L6 http 500 and then an html 502 both show the server banner and settle', async ({ page, request }) => {
   await openLogin(page)
   await mock(request, 'scenario', { name: 'http500' })
-  await submitLogin(page, OWNER.email, OWNER.password)
+  await submitLogin(page, ACCOUNT.email, ACCOUNT.password)
   await expect(banner(page)).toContainText('ระบบขัดข้อง')
   await expectSettled(loginButton(page))
   await resetMock(request)
@@ -91,7 +91,7 @@ test('L7 a server that answers after 25 s gives the network banner at the 20 s t
   test.setTimeout(40_000)
   await openLogin(page)
   await mock(request, 'scenario', { name: 'slow', ms: 25_000 })
-  await submitLogin(page, OWNER.email, OWNER.password)
+  await submitLogin(page, ACCOUNT.email, ACCOUNT.password)
   const t0 = Date.now()
   await expect(page.getByRole('button', { name: 'กำลังเข้าสู่ระบบ…' })).toBeDisabled()
   await expect(banner(page)).toContainText('ติดต่อเซิร์ฟเวอร์ไม่ได้', { timeout: 24_000 })
@@ -117,7 +117,7 @@ test('L8 empty fields and a bad email give field errors, send nothing, focus the
 
 test('L9 forgot password shows the sent screen with a visible resend countdown', async ({ page }) => {
   await openLogin(page)
-  await page.getByLabel('อีเมล').fill(OWNER.email)
+  await page.getByLabel('อีเมล').fill(ACCOUNT.email)
   await page.getByRole('button', { name: 'ลืมรหัสผ่าน?' }).click()
   await page.getByRole('button', { name: 'ส่งลิงก์ตั้งรหัสผ่าน' }).click()
   await expect(page.getByRole('region', { name: 'ส่งลิงก์แล้ว' })).toBeVisible()
@@ -202,7 +202,7 @@ test('L15 login where only /api/auth/user hangs ends in the network banner and a
   test.setTimeout(60_000)
   await page.route('**/api/auth/user', () => {}) // never answered
   await openLogin(page)
-  await submitLogin(page, OWNER.email, OWNER.password)
+  await submitLogin(page, ACCOUNT.email, ACCOUNT.password)
   await expect(banner(page)).toContainText('ติดต่อเซิร์ฟเวอร์ไม่ได้', { timeout: 25_000 })
   await expectSettled(loginButton(page))
 })

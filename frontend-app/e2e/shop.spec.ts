@@ -47,17 +47,23 @@ async function activate(page: Page, link: string, password: string) {
 }
 
 test('O1 the owner lands on the shop, the locked pond is the first row, search finds by customer, a phone gets the phone layout', async ({ page, request }) => {
+  // pond B belongs to a second customer and is the locked one
+  await mock(request, 'addCustomer', { title: 'คุณวิไล', devices: ['pond-b'] })
   await mock(request, 'device', { id: 'pond-b', telemetry: { dry_run_state: 'locked', dry_run_trips: 3, flow_on: false, relay1_on: false } })
   await signInShop(page)
   await expect(page.getByRole('region', { name: 'บ่อที่ต้องดูก่อน' })).toBeVisible()
   const first = page.locator('table.tbl tbody tr').first()
   await expect(first).toContainText('บ่อหลังบ้าน')
-  await expect(first).toContainText('คุณสมชาย')
+  await expect(first).toContainText('คุณวิไล')
 
   await page.goto('/shop/ponds')
   await expect(page.locator('table.tbl tbody tr')).toHaveCount(2)
   await page.getByRole('searchbox').fill('สมชาย')
-  await expect(page.locator('table.tbl tbody tr')).toHaveCount(2)
+  await expect(page.locator('table.tbl tbody tr')).toHaveCount(1)
+  await expect(page.locator('table.tbl tbody tr')).toContainText('บ่อหน้าบ้าน')
+  await page.getByRole('searchbox').fill('วิไล')
+  await expect(page.locator('table.tbl tbody tr')).toHaveCount(1)
+  await expect(page.locator('table.tbl tbody tr')).toContainText('บ่อหลังบ้าน')
   await page.getByRole('searchbox').fill('ไม่มีคนนี้')
   await expect(page.getByText('ไม่พบบ่อที่ค้นหา')).toBeVisible()
 
@@ -214,7 +220,7 @@ test('O5 a board that registers itself appears in the list, is bound, and the cu
   await page.getByRole('link', { name: 'เปิดหน้าบ่อนี้' }).click()
   await expect(page).toHaveURL(/\/shop\/pond\/fp-new5/)
   await expect(page.getByRole('heading', { name: 'บ่อทดสอบ' })).toBeVisible()
-  await signOutPhone(page)
+  await forgetSession(page)
   await openLogin(page)
   await submitLogin(page, accounts.customer.email, accounts.customer.password)
   await expect(page).toHaveURL(/\/pond\//, { timeout: 10_000 })
@@ -223,7 +229,7 @@ test('O5 a board that registers itself appears in the list, is bound, and the cu
 })
 
 /** forget the stored session so the next sign-in is a customer's */
-async function signOutPhone(page: Page) {
+async function forgetSession(page: Page) {
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
 }
 
