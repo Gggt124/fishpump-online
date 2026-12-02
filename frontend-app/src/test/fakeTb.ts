@@ -2,7 +2,7 @@
 // the board answers, then read rpcCalls to see what the app sent.
 import { canSendDirect, isDangerous } from '@/domain/permissions'
 import { LoginError, type LoginErrorKind } from '@/tb/auth'
-import type { Agg, Bucket, DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TbClient, TsValue } from '@/tb/client'
+import type { Agg, AppUser, AuditRow, Bucket, Customer, DeviceFirmware, DeviceSnapshot, FwPackage, Pond, RpcResult, ShopContact, ShopDevice, ShopProfile, TbAlarm, TbClient, TsValue } from '@/tb/client'
 import { emptySnapshot } from '@/tb/live'
 import type { TbUser } from '@/tb/types'
 
@@ -74,6 +74,31 @@ export interface FakeTb extends TbClient {
   passwordChange: 'ok' | 'wrong_current' | 'rejected' | 'network'
   passwordChanges: Array<{ current: string; next: string }>
   shop: ShopContact
+  // the shop screens (plan 3c)
+  customers: Customer[]
+  /** the users of each customer, by customer id */
+  users: Record<string, AppUser[]>
+  /** the tenant's own users (owner and technicians) */
+  admins: AppUser[]
+  devices: ShopDevice[]
+  /** labels the app set, by device id */
+  labels: Record<string, string>
+  /** device id -> customer id the app assigned */
+  assigned: Record<string, string>
+  firmware: FwPackage[]
+  /** firmware package each device was offered (null = cleared), by device id */
+  offered: Record<string, string | null>
+  deviceFw: Record<string, DeviceFirmware>
+  shopProfileValue: ShopProfile
+  /** what writeCustomerShop wrote, by customer id */
+  customerShop: Record<string, { name: string | null; phone: string | null }>
+  provision: { key: string; secret: string } | null
+  audit: Record<string, AuditRow[]>
+  /** false makes inviteUser answer mailSent false */
+  mailServer: boolean
+  invited: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean }>
+  resent: string[]
+  deletedUsers: string[]
   /** what login does with these credentials; default: password "pw" signs in as `user ?? CUSTOMER` */
   loginAs: (email: string, password: string) => Promise<TbUser>
   /** the board's answer per method; default { ok: true, reply: { ok: true } } */
@@ -127,6 +152,23 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     passwordChange: 'ok',
     passwordChanges: [],
     shop: init.shop ?? { name: null, phone: null },
+    customers: [],
+    users: {},
+    admins: [],
+    devices: [],
+    labels: {},
+    assigned: {},
+    firmware: [],
+    offered: {},
+    deviceFw: {},
+    shopProfileValue: { name: null, phone: null, server: null },
+    customerShop: {},
+    provision: null,
+    audit: {},
+    mailServer: true,
+    invited: [],
+    resent: [],
+    deletedUsers: [],
     loginAs: async (_email, password) => {
       if (password !== 'pw') throw new LoginError('bad_credentials')
       fake.user = fake.user ?? CUSTOMER
@@ -207,6 +249,81 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     },
     async shopContact() {
       return fake.shop
+    },
+    async listShopDevices() {
+      return fake.devices.map((d) => ({
+        ...d,
+        label: fake.labels[d.id] ?? d.label,
+        customerId: fake.assigned[d.id] ?? d.customerId,
+        customerTitle: fake.assigned[d.id] ? (fake.customers.find((c) => c.id === fake.assigned[d.id])?.title ?? d.customerTitle) : d.customerTitle,
+        firmwareId: d.id in fake.offered ? fake.offered[d.id] : d.firmwareId,
+      }))
+    },
+    async listCustomers() {
+      return fake.customers
+    },
+    async createCustomer(c) {
+      const made = { id: `c${fake.customers.length + 1}`, ...c }
+      fake.customers.push(made)
+      return made
+    },
+    async customerUsers(customerId) {
+      return fake.users[customerId] ?? []
+    },
+    async tenantAdmins() {
+      return fake.admins
+    },
+    async inviteUser(u) {
+      fake.invited.push(u)
+      const user: AppUser = {
+        id: `u-${u.email}`, email: u.email, firstName: u.firstName,
+        authority: u.customerId ? 'CUSTOMER_USER' : 'TENANT_ADMIN',
+        role: u.customerId ? null : u.technician ? 'technician' : 'owner', lastLoginTs: null, activated: false,
+      }
+      if (u.customerId) fake.users[u.customerId] = [...(fake.users[u.customerId] ?? []), user]
+      else fake.admins = [...fake.admins, user]
+      return { user, mailSent: fake.mailServer }
+    },
+    async activationLink(userId) {
+      return `https://fishpump.test/login/activate?activateToken=${userId}`
+    },
+    async resendInvite(email) {
+      fake.resent.push(email)
+    },
+    async deleteUser(userId) {
+      fake.deletedUsers.push(userId)
+      fake.admins = fake.admins.filter((u) => u.id !== userId)
+      for (const k of Object.keys(fake.users)) fake.users[k] = fake.users[k].filter((u) => u.id !== userId)
+    },
+    async assignDevice(customerId, deviceId) {
+      fake.assigned[deviceId] = customerId
+    },
+    async setDeviceLabel(deviceId, label) {
+      fake.labels[deviceId] = label
+    },
+    async firmwarePackages() {
+      return fake.firmware
+    },
+    async assignFirmware(deviceId, packageId) {
+      fake.offered[deviceId] = packageId
+    },
+    async deviceFirmware(deviceId) {
+      return fake.deviceFw[deviceId] ?? { running: null, state: null, error: null, stateTs: null, keyFp: null, devKey: false }
+    },
+    async shopProfile() {
+      return fake.shopProfileValue
+    },
+    async saveShopProfile(p) {
+      fake.shopProfileValue = p
+    },
+    async writeCustomerShop(customerId, p) {
+      fake.customerShop[customerId] = p
+    },
+    async provisionInfo() {
+      return fake.provision
+    },
+    async auditLog(entity, sinceTs) {
+      return (fake.audit[entity.id] ?? []).filter((r) => r.ts >= sinceTs)
     },
     async snapshot(deviceId) {
       return fake.snapshots[deviceId] ?? emptySnapshot()

@@ -5,6 +5,7 @@ import { createHttp } from './http'
 import { subscribeDevice, type DeviceSnapshot, type TsValue } from './live'
 import { createQueries, type Agg, type Bucket, type Pond, type ShopContact, type TbAlarm } from './queries'
 import { rpcTwoWay, type RpcOptions, type RpcResult } from './rpc'
+import { createShopAdmin, type AppUser, type AuditRow, type Customer, type DeviceFirmware, type FwPackage, type ShopDevice, type ShopProfile } from './shopAdmin'
 import { createShopPath, type ShopWaitOptions } from './shopPath'
 import type { TbUser } from './types'
 
@@ -24,6 +25,27 @@ export interface TbClient extends Auth {
   /** a dangerous method through the shop asset; waits up to 30 s for the board's answer, never resends */
   applyViaShop(deviceId: string, method: string, params: object, opts?: ShopWaitOptions): Promise<RpcResult>
   ensureShopAsset(device: { id: string; name: string }): Promise<string>
+  listShopDevices(): Promise<ShopDevice[]>
+  listCustomers(): Promise<Customer[]>
+  createCustomer(c: { title: string; phone: string | null; email: string | null }): Promise<Customer>
+  customerUsers(customerId: string): Promise<AppUser[]>
+  tenantAdmins(): Promise<AppUser[]>
+  /** creates the user and mails the activation link; mailSent is false when ThingsBoard has no mail server */
+  inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean }): Promise<{ user: AppUser; mailSent: boolean }>
+  activationLink(userId: string): Promise<string>
+  resendInvite(email: string): Promise<void>
+  deleteUser(userId: string): Promise<void>
+  assignDevice(customerId: string, deviceId: string): Promise<void>
+  setDeviceLabel(deviceId: string, label: string): Promise<void>
+  firmwarePackages(): Promise<FwPackage[]>
+  /** sets or, with null, clears the firmware the board is offered */
+  assignFirmware(deviceId: string, packageId: string | null): Promise<void>
+  deviceFirmware(deviceId: string): Promise<DeviceFirmware>
+  shopProfile(): Promise<ShopProfile>
+  saveShopProfile(p: ShopProfile): Promise<void>
+  writeCustomerShop(customerId: string, p: { name: string | null; phone: string | null }): Promise<void>
+  provisionInfo(): Promise<{ key: string; secret: string } | null>
+  auditLog(entity: { type: 'DEVICE' | 'ASSET'; id: string }, sinceTs: number): Promise<AuditRow[]>
   subscribe(deviceId: string, onSnapshot: (s: DeviceSnapshot) => void, onLink?: (up: boolean) => void): () => void
 }
 
@@ -40,10 +62,12 @@ export function createTbClient(env: TbEnv): TbClient {
   const auth = createAuth(http, env.storage)
   const q = createQueries(http)
   const shop = createShopPath(http)
+  const admin = createShopAdmin(http)
   const wsUrl = `${env.origin.replace(/^http/, 'ws')}/api/ws`
   return {
     ...auth,
     ...q,
+    ...admin,
     rpc: (deviceId, method, params, opts) => rpcTwoWay(http, deviceId, method, params, opts),
     applyViaShop: shop.applyViaShop,
     ensureShopAsset: shop.ensureShopAsset,
@@ -52,4 +76,5 @@ export function createTbClient(env: TbEnv): TbClient {
   }
 }
 
+export type { AppUser, AuditRow, Customer, DeviceFirmware, FwPackage, ShopDevice, ShopProfile }
 export type { Agg, Bucket, DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TsValue }
