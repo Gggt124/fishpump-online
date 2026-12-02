@@ -54,3 +54,14 @@ test('a job that has not started waits', () => {
     text: 'รอเริ่ม', level: 'warn', note: 'บอร์ดจะเริ่มเมื่อเห็นงานอัปเดต', busy: false,
   })
 })
+
+test.each(['QUEUED', 'INITIATED'])('%s from ThingsBoard means waiting to start', (state) => {
+  expect(otaRow('0.4.0', fw({ state }), true)).toMatchObject({ text: 'รอเริ่ม', level: 'warn', busy: false })
+})
+
+test('a cancelled job that the board is still installing says it will finish', () => {
+  const r = otaRow(null, fw({ state: 'UPDATING' }), true)
+  expect(r).toEqual({ text: 'กำลังติดตั้ง', level: 'warn', note: 'ยกเลิกแล้ว บอร์ดติดตั้งรุ่นนี้ต่อจนจบ', busy: true })
+  expect(otaRow(null, fw({ state: 'DOWNLOADING' }), true).note).toBe('ยกเลิกแล้ว บอร์ดติดตั้งรุ่นนี้ต่อจนจบ')
+  expect(otaRow(null, fw({ state: 'FAILED', error: 'rolled_back' }), true).text).toBe('ไม่มีงานอัปเดต')
+})

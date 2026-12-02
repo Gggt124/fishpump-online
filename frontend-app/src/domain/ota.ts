@@ -42,14 +42,9 @@ const ERROR_TEXT: Record<string, string> = {
   set_boot_failed: 'บอร์ดตั้งรุ่นใหม่ไม่สำเร็จ จะลองใหม่เอง',
 }
 
-/** What the update table says about one board. `target` is the version the board was offered (null = no job). */
-export function otaRow(target: string | null, fw: DeviceFirmware, online: boolean): OtaRow {
-  if (target === null) return { text: 'ไม่มีงานอัปเดต', level: 'ok', note: '', busy: false }
-  if (fw.running !== null && compareVersion(fw.running, target) === 0) {
-    return { text: 'อัปเดตแล้ว', level: 'ok', note: 'รีสตาร์ต 1 ครั้ง ประมาณ 20 วินาที', busy: false }
-  }
-  if (!online) return { text: 'รอบอร์ดออนไลน์', level: 'off', note: 'จะเริ่มเองเมื่อบอร์ดกลับมา', busy: false }
-  switch (fw.state) {
+/** The states a board reports while it is working on an update */
+function progress(state: string | null): OtaRow | null {
+  switch (state) {
     case 'DOWNLOADING':
       return { text: 'กำลังดาวน์โหลด', level: 'warn', note: 'ปั๊มและความเย็นทำงานต่อระหว่างดาวน์โหลด', busy: true }
     case 'DOWNLOADED':
@@ -57,6 +52,26 @@ export function otaRow(target: string | null, fw: DeviceFirmware, online: boolea
       return { text: 'ตรวจไฟล์แล้ว รอติดตั้ง', level: 'warn', note: '', busy: true }
     case 'UPDATING':
       return { text: 'กำลังติดตั้ง', level: 'warn', note: 'บอร์ดจะรีสตาร์ต 1 ครั้ง', busy: true }
+    default:
+      return null
+  }
+}
+
+/** What the update table says about one board. `target` is the version the board was offered (null = no job). */
+export function otaRow(target: string | null, fw: DeviceFirmware, online: boolean): OtaRow {
+  if (target === null) {
+    // the job was cancelled, but a board that already started installs to the end
+    const going = online ? progress(fw.state) : null
+    if (going) return { ...going, note: 'ยกเลิกแล้ว บอร์ดติดตั้งรุ่นนี้ต่อจนจบ' }
+    return { text: 'ไม่มีงานอัปเดต', level: 'ok', note: '', busy: false }
+  }
+  if (fw.running !== null && compareVersion(fw.running, target) === 0) {
+    return { text: 'อัปเดตแล้ว', level: 'ok', note: 'รีสตาร์ต 1 ครั้ง ประมาณ 20 วินาที', busy: false }
+  }
+  if (!online) return { text: 'รอบอร์ดออนไลน์', level: 'off', note: 'จะเริ่มเองเมื่อบอร์ดกลับมา', busy: false }
+  const going = progress(fw.state)
+  if (going) return going
+  switch (fw.state) {
     case 'FAILED':
       if (fw.error === 'rolled_back') {
         const old = fw.running ? `รุ่น ${fw.running}` : 'รุ่นเดิม'
@@ -68,7 +83,7 @@ export function otaRow(target: string | null, fw: DeviceFirmware, online: boolea
         note: fw.error === null ? 'ไม่ได้รับรหัสสาเหตุจากบอร์ด' : (ERROR_TEXT[fw.error] ?? `รหัส ${fw.error}`),
         busy: false,
       }
-    default:
+    default: // includes QUEUED and INITIATED, which ThingsBoard writes when a package is assigned
       return { text: 'รอเริ่ม', level: 'warn', note: 'บอร์ดจะเริ่มเมื่อเห็นงานอัปเดต', busy: false }
   }
 }

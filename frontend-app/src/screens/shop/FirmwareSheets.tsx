@@ -12,20 +12,24 @@ export interface Target {
 }
 
 type Result = 'wait' | 'sending' | 'sent' | 'failed'
+type Why = Record<string, string>
 
 const RESULT_TEXT: Record<Result, string> = { wait: 'รอส่ง', sending: 'กำลังส่ง…', sent: 'ส่งงานแล้ว', failed: 'ส่งไม่ได้ ลองอีกครั้ง' }
 
 /** Send one package to the chosen boards, one board at a time, and say how each went. */
-export function SendSheet({ version, packageId, boards, onClose, onChanged }: {
+export function SendSheet({ version, packageId, boards, onClose, onChanged, onSent }: {
   version: string
   packageId: string
   boards: Target[]
   onClose: (sentIds: string[]) => void
+  /** the boards that were sent, with the moment each was sent */
+  onSent?: (id: string, at: number) => void
   /** something was sent: the tables should read again */
   onChanged: () => void
 }) {
   const tb = useTb()
   const [results, setResults] = useState<Record<string, Result>>({})
+  const [why, setWhy] = useState<Why>({})
   const [running, setRunning] = useState(false)
   const lock = useRef(false)
   const asked = Object.keys(results).length > 0
@@ -40,10 +44,13 @@ export function SendSheet({ version, packageId, boards, onClose, onChanged }: {
     for (const b of list) {
       setResults((r) => ({ ...r, [b.id]: 'sending' }))
       let result: Result = 'sent'
+      const at = Date.now()
       try {
         await tb.assignFirmware(b.id, packageId)
-      } catch {
+        onSent?.(b.id, at)
+      } catch (e) {
         result = 'failed'
+        setWhy((w) => ({ ...w, [b.id]: failText(e) }))
       }
       setResults((r) => ({ ...r, [b.id]: result }))
     }
@@ -70,6 +77,7 @@ export function SendSheet({ version, packageId, boards, onClose, onChanged }: {
           <li key={b.id}>
             <span>{b.name}</span>
             {results[b.id] && <span className={`st ${results[b.id] === 'sent' ? 'ok' : results[b.id] === 'failed' ? 'bad' : 'warn'}`} role={results[b.id] === 'failed' ? 'alert' : undefined}>{RESULT_TEXT[results[b.id]]}</span>}
+            {results[b.id] === 'failed' && why[b.id] && <span className="when">{why[b.id]}</span>}
           </li>
         ))}
       </ul>

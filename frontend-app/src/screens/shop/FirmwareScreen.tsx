@@ -49,7 +49,10 @@ export function FirmwareScreen() {
   const devices = useQuery({ queryKey: ['shop-devices', user?.id], queryFn: () => tb.listShopDevices(), enabled: !!user })
   const [chosen, setChosen] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [sending, setSending] = useState(false)
+  /** the boards the open send sheet is about: fixed when it opens */
+  const [sending, setSending] = useState<Target[] | null>(null)
+  /** when this browser last sent each board; a report older than that belongs to an earlier job */
+  const [sentAt, setSentAt] = useState<Record<string, number>>({})
   const [cancelling, setCancelling] = useState<Target | null>(null)
 
   const pkgs = packages.data ?? []
@@ -87,9 +90,12 @@ export function FirmwareScreen() {
     const target = targetOf(pond.id)
     const running = fw?.running ?? pond.fw
     const loadingPond = !pond.view && !pond.failed
+    const mark = sentAt[pond.id]
+    const old = fw && mark !== undefined && fw.stateTs !== null && fw.stateTs < mark
+    const seen = fw && old ? { ...fw, state: null, error: null } : fw
     const row: Item['row'] = loadingPond || (!fw && q?.isPending !== false && !q?.isError)
       ? 'loading'
-      : !fw ? 'unreadable' : otaRow(target, fw, levelOf(pond) !== 'off')
+      : !seen ? 'unreadable' : otaRow(target, seen, levelOf(pond) !== 'off')
     return { pond, target, running, row, unfinished: unfinished(target, running) }
   })
 
@@ -140,7 +146,7 @@ export function FirmwareScreen() {
         <input type="checkbox" checked={allPicked} disabled={eligible.length === 0} onChange={toggleAll} />
         <span>เลือกทุกบอร์ดที่ยังไม่ใช่รุ่นนี้</span>
       </label>
-      <Button variant="primary" small disabled={sel.length === 0} onClick={() => setSending(true)}>อัปเดตบอร์ดที่เลือก</Button>
+      <Button variant="primary" small disabled={sel.length === 0} onClick={() => setSending(sel.map(asTarget))}>อัปเดตบอร์ดที่เลือก</Button>
     </div>
   )
 
@@ -201,10 +207,11 @@ export function FirmwareScreen() {
         <SendSheet
           version={choice.version}
           packageId={choice.id}
-          boards={sel.map(asTarget)}
+          boards={sending}
+          onSent={(id, at) => setSentAt((m) => ({ ...m, [id]: at }))}
           onChanged={refresh}
           onClose={(sent) => {
-            setSending(false)
+            setSending(null)
             setPicked((s) => new Set([...s].filter((id) => !sent.includes(id))))
           }}
         />

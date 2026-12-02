@@ -201,3 +201,47 @@ test('firmware screen has no axe violations at 1280 and 360 px', async () => {
     r.unmount()
   }
 })
+
+test('a failure reported before the board was sent again is not shown as the new job', async () => {
+  const tb = setup()
+  tb.deviceFw.d1 = { ...fwOf('0.3.2', 'FAILED', 'rolled_back'), stateTs: 1000 }
+  await open(tb)
+  await userEvent.click(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox'))
+  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^ส่งรุ่น 0.4.0/ }))
+  await within(screen.getByRole('dialog')).findByText('ส่งงานแล้ว')
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'เสร็จ' }))
+  await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('รอเริ่ม'))
+  expect(rowOf('บ่อหน้าบ้าน')).not.toHaveTextContent('กลับไปรุ่นเดิม')
+})
+
+test('a cancelled job still being installed says it will finish and has no cancel button', async () => {
+  const tb = setup()
+  tb.deviceFw.d1 = fwOf('0.3.2', 'UPDATING')
+  await open(tb)
+  await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('กำลังติดตั้ง'))
+  expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('ยกเลิกแล้ว บอร์ดติดตั้งรุ่นนี้ต่อจนจบ')
+  expect(within(rowOf('บ่อหน้าบ้าน')).queryByRole('button', { name: /ยกเลิก/ })).toBeNull()
+})
+
+test('a refresh while the send sheet is open keeps the list and the failed board retry', async () => {
+  const tb = setup()
+  const base = tb.assignFirmware.bind(tb)
+  tb.assignFirmware = async (id, pkg) => {
+    if (id === 'd3') throw new Error('boom')
+    await base(id, pkg)
+  }
+  await open(tb)
+  await userEvent.click(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox'))
+  await userEvent.click(within(rowOf('บ่อหลังบ้าน')).getByRole('checkbox'))
+  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
+  const dialog = await screen.findByRole('dialog')
+  // once d1 is sent the refresh reads it on the new version, so a recomputed list would drop it
+  tb.deviceFw.d1 = fwOf('0.4.0', 'UPDATED')
+  await userEvent.click(within(dialog).getByRole('button', { name: /^ส่งรุ่น 0.4.0/ }))
+  const sheet = await screen.findByRole('dialog')
+  await within(sheet).findByText('ส่งไม่ได้ ลองอีกครั้ง')
+  await waitFor(() => expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(2))
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: /ลองอีกครั้ง 1 บอร์ด/ })).toBeInTheDocument()
+  expect(screen.getByRole('dialog')).toHaveTextContent('ส่งรุ่น 0.4.0 ไปที่ 2 บอร์ด?')
+})
