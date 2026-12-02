@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, beforeEach, describe, it } from 'node:test'
 import { WebSocket } from 'ws'
 import { startMock } from './server.mjs'
@@ -423,5 +424,263 @@ describe('plan 3b: history, alarms, user settings, password, board settings', ()
     await eventually(async () => (await attrs(token, 'SERVER_SCOPE')).active === false)
     await eventually(async () => (await attrs(token, 'SERVER_SCOPE')).active === true)
     assert.equal((await attrs(token)).wifi.ssid, 'Koi-Shed-2G')
+  })
+})
+
+describe('plan 3c: the shop side', () => {
+  const policy = JSON.parse(readFileSync(new URL('../../../thingsboard/rpc_policy.json', import.meta.url), 'utf8'))
+  const SHOP = policy.shop
+  const COOLING = {
+    points: [{ temp_c: 26, temp_c_x10: 260, output_mv: 0, output_volts: 0 }, { temp_c: 28, temp_c_x10: 280, output_mv: 10000, output_volts: 10 }],
+    curve_type: 'linear', auto_enable: true, min_off_sec: 180, test_timeout_sec: 60, mode: 'auto', cooling_relay_polarity: 'active_low',
+    limits: { min_off_sec_min: 120, min_off_sec_max: 86400, min_points: 2, max_points: 8, max_output_mv: 10000 },
+  }
+  const eventually = async (check, tries = 160) => {
+    for (let i = 0; i < tries; i++) {
+      const v = await check()
+      if (v) return v
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    assert.fail('timed out waiting')
+  }
+  const as = async (email, password) => (await (await login(email, password)).json()).token
+  const customerToken = () => as('customer@e2e.test', 'e2e-customer-pass')
+  const get = async (token, path) => (await call(path, { jwt: token })).json()
+  const post = (token, path, body) => call(path, { method: 'POST', jwt: token, body })
+
+  /** a bound board: asset shop-pond-a with its relation, like ensureShopAsset leaves it */
+  async function bind(token, deviceName = 'pond-a') {
+    const asset = await (await post(token, '/api/asset', { name: `${SHOP.asset_name_prefix}${deviceName}`, label: deviceName })).json()
+    const id = asset.id.id
+    await post(token, '/api/relation', { from: { id, entityType: 'ASSET' }, to: { id: deviceName, entityType: 'DEVICE' }, type: SHOP.relation_type, typeGroup: 'COMMON' })
+    return id
+  }
+  const request = async (token, assetId, method, params, requestId = `r-${Math.random()}`) => {
+    await post(token, `/api/plugins/telemetry/ASSET/${assetId}/attributes/SERVER_SCOPE`, { [SHOP.request_key]: { request_id: requestId, method, params } })
+    return eventually(async () => {
+      const rows = await get(token, `/api/plugins/telemetry/ASSET/${assetId}/values/attributes/SERVER_SCOPE?keys=${SHOP.result_key}`)
+      const v = rows.find((r) => r.key === SHOP.result_key)?.value
+      return v?.request_id === requestId ? v : null
+    })
+  }
+
+  it('a customer is refused the shop routes', async () => {
+    const owner = await ownerToken()
+    const assetId = await bind(owner)
+    const c = await customerToken()
+    for (const [method, path] of [
+      ['GET', '/api/tenant/assets?assetName=shop-pond-a'], ['GET', '/api/assetProfiles?pageSize=10&page=0'], ['GET', '/api/customers?pageSize=10&page=0'],
+      ['GET', '/api/users?pageSize=10&page=0'], ['GET', '/api/tenant/deviceInfos?pageSize=10&page=0'], ['GET', '/api/device/pond-a'], ['GET', '/api/otaPackages?pageSize=5&page=0'],
+      ['GET', '/api/plugins/telemetry/TENANT/e2e00000-0000-4000-8000-000000000001/values/attributes/SERVER_SCOPE'],
+      ['GET', `/api/plugins/telemetry/ASSET/${assetId}/values/attributes/SERVER_SCOPE`],
+      ['POST', '/api/device'],
+    ]) {
+      const res = await call(path, { method, jwt: c, body: method === 'POST' ? {} : undefined })
+      assert.equal(res.status, 403, `${method} ${path}`)
+    }
+    const seen = (await (await call('/__mock/requests')).json()).filter((r) => r.authority === 'CUSTOMER_USER')
+    assert.ok(seen.length >= 10)
+  })
+
+  it('the shop path: a request becomes a board call after the chain checked it, and apply_result comes 300 ms later', async () => {
+    const owner = await ownerToken()
+    await ctl('device', { id: 'pond-a', attributes: { cfg_cooling: COOLING } })
+    const assetId = await bind(owner)
+    const t0 = Date.now()
+    const r = await request(owner, assetId, 'protection.set', { pump: { enabled: true, prime_sec: 20, dry_trip_sec: 8, retry_wait_min: 4, retry_backoff: false, max_retries: 2 } })
+    assert.equal(r.ok, true)
+    assert.ok(Date.now() - t0 >= 250, 'the result is not instant')
+    const attrs = await get(owner, '/api/plugins/telemetry/DEVICE/pond-a/values/attributes/CLIENT_SCOPE?keys=cfg_protection')
+    assert.equal(attrs[0].value.pump.prime_sec, 20)
+    const calls = await (await call('/__mock/calls')).json()
+    assert.deepEqual(calls.map((c) => [c.method, c.via]), [['protection.set', 'shop']])
+    // the board's own refusal comes back as the board's code
+    const bad = await request(owner, assetId, 'protection.set', { pump: { enabled: true, prime_sec: 999, dry_trip_sec: 8, retry_wait_min: 4, retry_backoff: false, max_retries: 2 } })
+    assert.deepEqual([bad.ok, bad.error], [false, 'out_of_range'])
+    // the chain's own refusals
+    assert.equal((await request(owner, assetId, 'protection.set', 'not an object')).error, 'bad_request')
+    await ctl('device', { id: 'pond-a', active: false })
+    assert.equal((await request(owner, assetId, 'protection.set', { pump: {} })).error, 'board_offline')
+    const lone = await (await post(owner, '/api/asset', { name: 'shop-unbound' })).json()
+    assert.equal((await request(owner, lone.id.id, 'protection.set', { pump: {} })).error, 'no_board')
+  })
+
+  it('shopNoReply drops the request: no result is written and the board is not asked', async () => {
+    const owner = await ownerToken()
+    const assetId = await bind(owner)
+    await ctl('shopNoReply', { on: true })
+    await post(owner, `/api/plugins/telemetry/ASSET/${assetId}/attributes/SERVER_SCOPE`, { [SHOP.request_key]: { request_id: 'x', method: 'protection.set', params: {} } })
+    await new Promise((r) => setTimeout(r, 700))
+    assert.deepEqual(await get(owner, `/api/plugins/telemetry/ASSET/${assetId}/values/attributes/SERVER_SCOPE?keys=${SHOP.result_key}`), [])
+  })
+
+  it('a dangerous method sent straight to the board is dropped: logged as dropped and answered 408 after a wait', async () => {
+    const owner = await ownerToken()
+    const t0 = Date.now()
+    const res = await post(owner, '/api/plugins/rpc/twoway/pond-a', { method: 'protection.set', params: { pump: {} }, timeout: 15000 })
+    assert.equal(res.status, 408)
+    assert.ok(Date.now() - t0 >= 900)
+    await post(owner, '/api/plugins/rpc/twoway/pond-a', { method: 'cooling.mode.set', params: { mode: 'auto' } })
+    const calls = await (await call('/__mock/calls')).json()
+    assert.deepEqual(calls.map((c) => [c.method, c.via, c.dropped === true]), [['protection.set', 'direct', true], ['cooling.mode.set', 'direct', false]])
+    assert.equal((await post(owner, '/api/plugins/rpc/twoway/pond-a', { method: 'cooling.mode.set', params: { mode: 'test_on' } })).status, 408)
+  })
+
+  it('measure: running for 3 s, then done with the suggested seconds; stop stops', async () => {
+    const owner = await ownerToken()
+    const assetId = await bind(owner)
+    const get_ = async () => (await (await post(owner, '/api/plugins/rpc/twoway/pond-a', { method: 'protection.measure.get', params: {} })).json())
+    const set = async (action) => (await request(owner, assetId, 'protection.measure.set', { action })).reply
+    assert.equal((await get_()).state, 'idle')
+    await ctl('measure', { id: 'pond-a', suggested: 18 })
+    assert.equal((await set('start')).state, 'running')
+    await new Promise((r) => setTimeout(r, 3200))
+    assert.deepEqual(await get_(), { ok: true, state: 'done', elapsed_ms: 3000, suggested_prime_sec: 18 })
+    await set('start')
+    assert.equal((await set('stop')).state, 'stopped')
+    assert.equal((await request(owner, assetId, 'protection.measure.set', { action: 'dance' })).error, 'missing_or_invalid_field')
+  })
+
+  it('cooling.config.set checks points, polarity, rest time and test mode, then stores the curve', async () => {
+    const owner = await ownerToken()
+    await ctl('device', { id: 'pond-a', attributes: { cfg_cooling: COOLING } })
+    const assetId = await bind(owner)
+    const rpc = async (params) => {
+      const r = await request(owner, assetId, 'cooling.config.set', params)
+      return { ok: r.ok, error: r.error }
+    }
+    const good = { points: [{ temp_c_x10: 250, output_mv: 0 }, { temp_c_x10: 270, output_mv: 5000 }, { temp_c_x10: 290, output_mv: 10000 }], min_off_sec: 300, cooling_relay_polarity: 'active_low', mode: 'auto' }
+    assert.equal((await rpc({ ...good, cooling_relay_polarity: 'active_high' })).error, 'read_only_field')
+    assert.equal((await rpc({ ...good, mode: 'test_on' })).error, 'test_mode_not_persistent')
+    assert.equal((await rpc({ ...good, points: [good.points[0]] })).error, 'points_out_of_range')
+    assert.equal((await rpc({ ...good, points: [good.points[1], good.points[0]] })).error, 'points_not_increasing')
+    assert.equal((await rpc({ ...good, min_off_sec: 10 })).error, 'duration_out_of_range')
+    assert.equal((await rpc(good)).ok, true)
+    const stored = (await get(owner, '/api/plugins/telemetry/DEVICE/pond-a/values/attributes/CLIENT_SCOPE?keys=cfg_cooling'))[0].value
+    assert.deepEqual(stored.points.map((p) => [p.temp_c, p.output_mv, p.output_volts]), [[25, 0, 0], [27, 5000, 5], [29, 10000, 10]])
+    assert.equal(stored.min_off_sec, 300)
+  })
+
+  it('customers and accounts: a new customer, an invite with mail off (400) then without, the link activates the account', async () => {
+    const owner = await ownerToken()
+    const made = await (await post(owner, '/api/customer', { title: 'คุณใหม่', phone: '0800000000', email: 'new@e2e.test' })).json()
+    const cid = made.id.id
+    assert.equal((await post(owner, '/api/customer', { title: 'คุณใหม่' })).status, 400)
+    assert.equal((await post(owner, `/api/customer/${cid}/device/pond-b`)).status, 200)
+    await ctl('mailServer', { mode: 'off' })
+    const body = { email: 'new@e2e.test', firstName: 'คุณใหม่', authority: 'CUSTOMER_USER', customerId: { id: cid, entityType: 'CUSTOMER' } }
+    const refused = await post(owner, '/api/user?sendActivationMail=true', body)
+    assert.equal(refused.status, 400)
+    assert.match((await refused.json()).message, /mail/i)
+    assert.equal((await get(owner, `/api/customer/${cid}/users?pageSize=10&page=0`)).data.length, 0)
+    const user = await (await post(owner, '/api/user?sendActivationMail=false', body)).json()
+    assert.equal(user.additionalInfo.userCredentialsEnabled, false)
+    assert.equal((await post(owner, '/api/user?sendActivationMail=false', body)).status, 400)
+    const link = await (await call(`/api/user/${user.id.id}/activationLink`, { jwt: owner })).text()
+    const token = new URL(link).searchParams.get('activateToken')
+    assert.equal((await login('new@e2e.test', 'anything-1')).status, 401)
+    const activated = await call('/api/noauth/activate', { method: 'POST', body: { activateToken: token, password: 'e2e-new-pass' } })
+    assert.equal(activated.status, 200)
+    assert.equal((await call('/api/noauth/activate', { method: 'POST', body: { activateToken: token, password: 'e2e-new-pass' } })).status, 400)
+    const t = await as('new@e2e.test', 'e2e-new-pass')
+    const me = await get(t, '/api/auth/user')
+    assert.equal(me.customerId.id, cid)
+    assert.deepEqual((await get(t, `/api/customer/${cid}/devices?pageSize=10&page=0`)).data.map((d) => d.id.id), ['pond-b'])
+    assert.equal((await call(`/api/customer/${cid}/users?pageSize=10&page=0`, { jwt: owner }).then((r) => r.json())).data[0].additionalInfo.userCredentialsEnabled, true)
+    // mail on: the invite is "sent" and the link can be read from the mock
+    await ctl('mailServer', { mode: 'on' })
+    await post(owner, '/api/user?sendActivationMail=true', { email: 'tech@e2e.test', firstName: 'ช่าง', authority: 'TENANT_ADMIN', tenantId: { id: 'x', entityType: 'TENANT' }, additionalInfo: { fishpump_role: 'technician' } })
+    const mails = await (await call('/__mock/mails')).json()
+    assert.equal(mails.at(-1).to, 'tech@e2e.test')
+    assert.match(mails.at(-1).link, /\/login\/createPassword\?activateToken=act-/)
+    const admins = (await get(owner, '/api/users?pageSize=100&page=0')).data.filter((u) => u.authority === 'TENANT_ADMIN').map((u) => [u.email, u.additionalInfo.fishpump_role])
+    assert.deepEqual(admins, [['owner@e2e.test', 'owner'], ['technician@e2e.test', 'technician'], ['tech@e2e.test', 'technician']])
+    const techId = (await get(owner, '/api/users?pageSize=100&page=0')).data.find((u) => u.email === 'tech@e2e.test').id.id
+    assert.equal((await call(`/api/user/${techId}`, { method: 'DELETE', jwt: owner })).status, 200)
+    assert.equal((await call(`/api/user/${techId}`, { method: 'DELETE', jwt: owner })).status, 404)
+  })
+
+  it('shop and customer attributes are kept apart; the technician account signs in', async () => {
+    const owner = await ownerToken()
+    const tenant = (await get(owner, '/api/auth/user')).tenantId.id
+    await post(owner, `/api/plugins/telemetry/TENANT/${tenant}/attributes/SERVER_SCOPE`, { shop_name: 'ร้านใหม่', shop_phone: '0899999999', shop_server: 's.e2e.test' })
+    const rows = await get(owner, `/api/plugins/telemetry/TENANT/${tenant}/values/attributes/SERVER_SCOPE?keys=shop_name,shop_phone,shop_server`)
+    assert.deepEqual(Object.fromEntries(rows.map((r) => [r.key, r.value])), { shop_name: 'ร้านใหม่', shop_phone: '0899999999', shop_server: 's.e2e.test' })
+    const c = await customerToken()
+    const mine = (await get(c, '/api/plugins/telemetry/CUSTOMER/e2e00000-0000-4000-8000-000000000002/values/attributes/SERVER_SCOPE?keys=shop_name,shop_phone'))
+    assert.equal(mine.find((r) => r.key === 'shop_phone').value, '0812345678', 'the tenant write did not touch the customer')
+    await post(owner, '/api/plugins/telemetry/CUSTOMER/e2e00000-0000-4000-8000-000000000002/attributes/SERVER_SCOPE', { shop_phone: '0899999999' })
+    const after = (await get(c, '/api/plugins/telemetry/CUSTOMER/e2e00000-0000-4000-8000-000000000002/values/attributes/SERVER_SCOPE?keys=shop_phone'))
+    assert.equal(after[0].value, '0899999999')
+    const tech = await as('technician@e2e.test', 'e2e-technician-pass')
+    const me = await get(tech, '/api/auth/user')
+    assert.deepEqual([me.authority, me.additionalInfo.fishpump_role], ['TENANT_ADMIN', 'technician'])
+  })
+
+  it('register: a new board is listed at once, active after 2 s, with a first value after 4 s', async () => {
+    const owner = await ownerToken()
+    assert.equal((await ctl('register', { name: 'fp-new1' })).status, 200)
+    const list = (await get(owner, '/api/tenant/deviceInfos?pageSize=100&page=0&sortProperty=createdTime&sortOrder=DESC')).data
+    assert.equal(list[0].name, 'fp-new1')
+    assert.equal(list[0].customerId.id, '13814000-1dd2-11b2-8080-808080808080')
+    const active = async () => (await get(owner, '/api/plugins/telemetry/DEVICE/fp-new1/values/attributes/SERVER_SCOPE?keys=active'))[0].value
+    assert.equal(await active(), false)
+    assert.deepEqual(await get(owner, '/api/plugins/telemetry/DEVICE/fp-new1/values/timeseries'), {})
+    await eventually(async () => (await active()) === true)
+    assert.deepEqual(await get(owner, '/api/plugins/telemetry/DEVICE/fp-new1/values/timeseries'), {})
+    await eventually(async () => Object.keys(await get(owner, '/api/plugins/telemetry/DEVICE/fp-new1/values/timeseries')).length > 0, 120)
+  })
+
+  it('firmware: assigning a package queues the job, then the board steps to UPDATED or rolls back', async () => {
+    const owner = await ownerToken()
+    const pkgs = (await get(owner, '/api/otaPackages?pageSize=100&page=0')).data
+    assert.equal(pkgs[0].version, '0.6.0')
+    await ctl('device', { id: 'pond-a', attributes: { tb_link: { fw_version: '0.5.0' } } })
+    await ctl('otaOutcome', { id: 'pond-b', mode: 'rollback' })
+    for (const id of ['pond-a', 'pond-b']) {
+      const dev = await get(owner, `/api/device/${id}`)
+      assert.equal((await post(owner, '/api/device', { ...dev, firmwareId: { id: pkgs[0].id.id, entityType: 'OTA_PACKAGE' } })).status, 200)
+    }
+    const state = async (id) => (await get(owner, `/api/plugins/telemetry/DEVICE/${id}/values/timeseries?keys=fw_state,fw_error,current_fw_version`))
+    assert.equal((await state('pond-a')).fw_state[0].value, 'QUEUED')
+    const seen = new Set()
+    await eventually(async () => {
+      const s = (await state('pond-a')).fw_state?.[0].value
+      if (s) seen.add(s)
+      return s === 'UPDATED'
+    }, 220)
+    assert.deepEqual([...seen], ['QUEUED', 'INITIATED', 'DOWNLOADING', 'DOWNLOADED', 'VERIFIED', 'UPDATING', 'UPDATED'])
+    assert.equal((await state('pond-a')).current_fw_version[0].value, '0.6.0')
+    const link = (await get(owner, '/api/plugins/telemetry/DEVICE/pond-a/values/attributes/CLIENT_SCOPE?keys=tb_link'))[0].value
+    assert.equal(link.fw_version, '0.6.0')
+    await eventually(async () => (await state('pond-b')).fw_state?.[0].value === 'FAILED', 100)
+    assert.equal((await state('pond-b')).fw_error[0].value, 'rolled_back')
+    assert.equal((await get(owner, '/api/device/pond-b')).firmwareId.id, pkgs[0].id.id)
+  })
+
+  it('the audit log lists the pond history: label, assignment and shop requests with who did it', async () => {
+    const owner = await ownerToken()
+    const assetId = await bind(owner)
+    await request(owner, assetId, 'protection.set', { pump: { enabled: true, prime_sec: 20, dry_trip_sec: 8, retry_wait_min: 4, retry_backoff: false, max_retries: 2 } })
+    const dev = await get(owner, '/api/device/pond-a')
+    await post(owner, '/api/device', { ...dev, label: 'บ่อใหม่' })
+    const rows = (await get(owner, '/api/audit/logs/entity/ASSET/' + assetId + '?pageSize=50&page=0&startTime=0')).data
+    assert.equal(rows[0].actionType, 'ATTRIBUTES_UPDATED')
+    assert.equal(rows[0].userName, 'owner@e2e.test')
+    assert.equal(rows[0].actionData.attributes[SHOP.request_key].method, 'protection.set')
+    const devRows = (await get(owner, '/api/audit/logs/entity/DEVICE/pond-a?pageSize=50&page=0&startTime=0')).data
+    assert.deepEqual(devRows.map((r) => r.actionType), ['UPDATED'])
+  })
+})
+
+describe('plan 3c: bindShop', () => {
+  it('leaves a board with one asset, one relation and bench_allow_direct false, and does so only once', async () => {
+    await ctl('bindShop', { id: 'pond-a' })
+    await ctl('bindShop', { id: 'pond-a' })
+    const assets = await (await call('/__mock/assets')).json()
+    assert.equal(assets.length, 1)
+    assert.equal(assets[0].name, 'shop-pond-a')
+    assert.equal(assets[0].attrs.bench_allow_direct, false)
+    assert.equal((await (await call('/__mock/relations')).json()).length, 1)
   })
 })

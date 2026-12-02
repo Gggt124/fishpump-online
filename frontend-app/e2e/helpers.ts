@@ -36,7 +36,8 @@ export async function openLogin(page: Page) {
 }
 
 /** Sign in as a good account and wait for the pond page. */
-export async function signIn(page: Page, account: Account = accounts.owner) {
+// the shop's own accounts start at /shop (plan 3c): a pond page is what a customer sees, so the default account is the customer
+export async function signIn(page: Page, account: Account = accounts.customer) {
   await openLogin(page)
   await submitLogin(page, account.email, account.password)
   await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
@@ -60,7 +61,7 @@ export async function expectSettled(button: Locator, name = 'เข้าสู�
 }
 
 /** Sign in and wait for a pond page, whatever it shows (healthy, stale, offline, locked). */
-export async function signInAny(page: Page, account: Account = accounts.owner) {
+export async function signInAny(page: Page, account: Account = accounts.customer) {
   await openLogin(page)
   await submitLogin(page, account.email, account.password)
   await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
@@ -118,3 +119,39 @@ export function meterHistory(hours: number, whPerHour: number, now = Date.now())
   const start = now - hours * HOUR_MS
   return series(start, now, HOUR_MS / 4, (ts) => 1000 + ((ts - start) / HOUR_MS) * whPerHour)
 }
+
+// ---- plan 3c: the shop's screens -------------------------------------------
+
+/** Sign in as the owner or a technician and wait for the shop overview. */
+export async function signInShop(page: Page, account: Account = accounts.owner) {
+  await openLogin(page)
+  await submitLogin(page, account.email, account.password)
+  await expect(page).toHaveURL(/\/shop$/, { timeout: 10_000 })
+  await expect(page.getByRole('heading', { name: 'ภาพรวมทุกบ่อ' })).toBeVisible()
+}
+
+/** a cfg_cooling the way the board reports it (3 points, 10 V full scale) */
+export const SHOP_LINK = { fw_version: '0.5.0', ota_key_fp: '1fadb59d', ota_key_dev: false, device_name: 'fishpump-e2e' }
+
+export const COOLING_CFG = {
+  points: [
+    { temp_c: 26, temp_c_x10: 260, output_mv: 0, output_volts: 0 },
+    { temp_c: 27, temp_c_x10: 270, output_mv: 4950, output_volts: 4.95 },
+    { temp_c: 28, temp_c_x10: 280, output_mv: 10000, output_volts: 10 },
+  ],
+  curve_type: 'linear', auto_enable: true, min_off_sec: 180, test_timeout_sec: 60, mode: 'auto', cooling_relay_polarity: 'active_low',
+  limits: { min_off_sec_min: 120, min_off_sec_max: 86400, min_points: 2, max_points: 8, max_output_mv: 10000 },
+}
+
+/** give pond A and B the shop path (asset + relation) and the cooling settings, like a bound board */
+export async function seedShop(request: APIRequestContext, ids: string[] = [MOCK_DEVICE, 'pond-b']) {
+  for (const id of ids) {
+    await mock(request, 'bindShop', { id })
+    await mock(request, 'device', { id, attributes: { ...BOARD_ATTRS, tb_link: SHOP_LINK, cfg_cooling: COOLING_CFG } })
+  }
+}
+
+export type Call = { id: string; method: string; params: Record<string, unknown>; via?: string; dropped?: boolean }
+export const allCalls = (request: APIRequestContext) => mockGet<Call[]>(request, 'calls')
+export const requestsOf = (request: APIRequestContext) =>
+  mockGet<Array<{ email: string; authority: string; method: string; path: string }>>(request, 'requests')

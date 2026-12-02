@@ -37,7 +37,7 @@ test('N1 acknowledging a warning tells the board and ThingsBoard, the badge goes
   await expect(badge(page)).toHaveCount(0)
   await expect(card.getByRole('button', { name: 'รับทราบ' })).toHaveCount(0)
   const calls = (await callsOf(request)).filter((c) => c.method === 'alarms.ack')
-  expect(calls, 'one ack to the board').toEqual([{ id: A, method: 'alarms.ack', params: { id: 2 }, at: expect.any(Number) }])
+  expect(calls, 'one ack to the board').toEqual([{ id: A, method: 'alarms.ack', params: { id: 2 }, at: expect.any(Number), via: 'direct' }])
   expect((await acks(request)).map((a) => a.alarmId), 'and one on ThingsBoard').toEqual(['al-hot'])
   await expect(page.getByRole('alert')).toHaveCount(0)
 })

@@ -4,7 +4,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import policy from '../../thingsboard/rpc_policy.json' with { type: 'json' }
 import {
-  accounts, BARE_BOARD, callsOf, loginButton, mock, resetMock, seedBoard, signInAny, submitLogin, openLogin, watchErrors,
+  accounts, allCalls, BARE_BOARD, callsOf, loginButton, mock, resetMock, seedBoard, seedShop, signInAny, signInShop, submitLogin, openLogin, watchErrors,
   type Account,
 } from './helpers'
 
@@ -516,4 +516,42 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
   const modes = calls.filter((c) => c.method === 'cooling.mode.set').map((c) => c.params.mode)
   expect(modes.length, 'cooling mode was switched').toBeGreaterThanOrEqual(1)
   for (const m of modes) expect(['auto', 'force_off'], `cooling mode ${String(m)}`).toContain(m)
+})
+
+test('B10b every shop screen opened and every save pressed: no dangerous command goes straight to a board, all of them go through the shop path', async ({ page, request }) => {
+  test.setTimeout(120_000)
+  await seedShop(request)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await signInShop(page)
+  for (const route of ['/shop', '/shop/ponds', '/shop/customers', '/shop/add', '/shop/firmware']) {
+    await page.goto(route)
+    await expect(page.locator('main.main')).toBeVisible()
+  }
+  // the pond screen: the guard, a measurement and the cooling curve
+  await page.goto(`/shop/pond/${A}`)
+  const guard = page.getByRole('region', { name: 'กันปั๊มเดินแห้ง' })
+  const curve = page.getByRole('region', { name: 'กราฟความเย็น' })
+  await guard.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
+  await guard.getByRole('button', { name: 'บันทึก' }).click()
+  await expect(page.getByText('บอร์ดใช้ค่าใหม่แล้ว')).toBeVisible({ timeout: 10_000 })
+  await guard.getByRole('button', { name: 'วัดเวลาน้ำขึ้นใหม่' }).click()
+  await expect(guard.getByText(/กำลังวัด/)).toBeVisible({ timeout: 10_000 })
+  await curve.getByRole('button', { name: 'เพิ่มจุด' }).click()
+  await curve.getByRole('button', { name: 'บันทึก' }).click()
+  await expect.poll(async () => (await allCalls(request)).filter((c) => c.method === 'cooling.config.set').length, { timeout: 10_000 }).toBe(1)
+  // the shop's own settings
+  await page.goto('/shop/settings')
+  await page.getByLabel('เบอร์ช่าง').fill('0877776666')
+  await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await expect(page.getByText('บันทึกแล้ว ลูกค้าทุกรายเห็นชื่อร้านและเบอร์ใหม่')).toBeVisible({ timeout: 15_000 })
+
+  const calls = await allCalls(request)
+  const seen = new Set(calls.map((c) => c.method))
+  for (const m of ['protection.set', 'protection.measure.set', 'cooling.config.set']) expect(seen.has(m), `${m} was sent`).toBe(true)
+  expect(calls.filter((c) => c.dropped), 'dangerous commands dropped by the rule chain').toEqual([])
+  const dangerous = calls.filter((c) => policy.dangerous_methods.includes(c.method))
+  expect(dangerous.length).toBeGreaterThanOrEqual(3)
+  for (const c of dangerous) expect(c.via, `${c.method} went through the shop path`).toBe('shop')
+  // and nothing the policy lists went straight, whatever the screen
+  expect(calls.filter((c) => policy.dangerous_methods.includes(c.method) && c.via !== 'shop')).toEqual([])
 })

@@ -5,7 +5,8 @@ import {
 
 const BAD = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
 const banner = (page: Page) => page.getByRole('alert')
-const OWNER = accounts.owner
+// the account the login tests use: a customer lands on the pond page (the shop's accounts land on /shop, see shop.spec.ts)
+const OWNER = accounts.customer
 
 let errors: string[]
 test.beforeEach(async ({ page, request }) => {

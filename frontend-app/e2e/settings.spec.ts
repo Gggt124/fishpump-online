@@ -237,7 +237,9 @@ test('S4 theme and text size come from the account: they survive a reload and a 
     // somebody else on that phone starts from the defaults
     await phone.goto('/settings')
     await phone.getByRole('button', { name: 'ออกจากระบบ' }).click()
-    await signIn(phone, accounts.owner)
+    await openLogin(phone)
+    await submitLogin(phone, accounts.owner.email, accounts.owner.password)
+    await expect(phone).toHaveURL(/\/shop$/, { timeout: 10_000 })
     await expect.poll(() => look(phone)).toEqual({ theme: 'light', size: '100%' })
   } finally {
     await other.close()

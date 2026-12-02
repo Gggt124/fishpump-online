@@ -1,7 +1,7 @@
 // A real phone at 360 px with a board that has no sensors and no meters (bench 2026-11-30):
 // nothing sticks out of a card, the page never scrolls sideways, and phrases are not broken in the middle.
 import { expect, test, type Page } from '@playwright/test'
-import { accounts, BARE_BOARD, HOUR_MS, loginButton, meterHistory, mock, resetMock, seedBoard, series, setHistory, signInAny, watchErrors } from './helpers'
+import { accounts, BARE_BOARD, HOUR_MS, loginButton, meterHistory, mock, resetMock, seedBoard, seedShop, series, setHistory, signInAny, watchErrors } from './helpers'
 
 const A = 'pond-a'
 
@@ -186,3 +186,52 @@ test('L7 on the login page an input fills its field box, so the whole box takes 
     expect(m.input, `${label}: input ${m.input} vs box ${m.box}`).toBeGreaterThanOrEqual(m.box - 2)
   }
 })
+
+// ---- plan 3c: the shop screens, on a phone (normal and 200% text) and on a computer ----------------------------------
+const SHOP_ROUTES: Array<{ route: string; shows: string }> = [
+  { route: '/shop', shows: 'บ่อที่ต้องดูก่อน' },
+  { route: '/shop/ponds', shows: 'บ่อทั้งหมด' },
+  { route: `/shop/pond/${A}`, shows: 'กันปั๊มเดินแห้ง' },
+  { route: '/shop/customers', shows: 'คุณสมชาย' },
+  { route: '/shop/add', shows: 'ตั้งชื่อบ่อและลูกค้า' },
+  { route: '/shop/firmware', shows: 'รุ่นที่จะส่ง' },
+  { route: '/shop/settings', shows: 'ข้อมูลร้าน' },
+]
+
+for (const [name, width, fontSize] of [['360 px', 360, null], ['360 px at 200% text', 360, '200%'], ['1280 px', 1280, null]] as const) {
+  test(`L8 shop screens at ${name}: no sideways scroll and nothing sticks out of a card or panel`, async ({ page, request }) => {
+    test.setTimeout(150_000)
+    await seedShop(request)
+    await page.setViewportSize({ width, height: width > 400 ? 900 : 800 })
+    await page.goto('/')
+    await loginButton(page).click()
+    await page.getByLabel('อีเมล').fill(accounts.owner.email)
+    await page.getByLabel('รหัสผ่าน', { exact: true }).fill(accounts.owner.password)
+    await loginButton(page).click()
+    await expect(page).toHaveURL(/\/shop$/, { timeout: 10_000 })
+    for (const { route, shows } of SHOP_ROUTES) {
+      await page.goto(route)
+      await expect(page.getByText(shows).first(), `${route} shows its own content`).toBeVisible()
+      await expect(page.getByText('ไม่สำเร็จ'), `${route} shows no load error`).toHaveCount(0)
+      await expect(page.getByText('กำลังโหลด…')).toHaveCount(0)
+      if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f }, fontSize)
+      await page.evaluate(() => document.fonts.ready)
+      await expectNoSideScroll(page)
+      const outside = await page.evaluate(() => {
+        const bad: string[] = []
+        for (const card of document.querySelectorAll<HTMLElement>('.card, .tile, .panel, .kpi')) {
+          const c = card.getBoundingClientRect()
+          for (const el of card.querySelectorAll<HTMLElement>('*')) {
+            if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue
+            if (el.closest('.sr-only, .wx')) continue
+            const r = el.getBoundingClientRect()
+            if (r.width === 0 && r.height === 0) continue
+            if (r.left < c.left - 1 || r.right > c.right + 1) bad.push(`${el.tagName.toLowerCase()}.${el.className} "${(el.textContent ?? '').slice(0, 30)}" l${Math.round(r.left - c.left)} r${Math.round(r.right - c.right)}`)
+          }
+        }
+        return bad
+      })
+      expect(outside, `${route}: elements outside their card`).toEqual([])
+    }
+  })
+}

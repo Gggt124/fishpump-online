@@ -9,10 +9,18 @@ import { pathToFileURL } from 'node:url'
 import { WebSocketServer } from 'ws'
 
 const accounts = JSON.parse(readFileSync(new URL('./accounts.json', import.meta.url), 'utf8'))
+// the names the app reads from the same file (shop asset, request and result keys, dangerous methods)
+const policy = JSON.parse(readFileSync(new URL('../../../thingsboard/rpc_policy.json', import.meta.url), 'utf8'))
+const SHOP = policy.shop
 
 const NULL_ID = '13814000-1dd2-11b2-8080-808080808080'
 const TENANT_ID = 'e2e00000-0000-4000-8000-000000000001'
 const CUSTOMER_ID = 'e2e00000-0000-4000-8000-000000000002'
+const ASSET_PROFILE_ID = 'e2e00000-0000-4000-8000-0000000000b1'
+const BOARD_PROFILE_ID = 'e2e00000-0000-4000-8000-0000000000b2'
+// fake registration values the shop screen shows (never real ones)
+const PROVISION = { key: 'e2e-provision-key', secret: 'e2e-provision-secret' }
+const BASE_URL = 'http://localhost:5174'
 const DEFAULT_JWT_TTL_SEC = 900
 
 const USERS = [
@@ -27,6 +35,10 @@ const USERS = [
   {
     email: accounts.locked.email, password: null, id: 'e2e00000-0000-4000-8000-0000000000a3',
     authority: 'CUSTOMER_USER', customerId: CUSTOMER_ID, firstName: 'Locked', role: null, locked: true,
+  },
+  {
+    email: accounts.technician.email, password: accounts.technician.password, id: 'e2e00000-0000-4000-8000-0000000000a4',
+    authority: 'TENANT_ADMIN', customerId: null, firstName: 'ช่างตัวอย่าง', role: 'technician',
   },
 ]
 
@@ -62,7 +74,7 @@ function entries(obj) {
 
 function makeDevice(id, label) {
   return {
-    id, name: id, label, type: 'fishpump', customerId: CUSTOMER_ID, active: true, ageSec: 0,
+    id, name: id, label, type: 'fishpump', customerId: CUSTOMER_ID, active: true, ageSec: 0, firmwareId: null, server: {},
     telemetry: entries(HEALTHY),
     client: entries({ alarm_rules: RULES, contract_version: 2, cfg_protection: CFG_PROTECTION }),
     alarms: [],
@@ -72,6 +84,7 @@ function makeDevice(id, label) {
 }
 
 function freshState() {
+  const shop = { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678' } // what the customer reads about the shop
   return {
     devices: new Map([
       ['pond-a', makeDevice('pond-a', 'บ่อหน้าบ้าน')],
@@ -84,7 +97,25 @@ function freshState() {
     logins: [],
     jwts: new Map(), // jwt -> { email, exp (s) }
     refreshes: new Map(), // refresh token -> email
-    shop: { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678' },
+    shop,
+    // the shop side (plan 3c): customers and their attributes, the shop's own, accounts, assets, packages
+    customers: new Map([[CUSTOMER_ID, { id: CUSTOMER_ID, title: 'คุณสมชาย', phone: '0891234567', email: accounts.customer.email }]]),
+    customerAttrs: new Map([[CUSTOMER_ID, shop]]), // customer id -> { key: value }; the first customer's is `shop`
+    tenantAttrs: { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678', shop_server: 'tb.e2e.test' },
+    extraUsers: [], // accounts made through the app
+    activations: new Map(), // activation token -> email
+    mails: [], // activation mails the mock "sent": { to, link }
+    mailServer: true,
+    lastLogin: new Map(), // email -> ms
+    assets: new Map(), // id -> { id, name, label, customerId, attrs: Map<key, { value, ts }> }
+    relations: [],
+    audit: [],
+    requests: [], // every signed-in request: { email, authority, method, path }
+    shopNoReply: false,
+    otaPackages: [{ id: 'e2e-pkg-060', title: 'fishpump', type: 'FIRMWARE', version: '0.6.0', createdTime: 1_760_000_000_000 }],
+    otaOutcome: new Map(), // device id or '*' -> 'ok' | 'rollback'
+    measures: new Map(), // device id -> { startedAt, stopped, outcome, suggested }
+    seq: 0,
     userSettings: new Map(), // email -> the settings object ThingsBoard keeps per user
     passwords: new Map(), // email -> a password set by changePassword (a reset forgets it)
     acks: [], // alarms acknowledged over REST, as { alarmId, email }
@@ -106,6 +137,13 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
   let alarmSeq = 0
   const wifiBusy = new Set() // devices with a staged Wi-Fi change
   const timers = new Set() // simulated board restarts, dropped on reset and close
+  const later = (ms, fn) => {
+    const t = setTimeout(() => {
+      timers.delete(t)
+      fn()
+    }, ms)
+    timers.add(t)
+  }
 
   const now = () => Date.now()
   const tsOf = (e, dev) => e.ts ?? now() - dev.ageSec * 1000
@@ -136,7 +174,8 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       req.on('error', () => resolve(null))
     })
 
-  const userByEmail = (email) => USERS.find((u) => u.email === email)
+  const allUsers = () => [...USERS, ...state.extraUsers]
+  const userByEmail = (email) => allUsers().find((u) => u.email === email)
   const passwordOf = (u) => state.passwords.get(u.email) ?? u.password
 
   const issue = (user) => {
@@ -183,7 +222,11 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     firstName: u.firstName,
     lastName: null,
     name: u.email,
-    additionalInfo: u.role ? { fishpump_role: u.role } : {},
+    additionalInfo: {
+      ...(u.role ? { fishpump_role: u.role } : {}),
+      userCredentialsEnabled: u.activated !== false,
+      ...(state.lastLogin.has(u.email) ? { lastLoginTs: state.lastLogin.get(u.email) } : {}),
+    },
   })
 
   const deviceJson = (d) => ({
@@ -192,6 +235,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     tenantId: { entityType: 'TENANT', id: TENANT_ID },
     customerId: { entityType: 'CUSTOMER', id: d.customerId ?? NULL_ID },
     name: d.name, type: d.type, label: d.label,
+    firmwareId: d.firmwareId ? { entityType: 'OTA_PACKAGE', id: d.firmwareId } : null,
   })
 
   const canSee = (user, dev) => user.authority === 'TENANT_ADMIN' || dev.customerId === user.customerId
@@ -276,6 +320,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       }
     } else if (scope === 'SERVER_SCOPE') {
       if (!keys || keys.includes('active')) rows.push({ key: 'active', value: dev.active, lastUpdateTs: now() - dev.ageSec * 1000 })
+      for (const [k, e] of Object.entries(dev.server ?? {})) if (!keys || keys.includes(k)) rows.push({ key: k, value: e.value, lastUpdateTs: e.ts })
     }
     return rows
   }
@@ -400,6 +445,25 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     if (req.method === 'GET' && path === '/__mock/calls') return send(res, 200, state.calls)
     if (req.method === 'GET' && path === '/__mock/acks') return send(res, 200, state.acks)
     if (req.method === 'GET' && path === '/__mock/logins') return send(res, 200, state.logins)
+    if (req.method === 'GET' && path === '/__mock/requests') return send(res, 200, state.requests)
+    if (req.method === 'GET' && path === '/__mock/mails') return send(res, 200, state.mails)
+    if (req.method === 'GET' && path === '/__mock/relations') return send(res, 200, state.relations)
+    if (req.method === 'GET' && path === '/__mock/assets') {
+      return send(res, 200, [...state.assets.values()].map((a) => ({ ...a, attrs: Object.fromEntries([...a.attrs].map(([k, e]) => [k, e.value])) })))
+    }
+    if (req.method === 'GET' && path === '/__mock/customers') {
+      return send(res, 200, [...state.customers.values()].map((c) => ({ ...c, attrs: state.customerAttrs.get(c.id) ?? {} })))
+    }
+    if (req.method === 'GET' && path === '/__mock/tenant') return send(res, 200, state.tenantAttrs)
+    if (req.method === 'GET' && path === '/__mock/users') {
+      return send(res, 200, allUsers().map((u) => ({ email: u.email, authority: u.authority, customerId: u.customerId, role: u.role, activated: u.activated !== false })))
+    }
+    if (req.method === 'GET' && path === '/__mock/devices') {
+      return send(res, 200, [...state.devices.values()].map((d) => ({
+        id: d.id, name: d.name, label: d.label, customerId: d.customerId, active: d.active, firmwareId: d.firmwareId,
+        server: Object.fromEntries(Object.entries(d.server ?? {}).map(([k, e]) => [k, e.value])),
+      })))
+    }
     if (req.method !== 'POST') return send(res, 404, { message: 'no such control call' })
     const body = await readJson(req)
     if (body === null) return send(res, 400, { message: 'bad json' })
@@ -456,9 +520,48 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       return send(res, 200, { ok: true })
     }
 
+    if (path === '/__mock/mailServer') {
+      if (body.mode !== 'on' && body.mode !== 'off') return send(res, 400, { message: 'mailServer mode is on or off' })
+      state.mailServer = body.mode === 'on'
+      return send(res, 200, { ok: true })
+    }
+    if (path === '/__mock/shopNoReply') {
+      state.shopNoReply = body.on !== false
+      return send(res, 200, { ok: true })
+    }
+    if (path === '/__mock/otaOutcome') {
+      if (body.mode !== 'ok' && body.mode !== 'rollback') return send(res, 400, { message: 'otaOutcome mode is ok or rollback' })
+      state.otaOutcome.set(typeof body.id === 'string' ? body.id : '*', body.mode)
+      return send(res, 200, { ok: true })
+    }
+    if (path === '/__mock/otaPackages') {
+      if (!Array.isArray(body.packages)) return send(res, 400, { message: 'otaPackages needs packages' })
+      state.otaPackages = body.packages.map((p, i) => ({
+        id: p.id ?? `e2e-pkg-${i}`, title: p.title ?? 'fishpump', type: p.type ?? 'FIRMWARE', version: p.version, createdTime: p.createdTime ?? 1_760_000_000_000 + i,
+      }))
+      return send(res, 200, { ok: true })
+    }
+    if (path === '/__mock/register') return register(res, body)
+
     const dev = state.devices.get(body.id)
     if (!dev) return send(res, 404, { message: `no device ${body.id}` })
 
+    if (path === '/__mock/bindShop') {
+      // the state tb_setup.py leaves a bound board in: shop asset, its relation, bench_allow_direct false
+      const name = `${SHOP.asset_name_prefix}${dev.name}`
+      let asset = [...state.assets.values()].find((x) => x.name === name)
+      if (!asset) {
+        asset = { id: newId('c2'), name, label: dev.name, customerId: null, createdTime: now(), attrs: new Map() }
+        state.assets.set(asset.id, asset)
+        putAsset(asset, SHOP.bench_key, false)
+        state.relations.push({ from: { id: asset.id, entityType: 'ASSET' }, to: { id: dev.id, entityType: 'DEVICE' }, type: SHOP.relation_type, typeGroup: 'COMMON' })
+      }
+      return send(res, 200, { ok: true, assetId: asset.id })
+    }
+    if (path === '/__mock/measure') {
+      state.measures.set(dev.id, { ...(state.measures.get(dev.id) ?? {}), outcome: body.outcome ?? 'done', suggested: body.suggested ?? 12 })
+      return send(res, 200, { ok: true })
+    }
     if (path === '/__mock/device') {
       if (body.telemetry) {
         for (const [k, v] of Object.entries(body.telemetry)) {
@@ -515,6 +618,17 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
 
   const PUMP_REQUIRED = ['water_set1_on', 'water_set1_off', 'water_set2_on', 'water_set2_off', 'water_set1_start_phase', 'water_set2_start_phase', 'water_auto_start']
 
+  /** the water-fill measurement: running for 3 s, then done (or no flow), the way a test set it with /__mock/measure */
+  const measureView = (dev) => {
+    const m = state.measures.get(dev.id)
+    if (!m?.startedAt) return { state: 'idle', elapsed_ms: 0 }
+    if (m.stoppedAt) return { state: 'stopped', elapsed_ms: m.stoppedAt - m.startedAt }
+    const elapsed = now() - m.startedAt
+    if (elapsed < 3000) return { state: 'running', elapsed_ms: elapsed }
+    if (m.outcome === 'no_flow') return { state: 'no_flow', elapsed_ms: 3000 }
+    return { state: 'done', elapsed_ms: 3000, suggested_prime_sec: m.suggested ?? 12 }
+  }
+
   const boardMethods = {
     'pump.config.set': (dev, p) => {
       const cur = attrValue(dev, 'cfg_pump')
@@ -549,6 +663,60 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       return okBody({ rule })
     },
     'alarms.ack': (_dev, p) => (p.all === true || Number.isInteger(p.id) ? okBody({ acked: 1 }) : fail('missing_field', 'id')),
+    'protection.set': (dev, p) => {
+      const cur = attrValue(dev, 'cfg_protection')
+      if (!cur || typeof cur !== 'object') return fail('unavailable')
+      if (JSON.stringify(p).length > 384) return fail('invalid_body')
+      const pump = p.pump
+      if (!pump || typeof pump !== 'object') return fail('missing_or_invalid_field', 'pump')
+      for (const k of ['enabled', 'retry_backoff']) if (typeof pump[k] !== 'boolean') return fail('missing_or_invalid_field', k)
+      for (const k of ['prime_sec', 'dry_trip_sec', 'retry_wait_min', 'max_retries']) {
+        if (!Number.isInteger(pump[k]) || pump[k] < 0) return fail('missing_or_invalid_field', k)
+        const [lo, hi] = cur.limits?.[k] ?? [0, Infinity]
+        if (pump[k] < lo || pump[k] > hi) return fail('out_of_range', k)
+      }
+      const next = { ...cur, config_source: 'stored', pump: { ...cur.pump, ...pump } }
+      applyPush(dev, { attributes: { cfg_protection: next } })
+      return okBody({ pump: next.pump })
+    },
+    'protection.measure.set': (dev, p) => {
+      const prev = state.measures.get(dev.id) ?? {}
+      if (p.action === 'start') state.measures.set(dev.id, { ...prev, startedAt: now(), stoppedAt: null })
+      else if (p.action === 'stop') state.measures.set(dev.id, { ...prev, stoppedAt: now() })
+      else return fail('missing_or_invalid_field', 'action')
+      return okBody(measureView(dev))
+    },
+    'protection.measure.get': (dev) => okBody(measureView(dev)),
+    'cooling.config.set': (dev, p) => {
+      const cur = attrValue(dev, 'cfg_cooling')
+      if (!cur || typeof cur !== 'object') return fail('unavailable')
+      if (JSON.stringify(p).length > 1536) return fail('invalid_body')
+      if ('cooling_relay_polarity' in p && p.cooling_relay_polarity !== cur.cooling_relay_polarity) return fail('read_only_field', 'cooling_relay_polarity')
+      if (p.mode === 'test_on') return fail('test_mode_not_persistent')
+      const lim = cur.limits ?? {}
+      const pts = p.points
+      if (!Array.isArray(pts) || pts.length < (lim.min_points ?? 2) || pts.length > (lim.max_points ?? 8)) return fail('points_out_of_range')
+      for (let i = 0; i < pts.length; i++) {
+        const x10 = pts[i]?.temp_c_x10
+        const mv = pts[i]?.output_mv
+        if (!Number.isInteger(x10) || x10 < -500 || x10 > 1500) return fail('temp_out_of_range', `points.${i}`)
+        if (!Number.isInteger(mv) || mv < 0 || mv > Math.min(10000, lim.max_output_mv ?? 10000)) return fail('output_out_of_range', `points.${i}`)
+        if (i > 0 && !(x10 > pts[i - 1].temp_c_x10)) return fail('points_not_increasing', `points.${i}`)
+      }
+      const minOff = p.min_off_sec
+      if (!Number.isInteger(minOff) || minOff < (lim.min_off_sec_min ?? 120) || minOff > (lim.min_off_sec_max ?? 86400)) return fail('duration_out_of_range', 'min_off_sec')
+      const next = {
+        ...cur,
+        points: pts.map((x) => ({ temp_c: x.temp_c_x10 / 10, temp_c_x10: x.temp_c_x10, output_mv: x.output_mv, output_volts: x.output_mv / 1000 })),
+        min_off_sec: minOff,
+        ...(typeof p.curve_type === 'string' ? { curve_type: p.curve_type } : {}),
+        ...(typeof p.auto_enable === 'boolean' ? { auto_enable: p.auto_enable } : {}),
+        ...(Number.isInteger(p.test_timeout_sec) ? { test_timeout_sec: p.test_timeout_sec } : {}),
+        ...(typeof p.mode === 'string' ? { mode: p.mode } : {}),
+      }
+      applyPush(dev, { attributes: { cfg_cooling: next } })
+      return okBody({ points: next.points, min_off_sec: next.min_off_sec })
+    },
     'wifi.scan': () => okBody({ networks: structuredClone(state.wifiScan) }),
     'wifi.profiles.forget': (dev, p) => {
       const cur = attrValue(dev, 'wifi')
@@ -565,13 +733,6 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       // staged, then the board restarts: it is silent for a while, then reports the network it ended up on
       const { mode, delayMs } = state.wifiOutcome
       wifiBusy.add(dev.id)
-      const later = (ms, fn) => {
-        const t = setTimeout(() => {
-          timers.delete(t)
-          fn()
-        }, ms)
-        timers.add(t)
-      }
       later(50, () => applyPush(dev, { active: false }))
       later(50 + delayMs, () => {
         wifiBusy.delete(dev.id)
@@ -588,6 +749,295 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       })
       return okBody({ staged: true })
     },
+  }
+
+  // ---- plan 3c: the shop's side --------------------------------------------
+  // boards that register themselves, the shop asset and its rule chain, customers and accounts, firmware packages.
+  const newId = (prefix) => `e2e00000-0000-4000-8000-${prefix}${String(++state.seq).padStart(10, '0')}`
+  const forbid = (res) => tbError(res, 403, "You don't have permission to perform this operation!", 20)
+  const auditRow = (entityType, entityId, userName, actionType, actionData = {}) =>
+    state.audit.push({ createdTime: now(), entityType, entityId, userName, actionType, actionData, actionStatus: 'SUCCESS' })
+
+  /** Same test as thingsboard/rpc_policy.json is_dangerous: these never go straight to a board. */
+  const isDangerousCall = (method, params) => {
+    if (policy.dangerous_methods.includes(method)) return true
+    if (method !== 'cooling.mode.set') return false
+    const text = JSON.stringify(params ?? {})
+    return policy.dangerous_cooling_modes.some((mode) => text.includes(mode))
+  }
+
+  /** what the board answers to one command, and what the test asked to happen after a good answer */
+  const runBoard = (dev, method, params, mode) => {
+    const custom = typeof mode === 'object' && mode
+    const board = custom ? null : boardMethods[method]?.(dev, params)
+    const answer = custom ? mode : board ?? { status: 200, body: { ok: true } }
+    const after = () => {
+      if ((answer.status ?? 200) !== 200 || answer.body?.ok !== true) return
+      const effect = state.effects.get(`${dev.id}|${method}`)
+      if (effect) applyPush(dev, { telemetry: effect })
+    }
+    return { answer, after }
+  }
+
+  const putAsset = (asset, key, value) => asset.attrs.set(key, { value, ts: now() })
+
+  /** the fishpump_shop rule chain: check, find the board, call it, write apply_result a moment later */
+  const runShopRequest = (asset, request) => {
+    const requestId = typeof request?.request_id === 'string' && request.request_id ? request.request_id : null
+    const method = typeof request?.method === 'string' && request.method ? request.method : null
+    const result = (fields) =>
+      later(300, () => putAsset(asset, SHOP.result_key, { request_id: requestId, method, ok: false, reply: null, error: null, ...fields }))
+    const params = request?.params
+    if (!requestId || !method || !params || typeof params !== 'object' || Array.isArray(params)) return result({ error: 'bad_request' })
+    const rel = state.relations.find((r) => r.from.id === asset.id && r.type === SHOP.relation_type)
+    const dev = rel && state.devices.get(rel.to.id)
+    if (!dev) return result({ error: 'no_board' })
+    if (!dev.active) return result({ error: 'board_offline' })
+    state.calls.push({ id: dev.id, method, params, at: now(), via: 'shop', ...(state.shopNoReply ? { noReply: true } : {}) })
+    if (state.shopNoReply) return // the chain dropped it: nothing is written, the board is not asked
+    const mode = state.rpcModes.get(dev.id) ?? 'ok'
+    if (mode === 'offline') return result({ error: 'board_offline' })
+    if (mode === 'timeout' || mode === 'hang') return result({ error: 'no_reply' })
+    if (mode === 'error') return result({ error: 'rpc_failed' })
+    const { answer, after } = runBoard(dev, method, params, mode)
+    const body = answer.body ?? {}
+    const ok = (answer.status ?? 200) === 200 && body.ok === true
+    after()
+    result(ok ? { ok: true, reply: body } : { ok: false, reply: body, error: typeof body.error === 'string' ? body.error : 'rpc_failed' })
+  }
+
+  /** a board that registers itself: active after 2 s, first value after 4 s */
+  const register = (res, body) => {
+    const name = typeof body.name === 'string' && body.name ? body.name : `fishpump-${randomBytes(3).toString('hex')}`
+    if (state.devices.has(name)) return send(res, 400, { message: `board ${name} already exists` })
+    const dev = makeDevice(name, null)
+    dev.customerId = null
+    dev.active = false
+    dev.telemetry = {}
+    dev.createdTime = now()
+    dev.client = { ...dev.client, ...entries({ tb_link: { device_name: name, fw_version: body.fw ?? '0.5.0' } }) }
+    state.devices.set(name, dev)
+    later(2000, () => applyPush(dev, { active: true }))
+    later(4000, () => applyPush(dev, { telemetry: structuredClone(HEALTHY) }))
+    return send(res, 200, { ok: true, id: name })
+  }
+
+  /** ThingsBoard queues a firmware job and the board then steps through it once a second */
+  const startOta = (dev, pkg) => {
+    const outcome = state.otaOutcome.get(dev.id) ?? state.otaOutcome.get('*') ?? 'ok'
+    const link = attrValue(dev, 'tb_link') ?? {}
+    const report = (fwState, extra = {}) => applyPush(dev, { telemetry: { fw_state: fwState, ...extra } })
+    report('QUEUED', { fw_error: null })
+    later(400, () => report('INITIATED'))
+    ;['DOWNLOADING', 'DOWNLOADED', 'VERIFIED', 'UPDATING'].forEach((st, i) => later(1000 * (i + 1), () => report(st)))
+    later(5000, () => {
+      if (outcome === 'rollback') {
+        report('FAILED', { fw_error: 'rolled_back', ...(link.fw_version ? { current_fw_version: link.fw_version } : {}) })
+        return
+      }
+      applyPush(dev, {
+        telemetry: { fw_state: 'UPDATED', current_fw_version: pkg.version },
+        attributes: { tb_link: { ...link, fw_version: pkg.version } },
+      })
+    })
+  }
+
+  const customerJson = (c) => ({ id: { entityType: 'CUSTOMER', id: c.id }, createdTime: 1_760_000_000_000, title: c.title, phone: c.phone, email: c.email })
+  const assetJson = (a) => ({
+    id: { entityType: 'ASSET', id: a.id }, createdTime: a.createdTime, name: a.name, label: a.label, type: SHOP.asset_profile,
+    customerId: { entityType: 'CUSTOMER', id: a.customerId ?? NULL_ID },
+    assetProfileId: { entityType: 'ASSET_PROFILE', id: ASSET_PROFILE_ID },
+  })
+  const deviceInfo = (d) => ({ ...deviceJson(d), customerTitle: d.customerId ? (state.customers.get(d.customerId)?.title ?? null) : null })
+  const rowsOf = (obj, keys) =>
+    Object.entries(obj).filter(([k]) => !keys || keys.includes(k)).map(([key, value]) => ({ key, value, lastUpdateTs: 1_760_000_000_000 }))
+  const mailError = (res) => tbError(res, 400, 'Mail server is not configured', 31)
+  const inviteLink = (token) => `${BASE_URL}/login/createPassword?activateToken=${token}`
+  const sorted = (list, q, pick) => [...list].sort((a, b) => (q.get('sortOrder') === 'DESC' ? -1 : 1) * (pick(a) < pick(b) ? -1 : pick(a) > pick(b) ? 1 : 0))
+
+  /** the routes only the shop's own accounts may call (a customer gets 403); true when this request was one of them */
+  const shopApi = async (req, res, url, user) => {
+    const path = url.pathname
+    const q = url.searchParams
+    const T = (kind, id) => new RegExp(`^/api/plugins/telemetry/${kind}/([^/]+)/${id}$`)
+    const VALUES = 'values/attributes/SERVER_SCOPE'
+    const WRITE = 'attributes/SERVER_SCOPE'
+    const routes = [
+      ['GET', /^\/api\/tenant\/deviceInfos$/, () => {
+        const list = [...state.devices.values()].filter((d) => !q.get('type') || d.type === q.get('type'))
+        return send(res, 200, page(sorted(list, q, (d) => d.createdTime).map(deviceInfo), q))
+      }],
+      ['GET', /^\/api\/device\/([^/]+)$/, ([, id]) => {
+        const dev = state.devices.get(id)
+        return dev ? send(res, 200, deviceJson(dev)) : tbError(res, 404, "Device with requested id wasn't found!", 31)
+      }],
+      ['POST', /^\/api\/device$/, async () => {
+        const b = await readJson(req)
+        const dev = b && state.devices.get(b.id?.id)
+        if (!dev) return tbError(res, 404, "Device with requested id wasn't found!", 31)
+        if ('label' in b && b.label !== dev.label) {
+          dev.label = b.label
+          auditRow('DEVICE', dev.id, user.email, 'UPDATED')
+        }
+        const wanted = b.firmwareId?.id ?? null
+        const changed = wanted !== dev.firmwareId
+        dev.firmwareId = wanted
+        const pkg = state.otaPackages.find((p) => p.id === wanted)
+        if (changed && pkg) startOta(dev, pkg)
+        return send(res, 200, deviceJson(dev))
+      }],
+      ['GET', /^\/api\/customers$/, () => send(res, 200, page(sorted([...state.customers.values()], q, (c) => c.title).map(customerJson), q))],
+      ['POST', /^\/api\/customer$/, async () => {
+        const b = await readJson(req)
+        const title = typeof b?.title === 'string' ? b.title.trim() : ''
+        if (!title) return tbError(res, 400, 'Customer title should be specified!', 31)
+        if ([...state.customers.values()].some((c) => c.title === title)) return tbError(res, 400, 'Customer with such title already exists!', 31)
+        const c = { id: newId('c0'), title, phone: b.phone ?? null, email: b.email ?? null }
+        state.customers.set(c.id, c)
+        state.customerAttrs.set(c.id, {})
+        return send(res, 200, customerJson(c))
+      }],
+      ['GET', /^\/api\/customer\/([^/]+)\/users$/, ([, id]) => send(res, 200, page(allUsers().filter((u) => u.customerId === id).map(userJson), q))],
+      ['GET', /^\/api\/users$/, () => send(res, 200, page(allUsers().map(userJson), q))],
+      ['POST', /^\/api\/user$/, async () => {
+        const b = await readJson(req)
+        const email = typeof b?.email === 'string' ? b.email.trim() : ''
+        if (!email) return tbError(res, 400, 'User email should be specified!', 31)
+        if (userByEmail(email)) return tbError(res, 400, `User with email '${email}' already present in database!`, 31)
+        const customerId = b.authority === 'CUSTOMER_USER' ? (b.customerId?.id ?? null) : null
+        if (b.authority === 'CUSTOMER_USER' && !state.customers.has(customerId)) return tbError(res, 400, 'Customer not found', 31)
+        if (url.searchParams.get('sendActivationMail') === 'true' && !state.mailServer) return mailError(res)
+        const u = {
+          email, password: null, id: newId('c1'), authority: b.authority === 'CUSTOMER_USER' ? 'CUSTOMER_USER' : 'TENANT_ADMIN', customerId,
+          firstName: b.firstName ?? null, role: b.additionalInfo?.fishpump_role ?? null, activated: false,
+        }
+        state.extraUsers.push(u)
+        const token = `act-${randomBytes(12).toString('hex')}`
+        state.activations.set(token, email)
+        if (url.searchParams.get('sendActivationMail') === 'true') state.mails.push({ to: email, link: inviteLink(token) })
+        return send(res, 200, userJson(u))
+      }],
+      ['GET', /^\/api\/user\/([^/]+)\/activationLink$/, ([, id]) => {
+        const u = allUsers().find((x) => x.id === id)
+        const token = u && [...state.activations].find(([, email]) => email === u.email)?.[0]
+        return token ? send(res, 200, inviteLink(token), 'text/plain') : tbError(res, 400, 'User is already activated', 31)
+      }],
+      ['POST', /^\/api\/user\/sendActivationMail$/, () => {
+        const email = q.get('email') ?? ''
+        const token = [...state.activations].find(([, e]) => e === email)?.[0]
+        if (!token) return tbError(res, 400, 'User is already activated', 31)
+        if (!state.mailServer) return mailError(res)
+        state.mails.push({ to: email, link: inviteLink(token) })
+        return send(res, 200)
+      }],
+      ['DELETE', /^\/api\/user\/([^/]+)$/, ([, id]) => {
+        const i = state.extraUsers.findIndex((u) => u.id === id)
+        if (i < 0) return tbError(res, 404, "User with requested id wasn't found!", 31)
+        for (const [token, email] of state.activations) if (email === state.extraUsers[i].email) state.activations.delete(token)
+        state.extraUsers.splice(i, 1)
+        return send(res, 200)
+      }],
+      ['POST', /^\/api\/customer\/([^/]+)\/device\/([^/]+)$/, ([, cid, did]) => {
+        const dev = state.devices.get(did)
+        if (!dev || !state.customers.has(cid)) return tbError(res, 404, 'Requested resource not found!', 32)
+        dev.customerId = cid
+        auditRow('DEVICE', dev.id, user.email, 'ASSIGNED_TO_CUSTOMER')
+        return send(res, 200, deviceJson(dev))
+      }],
+      ['GET', /^\/api\/otaPackages$/, () => {
+        const list = state.otaPackages.map((p) => ({ id: { entityType: 'OTA_PACKAGE', id: p.id }, createdTime: p.createdTime, title: p.title, type: p.type, version: p.version }))
+        return send(res, 200, page(list, q))
+      }],
+      ['GET', /^\/api\/deviceProfiles$/, () => send(res, 200, page([{
+        id: { entityType: 'DEVICE_PROFILE', id: BOARD_PROFILE_ID }, name: 'fishpump', provisionDeviceKey: PROVISION.key,
+        profileData: { provisionConfiguration: { type: 'ALLOW_CREATE_NEW_DEVICES', provisionDeviceSecret: PROVISION.secret } },
+      }], q))],
+      ['GET', T('TENANT', VALUES), () => send(res, 200, rowsOf(state.tenantAttrs, q.get('keys')?.split(',')))],
+      ['POST', T('TENANT', WRITE), async () => {
+        const b = await readJson(req)
+        if (!b || typeof b !== 'object') return tbError(res, 400, 'Invalid request body', 31)
+        Object.assign(state.tenantAttrs, b)
+        return send(res, 200)
+      }],
+      ['POST', T('CUSTOMER', WRITE), async ([, id]) => {
+        const b = await readJson(req)
+        if (!b || typeof b !== 'object' || !state.customers.has(id)) return tbError(res, 400, 'Invalid request', 31)
+        Object.assign(state.customerAttrs.get(id), b)
+        return send(res, 200)
+      }],
+      ['GET', T('ASSET', VALUES), ([, id]) => {
+        const a = state.assets.get(id)
+        if (!a) return tbError(res, 404, 'Asset not found', 31)
+        const keys = q.get('keys')?.split(',')
+        return send(res, 200, [...a.attrs].filter(([k]) => !keys || keys.includes(k)).map(([key, e]) => ({ key, value: e.value, lastUpdateTs: e.ts })))
+      }],
+      ['POST', T('ASSET', WRITE), async ([, id]) => {
+        const a = state.assets.get(id)
+        const b = await readJson(req)
+        if (!a || !b || typeof b !== 'object') return tbError(res, 400, 'Invalid request', 31)
+        for (const [k, v] of Object.entries(b)) putAsset(a, k, v)
+        auditRow('ASSET', a.id, user.email, 'ATTRIBUTES_UPDATED', { entityId: { entityType: 'ASSET', id: a.id }, attributes: b })
+        if (SHOP.request_key in b) runShopRequest(a, b[SHOP.request_key])
+        return send(res, 200)
+      }],
+      ['POST', T('DEVICE', WRITE), async ([, id]) => {
+        const dev = state.devices.get(id)
+        const b = await readJson(req)
+        if (!dev || !b || typeof b !== 'object') return tbError(res, 400, 'Invalid request', 31)
+        dev.server ??= {}
+        for (const [k, v] of Object.entries(b)) dev.server[k] = { value: v, ts: now() }
+        return send(res, 200)
+      }],
+      ['GET', /^\/api\/audit\/logs\/entity\/(DEVICE|ASSET)\/([^/]+)$/, ([, type, id]) => {
+        const since = Number(q.get('startTime')) || 0
+        const rows = state.audit.filter((r) => r.entityType === type && r.entityId === id && r.createdTime >= since)
+          .sort((a, b) => b.createdTime - a.createdTime)
+          .map((r) => ({ createdTime: r.createdTime, userName: r.userName, actionType: r.actionType, actionData: r.actionData, actionStatus: r.actionStatus }))
+        return send(res, 200, page(rows, q))
+      }],
+      ['GET', /^\/api\/tenant\/assets$/, () => {
+        const a = [...state.assets.values()].find((x) => x.name === q.get('assetName'))
+        return a ? send(res, 200, assetJson(a)) : tbError(res, 404, "Asset with requested name wasn't found!", 31)
+      }],
+      ['POST', /^\/api\/asset$/, async () => {
+        const b = await readJson(req)
+        if (!b || typeof b.name !== 'string' || !b.name) return tbError(res, 400, 'Asset name should be specified!', 31)
+        if ([...state.assets.values()].some((x) => x.name === b.name)) return tbError(res, 400, 'Asset with such name already exists!', 31)
+        const a = { id: newId('c2'), name: b.name, label: b.label ?? null, customerId: null, createdTime: now(), attrs: new Map() }
+        state.assets.set(a.id, a)
+        return send(res, 200, assetJson(a))
+      }],
+      ['GET', /^\/api\/assetProfiles$/, () => send(res, 200, page([{ id: { entityType: 'ASSET_PROFILE', id: ASSET_PROFILE_ID }, name: SHOP.asset_profile }], q))],
+      ['DELETE', /^\/api\/customer\/asset\/([^/]+)$/, ([, id]) => {
+        const a = state.assets.get(id)
+        if (!a) return tbError(res, 404, 'Asset not found', 31)
+        a.customerId = null
+        return send(res, 200, assetJson(a))
+      }],
+      ['GET', /^\/api\/relation$/, () => {
+        const hit = state.relations.find((r) => r.from.id === q.get('fromId') && r.from.entityType === q.get('fromType')
+          && r.type === q.get('relationType') && r.to.id === q.get('toId') && r.to.entityType === q.get('toType'))
+        return hit ? send(res, 200, hit) : tbError(res, 404, 'Requested item wasn\'t found!', 32)
+      }],
+      ['POST', /^\/api\/relation$/, async () => {
+        const b = await readJson(req)
+        if (!b?.from?.id || !b?.to?.id || typeof b.type !== 'string') return tbError(res, 400, 'Invalid relation', 31)
+        if (!state.relations.some((r) => r.from.id === b.from.id && r.to.id === b.to.id && r.type === b.type)) state.relations.push(b)
+        return send(res, 200)
+      }],
+    ]
+    for (const [method, re, handle] of routes) {
+      if (req.method !== method) continue
+      const g = re.exec(path)
+      if (!g) continue
+      if (user.authority !== 'TENANT_ADMIN') {
+        forbid(res)
+        return true
+      }
+      await handle(g)
+      return true
+    }
+    return false
   }
 
   // ---- thingsboard api ---------------------------------------------------
@@ -607,9 +1057,14 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
         state.logins.push({ username, ok: false })
         return tbError(res, 401, 'User account is locked due to security policy', 10)
       }
+      if (user?.activated === false) {
+        state.logins.push({ username, ok: false })
+        return tbError(res, 401, 'User account is not active', 10)
+      }
       const ok = !!user && passwordOf(user) === b?.password
       state.logins.push({ username, ok })
       if (!ok) return tbError(res, 401, 'Invalid username or password', 10)
+      state.lastLogin.set(user.email, now())
       return tokenPairFor(res, user)
     }
     if (m === 'POST' && path === '/api/auth/token') {
@@ -635,14 +1090,25 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       const b = await readJson(req)
       const token = path.endsWith('activate') ? b?.activateToken : b?.resetToken
       const good = path.endsWith('activate') ? GOOD_ACTIVATE_TOKEN : GOOD_RESET_TOKEN
-      if (token !== good) return tbError(res, 400, 'The link is invalid or has expired', 10)
+      // an invite made through the app has its own token and activates its own account
+      const invited = path.endsWith('activate') && typeof token === 'string' ? userByEmail(state.activations.get(token)) : undefined
+      if (token !== good && !invited) return tbError(res, 400, 'The link is invalid or has expired', 10)
       if (typeof b?.password !== 'string' || b.password.length < 6) return tbError(res, 400, 'Password must be at least 6 characters long', 45)
+      if (invited) {
+        state.activations.delete(token)
+        invited.activated = true
+        state.passwords.set(invited.email, b.password)
+        state.lastLogin.set(invited.email, now())
+        return tokenPairFor(res, invited)
+      }
       return tokenPairFor(res, userByEmail(accounts.customer.email))
     }
 
     // login needed from here on
     const user = authed(req, res)
     if (!user) return
+    state.requests.push({ email: user.email, authority: user.authority, method: m, path: url.pathname + url.search })
+    if (state.requests.length > 5000) state.requests.shift()
 
     if (m === 'GET' && path === '/api/auth/user') return send(res, 200, userJson(user))
     if (m === 'POST' && path === '/api/auth/logout') {
@@ -694,11 +1160,13 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     if (m === 'GET' && g) {
       if (user.authority !== 'TENANT_ADMIN' && user.customerId !== g[1]) return tbError(res, 403, 'You don\'t have permission to perform this operation!', 20)
       const keys = q.get('keys')?.split(',')
-      const rows = Object.entries(state.shop)
+      const rows = Object.entries(state.customerAttrs.get(g[1]) ?? {})
         .filter(([k]) => !keys || keys.includes(k))
         .map(([key, value]) => ({ key, value, lastUpdateTs: 1_760_000_000_000 }))
       return send(res, 200, rows)
     }
+
+    if (await shopApi(req, res, url, user)) return
 
     // device endpoints
     g = /^\/api\/plugins\/telemetry\/DEVICE\/([^/]+)\/values\/(timeseries|attributes\/(CLIENT_SCOPE|SERVER_SCOPE|SHARED_SCOPE))$/.exec(path)
@@ -754,7 +1222,14 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     if (m === 'POST' && g[0].startsWith('/api/plugins/rpc/twoway/')) {
       const b = await readJson(req)
       if (!b || typeof b.method !== 'string') return tbError(res, 400, 'Invalid request body', 31)
-      state.calls.push({ id: dev.id, method: b.method, params: b.params ?? {}, at: now() })
+      // a dangerous command sent straight to the board is dropped by the rule chain: nothing answers until the request times out
+      if (isDangerousCall(b.method, b.params)) {
+        state.calls.push({ id: dev.id, method: b.method, params: b.params ?? {}, at: now(), via: 'direct', dropped: true })
+        const t = setTimeout(() => send(res, 408, { status: 408, message: 'Request Timeout', errorCode: 30, timestamp: now() }), 1000)
+        res.on('close', () => clearTimeout(t))
+        return
+      }
+      state.calls.push({ id: dev.id, method: b.method, params: b.params ?? {}, at: now(), via: 'direct' })
       const mode = state.rpcModes.get(dev.id) ?? 'ok'
       if (mode === 'hang') {
         hung.add(res)
@@ -768,13 +1243,10 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       }
       if (mode === 'offline') return send(res, 409, { status: 409, message: 'Device is not connected', errorCode: 31, timestamp: now() })
       if (mode === 'error') return send(res, 500, { status: 500, message: 'Internal server error', errorCode: 11, timestamp: now() })
-      const board = typeof mode === 'object' && mode ? null : boardMethods[b.method]?.(dev, b.params ?? {})
-      const answer = typeof mode === 'object' && mode ? mode : board ?? { status: 200, body: { ok: true } }
+      const { answer, after } = runBoard(dev, b.method, b.params ?? {}, mode)
+      auditRow('DEVICE', dev.id, user.email, 'RPC_CALL', { method: b.method })
       send(res, answer.status ?? 200, answer.body)
-      if ((answer.status ?? 200) === 200 && answer.body?.ok === true) {
-        const effect = state.effects.get(`${dev.id}|${b.method}`)
-        if (effect) applyPush(dev, { telemetry: effect })
-      }
+      after()
       return
     }
     return tbError(res, 404, 'Requested resource not found!', 32)
