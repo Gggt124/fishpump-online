@@ -1,6 +1,6 @@
 // Board จ8: the technician accounts of the shop. The owner adds one by invite and deletes one after being asked.
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { canDeleteUser } from '@/domain/roles'
 import { lastSeenText } from '@/domain/overview'
 import { validateEmail } from '@/screens/login/validate'
@@ -13,7 +13,7 @@ import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 import { Sheet } from '@/ui/Sheet'
 import { Toast } from '@/ui/Toast'
-import { Input, Note } from './parts'
+import { Input, Note, useFlash } from './parts'
 import { isTaken, SEND } from './useAddCustomer'
 
 export const ADMINS_KEY = ['tenant-admins']
@@ -119,10 +119,11 @@ function AddForm({ onClose, onSent }: { onClose: () => void; onSent: (message: s
 
   const locked = busy || made.current !== null
   return (
+    <Sheet open onClose={busy ? () => {} : onClose} labelledBy="tech-t">
     <div className="inv">
       <div className="dhead">
         <h2 id="tech-t">เพิ่มช่าง</h2>
-        <button className="back" type="button" aria-label="ปิด" onClick={onClose}><Icon name="x" size={22} /></button>
+        <button className="back" type="button" aria-label="ปิด" disabled={busy} onClick={onClose}><Icon name="x" size={22} /></button>
       </div>
       <Input label="ชื่อช่าง" error={errs.name}>
         {(a) => <input id={a.id} className="inp" value={name} disabled={locked} onChange={(e) => setName(e.target.value)} aria-invalid={a.invalid} aria-describedby={a.describedBy} autoComplete="off" />}
@@ -143,19 +144,48 @@ function AddForm({ onClose, onSent }: { onClose: () => void; onSent: (message: s
         <Button variant="primary" busy={busy} busyText="กำลังสร้าง…" onClick={() => void press()}><Icon name="mail" size={20} />{SEND}</Button>
       )}
     </div>
+    </Sheet>
   )
 }
 
 export function TechnicianAccounts({ admins, loading, error, retry }: { admins: AppUser[]; loading: boolean; error: boolean; retry: () => void }) {
   const { user: me } = useSession()
+  const tb = useTb()
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<AppUser | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), 8000)
-    return () => clearTimeout(t)
-  }, [toast])
+  const [toastOn, flash] = useFlash()
+  const [waiting, setWaiting] = useState<{ id: string; busy: boolean; link: { url: string; manual: boolean; copied: boolean } | null; problem: string | null } | null>(null)
+  const sending = useRef(false)
+  const resend = async (u: AppUser) => {
+    if (sending.current) return
+    sending.current = true
+    setWaiting({ id: u.id, busy: true, link: null, problem: null })
+    try {
+      await tb.resendInvite(u.email)
+      setWaiting(null)
+      setToast(`ส่งลิงก์ไปที่ ${u.email} แล้ว`)
+      flash()
+    } catch {
+      // the mail could not go: the link itself is the way left
+      try {
+        setWaiting({ id: u.id, busy: false, link: { url: await tb.activationLink(u.id), manual: false, copied: false }, problem: null })
+      } catch (e) {
+        setWaiting({ id: u.id, busy: false, link: null, problem: `ส่งลิงก์ไม่สำเร็จ ${failText(e)}` })
+      }
+    } finally {
+      sending.current = false
+    }
+  }
+  const copyLink = async () => {
+    if (!waiting?.link) return
+    try {
+      await navigator.clipboard.writeText(waiting.link.url)
+      setWaiting({ ...waiting, link: { ...waiting.link, copied: true, manual: false } })
+    } catch {
+      setWaiting({ ...waiting, link: { ...waiting.link, copied: false, manual: true } })
+    }
+  }
   const now = Date.now()
   const techs = admins.filter((u) => u.role === 'technician')
 
@@ -175,8 +205,20 @@ export function TechnicianAccounts({ admins, loading, error, retry }: { admins: 
     body = (
       <ul className="list" aria-label="บัญชีช่าง">
         {techs.map((u) => (
-          <li className="row" key={u.id}>
+          <li className="row tech" key={u.id}>
             <span className="rt"><b>{nameOf(u)}</b><small>{secondLine(u, now)}</small></span>
+            {!u.activated && (
+              <Button variant="secondary" small busy={waiting?.id === u.id && waiting.busy} busyText="กำลังส่ง…" aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`} onClick={() => void resend(u)}>ส่งลิงก์อีกครั้ง</Button>
+            )}
+            {waiting?.id === u.id && waiting.problem && <Note level="bad" alert text={waiting.problem} />}
+            {waiting?.id === u.id && waiting.link && (
+              <div className="inv">
+                <Note level="warn" icon="mail" text="ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ช่างเองทาง LINE" />
+                {waiting.link.manual && <input className="inp" readOnly value={waiting.link.url} aria-label="ลิงก์เปิดบัญชี" onFocus={(e) => e.currentTarget.select()} />}
+                <Button variant="primary" small aria-label={`คัดลอกลิงก์เปิดบัญชี ${u.email}`} onClick={() => void copyLink()}>คัดลอกลิงก์เปิดบัญชี</Button>
+                {waiting.link.copied && <Note level="ok" icon="check" text="คัดลอกลิงก์แล้ว" />}
+              </div>
+            )}
             {me && canDeleteUser(me, u) && (
               <Button variant="secondary" small aria-label={`ลบ ${nameOf(u)}`} onClick={() => setDeleting(u)}>ลบ</Button>
             )}
@@ -193,12 +235,10 @@ export function TechnicianAccounts({ admins, loading, error, retry }: { admins: 
       </div>
       {body}
       {adding && (
-        <Sheet open onClose={() => setAdding(false)} labelledBy="tech-t">
-          <AddForm onClose={() => setAdding(false)} onSent={(m) => { setAdding(false); setToast(m) }} />
-        </Sheet>
+        <AddForm onClose={() => setAdding(false)} onSent={(m) => { setAdding(false); setToast(m); flash() }} />
       )}
       {deleting && <ConfirmDelete user={deleting} onClose={() => setDeleting(null)} />}
-      {toast && <Toast>{toast}</Toast>}
+      {toastOn && toast && <Toast>{toast}</Toast>}
     </section>
   )
 }

@@ -313,3 +313,60 @@ test.each([[true], [false]])('shop settings screen has no axe violations (wide: 
   await screen.findByRole('list', { name: 'บัญชีช่าง' })
   expect(await axe(container)).toHaveNoViolations()
 })
+
+test('the add-technician sheet cannot be closed while the invite is on its way', async () => {
+  const tb = setup()
+  let release: () => void = () => {}
+  const invite = tb.inviteUser
+  tb.inviteUser = (u) => new Promise((r) => (release = () => void invite(u).then(r)))
+  await open(tb)
+  await userEvent.click(await screen.findByRole('button', { name: 'เพิ่มช่าง' }))
+  const form = screen.getByRole('dialog', { name: 'เพิ่มช่าง' })
+  await userEvent.type(within(form).getByLabelText('ชื่อช่าง'), 'สมศักดิ์')
+  await userEvent.type(within(form).getByLabelText('อีเมล'), 'somsak@example.com')
+  await userEvent.click(within(form).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+  await within(form).findByRole('button', { name: 'กำลังสร้าง…' })
+  expect(within(form).getByRole('button', { name: 'ปิด' })).toBeDisabled()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.getByRole('dialog', { name: 'เพิ่มช่าง' })).toBeInTheDocument()
+  release()
+  await screen.findByText('ส่งลิงก์เชิญไปที่ somsak@example.com แล้ว')
+})
+
+test('a technician still waiting on the invite can be sent the link again', async () => {
+  const tb = setup()
+  await open(tb)
+  const list = await screen.findByRole('list', { name: 'บัญชีช่าง' })
+  await userEvent.click(within(list).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' }))
+  await waitFor(() => expect(tb.resent).toEqual(['wait@example.com']))
+  expect(within(list).queryByRole('button', { name: 'ส่งลิงก์อีกครั้ง ธนี' })).toBeNull()
+})
+
+test('when the mail cannot be sent the waiting technician gets the link to copy', async () => {
+  const tb = setup()
+  tb.resendInvite = async () => {
+    throw new HttpError(500, { message: 'Unable to send mail' })
+  }
+  const written: string[] = []
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
+  await open(tb)
+  const list = await screen.findByRole('list', { name: 'บัญชีช่าง' })
+  await userEvent.click(within(list).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี wait@example.com' }))
+  expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=t2'])
+})
+
+test('counts that could not be read say so and can be retried, not "loading" forever', async () => {
+  const tb = setup()
+  tb.tenantAdmins = async () => {
+    throw new HttpError(500, null)
+  }
+  tb.listShopDevices = async () => {
+    throw new HttpError(500, null)
+  }
+  await open(tb)
+  await waitFor(() => expect(screen.getByText('เจ้าของร้าน', { selector: 'b' }).closest('.kpi')).toHaveTextContent('อ่านไม่ได้'))
+  expect(screen.getByText('ช่าง', { selector: 'b' }).closest('.kpi')).toHaveTextContent('อ่านไม่ได้')
+  expect(screen.getByText('ลูกค้า', { selector: 'b' }).closest('.kpi')).toHaveTextContent('อ่านไม่ได้')
+  expect(screen.getAllByRole('button', { name: 'ลองอีกครั้ง' }).length).toBeGreaterThan(0)
+})

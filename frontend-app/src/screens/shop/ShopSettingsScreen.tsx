@@ -146,19 +146,19 @@ function Circles({ letters }: { letters: string[] }) {
   )
 }
 
-function Count({ icon, tone, title, count, letters }: { icon: IconName; tone: string; title: string; count: string | null; letters: string[] }) {
+function Count({ icon, tone, title, count, failed, letters }: { icon: IconName; tone: string; title: string; count: string | null; failed: boolean; letters: string[] }) {
   return (
     <div className="kpi rl">
       <div className="who">
         <span className={`circ c48 ${tone}`}><Icon name={icon} size={22} /></span>
-        <div><b>{title}</b><span>{count ?? 'กำลังโหลด…'}</span></div>
+        <div><b>{title}</b><span>{failed ? 'อ่านไม่ได้' : (count ?? 'กำลังโหลด…')}</span></div>
       </div>
       <Circles letters={letters} />
     </div>
   )
 }
 
-function Roles({ admins, customers, ponds }: { admins: AppUser[] | null; customers: Customer[] | null; ponds: number | null }) {
+function Roles({ admins, customers, ponds, adminsFailed, customersFailed, retry }: { admins: AppUser[] | null; customers: Customer[] | null; ponds: number | null; adminsFailed: boolean; customersFailed: boolean; retry: () => void }) {
   const owners = admins?.filter((u) => u.role === 'owner') ?? []
   const techs = admins?.filter((u) => u.role === 'technician') ?? []
   let last = ''
@@ -166,16 +166,20 @@ function Roles({ admins, customers, ponds }: { admins: AppUser[] | null; custome
     <>
       <div className="phd"><div><h2 id="roles-t">ใครทำอะไรได้บ้าง</h2><p>แบ่งตามบัญชีของแต่ละคน ช่างทุกคนได้สิทธิ์เท่ากัน</p></div></div>
       <div className="kpis">
-        <Count icon="shield" tone="bg-brand" title="เจ้าของร้าน" count={admins ? `${owners.length} คน` : null} letters={owners.map(avatarLetters)} />
-        <Count icon="cpu" tone="pad grd" title="ช่าง" count={admins ? `${techs.length} คน` : null} letters={techs.map(avatarLetters)} />
+        <Count icon="shield" tone="bg-brand" title="เจ้าของร้าน" count={admins ? `${owners.length} คน` : null} failed={adminsFailed} letters={owners.map(avatarLetters)} />
+        <Count icon="cpu" tone="pad grd" title="ช่าง" count={admins ? `${techs.length} คน` : null} failed={adminsFailed} letters={techs.map(avatarLetters)} />
         <Count
           icon="users"
           tone="pad pump"
           title="ลูกค้า"
           count={customers && ponds !== null ? `${customers.length} ราย · ${ponds} บ่อ` : null}
+          failed={customersFailed}
           letters={(customers ?? []).map((c) => avatarLetters({ firstName: c.title, email: '' }))}
         />
       </div>
+      {(adminsFailed || customersFailed) && (
+        <div className="acts"><Button variant="secondary" small onClick={retry}>ลองอีกครั้ง</Button></div>
+      )}
       <section className="panel" aria-labelledby="roles-t">
         <div className="wx">
           <table className="pm" aria-label="สิทธิ์ของแต่ละคน">
@@ -228,7 +232,18 @@ export function ShopSettingsScreen() {
   return (
     <ShopShell page="settings" title="ตั้งค่าร้าน">
       {details}
-      <Roles admins={admins.data ?? null} customers={customers.data ?? null} ponds={ponds} />
+      <Roles
+        admins={admins.data ?? null}
+        customers={customers.data ?? null}
+        ponds={ponds}
+        adminsFailed={admins.isError && !admins.data}
+        customersFailed={(customers.isError && !customers.data) || (devices.isError && !devices.data)}
+        retry={() => {
+          if (admins.isError) void admins.refetch()
+          if (customers.isError) void customers.refetch()
+          if (devices.isError) void devices.refetch()
+        }}
+      />
       <TechnicianAccounts
         admins={admins.data ?? []}
         loading={admins.isPending && !admins.isError}
