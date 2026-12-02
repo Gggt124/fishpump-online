@@ -56,7 +56,7 @@ export function SetPasswordScreen({ mode, onSignedIn }: { mode: 'activate' | 're
       const user = mode === 'activate' ? await tb.activate(token, password) : await tb.resetPassword(token, password)
       if (!mounted.current) return
       onSignedIn(user)
-      navigate('/pond', { replace: true })
+      navigate('/', { replace: true })
     } catch (err) {
       if (!mounted.current) return
       const kind = err instanceof LoginError ? err.kind : 'server'

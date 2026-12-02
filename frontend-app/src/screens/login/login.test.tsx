@@ -20,7 +20,7 @@ function renderAt(path: string, tb: FakeTb = createFakeTb({ user: null })) {
             <Route path="/login" element={<LoginScreen onSignedIn={onSignedIn} />} />
             <Route path="/login/createPassword" element={<SetPasswordScreen mode="activate" onSignedIn={onSignedIn} />} />
             <Route path="/login/resetPassword" element={<SetPasswordScreen mode="reset" onSignedIn={onSignedIn} />} />
-            <Route path="/pond" element={<p>หน้าบ่อ</p>} />
+            <Route path="/" element={<p>หน้าบ่อ</p>} />
           </Routes>
         </MemoryRouter>
       </TbProvider>

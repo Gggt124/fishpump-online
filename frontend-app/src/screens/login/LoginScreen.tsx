@@ -75,12 +75,12 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (u: TbUser) => void })
   const goToPond = () => {
     const r = submitRef.current?.getBoundingClientRect()
     if (reduced || !r) {
-      navigate('/pond', { replace: true })
+      navigate('/', { replace: true })
       return
     }
     setBloom({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
     setTimeout(() => {
-      if (mounted.current) navigate('/pond', { replace: true })
+      if (mounted.current) navigate('/', { replace: true })
     }, 900)
   }
 

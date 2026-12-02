@@ -129,7 +129,7 @@ test('sign out clears tokens and returns to login', async () => {
 
 test('a tenant admin sees the tenant ponds on the same pond page', async () => {
   const tb = createFakeTb({ user: OWNER, snapshots: { d1: healthy() } })
-  renderApp(tb, '/')
+  renderApp(tb, '/pond')
   expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
 })
 

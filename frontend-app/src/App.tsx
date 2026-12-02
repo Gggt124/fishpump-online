@@ -17,8 +17,10 @@ import { PumpTimerScreen } from '@/screens/settings/PumpTimerScreen'
 import { WifiScreen } from '@/screens/settings/WifiScreen'
 import { SafeRangeScreen } from '@/screens/settings/SafeRangeScreen'
 import { SettingsScreen } from '@/screens/settings/SettingsScreen'
+import type { Role } from '@/domain/permissions'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
+import { RequireShop, ShopShell, type ShopPage } from '@/screens/shop/ShopShell'
 import { SessionProvider, useSession } from '@/session'
 import type { TbClient } from '@/tb/client'
 import { TbProvider } from '@/tb/context'
@@ -68,12 +70,22 @@ function SignedInShell({ theme }: { theme?: ThemeChoice }) {
   )
 }
 
+/** Where a signed-in account starts: the shop for its staff, the pond for a customer. */
+function homeOf(role: Role | null) {
+  return role === 'owner' || role === 'technician' ? '/shop' : '/pond'
+}
+
+/** Until the real screens arrive, each shop address shows its frame and title only. */
+function ShopPlaceholder({ page, title }: { page: ShopPage; title: string }) {
+  return <ShopShell page={page} title={title}>{null}</ShopShell>
+}
+
 function AppRoutes({ theme }: { theme?: ThemeChoice }) {
   const s = useSession()
   const login =
     s.status === 'loading' ? <ThemeProvider theme="light"><Splash /></ThemeProvider>
       : s.status === 'error' ? <ThemeProvider theme="light"><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} /></ThemeProvider>
-      : s.status === 'signedIn' && !s.fresh ? <Navigate to="/pond" replace />
+      : s.status === 'signedIn' && !s.fresh ? <Navigate to={homeOf(s.role)} replace />
         : <LoginScreen onSignedIn={s.setUser} />
   return (
     <Routes>
@@ -81,7 +93,18 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
       <Route path="/login/createPassword" element={<SetPasswordScreen mode="activate" onSignedIn={s.setUser} />} />
       <Route path="/login/resetPassword" element={<SetPasswordScreen mode="reset" onSignedIn={s.setUser} />} />
       <Route element={<RequireSession theme={theme} />}>
-        <Route path="/" element={<Navigate to="/pond" replace />} />
+        <Route path="/" element={<Navigate to={homeOf(s.role)} replace />} />
+        <Route element={<RequireShop />}>
+          <Route path="/shop" element={<ShopPlaceholder page="overview" title="ภาพรวมทุกบ่อ" />} />
+          <Route path="/shop/ponds" element={<ShopPlaceholder page="ponds" title="บ่อทั้งหมด" />} />
+          <Route path="/shop/pond/:deviceId" element={<ShopPlaceholder page="ponds" title="บ่อ" />} />
+          <Route path="/shop/customers" element={<ShopPlaceholder page="customers" title="ลูกค้า" />} />
+          <Route path="/shop/add" element={<ShopPlaceholder page="customers" title="เพิ่มบ่อ" />} />
+          <Route path="/shop/firmware" element={<ShopPlaceholder page="firmware" title="อัปเดตบอร์ด" />} />
+        </Route>
+        <Route element={<RequireShop ownerOnly />}>
+          <Route path="/shop/settings" element={<ShopPlaceholder page="settings" title="ตั้งค่าร้าน" />} />
+        </Route>
         <Route path="/pond" element={<PondIndex />} />
         <Route path="/pond/:deviceId" element={<PondScreen />} />
         <Route path="/pond/:deviceId/pump" element={<PumpScreen />} />

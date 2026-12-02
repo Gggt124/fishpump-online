@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useUnackedCount } from '@/alerts/useAlerts'
+import { useSession } from '@/session'
 import { Icon, type IconName } from './Icon'
 
 export type NavTab = 'pond' | 'graph' | 'alerts' | 'settings'
@@ -11,17 +12,22 @@ const TABS: Array<{ id: NavTab; to: string; label: string; icon: IconName }> = [
   { id: 'settings', to: '/settings', label: 'ตั้งค่า', icon: 'gear' },
 ]
 
+const SHOP_TAB: (typeof TABS)[number] = { id: 'pond', to: '/shop', label: 'ร้าน', icon: 'grid' }
+
 /** The menu of every screen: the alerts tab counts the unacknowledged alarms of all ponds. */
 export function BottomNav({ current }: { current: NavTab }) {
-  return <BottomNavView current={current} badge={useUnackedCount()} />
+  const { role } = useSession()
+  return <BottomNavView current={current} badge={useUnackedCount()} shop={role === 'owner' || role === 'technician'} />
 }
 
 /** Floating menu with a word under each icon (spec 8). */
-export function BottomNavView({ current, badge }: { current: NavTab; badge?: number }) {
+export function BottomNavView({ current, badge, shop }: { current: NavTab; badge?: number; shop?: boolean }) {
+  // shop staff reach the ponds through the shop, so their first tab goes there (never shown as the current one)
+  const tabs = shop ? [SHOP_TAB, ...TABS.slice(1)] : TABS
   return (
     <nav className="tabs" aria-label="เมนูหลัก">
-      {TABS.map((t) => {
-        const on = t.id === current
+      {tabs.map((t) => {
+        const on = t.id === current && t.to !== '/shop'
         const count = t.id === 'alerts' && badge ? badge : 0
         return (
           <Link

@@ -1,0 +1,92 @@
+import { screen, within } from '@testing-library/react'
+import { axe } from 'vitest-axe'
+import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
+import { renderApp } from '@/test/renderApp'
+
+const TECH = { ...OWNER, id: 'u3', fishpumpRole: 'technician' as const }
+const snap = () => makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true }, server: { active: true } }, Date.now())
+
+const original = window.matchMedia
+function width(wide: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes('min-width') ? wide : false,
+      media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    }),
+  })
+}
+afterEach(() => Object.defineProperty(window, 'matchMedia', { configurable: true, value: original }))
+
+test('a shop account lands on the shop overview and a customer on the pond', async () => {
+  width(true)
+  const shop = renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/')
+  expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+  expect(screen.getByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })).toBeInTheDocument()
+  shop.unmount()
+  renderApp(createFakeTb({ user: CUSTOMER, snapshots: { d1: snap() } }), '/')
+  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+})
+
+test('a customer opening a shop address goes to the pond', async () => {
+  width(true)
+  renderApp(createFakeTb({ user: CUSTOMER, snapshots: { d1: snap() } }), '/shop/customers')
+  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+})
+
+test('a technician has no shop settings in the menu and is sent back from its address', async () => {
+  width(true)
+  const a = renderApp(createFakeTb({ user: TECH, snapshots: { d1: snap() } }), '/shop')
+  const menu = await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
+  expect(within(menu).queryByRole('link', { name: /ตั้งค่าร้าน/ })).toBeNull()
+  a.unmount()
+  const b = renderApp(createFakeTb({ user: TECH, snapshots: { d1: snap() } }), '/shop/settings')
+  const menu2 = await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
+  expect(within(menu2).getByRole('link', { name: 'ภาพรวม' })).toHaveAttribute('aria-current', 'page')
+  b.unmount()
+  const owner = renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/shop/settings')
+  const m3 = await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
+  expect(within(m3).getByRole('link', { name: /ตั้งค่าร้าน/ })).toHaveAttribute('href', '/shop/settings')
+  owner.unmount()
+})
+
+test('wide screens get the side menu and narrow ones the bottom tabs', async () => {
+  width(true)
+  const wide = renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/shop')
+  const side = await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
+  expect(side).toHaveClass('side')
+  for (const n of ['ภาพรวม', 'บ่อทั้งหมด', 'ลูกค้า', 'แจ้งเตือน', 'อัปเดตบอร์ด', 'ตั้งค่าร้าน']) expect(within(side).getByRole('link', { name: new RegExp(n) })).toBeInTheDocument()
+  expect(within(side).getByRole('button', { name: 'ออกจากระบบ' })).toBeInTheDocument()
+  wide.unmount()
+  width(false)
+  renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/shop')
+  const tabs = await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
+  expect(tabs).toHaveClass('tabs')
+  expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual(['ภาพรวม', 'บ่อ', 'ลูกค้า', 'แจ้งเตือน'])
+})
+
+test('the pond screens give shop staff a tab back to the shop', async () => {
+  renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/settings')
+  const nav = await screen.findByRole('navigation', { name: 'เมนูหลัก' })
+  expect(within(nav).getByRole('link', { name: 'ร้าน' })).toHaveAttribute('href', '/shop')
+  expect(within(nav).queryByRole('link', { name: 'บ่อ' })).toBeNull()
+})
+
+test('a customer keeps the pond tab', async () => {
+  renderApp(createFakeTb({ user: CUSTOMER, snapshots: { d1: snap() } }), '/settings')
+  const nav = await screen.findByRole('navigation', { name: 'เมนูหลัก' })
+  expect(within(nav).getByRole('link', { name: 'บ่อ' })).toHaveAttribute('href', '/pond')
+  expect(within(nav).queryByRole('link', { name: 'ร้าน' })).toBeNull()
+})
+
+test('the shop menu has no axe violations', async () => {
+  for (const wide of [true, false]) {
+    width(wide)
+    const r = renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/shop')
+    await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
+    expect(await axe(r.container)).toHaveNoViolations()
+    r.unmount()
+  }
+})
+

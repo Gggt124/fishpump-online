@@ -66,3 +66,9 @@ test('only the account e-mail may break anywhere; Thai phrases keep their own li
   expect(fp).not.toMatch(/\.nb\{[^}]*overflow-wrap/)
   expect(fp).not.toMatch(/\.nb\{[^}]*max-width/)
 })
+
+test('shop.css has no hex colours and no px font sizes', () => {
+  const shop = readFileSync('src/styles/shop.css', 'utf8')
+  expect(shop).not.toMatch(/#[0-9a-fA-F]{3,8}/)
+  expect(shop).not.toMatch(/font-size:\s*[\d.]+px/)
+})
