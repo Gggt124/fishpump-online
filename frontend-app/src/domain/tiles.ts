@@ -17,7 +17,8 @@ type Tel = Record<string, TsValue>
 
 export function pumpTile(t: Tel, now: number): TileView {
   if (dryRunState(t.dry_run_state) === 'locked') {
-    return { level: 'bad', state: 'ล็อกอยู่', sub: `ตั้งแต่ ${clockText(t.dry_run_state.ts)}`, action: 'open' }
+    // dry_run_state comes again every 30 s, so its time is the last report, not when the pump locked
+    return { level: 'bad', state: 'ล็อกอยู่', sub: 'ต้องปลดล็อกก่อนเปิด', action: 'open' }
   }
   const resume = num(t.pump_resume_sec)
   if (resume !== null && resume > 0) {

@@ -6,10 +6,10 @@ import { startMock } from './server.mjs'
 
 let mock, base
 
-const call = (path, { method = 'GET', body, jwt } = {}) =>
+const call = (path, { method = 'GET', body, jwt, headers = {} } = {}) =>
   fetch(base + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(jwt ? { 'x-authorization': `Bearer ${jwt}` } : {}) },
+    headers: { 'content-type': 'application/json', ...(jwt ? { 'x-authorization': `Bearer ${jwt}` } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 const ctl = (path, body) => call('/__mock/' + path, { method: 'POST', body })
@@ -570,14 +570,15 @@ describe('plan 3c: the shop side', () => {
     await ctl('mailServer', { mode: 'off' })
     const body = { email: 'new@e2e.test', firstName: 'คุณใหม่', authority: 'CUSTOMER_USER', customerId: { id: cid, entityType: 'CUSTOMER' } }
     const refused = await post(owner, '/api/user?sendActivationMail=true', body)
-    assert.equal(refused.status, 400)
-    assert.match((await refused.json()).message, /mail/i)
+    assert.equal(refused.status, 500)
+    assert.equal((await refused.json()).message, "Couldn't send user activation email")
     assert.equal((await get(owner, `/api/customer/${cid}/users?pageSize=10&page=0`)).data.length, 0)
     const user = await (await post(owner, '/api/user?sendActivationMail=false', body)).json()
     assert.equal('userCredentialsEnabled' in user.additionalInfo, false)
     assert.equal('lastLoginTs' in user.additionalInfo, false)
     assert.equal((await post(owner, '/api/user?sendActivationMail=false', body)).status, 400)
-    const link = await (await call(`/api/user/${user.id.id}/activationLink`, { jwt: owner })).text()
+    assert.equal((await call(`/api/user/${user.id.id}/activationLink`, { jwt: owner, headers: { Accept: 'application/json' } })).status, 406)
+    const link = (await get(owner, `/api/user/${user.id.id}/activationLinkInfo`)).value
     const token = new URL(link).searchParams.get('activateToken')
     assert.equal((await login('new@e2e.test', 'anything-1')).status, 401)
     const activated = await call('/api/noauth/activate', { method: 'POST', body: { activateToken: token, password: 'e2e-new-pass' } })
@@ -587,7 +588,14 @@ describe('plan 3c: the shop side', () => {
     const me = await get(t, '/api/auth/user')
     assert.equal(me.customerId.id, cid)
     assert.deepEqual((await get(t, `/api/customer/${cid}/devices?pageSize=10&page=0`)).data.map((d) => d.id.id), ['pond-b'])
-    assert.equal((await call(`/api/customer/${cid}/users?pageSize=10&page=0`, { jwt: owner }).then((r) => r.json())).data[0].additionalInfo.lastLoginTs > 0, true)
+    // like CE 4.3.1: the list row has no login state, GET /api/user/{id} has it
+    const row = (await call(`/api/customer/${cid}/users?pageSize=10&page=0`, { jwt: owner }).then((r) => r.json())).data[0]
+    assert.equal('lastLoginTs' in row.additionalInfo, false)
+    assert.equal('userCredentialsEnabled' in row.additionalInfo, false)
+    const full = await get(owner, `/api/user/${user.id.id}`)
+    assert.equal(full.additionalInfo.lastLoginTs > 0, true)
+    assert.equal(full.additionalInfo.userCredentialsEnabled, true)
+    assert.equal((await call('/api/user/no-such-user', { jwt: owner })).status, 404)
     // mail on: the invite is "sent" and the link can be read from the mock
     await ctl('mailServer', { mode: 'on' })
     await post(owner, '/api/user?sendActivationMail=true', { email: 'tech@e2e.test', firstName: 'ช่าง', authority: 'TENANT_ADMIN', tenantId: { id: 'x', entityType: 'TENANT' }, additionalInfo: { fishpump_role: 'technician' } })
@@ -604,9 +612,15 @@ describe('plan 3c: the shop side', () => {
   it('shop and customer attributes are kept apart; the technician account signs in', async () => {
     const owner = await ownerToken()
     const tenant = (await get(owner, '/api/auth/user')).tenantId.id
-    await post(owner, `/api/plugins/telemetry/TENANT/${tenant}/attributes/SERVER_SCOPE`, { shop_name: 'ร้านใหม่', shop_phone: '0899999999', shop_server: 's.e2e.test' })
+    // like CE 4.3.1: the tenant admin reads the tenant attributes but a write is refused, so the profile goes on an asset
+    const refused = await post(owner, `/api/plugins/telemetry/TENANT/${tenant}/attributes/SERVER_SCOPE`, { shop_name: 'ร้านใหม่' })
+    assert.equal(refused.status, 403)
     const rows = await get(owner, `/api/plugins/telemetry/TENANT/${tenant}/values/attributes/SERVER_SCOPE?keys=shop_name,shop_phone,shop_server`)
-    assert.deepEqual(Object.fromEntries(rows.map((r) => [r.key, r.value])), { shop_name: 'ร้านใหม่', shop_phone: '0899999999', shop_server: 's.e2e.test' })
+    assert.equal(Object.fromEntries(rows.map((r) => [r.key, r.value])).shop_name, 'ร้านปลาคราฟ')
+    const profile = await (await post(owner, '/api/asset', { name: 'fishpump-shop-profile', type: 'fishpump_shop_profile' })).json()
+    assert.equal(profile.type, 'fishpump_shop_profile')
+    await post(owner, `/api/plugins/telemetry/ASSET/${profile.id.id}/attributes/SERVER_SCOPE`, { shop_name: 'ร้านใหม่', shop_phone: '0899999999', shop_server: 's.e2e.test' })
+    assert.deepEqual(await (await call('/__mock/tenant')).json(), { shop_name: 'ร้านใหม่', shop_phone: '0899999999', shop_server: 's.e2e.test' })
     const c = await customerToken()
     const mine = (await get(c, '/api/plugins/telemetry/CUSTOMER/e2e00000-0000-4000-8000-000000000002/values/attributes/SERVER_SCOPE?keys=shop_name,shop_phone'))
     assert.equal(mine.find((r) => r.key === 'shop_phone').value, '0812345678', 'the tenant write did not touch the customer')

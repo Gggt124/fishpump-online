@@ -212,7 +212,9 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     return null
   }
 
-  const userJson = (u) => ({
+  // full = GET /api/user/{id}. CE 4.3.1 (bench 2026-12-02) adds the login state only there:
+  // list rows (/api/users, /api/customer/{id}/users) and the POST reply carry none of it
+  const userJson = (u, full = false) => ({
     id: { entityType: 'USER', id: u.id },
     createdTime: 1_760_000_000_000,
     tenantId: { entityType: 'TENANT', id: TENANT_ID },
@@ -224,9 +226,8 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     name: u.email,
     additionalInfo: {
       ...(u.role ? { fishpump_role: u.role } : {}),
-      // the real list endpoints may leave the flag out: accounts made through the app (pending, then active after the link) never carry it, so the app has to fall back on lastLoginTs
-      ...(state.extraUsers.includes(u) ? {} : { userCredentialsEnabled: u.activated !== false }),
-      ...(state.lastLogin.has(u.email) ? { lastLoginTs: state.lastLogin.get(u.email) } : {}),
+      ...(full ? { userActivated: u.activated !== false, userCredentialsEnabled: u.activated !== false } : {}),
+      ...(full && state.lastLogin.has(u.email) ? { lastLoginTs: state.lastLogin.get(u.email) } : {}),
     },
   })
 
@@ -455,7 +456,11 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     if (req.method === 'GET' && path === '/__mock/customers') {
       return send(res, 200, [...state.customers.values()].map((c) => ({ ...c, attrs: state.customerAttrs.get(c.id) ?? {} })))
     }
-    if (req.method === 'GET' && path === '/__mock/tenant') return send(res, 200, state.tenantAttrs)
+    // the shop profile as the app sees it: the profile asset when there is one, else the tenant attributes
+    if (req.method === 'GET' && path === '/__mock/tenant') {
+      const profile = [...state.assets.values()].find((a) => a.name === 'fishpump-shop-profile')
+      return send(res, 200, profile ? Object.fromEntries([...profile.attrs].map(([k, e]) => [k, e.value])) : state.tenantAttrs)
+    }
     if (req.method === 'GET' && path === '/__mock/users') {
       return send(res, 200, allUsers().map((u) => ({ email: u.email, authority: u.authority, customerId: u.customerId, role: u.role, activated: u.activated !== false })))
     }
@@ -851,14 +856,15 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
 
   const customerJson = (c) => ({ id: { entityType: 'CUSTOMER', id: c.id }, createdTime: 1_760_000_000_000, title: c.title, phone: c.phone, email: c.email })
   const assetJson = (a) => ({
-    id: { entityType: 'ASSET', id: a.id }, createdTime: a.createdTime, name: a.name, label: a.label, type: SHOP.asset_profile,
+    id: { entityType: 'ASSET', id: a.id }, createdTime: a.createdTime, name: a.name, label: a.label, type: a.type ?? SHOP.asset_profile,
     customerId: { entityType: 'CUSTOMER', id: a.customerId ?? NULL_ID },
     assetProfileId: { entityType: 'ASSET_PROFILE', id: ASSET_PROFILE_ID },
   })
   const deviceInfo = (d) => ({ ...deviceJson(d), customerTitle: d.customerId ? (state.customers.get(d.customerId)?.title ?? null) : null })
   const rowsOf = (obj, keys) =>
     Object.entries(obj).filter(([k]) => !keys || keys.includes(k)).map(([key, value]) => ({ key, value, lastUpdateTs: 1_760_000_000_000 }))
-  const mailError = (res) => tbError(res, 400, 'Mail server is not configured', 31)
+  // CE 4.3.1 with no mail server (bench 2026-12-02): 500, errorCode 2, and the new user is not kept
+  const mailError = (res) => tbError(res, 500, "Couldn't send user activation email", 2)
   const inviteLink = (token) => `${BASE_URL}/login/createPassword?activateToken=${token}`
   const sorted = (list, q, pick) => [...list].sort((a, b) => (q.get('sortOrder') === 'DESC' ? -1 : 1) * (pick(a) < pick(b) ? -1 : pick(a) > pick(b) ? 1 : 0))
 
@@ -924,10 +930,15 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
         if (url.searchParams.get('sendActivationMail') === 'true') state.mails.push({ to: email, link: inviteLink(token) })
         return send(res, 200, userJson(u))
       }],
-      ['GET', /^\/api\/user\/([^/]+)\/activationLink$/, ([, id]) => {
+      // CE 4.3.1 (bench 2026-12-02): /activationLink is text/plain only (406 to a JSON-only Accept), /activationLinkInfo is
+      // JSON { value, ttlMs }; both say 400 "User is already activated!" for an active account
+      ['GET', /^\/api\/user\/([^/]+)\/activationLink(Info)?$/, ([, id, info]) => {
+        const accept = req.headers.accept ?? '*/*'
+        if (!info && !/text\/plain|text\/\*|\*\/\*/.test(accept)) return tbError(res, 406, 'No acceptable representation', 31)
         const u = allUsers().find((x) => x.id === id)
         const token = u && [...state.activations].find(([, email]) => email === u.email)?.[0]
-        return token ? send(res, 200, inviteLink(token), 'text/plain') : tbError(res, 400, 'User is already activated', 31)
+        if (!token) return tbError(res, 400, 'User is already activated!', 31)
+        return info ? send(res, 200, { value: inviteLink(token), ttlMs: 86_400_000 }) : send(res, 200, inviteLink(token), 'text/plain')
       }],
       ['POST', /^\/api\/user\/sendActivationMail$/, () => {
         const email = q.get('email') ?? ''
@@ -936,6 +947,10 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
         if (!state.mailServer) return mailError(res)
         state.mails.push({ to: email, link: inviteLink(token) })
         return send(res, 200)
+      }],
+      ['GET', /^\/api\/user\/([^/]+)$/, ([, id]) => {
+        const u = allUsers().find((x) => x.id === id)
+        return u ? send(res, 200, userJson(u, true)) : tbError(res, 404, "User with requested id wasn't found!", 31)
       }],
       ['DELETE', /^\/api\/user\/([^/]+)$/, ([, id]) => {
         const i = state.extraUsers.findIndex((u) => u.id === id)
@@ -960,11 +975,11 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
         profileData: { provisionConfiguration: { type: 'ALLOW_CREATE_NEW_DEVICES', provisionDeviceSecret: PROVISION.secret } },
       }], q))],
       ['GET', T('TENANT', VALUES), () => send(res, 200, rowsOf(state.tenantAttrs, q.get('keys')?.split(',')))],
+      // CE 4.3.1 (bench 2026-12-02): a tenant admin reads the tenant's attributes but may not write them
       ['POST', T('TENANT', WRITE), async () => {
         const b = await readJson(req)
-        if (!b || typeof b !== 'object') return tbError(res, 400, 'Invalid request body', 31)
-        Object.assign(state.tenantAttrs, b)
-        return send(res, 200)
+        if (!b || typeof b !== 'object' || !Object.keys(b).length) return tbError(res, 400, 'No attributes data found in request body!', 31)
+        return tbError(res, 403, "You don't have permission to perform this operation!", 20)
       }],
       ['POST', T('CUSTOMER', WRITE), async ([, id]) => {
         const b = await readJson(req)
@@ -1010,7 +1025,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
         const b = await readJson(req)
         if (!b || typeof b.name !== 'string' || !b.name) return tbError(res, 400, 'Asset name should be specified!', 31)
         if ([...state.assets.values()].some((x) => x.name === b.name)) return tbError(res, 400, 'Asset with such name already exists!', 31)
-        const a = { id: newId('c2'), name: b.name, label: b.label ?? null, customerId: null, createdTime: now(), attrs: new Map() }
+        const a = { id: newId('c2'), name: b.name, type: typeof b.type === 'string' && b.type ? b.type : b.assetProfileId ? SHOP.asset_profile : 'default', label: b.label ?? null, customerId: null, createdTime: now(), attrs: new Map() }
         state.assets.set(a.id, a)
         return send(res, 200, assetJson(a))
       }],

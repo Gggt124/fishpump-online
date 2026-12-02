@@ -43,6 +43,16 @@ const valuesPath = (type: 'ASSET' | 'DEVICE', id: string) => `/api/plugins/telem
 const ok2xx = (status: number) => status >= 200 && status < 300
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
+/** A v4 UUID. crypto.randomUUID exists only in a secure context (https or localhost); plain http on the LAN has only getRandomValues. */
+function newRequestId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+
 /** an attribute value may arrive as an object or as JSON text */
 function asObject(value: unknown): Record<string, unknown> | null {
   let v = value
@@ -106,7 +116,7 @@ export function createShopPath(http: Http): ShopPath {
     }
     if (!assetId) return { ok: false, error: 'no_shop_asset', reply: null }
 
-    const requestId = crypto.randomUUID()
+    const requestId = newRequestId()
     // written once; a repeat could change the pump twice
     const sent = await http.post(
       attrsPath('ASSET', assetId),

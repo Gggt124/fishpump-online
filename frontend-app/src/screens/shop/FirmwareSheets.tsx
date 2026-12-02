@@ -1,14 +1,18 @@
 // Board จ5: the two questions of the update screen, asked in a sheet. Nothing is sent before the answer, and nothing is sent twice by itself.
 import { useRef, useState } from 'react'
+import { compareVersion } from '@/domain/ota'
 import { failText } from '@/shop/failText'
 import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Sheet } from '@/ui/Sheet'
+import { Note } from './parts'
 
 export interface Target {
   id: string
   name: string
+  /** the version the board runs now, when known */
+  running?: string | null
 }
 
 type Result = 'wait' | 'sending' | 'sent' | 'failed'
@@ -35,6 +39,7 @@ export function SendSheet({ version, packageId, boards, onClose, onChanged, onSe
   const asked = Object.keys(results).length > 0
   const failed = boards.filter((b) => results[b.id] === 'failed')
   const sentIds = boards.filter((b) => results[b.id] === 'sent').map((b) => b.id)
+  const back = boards.filter((b) => b.running && compareVersion(b.running, version) > 0)
 
   const send = async (list: Target[]) => {
     if (lock.current) return
@@ -81,6 +86,9 @@ export function SendSheet({ version, packageId, boards, onClose, onChanged, onSe
           </li>
         ))}
       </ul>
+      {back.map((b) => (
+        <Note key={b.id} level="warn" text={`${b.name}ใช้รุ่น ${b.running} อยู่ ใหม่กว่า ${version} ส่งแล้วบอร์ดจะถอยรุ่น`} />
+      ))}
       {!asked && (
         <>
           <Button variant="primary" onClick={() => void send(boards)}>ส่งรุ่น {version}</Button>

@@ -5,6 +5,17 @@ import { SHOP_METHOD } from './permissions'
 
 const row = (over: Partial<AuditRow>): AuditRow => ({ ts: 1000, user: 'tech@shop.co', action: 'RPC_CALL', data: { method: 'pump.start' }, ok: true, ...over })
 
+// bench 2026-12-02: ThingsBoard audits every two-way RPC, so the app's own reads
+// (protection.measure.get on opening จ2, alarms.status) filled the history as "สั่ง …"
+test('auditLine drops RPCs that only read the board', () => {
+  for (const m of ['protection.get', 'protection.measure.get', 'alarms.status', 'alarms.summary', 'alarms.values', 'alarms.signals',
+    'cooling.status', 'pump.status', 'status.get', 'sensors.get', 'wifi.scan', 'wifi.profiles.get', 'uplink.preview']) {
+    expect(auditLine(row({ data: { method: m } }), 'a1')).toBeNull()
+  }
+  expect(auditLine(row({ data: { method: 'pump.stop' } }), 'a1')?.text).toBe('สั่ง หยุดปั๊มน้ำ')
+  expect(auditLine(row({ data: { method: 'water.offset' } }), 'a1')?.text).toBe('สั่ง water.offset')
+})
+
 test('auditLine names who did what and drops actions nobody needs', () => {
   expect(auditLine(row({}), 'a1')).toEqual({ ts: 1000, text: 'สั่ง เปิดปั๊มน้ำ', by: 'tech@shop.co', result: { text: 'ส่งคำสั่งแล้ว', level: 'off' } })
   expect(auditLine(row({ ok: false }), 'a1')?.result).toEqual({ text: 'ไม่สำเร็จ', level: 'bad' })

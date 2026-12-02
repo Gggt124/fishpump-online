@@ -103,6 +103,9 @@ export function FirmwareScreen() {
   const atChoice = (it: Item) => !!choice && it.running !== null && compareVersion(it.running, choice.version) === 0
   const canPick = (it: Item) => !!choice && !atChoice(it) && it.row !== 'loading'
   const eligible = items.filter(canPick)
+  // the firmware takes an older image too: a board already newer is picked only by hand, never by select all
+  const newer = (it: Item) => !!choice && it.running !== null && compareVersion(it.running, choice.version) > 0
+  const bulk = eligible.filter((it) => !newer(it))
   const sel = items.filter((it) => picked.has(it.pond.id) && canPick(it))
   const latest = newest ? items.filter((it) => it.running !== null && compareVersion(it.running, newest.version) === 0).length : 0
   const older = newest ? items.filter((it) => it.running !== null && compareVersion(it.running, newest.version) < 0).length : 0
@@ -113,13 +116,13 @@ export function FirmwareScreen() {
       if (!n.delete(id)) n.add(id)
       return n
     })
-  const allPicked = eligible.length > 0 && eligible.every((it) => picked.has(it.pond.id))
-  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(eligible.map((it) => it.pond.id)))
+  const allPicked = bulk.length > 0 && bulk.every((it) => picked.has(it.pond.id))
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(bulk.map((it) => it.pond.id)))
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['shop-devices'] })
     void qc.invalidateQueries({ queryKey: ['device-fw'] })
   }
-  const asTarget = (it: Item): Target => ({ id: it.pond.id, name: it.pond.name })
+  const asTarget = (it: Item): Target => ({ id: it.pond.id, name: it.pond.name, running: it.running })
 
   const check = (it: Item) => (
     <label className="chk sq">
@@ -144,7 +147,7 @@ export function FirmwareScreen() {
         <Note text="ยังไม่มีรุ่นให้ส่ง อัปโหลดด้วย tb_ota.py ก่อน" />
       )}
       <label className="chk">
-        <input type="checkbox" checked={allPicked} disabled={eligible.length === 0} onChange={toggleAll} />
+        <input type="checkbox" checked={allPicked} disabled={bulk.length === 0} onChange={toggleAll} />
         <span>เลือกทุกบอร์ดที่ยังไม่ใช่รุ่นนี้</span>
       </label>
       <Button variant="primary" small disabled={sel.length === 0} onClick={() => setSending(sel.map(asTarget))}>อัปเดตบอร์ดที่เลือก</Button>

@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
+import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
 import { usePond } from '@/pond/usePond'
 import { usePonds, type PondItem } from '@/pond/usePonds'
 import { useSession } from '@/session'
@@ -44,7 +45,10 @@ function PondPage({ deviceId, name, ponds }: { deviceId: string; name: string; p
   const actions = usePumpActions(deviceId, live)
   const badge = live.alarms.filter((a) => !a.acknowledged).length
   const v = live.view
-  const since = v.dryRunLocked ? (live.snapshot.telemetry.dry_run_state?.ts ?? null) : (v.dangerAlarm?.startTs ?? null)
+  // a lock is dated by its dry-run alarm: dry_run_state comes again every 30 s, so its time is only the last report
+  const since = v.dryRunLocked
+    ? (live.alarms.find((a) => a.type === DRY_RUN_ALARM_TYPE && a.status !== 'CLEARED')?.startTs ?? null)
+    : (v.dangerAlarm?.startTs ?? null)
 
   return (
     <>

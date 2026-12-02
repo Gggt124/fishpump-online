@@ -133,6 +133,27 @@ test('updating asks first, then sends each board once', async () => {
   expect(sent).toEqual([['d1', 'p4'], ['d3', 'p4']])
 })
 
+// bench 2026-12-02: ThingsBoard held only 0.4.0 while the board ran 0.5.0; "select all" picked it and the
+// firmware does not refuse an older image, so one click would have rolled the board back
+test('select all leaves out boards already newer, and a newer board picked by hand is warned about', async () => {
+  const tb = setup()
+  tb.snapshots.d2 = makeSnapshot({ telemetry: GOOD, client: link('0.5.0'), server: { active: true } }, NOW - 5000)
+  tb.deviceFw = { ...tb.deviceFw, d2: fwOf('0.5.0') }
+  await open(tb)
+  await userEvent.click(screen.getAllByRole('checkbox')[0])
+  expect(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox')).toBeChecked()
+  expect(within(rowOf('บ่อล็อบบี้')).getByRole('checkbox')).not.toBeChecked()
+  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
+  let sheet = await screen.findByRole('dialog')
+  expect(sheet).not.toHaveTextContent('ถอยรุ่น')
+  await userEvent.click(within(sheet).getByRole('button', { name: 'ไม่ส่ง' }))
+
+  await userEvent.click(within(rowOf('บ่อล็อบบี้')).getByRole('checkbox'))
+  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
+  sheet = await screen.findByRole('dialog')
+  expect(within(sheet).getByText(phrase('บ่อล็อบบี้ใช้รุ่น 0.5.0 อยู่ ใหม่กว่า 0.4.0 ส่งแล้วบอร์ดจะถอยรุ่น'))).toBeInTheDocument()
+})
+
 test('a board that could not be sent says so and can be tried again by hand', async () => {
   const tb = setup()
   let fail = true

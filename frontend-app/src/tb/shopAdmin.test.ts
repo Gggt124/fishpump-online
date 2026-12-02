@@ -83,6 +83,37 @@ test('activated: the flag when ThingsBoard sends it, else whether the account ev
   ])
 })
 
+// ThingsBoard CE 4.3.1 (seen on the bench 2026-12-02): list rows carry no lastLoginTs or
+// userCredentialsEnabled; only GET /api/user/{id} adds them to additionalInfo
+test('user lists read the login state from each user, since CE list rows leave it out', async () => {
+  const { ff, tb } = setup({
+    'GET /api/users': {
+      body: page([
+        { id: { id: 'u1' }, email: 'o@b.co', authority: 'TENANT_ADMIN', additionalInfo: null },
+        { id: { id: 'u2' }, email: 't@b.co', authority: 'TENANT_ADMIN', additionalInfo: { fishpump_role: 'technician' } },
+      ]),
+    },
+    'GET /api/user/u1': { body: { id: { id: 'u1' }, email: 'o@b.co', authority: 'TENANT_ADMIN', additionalInfo: { lastLoginTs: 99, userActivated: true, userCredentialsEnabled: true } } },
+    'GET /api/user/u2': { body: { id: { id: 'u2' }, email: 't@b.co', authority: 'TENANT_ADMIN', additionalInfo: { fishpump_role: 'technician', userActivated: false, userCredentialsEnabled: false } } },
+    'GET /api/customer/c1/users': { body: page([{ id: { id: 'u9' }, email: 'x@b.co', authority: 'CUSTOMER_USER', additionalInfo: { description: '' } }]) },
+    'GET /api/user/u9': { body: { id: { id: 'u9' }, email: 'x@b.co', authority: 'CUSTOMER_USER', additionalInfo: { lastLoginTs: 7, userCredentialsEnabled: true } } },
+  })
+  expect((await tb.tenantAdmins()).map((u) => [u.id, u.role, u.lastLoginTs, u.activated])).toEqual([
+    ['u1', 'owner', 99, true],
+    ['u2', 'technician', null, false],
+  ])
+  expect(await tb.customerUsers('c1')).toEqual([expect.objectContaining({ id: 'u9', lastLoginTs: 7, activated: true })])
+  expect(sent(ff, 'GET', '/api/user/u1')).toHaveLength(1)
+})
+
+test('user lists keep the list row when one user cannot be read', async () => {
+  const { tb } = setup({
+    'GET /api/users': { body: page([{ id: { id: 'u1' }, email: 'o@b.co', authority: 'TENANT_ADMIN', additionalInfo: { lastLoginTs: 5 } }]) },
+    'GET /api/user/u1': { status: 500, body: { message: 'boom' } },
+  })
+  expect((await tb.tenantAdmins()).map((u) => [u.id, u.lastLoginTs, u.activated])).toEqual([['u1', 5, true]])
+})
+
 test('customerUsers reads the users of one customer', async () => {
   const { tb } = setup({
     'GET /api/customer/c1/users': { body: page([{ id: { id: 'u9' }, email: 'x@b.co', authority: 'CUSTOMER_USER', additionalInfo: { fishpump_role: 'owner' } }]) },
@@ -149,9 +180,39 @@ test('inviteUser retries without mail on an SMTP failure', async () => {
   expect(sent(ff, 'POST', '/api/user')[1].url).toContain('sendActivationMail=false')
 })
 
+// bench 2026-12-02, CE 4.3.1 with no mail server: 500 "Couldn't send user activation email" and the user is
+// not kept, so the retry without mail makes it. The duplicate wording ("User with email ... already present") still throws.
+test('inviteUser retries without mail on the CE 4.3.1 activation email failure, not on a duplicate email', async () => {
+  const { ff, tb } = setup({
+    'GET /api/auth/user': { body: { id: { id: 'me' }, tenantId: { id: 't1' }, authority: 'TENANT_ADMIN' } },
+    'POST /api/user': [
+      { status: 500, body: { status: 500, message: "Couldn't send user activation email", errorCode: 2 } },
+      { body: { id: { id: 'u9' }, email: 'k@b.co', authority: 'TENANT_ADMIN' } },
+    ],
+  })
+  expect((await tb.inviteUser({ email: 'k@b.co', firstName: null, technician: true })).mailSent).toBe(false)
+  expect(sent(ff, 'POST', '/api/user')[1].url).toContain('sendActivationMail=false')
+
+  const dup = setup({ 'POST /api/user': { status: 400, body: { message: 'User with email \'k@b.co\'  already present in database!' } } })
+  await expect(dup.tb.inviteUser({ email: 'k@b.co', firstName: null, customerId: 'c1' })).rejects.toBeInstanceOf(HttpError)
+  expect(sent(dup.ff, 'POST', '/api/user')).toHaveLength(1)
+})
+
+// bench 2026-12-02: CE 4.3.1 answers /activationLink only as text/plain, so the app's JSON Accept got 406;
+// /activationLinkInfo gives the same link as JSON { value, ttlMs }
+test('activationLink reads activationLinkInfo, never the text-only activationLink', async () => {
+  const { ff, tb } = setup({
+    'GET /api/user/u1/activationLinkInfo': { body: { value: 'https://pond.example/api/noauth/activate?activateToken=x', ttlMs: 86_000_000 } },
+    'GET /api/user/u2/activationLinkInfo': { body: { ttlMs: 1 } },
+  })
+  expect(await tb.activationLink('u1')).toBe('https://pond.example/api/noauth/activate?activateToken=x')
+  expect(ff.calls.some((c) => c.path === '/api/user/u1/activationLink')).toBe(false)
+  await expect(tb.activationLink('u2')).rejects.toBeInstanceOf(HttpError)
+})
+
 test('activationLink, resendInvite, deleteUser', async () => {
   const { ff, tb } = setup({
-    'GET /api/user/u1/activationLink': { body: 'https://pond.example/api/noauth/activate?activateToken=x' },
+    'GET /api/user/u1/activationLinkInfo': { body: { value: 'https://pond.example/api/noauth/activate?activateToken=x', ttlMs: 5 } },
     'POST /api/user/sendActivationMail': { status: 200 },
     'DELETE /api/user/u1': { status: 200 },
   })
@@ -221,19 +282,52 @@ test('deviceFirmware with nothing reported says null', async () => {
   expect(await tb.deviceFirmware('d1')).toEqual({ running: null, state: null, error: null, stateTs: null, keyFp: null, devKey: false })
 })
 
-test('shopProfile reads and saveShopProfile writes the tenant attributes', async () => {
+// bench 2026-12-02: CE 4.3.1 lets a tenant admin read the tenant's attributes but not write them (403),
+// so the shop profile lives on a tenant asset; tenant attributes are only read, for a profile a sysadmin set
+const PROFILE_VALUES = '/api/plugins/telemetry/ASSET/p1/values/attributes/SERVER_SCOPE'
+const PROFILE_WRITE = '/api/plugins/telemetry/ASSET/p1/attributes/SERVER_SCOPE'
+const TENANT_VALUES = '/api/plugins/telemetry/TENANT/t1/values/attributes/SERVER_SCOPE'
+
+test('shopProfile reads the profile asset', async () => {
   const { ff, tb } = setup({
+    'GET /api/tenant/assets': { body: { id: { id: 'p1', entityType: 'ASSET' }, name: 'fishpump-shop-profile' } },
+    [`GET ${PROFILE_VALUES}`]: { body: [{ key: 'shop_name', value: 'ร้านปลา' }, { key: 'shop_phone', value: ' ' }, { key: 'shop_server', value: 'tb.example' }] },
+  })
+  expect(await tb.shopProfile()).toEqual({ name: 'ร้านปลา', phone: null, server: 'tb.example' })
+  expect(ff.calls[0].url).toContain('assetName=fishpump-shop-profile')
+  expect(sent(ff, 'GET', TENANT_VALUES)).toHaveLength(0)
+})
+
+test('shopProfile without the asset reads the tenant attributes', async () => {
+  const { tb } = setup({
+    'GET /api/tenant/assets': { status: 404, body: { message: "Asset with requested name wasn't found!" } },
     'GET /api/auth/user': { body: { tenantId: { id: 't1' } } },
-    'GET /api/plugins/telemetry/TENANT/t1/values/attributes/SERVER_SCOPE': {
-      body: [{ key: 'shop_name', value: 'ร้านปลา' }, { key: 'shop_phone', value: ' ' }],
-    },
-    'POST /api/plugins/telemetry/TENANT/t1/attributes/SERVER_SCOPE': { body: {} },
+    [`GET ${TENANT_VALUES}`]: { body: [{ key: 'shop_name', value: 'ร้านปลา' }] },
   })
   expect(await tb.shopProfile()).toEqual({ name: 'ร้านปลา', phone: null, server: null })
-  await tb.saveShopProfile({ name: 'ร้านปลา', phone: null, server: 'tb.example' })
-  expect(sent(ff, 'POST', '/api/plugins/telemetry/TENANT/t1/attributes/SERVER_SCOPE')[0].body).toEqual({
-    shop_name: 'ร้านปลา', shop_phone: '', shop_server: 'tb.example',
+})
+
+test('saveShopProfile makes the profile asset once and writes on it, never on the tenant', async () => {
+  const { ff, tb } = setup({
+    'GET /api/tenant/assets': [{ status: 404, body: {} }, { body: { id: { id: 'p1', entityType: 'ASSET' } } }],
+    'POST /api/asset': { body: { id: { id: 'p1', entityType: 'ASSET' }, name: 'fishpump-shop-profile' } },
+    [`POST ${PROFILE_WRITE}`]: { body: null },
   })
+  await tb.saveShopProfile({ name: 'ร้านปลา', phone: null, server: 'tb.example' })
+  expect(sent(ff, 'POST', '/api/asset')[0].body).toEqual({ name: 'fishpump-shop-profile', type: 'fishpump_shop_profile' })
+  expect(sent(ff, 'POST', PROFILE_WRITE)[0].body).toEqual({ shop_name: 'ร้านปลา', shop_phone: '', shop_server: 'tb.example' })
+  await tb.saveShopProfile({ name: 'ร้านปลา 2', phone: '081', server: null })
+  expect(sent(ff, 'POST', '/api/asset')).toHaveLength(1)
+  expect(sent(ff, 'POST', PROFILE_WRITE)[1].body).toEqual({ shop_name: 'ร้านปลา 2', shop_phone: '081', shop_server: '' })
+  expect(ff.calls.some((c) => c.path.includes('/TENANT/'))).toBe(false)
+})
+
+test('saveShopProfile fails when the profile asset cannot be made', async () => {
+  const { tb } = setup({
+    'GET /api/tenant/assets': { status: 404, body: {} },
+    'POST /api/asset': { status: 403, body: { message: 'no' } },
+  })
+  await expect(tb.saveShopProfile({ name: 'ร้านปลา', phone: null, server: null })).rejects.toBeInstanceOf(HttpError)
 })
 
 test('writeCustomerShop clears a missing phone with empty text', async () => {

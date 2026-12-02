@@ -5,10 +5,10 @@ const NOW = new Date(2026, 10, 25, 15, 0, 0).getTime()
 const T = (v: Record<string, unknown>, ts = NOW) => makeSnapshot({ telemetry: v }, ts).telemetry
 
 describe('pump tile', () => {
-  test('locked', () => {
+  test('locked says what to do, not the time of the last report (the board resends the state every 30 s)', () => {
     const at = new Date(2026, 10, 25, 14, 2).getTime()
     expect(pumpTile(T({ dry_run_state: 'locked', relay1_on: false }, at), NOW)).toEqual({
-      level: 'bad', state: 'ล็อกอยู่', sub: 'ตั้งแต่ 14:02 น.', action: 'open',
+      level: 'bad', state: 'ล็อกอยู่', sub: 'ต้องปลดล็อกก่อนเปิด', action: 'open',
     })
   })
 

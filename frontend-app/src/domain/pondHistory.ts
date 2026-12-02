@@ -26,6 +26,9 @@ export const METHOD_WORD: Record<string, string> = {
 
 const word = (method: string) => METHOD_WORD[method] ?? method
 
+// ThingsBoard audits every two-way RPC, reads included; reads change nothing on the board (device-api.md)
+const READ_ONLY = /\.(get|status|summary|values|signals|scan|preview)$/
+
 const RESULT = {
   ok: { text: 'สำเร็จ', level: 'ok' },
   bad: { text: 'ไม่สำเร็จ', level: 'bad' },
@@ -43,7 +46,7 @@ export function auditLine(a: AuditRow, assetId: string): HistoryLine | null {
   switch (a.action) {
     case 'RPC_CALL': {
       const m = data?.method
-      return typeof m === 'string' && m ? make(`สั่ง ${word(m)}`, false) : null
+      return typeof m === 'string' && m && !READ_ONLY.test(m) ? make(`สั่ง ${word(m)}`, false) : null
     }
     case 'ATTRIBUTES_UPDATED': {
       const entity = asObject(data?.entityId)?.id

@@ -90,6 +90,10 @@ interface RawUser {
   additionalInfo?: Info
 }
 
+/** the tenant asset that holds the shop profile (not a shop-<board> asset: no rule chain listens to it) */
+const PROFILE_ASSET = { name: 'fishpump-shop-profile', type: 'fishpump_shop_profile' } as const
+const PROFILE_KEYS = ['shop_name', 'shop_phone', 'shop_server']
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 
 function toCustomer(c: RawCustomer): Customer {
@@ -140,7 +144,19 @@ export function createShopAdmin(http: Http) {
     return id
   }
 
-  const attrs = async (type: 'TENANT' | 'CUSTOMER', id: string, keys: string[]) => {
+  let profileAsset: string | null = null
+  const profileAssetId = async (): Promise<string | null> => {
+    if (profileAsset) return profileAsset
+    try {
+      const a = await http.get<{ id?: Id }>('/api/tenant/assets', { assetName: PROFILE_ASSET.name })
+      profileAsset = a?.id?.id ?? null
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 404)) throw e
+    }
+    return profileAsset
+  }
+
+  const attrs = async (type: 'TENANT' | 'CUSTOMER' | 'ASSET', id: string, keys: string[]) => {
     const rows = await http.get<Array<{ key: string; value: unknown }>>(
       `/api/plugins/telemetry/${type}/${id}/values/attributes/SERVER_SCOPE`,
       { keys: keys.join(',') },
@@ -148,9 +164,23 @@ export function createShopAdmin(http: Http) {
     return (key: string) => str(rows?.find((r) => r.key === key)?.value)
   }
 
-  const writeAttrs = async (type: 'TENANT' | 'CUSTOMER', id: string, values: Record<string, string>) => {
+  const writeAttrs = async (type: 'CUSTOMER' | 'ASSET', id: string, values: Record<string, string>) => {
     must(await http.post(`/api/plugins/telemetry/${type}/${id}/attributes/SERVER_SCOPE`, values))
   }
+
+  // CE 4.3.1 list rows leave out lastLoginTs and userCredentialsEnabled; GET /api/user/{id} adds them.
+  // A user that cannot be read keeps its list row.
+  const withLoginState = (rows: RawUser[]): Promise<RawUser[]> =>
+    Promise.all(rows.map(async (row) => {
+      const id = row.id?.id
+      if (!id) return row
+      try {
+        const full = await http.get<RawUser>(`/api/user/${id}`)
+        return full?.additionalInfo ? { ...row, additionalInfo: { ...row.additionalInfo, ...full.additionalInfo } } : row
+      } catch {
+        return row
+      }
+    }))
 
   const device = async (deviceId: string, change: Record<string, unknown>) => {
     const d = await http.get<Record<string, unknown>>(`/api/device/${deviceId}`)
@@ -189,12 +219,12 @@ export function createShopAdmin(http: Http) {
 
     async customerUsers(customerId: string): Promise<AppUser[]> {
       const res = await http.get<Page<RawUser>>(`/api/customer/${customerId}/users`, { pageSize: 100, page: 0 })
-      return (res.data ?? []).map(toAppUser).map((u) => ({ ...u, role: null }))
+      return (await withLoginState(res.data ?? [])).map(toAppUser).map((u) => ({ ...u, role: null }))
     },
 
     async tenantAdmins(): Promise<AppUser[]> {
       const res = await http.get<Page<RawUser>>('/api/users', { pageSize: 100, page: 0 })
-      return (res.data ?? []).filter((u) => u.authority === 'TENANT_ADMIN').map(toAppUser)
+      return (await withLoginState((res.data ?? []).filter((u) => u.authority === 'TENANT_ADMIN'))).map(toAppUser)
     },
 
     async inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean }): Promise<{ user: AppUser; mailSent: boolean }> {
@@ -210,23 +240,21 @@ export function createShopAdmin(http: Http) {
       let mailSent = true
       let res = await http.post<RawUser>('/api/user?sendActivationMail=true', body)
       const message = String((res.body as { message?: unknown } | null)?.message ?? '')
-      if (res.status >= 400 && /(?<!e)mail|smtp/i.test(message)) {
+      // a mail that could not go: "Mail server ...", SMTP errors, CE 4.3.1's 500 "Couldn't send user activation email"
+      // (the user is not kept then). "User with email ... already present" is not one of them.
+      if (res.status >= 400 && /smtp|(?<!e)mail|\bsend\b.*\bemail/i.test(message)) {
         mailSent = false
         res = await http.post<RawUser>('/api/user?sendActivationMail=false', body)
       }
       return { user: toAppUser(must(res) ?? {}), mailSent }
     },
 
+    // CE 4.3.1 answers /activationLink only as text/plain (406 to a JSON Accept); the Info one is JSON
     async activationLink(userId: string): Promise<string> {
-      try {
-        const link = await http.get<unknown>(`/api/user/${userId}/activationLink`)
-        if (typeof link === 'string') return link
-        throw new HttpError(200, link)
-      } catch (e) {
-        // ThingsBoard answers this one with plain text, which http.get reports as an error
-        if (e instanceof HttpError && e.status === 200 && typeof e.body === 'string' && e.body) return e.body
-        throw e
-      }
+      const info = await http.get<{ value?: unknown }>(`/api/user/${userId}/activationLinkInfo`)
+      const link = str(info?.value)
+      if (!link) throw new HttpError(200, info)
+      return link
     },
 
     async resendInvite(email: string): Promise<void> {
@@ -275,13 +303,25 @@ export function createShopAdmin(http: Http) {
       }
     },
 
+    // CE 4.3.1 lets a tenant admin read the tenant's attributes but not write them (403), so the profile lives
+    // on a tenant asset; the tenant attributes are still read when there is no asset yet (a sysadmin may set them)
     async shopProfile(): Promise<ShopProfile> {
-      const get = await attrs('TENANT', await tenantId(), ['shop_name', 'shop_phone', 'shop_server'])
+      const asset = await profileAssetId()
+      const get = asset
+        ? await attrs('ASSET', asset, PROFILE_KEYS)
+        : await attrs('TENANT', await tenantId(), PROFILE_KEYS)
       return { name: get('shop_name'), phone: get('shop_phone'), server: get('shop_server') }
     },
 
     async saveShopProfile(p: ShopProfile): Promise<void> {
-      await writeAttrs('TENANT', await tenantId(), { shop_name: p.name ?? '', shop_phone: p.phone ?? '', shop_server: p.server ?? '' })
+      let asset = await profileAssetId()
+      if (!asset) {
+        const made = must(await http.post<{ id?: Id }>('/api/asset', { name: PROFILE_ASSET.name, type: PROFILE_ASSET.type }))
+        asset = made?.id?.id ?? null
+        if (!asset) throw new HttpError(0, 'no profile asset id')
+        profileAsset = asset
+      }
+      await writeAttrs('ASSET', asset, { shop_name: p.name ?? '', shop_phone: p.phone ?? '', shop_server: p.server ?? '' })
     },
 
     /** null is sent as empty text: that clears the old value, and shopContact reads empty text as "none" */

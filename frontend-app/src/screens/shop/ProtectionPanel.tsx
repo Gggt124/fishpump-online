@@ -2,6 +2,7 @@
 // Everything is sent through the shop path (useShopSave); a board without limits or values is read only.
 import { useEffect, useId, useState } from 'react'
 import { SHOP_METHOD } from '@/domain/permissions'
+import { dryRunState } from '@/domain/values'
 import { primeHitCeiling, protectionFrom, protectionRequest, stepIn, type ProtectionForm } from '@/domain/shopForms'
 import type { PondLive } from '@/pond/usePond'
 import { useShopSave } from '@/shop/useShopSave'
@@ -16,6 +17,11 @@ import { useDraft } from './useDraft'
 
 const OFFLINE_TEXT = 'ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้'
 const MEASURE_EVERY_MS = 2000
+// the board refuses a measure while the dry-run guard holds the pump (dry_run_guard_measure_start)
+const HELD_TEXT = {
+  locked: 'ปั๊มถูกล็อกจากการกันเดินแห้ง ปลดล็อกปั๊มก่อนจึงวัดได้',
+  wait: 'ปั๊มกำลังรอลองใหม่หลังเดินแห้ง รอให้ครบเวลาก่อนจึงวัดได้',
+} as const
 
 type Measure = { state: string; elapsedSec: number; suggested: number | null }
 
@@ -42,6 +48,8 @@ export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string;
   const [measure, setMeasure] = useState<Measure | null>(null)
   const [measureError, setMeasureError] = useState(false)
   const titleId = useId()
+  const dry = dryRunState(live.snapshot.telemetry.dry_run_state)
+  const held = dry === 'locked' || dry === 'wait' ? HELD_TEXT[dry] : null
 
   // one read of the last measurement, then every 2 s while it runs
   const running = measure?.state === 'running'
@@ -142,6 +150,7 @@ export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string;
         {measure?.state === 'no_flow' && <Note level="warn" text="ไม่เห็นน้ำไหลเลยระหว่างวัด ตรวจท่อและปั๊ม" />}
         {measure?.state === 'stopped' && <Note text="หยุดวัดแล้ว" />}
         {measureError && <Note level="warn" text="อ่านผลการวัดไม่ได้" />}
+        {held && !running && <Note level="warn" text={held} />}
         {measureSave.error && <Note level="bad" alert text={measureSave.error} />}
         {offline && <Note level="warn" text={OFFLINE_TEXT} />}
         {save.error && <Note level="bad" alert text={save.error} />}
@@ -149,7 +158,7 @@ export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string;
           {running ? (
             <Button variant="ghost" small busy={measureSave.busy} busyText="กำลังส่งถึงบอร์ด…" onClick={() => void startOrStop('stop')}>หยุดวัด</Button>
           ) : (
-            <Button variant="ghost" small disabled={offline || readOnly} busy={measureSave.busy} busyText="กำลังส่งถึงบอร์ด…" onClick={() => void startOrStop('start')}>วัดเวลาน้ำขึ้นใหม่</Button>
+            <Button variant="ghost" small disabled={offline || readOnly || !!held} busy={measureSave.busy} busyText="กำลังส่งถึงบอร์ด…" onClick={() => void startOrStop('start')}>วัดเวลาน้ำขึ้นใหม่</Button>
           )}
           {!ceiling && measure?.state === 'done' && measure.suggested !== null && limits && (
             <Button variant="ghost" small disabled={readOnly} onClick={() => edit({ primeSec: stepIn(measure.suggested!, 1, limits.primeSec, 0) })}>ใช้ค่าแนะนำ</Button>

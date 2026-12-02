@@ -47,6 +47,25 @@ test('applyViaShop writes one apply_request on the shop asset and returns the ma
   expect(poll.url).toContain(`keys=${SHOP.result_key}`)
 })
 
+// bench 2026-12-02: on plain http over the LAN (not localhost) the page is not a secure
+// context and crypto.randomUUID is undefined; the save threw before anything was written
+test('the request id does not need crypto.randomUUID (plain http on the LAN)', async () => {
+  vi.restoreAllMocks()
+  const saved = Object.getOwnPropertyDescriptor(crypto, 'randomUUID')
+  Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
+  try {
+    const { shop, posts } = setup({ [`GET ${ASSET_VALUES}`]: { body: [] } })
+    const r = await shop.applyViaShop('d1', 'protection.set', { pump: PUMP }, { pollMs: 1, waitMs: 5 })
+    expect(posts(ASSET_ATTRS)).toHaveLength(1)
+    const sentId = (posts(ASSET_ATTRS)[0].body as Record<string, { request_id: string }>)[SHOP.request_key].request_id
+    expect(sentId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(r).toEqual({ ok: false, error: 'unknown_result', reply: null })
+  } finally {
+    if (saved) Object.defineProperty(crypto, 'randomUUID', saved)
+    else delete (crypto as { randomUUID?: unknown }).randomUUID
+  }
+})
+
 test('the asset is looked up by the board name and remembered for the next call', async () => {
   const done = { request_id: RID, ok: true, reply: { ok: true } }
   const { ff, shop } = setup({ [`GET ${ASSET_VALUES}`]: { body: row(done) } })

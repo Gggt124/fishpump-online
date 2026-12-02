@@ -1,4 +1,4 @@
-import { act, screen, within, waitFor } from '@testing-library/react'
+import { act, cleanup, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import type { TbAlarm } from '@/tb/client'
@@ -114,6 +114,23 @@ test('shop pond shows the danger hero with unlock leading to the working screen'
   expect(hero).toHaveClass('hero', 'bad')
   expect(hero).toHaveTextContent('ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก')
   expect(within(hero).getByRole('link', { name: 'ปลดล็อกและเปิดปั๊ม' })).toHaveAttribute('href', '/pond/d1/working/unlock')
+})
+
+// bench 2026-12-02: the board refuses a measure while dry-run is locked or waiting
+// (measure_unavailable "Stop the water pump first"), and the app said the pump was running
+test('a locked or waiting pump cannot be measured and the panel says why', async () => {
+  for (const [state, text] of [
+    ['locked', 'ปั๊มถูกล็อกจากการกันเดินแห้ง ปลดล็อกปั๊มก่อนจึงวัดได้'],
+    ['wait', 'ปั๊มกำลังรอลองใหม่หลังเดินแห้ง รอให้ครบเวลาก่อนจึงวัดได้'],
+  ]) {
+    const tb = setup({ telemetry: { dry_run_state: state, dry_run_trips: 3 } })
+    await open(tb)
+    const p = panel('กันปั๊มเดินแห้ง')
+    expect(p.getByRole('button', { name: 'วัดเวลาน้ำขึ้นใหม่' })).toBeDisabled()
+    expect(p.getByText(phrase(text))).toBeInTheDocument()
+    expect(tb.shopCalls).toHaveLength(0)
+    cleanup()
+  }
 })
 
 test('an offline board shows the off hero and blocks saving', async () => {

@@ -39,8 +39,23 @@ test('renders ข2 with the alert card first and one pulsing button', async () =
   expect(main.firstElementChild).toBe(alert)
   await waitFor(() => expect(within(alert).getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toHaveClass('pulse'))
   expect(container.querySelectorAll('.pulse')).toHaveLength(1)
-  expect(screen.getByText(phrase(/^น้ำไม่หมุนเวียน ตั้งแต่ \d\d:\d\d น\.$/))).toBeInTheDocument()
+  // no dry-run alarm to date it: the photo chip gives no time
+  expect(screen.getByText(phrase('น้ำไม่หมุนเวียน'))).toBeInTheDocument()
   expect(screen.getByText('ปั๊มน้ำรอการแก้ไข')).toBeInTheDocument()
+})
+
+// bench 2026-12-02: the board resends dry_run_state every 30 s, so its timestamp is the last report,
+// not the lock; the chip said "since 22:14" for a pump locked two days before
+test('a locked pump is dated by its dry-run alarm, never by the last report of dry_run_state', async () => {
+  const start = new Date(2026, 10, 30, 19, 28).getTime()
+  const tb = createFakeTb({
+    snapshots: { d1: lockedSnapshot(NOW) },
+    alarms: { d1: [{ id: 'dr', type: 'rule_65001', severity: 'CRITICAL', acknowledged: false, startTs: start, name: 'ปั๊มน้ำเดินแห้ง', ruleId: 65001, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null }] },
+  })
+  renderApp(tb, '/pond/d1')
+  await screen.findByRole('alert')
+  expect(await screen.findByText(phrase(/^น้ำไม่หมุนเวียน ตั้งแต่ 19:28 น\.$/))).toBeInTheDocument()
+  expect(screen.queryByText(phrase(/ตั้งแต่ \d\d:\d\d น\./), { selector: '.tile *' })).toBeNull()
 })
 
 test('a critical alarm that is not the dry-run lock shows its name and no unlock button', async () => {

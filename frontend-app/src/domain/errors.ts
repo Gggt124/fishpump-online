@@ -35,7 +35,7 @@ const TABLE: Record<string, ErrorText> = {
   invalid_cooling_mode: BAD_CURVE,
   test_mode_not_persistent: BAD_CURVE,
   flow_already_on: { text: 'น้ำไหลอยู่แล้ว วัดเวลาน้ำขึ้นไม่ได้ หยุดปั๊มก่อนแล้ววัดใหม่', action: null },
-  measure_unavailable: { text: 'วัดตอนปั๊มน้ำทำงานไม่ได้ หยุดปั๊มก่อนแล้ววัดใหม่', action: null },
+  measure_unavailable: { text: 'วัดได้เฉพาะตอนปั๊มหยุดอยู่และไม่ถูกกันเดินแห้งล็อกไว้ ตรวจปั๊มแล้ววัดใหม่', action: null },
   flow_unavailable: { text: 'บอร์ดอ่านเซ็นเซอร์น้ำไหลไม่ได้ ตรวจสายเซ็นเซอร์', action: 'call_shop' },
   unknown_result: { text: 'ยังไม่รู้ผลจากบอร์ด ตรวจค่าในบอร์ดก่อนสั่งใหม่', action: null },
   no_shop_asset: NO_SHOP,
