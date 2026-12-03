@@ -168,11 +168,11 @@ python thingsboard/parity_test.py --user <อีเมล> --device fishpump-1de
 
 ```
 python thingsboard/tb_ota.py --selftest                                         # ออฟไลน์
-python thingsboard/tb_ota.py upload firmware/build/fishpump_firmware.bin --version 0.3.3 --user <อีเมล>
-python thingsboard/tb_ota.py assign fishpump-1de564 0.3.3 --user <อีเมล>
-python thingsboard/tb_ota.py status fishpump-1de564 --user <อีเมล>              # ดูซ้ำจนเห็น UPDATED
-python thingsboard/tb_ota.py unassign fishpump-1de564 --user <อีเมล>
-python thingsboard/tb_ota.py delete 0.3.3 --user <อีเมล>
+python thingsboard/tb_ota.py --user <อีเมล> upload firmware/build/fishpump_firmware.bin --version 0.3.3
+python thingsboard/tb_ota.py --user <อีเมล> assign fishpump-1de564 0.3.3
+python thingsboard/tb_ota.py --user <อีเมล> status fishpump-1de564              # ดูซ้ำจนเห็น UPDATED
+python thingsboard/tb_ota.py --user <อีเมล> unassign fishpump-1de564
+python thingsboard/tb_ota.py --user <อีเมล> delete 0.3.3
 ```
 
 - ไฟล์ที่อัปโหลดคือ `.bin` จากการ build ตรงๆ (ไม่ใช่ไฟล์เข้ารหัสของเว็บอัปโหลด) ชื่อ package ต้องเป็น `fishpump` (ค่าเริ่มต้น) และ `--version` ต้องสูงกว่าเวอร์ชันที่บอร์ดรันอยู่ (ตั้งใน `firmware/version.txt` ก่อน build) ไม่งั้นบอร์ดข้าม

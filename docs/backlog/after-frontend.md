@@ -70,6 +70,7 @@
 - [ ] `pump.config.set` มีเพดาน params 512 ไบต์ เท่ากับ body ของ HTTP กรณียาวสุดของเว็บแอปตอนนี้คือ 475 ไบต์ ถ้าเพิ่ม key ใน config ต้องเช็กเพดานนี้
 - [x] ~~การอัปโหลดเฟิร์มแวร์ผ่านเว็บ (`POST /api/ota`) ติดเพดาน 1,966,080 ไบต์ (413)~~ แก้แล้ว 2026-11-21: เพดานตามขนาด slot + 16 ไบต์ IV (`ota_upload_limit`) ยังต้องยืนยันบนบอร์ด ดู `docs/bench-test-release.md` R3
 - [ ] `tb_ota.py`: เมื่อ upload ล้ม ThingsBoard ทิ้ง package ว่างไว้ ควรลบให้เอง
+- [ ] `tb_ota.py`: ตัวอย่างใน docstring หัวไฟล์ใส่ `--user` หลังคำสั่งย่อย ซึ่ง argparse ไม่รับ (ต้องเป็น `tb_ota.py --user <อีเมล> upload ...`) README แก้แล้ว 2026-12-03 ตัวสคริปต์ยังไม่แก้
 - [ ] ไม่มีที่รายงาน HWM ของ task `tb_ota` ทางแก้: log ตอน task จบ หรือใส่ใน `BOARD_DIAG`
 - [ ] log `OTA firmware validated (PENDING_VERIFY -> VALID)` ขึ้นแม้สถานะเป็น VALID อยู่แล้ว ทำให้อ่าน log สับสน
 - [ ] โปรไฟล์ Wi-Fi `Ggggg` บนบอร์ดทดสอบอาจเก็บรหัสที่ผิดไว้ (เหลือจากการทดสอบแทน J4)
