@@ -16,6 +16,7 @@ import { Toast } from '@/ui/Toast'
 import { useInviteRecovery, InviteRecoveryView } from './inviteRecovery'
 import { Input, Note, useFlash } from './parts'
 import { isTaken, SEND } from './useAddCustomer'
+import { copyText } from '@/lib/copyText'
 
 export const ADMINS_KEY = ['tenant-admins']
 
@@ -111,7 +112,7 @@ function AddForm({ onClose, onSent }: { onClose: () => void; onSent: (message: s
   const copy = async () => {
     if (!link) return
     try {
-      await navigator.clipboard.writeText(link.url)
+      await copyText(link.url)
       setLink({ ...link, copied: true, manual: false })
     } catch {
       setLink({ ...link, copied: false, manual: true })

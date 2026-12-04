@@ -5,6 +5,7 @@ import { failText, isAlreadyActive } from '@/shop/failText'
 import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
 import { Note } from './parts'
+import { copyText } from '@/lib/copyText'
 
 export interface InviteRecoveryState {
   id: string
@@ -53,7 +54,7 @@ export function useInviteRecovery(onSent: (message: string) => void, onAlreadyAc
   const copy = async () => {
     if (!state?.link) return
     try {
-      await navigator.clipboard.writeText(state.link.url)
+      await copyText(state.link.url)
       setState({ ...state, link: { ...state.link, copied: true, manual: false } })
     } catch {
       setState({ ...state, link: { ...state.link, copied: false, manual: true } })

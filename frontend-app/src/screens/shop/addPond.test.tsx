@@ -96,6 +96,30 @@ test('the board step shows server, port 1883 and the provision key with the secr
   expect(screen.getByText(phrase('ต่อไม่ติด ให้เช็กพอร์ตก่อน ต้องเป็น 1883'))).toBeInTheDocument()
 })
 
+test('on plain http (no clipboard API) the provision secret is still copied', async () => {
+  seed({})
+  await open(setup())
+  await screen.findByText('fake-key-abc')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+  const copied: string[] = []
+  Object.defineProperty(document, 'execCommand', {
+    configurable: true,
+    value: (cmd: string) => {
+      const el = document.activeElement
+      if (cmd === 'copy' && el instanceof HTMLTextAreaElement) copied.push(el.value)
+      return true
+    },
+  })
+  try {
+    await userEvent.click(screen.getByRole('button', { name: 'คัดลอก Provision secret' }))
+    expect(copied).toEqual([FAKE_SECRET])
+    expect(await screen.findByText('คัดลอก Provision secret แล้ว')).toBeInTheDocument()
+    expect(screen.queryByText(FAKE_SECRET), 'copying does not reveal the secret').not.toBeInTheDocument()
+  } finally {
+    Reflect.deleteProperty(document, 'execCommand')
+  }
+})
+
 test('a shop with no server set says where to set it', async () => {
   seed({})
   const tb = setup()

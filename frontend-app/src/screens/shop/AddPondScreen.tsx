@@ -18,6 +18,7 @@ import { Icon, type IconName } from '@/ui/Icon'
 import { useWide } from '@/ui/useWide'
 import { Note } from './parts'
 import { ShopShell } from './ShopShell'
+import { copyText } from '@/lib/copyText'
 
 const KEY = 'fp.add'
 const POLL_MS = 5000
@@ -150,7 +151,7 @@ function Copyable({ label, value, hide }: { label: string; value: string; hide?:
   const [state, setState] = useState<'copied' | 'failed' | null>(null)
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value)
+      await copyText(value)
       setState('copied')
     } catch {
       setState('failed')

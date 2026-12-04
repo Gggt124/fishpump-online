@@ -9,6 +9,7 @@ import { useShopProfile } from '@/shop/useShopProfile'
 import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { HttpError } from '@/tb/http'
+import { copyText } from '@/lib/copyText'
 
 export const SEND = 'ส่งลิงก์เชิญทางอีเมล'
 
@@ -132,7 +133,7 @@ export function useAddCustomer(onDone: (message: string) => void) {
   const copy = async () => {
     if (!link) return
     try {
-      await navigator.clipboard.writeText(link.url)
+      await copyText(link.url)
       setLink({ ...link, copied: true, manual: false })
     } catch {
       setLink({ ...link, copied: false, manual: true })
