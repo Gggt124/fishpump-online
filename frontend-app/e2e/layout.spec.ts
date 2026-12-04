@@ -280,7 +280,7 @@ test('L10 at 360 px the shop search boxes are one field high', async ({ page, re
   }
 })
 
-test('L11 at 360 px and 200% the five staff tab labels stay on one line, on shop and pond screens', async ({ page, request }) => {
+test('L11 at 360 px and 200% the five staff tabs share one row and their labels stay on one line, on shop and pond screens', async ({ page, request }) => {
   test.setTimeout(120_000)
   await seedShop(request)
   await page.setViewportSize({ width: 360, height: 800 })
@@ -294,10 +294,12 @@ test('L11 at 360 px and 200% the five staff tab labels stay on one line, on shop
     await open(page, route, '200%')
     const labels = await page.locator('nav.tabs .tab').evaluateAll((els) => els.map((e) => {
       const cs = getComputedStyle(e)
-      return { text: (e.textContent ?? '').replace(e.querySelector('.badge')?.textContent ?? '', ''), h: e.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight), pill: e.querySelector('.pill')!.getBoundingClientRect().height }
+      return { text: (e.textContent ?? '').replace(e.querySelector('.badge')?.textContent ?? '', ''), h: e.getBoundingClientRect().height, top: e.getBoundingClientRect().top, lh: parseFloat(cs.lineHeight), pill: e.querySelector('.pill')!.getBoundingClientRect().height }
     }))
     expect(labels.map((l) => l.text), `${route} has the staff tabs`).toEqual(['ภาพรวม', 'บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า'])
     for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.pill + 4 + l.lh * 1.5)
+    // the bar was a 4-column grid, so the fifth tab dropped to a second row (screenshot sweep 2026-12-04)
+    for (const l of labels) expect(Math.abs(l.top - labels[0].top), `${l.text} on ${route} sits in the one row`).toBeLessThan(2)
     await expectNoSideScroll(page)
   }
 })
