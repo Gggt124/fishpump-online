@@ -3,6 +3,7 @@ import { axe } from 'vitest-axe'
 import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { renderApp } from '@/test/renderApp'
 
+const STAFF_TABS = ['ภาพรวม', 'บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า']
 const TECH = { ...OWNER, id: 'u3', fishpumpRole: 'technician' as const }
 const snap = () => makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true }, server: { active: true } }, Date.now())
 
@@ -63,15 +64,22 @@ test('wide screens get the side menu and narrow ones the bottom tabs', async () 
   renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/shop')
   const tabs = await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
   expect(tabs).toHaveClass('tabs')
-  expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual(['ภาพรวม', 'บ่อ', 'ลูกค้า', 'แจ้งเตือน'])
+  expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual(STAFF_TABS)
+  expect(within(tabs).getByRole('link', { name: 'ตั้งค่า' })).toHaveAttribute('href', '/settings')
 })
 
-test('the pond screens give shop staff a tab back to the shop', async () => {
-  renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/settings')
-  const nav = await screen.findByRole('navigation', { name: 'เมนูหลัก' })
-  expect(within(nav).getByRole('link', { name: 'ร้าน' })).toHaveAttribute('href', '/shop')
-  expect(within(nav).queryByRole('link', { name: 'บ่อ' })).toBeNull()
-})
+// bench 2026-12-04 on a real phone: tapping แจ้งเตือน swapped the shop tabs for the customer's, and the display
+// settings were only reachable through that customer bar
+for (const [route, current] of [['/alerts', 'แจ้งเตือน'], ['/settings', 'ตั้งค่า'], ['/settings/display', 'ตั้งค่า'], ['/pond/d1', 'บ่อ']] as const) {
+  test(`shop staff keep the shop tabs on ${route}`, async () => {
+    width(false)
+    renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), route)
+    const nav = await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(STAFF_TABS)
+    expect(within(nav).getByRole('link', { name: current })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('navigation', { name: 'เมนูหลัก' })).toBeNull()
+  })
+}
 
 test('a customer keeps the pond tab', async () => {
   renderApp(createFakeTb({ user: CUSTOMER, snapshots: { d1: snap() } }), '/settings')

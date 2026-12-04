@@ -42,6 +42,11 @@
   background: radial-gradient(circle, #e6c98a 0%, #c9a45c 35%, var(--color-bg) 70%); animation: bloom .9s cubic-bezier(.6, 0, .2, 1) forwards }
 @keyframes bloom { from { transform: scale(0) } to { transform: scale(60) } }
 
+/* shop search: the board's flex 320px is a width in the computer's header row, but in the phone's column it became a
+   320px height (bench 2026-12-04), so the basis applies only in that row */
+.search { flex: none }
+.phd .search { flex: 0 1 320px }
+
 /* stop sheet choices: 48px touch targets */
 .chip2 { min-height: 48px }
 .ck .failed .m { background: var(--bad); color: #fff; border: 0 }

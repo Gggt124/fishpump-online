@@ -1,8 +1,9 @@
-// Boards จ1 and จ6: the frame of every shop screen. A side menu on a computer, a header and four tabs on a phone.
+// Boards จ1 and จ6: the frame of every shop screen. A side menu on a computer, a header and the staff tabs on a phone.
 import type { ReactNode } from 'react'
 import { Link, Navigate, Outlet } from 'react-router'
 import { useUnackedCount } from '@/alerts/useAlerts'
 import { useSession } from '@/session'
+import { StaffNav } from '@/ui/BottomNav'
 import { Icon, type IconName } from '@/ui/Icon'
 import { useWide } from '@/ui/useWide'
 
@@ -23,13 +24,6 @@ const SIDE: Array<{ page: ShopPage | 'alerts'; to: string; label: string; icon: 
   { page: 'alerts', to: '/alerts', label: 'แจ้งเตือน', icon: 'bell' },
   { page: 'firmware', to: '/shop/firmware', label: 'อัปเดตบอร์ด', icon: 'download' },
   { page: 'settings', to: '/shop/settings', label: 'ตั้งค่าร้าน', icon: 'gear', ownerOnly: true },
-]
-
-const TABS: Array<{ page: ShopPage | 'alerts'; to: string; label: string; icon: IconName }> = [
-  { page: 'overview', to: '/shop', label: 'ภาพรวม', icon: 'grid' },
-  { page: 'ponds', to: '/shop/ponds', label: 'บ่อ', icon: 'drop' },
-  { page: 'customers', to: '/shop/customers', label: 'ลูกค้า', icon: 'users' },
-  { page: 'alerts', to: '/alerts', label: 'แจ้งเตือน', icon: 'bell' },
 ]
 
 export function ShopShell({ page, title, sub, actions, back, children }: {
@@ -88,27 +82,7 @@ export function ShopShell({ page, title, sub, actions, back, children }: {
         {actions}
       </header>
       <main className="body">{children}</main>
-      <nav className="tabs" aria-label="เมนูเจ้าของกิจการ">
-        {TABS.map((t) => {
-          const on = t.page === page
-          const count = t.page === 'alerts' ? unacked : 0
-          return (
-            <Link
-              key={t.to}
-              to={t.to}
-              className={on ? 'tab on' : 'tab'}
-              aria-current={on ? 'page' : undefined}
-              aria-label={count ? `${t.label} ${count} เรื่องที่ยังไม่รับทราบ` : undefined}
-            >
-              <span className="pill">
-                <Icon name={t.icon} size={26} />
-                {count > 0 && <span className="badge">{count}</span>}
-              </span>
-              {t.label}
-            </Link>
-          )
-        })}
-      </nav>
+      <StaffNav current={page === 'overview' || page === 'ponds' || page === 'customers' ? page : null} />
     </>
   )
 }
