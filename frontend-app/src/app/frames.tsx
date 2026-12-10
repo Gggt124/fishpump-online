@@ -1,0 +1,235 @@
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Outlet, useLocation, useNavigate, useOutlet, useResolvedPath } from 'react-router'
+import { AlertStrip } from '@/ui/AlertStrip'
+import { Button } from '@/ui/Button'
+import { Drawer } from '@/ui/Drawer'
+import type { IconName } from '@/ui/Icon'
+import { Skeleton } from '@/ui/Feedback'
+import { Note } from '@/ui/Note'
+import { PageHeader } from '@/ui/PageHeader'
+import { SaveBar } from '@/ui/SaveBar'
+import { SettingsCard, SettingsLayout, SettingsNav } from '@/ui/SettingsLayout'
+import { useInspectorDrawerOpen } from '@/ui/useInspectorDrawer'
+import { useLayout } from './layout'
+import { AppShell, type ShellProps } from './shells/AppShell'
+import { useShell } from './shells/ShellContext'
+
+/** Doc 3 3.1: what a page is waiting for or showing instead of its content. */
+export type FrameState = 'loading' | 'loadError' | 'phoneOffline' | 'boardOffline' | 'ready'
+
+/** The AppBar/TopBar slots a frame passes on to AppShell (doc 2 7.1, 7.6). */
+type Chrome = Pick<ShellProps, 'subtitle' | 'onTitle' | 'bell' | 'account'>
+
+/** Set by DetailHost around the child route in its Drawer: a frame there drops its own AppBar and BottomNav
+ *  and gives its title to the Drawer header. */
+const InDrawerContext = createContext<{ setTitle: (t: string) => void } | null>(null)
+
+function useDrawerTitle(title: string) {
+  const drawer = useContext(InDrawerContext)
+  const set = drawer?.setTitle
+  useLayoutEffect(() => set?.(title), [set, title])
+  return !!drawer
+}
+
+/** Dev guard (doc 2 4.1): one primary button per area. The area is the frame: its content and its SaveBar or footer.
+ *  A primary inside an overlay (Drawer, Dialog, Inspector pane) belongs to that overlay's own area. */
+function Area({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const said = useRef(0)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const n = [...(ref.current?.querySelectorAll('.btnp') ?? [])].filter((b) => !b.closest('[role="dialog"], .drw, .insp')).length
+    if (n > 1 && n !== said.current) console.error(`An area may hold only one primary button (doc 2 4.1); this one holds ${n}.`)
+    said.current = n
+  })
+  return <div ref={ref}>{children}</div>
+}
+
+function StateBody({ state, onRetry, children }: { state: FrameState; onRetry?: () => void; children: ReactNode }) {
+  const layout = useLayout()
+  if (state === 'loading') {
+    return (
+      <div className="flex flex-col gap-3" aria-busy="true">
+        <Skeleton w="100%" h={96} r={16} />
+        <Skeleton w="100%" h={64} r={16} />
+        <Skeleton w="100%" h={64} r={16} />
+      </div>
+    )
+  }
+  if (state === 'loadError') {
+    return (
+      <div className="flex flex-col gap-3">
+        <Note level="bad">โหลดข้อมูลไม่สำเร็จ</Note>
+        <Button variant="secondary" onClick={onRetry}>ลองใหม่</Button>
+      </div>
+    )
+  }
+  return (
+    <>
+      {state === 'phoneOffline' && (
+        <AlertStrip
+          level="off"
+          icon="wifi"
+          title={layout === 'phone' ? 'มือถือไม่มีอินเทอร์เน็ต' : 'เครื่องนี้ไม่มีอินเทอร์เน็ต'}
+          detail="ค่าที่เห็นเป็นค่าล่าสุด · สั่งเครื่องไม่ได้ตอนนี้"
+        />
+      )}
+      {children}
+    </>
+  )
+}
+
+type StateProps = { state?: FrameState; onRetry?: () => void }
+
+/** A tab's main page. Phone: AppBar + content + BottomNav. Computer: TopBar + PageHeader (title and actions) + content. */
+export function PageFrame({ title, actions, state = 'ready', onRetry, children, ...chrome }: StateProps & Chrome & {
+  title: string
+  actions?: ReactNode
+  children: ReactNode
+}) {
+  const shell = useShell()
+  const phone = useLayout() === 'phone'
+  return (
+    <AppShell {...shell} {...chrome} title={title}>
+      <Area>
+        {phone ? actions && <div className="flex gap-2">{actions}</div> : <PageHeader title={title} actions={actions} />}
+        <StateBody state={state} onRetry={onRetry}>{children}</StateBody>
+      </Area>
+    </AppShell>
+  )
+}
+
+/** A read-only detail page. Phone: a page of its own with a back arrow to the parent. Inside DetailHost's Drawer: bare content. */
+export function DetailFrame({ title, subtitle, state = 'ready', onRetry, children }: StateProps & {
+  title: string
+  subtitle?: string
+  children: ReactNode
+}) {
+  const shell = useShell()
+  const navigate = useNavigate()
+  const inDrawer = useDrawerTitle(title)
+  const body = <StateBody state={state} onRetry={onRetry}>{children}</StateBody>
+  if (inDrawer) return <Area>{body}</Area>
+  return (
+    <AppShell {...shell} title={title} subtitle={subtitle} onBack={() => navigate('..')}>
+      <Area>{body}</Area>
+    </AppShell>
+  )
+}
+
+/** A page that ends in a save button. Phone: no BottomNav and a pinned SaveBar. In a Drawer: the button ends the Drawer.
+ *  Otherwise on a computer: a SettingsCard with the button at its end. The values cannot be edited while `busy` (doc 3 3.2). */
+export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, children }: StateProps & {
+  title: string
+  subtitle?: string
+  save: { onSave(): void; busy: boolean; error: string | null; label?: string }
+  children: ReactNode
+}) {
+  const shell = useShell()
+  const layout = useLayout()
+  const navigate = useNavigate()
+  const inDrawer = useDrawerTitle(title)
+  const hasForm = state !== 'loading' && state !== 'loadError'
+  const fields = (
+    // a fieldset blocks every control inside it; the reset keeps it from drawing a box
+    <fieldset disabled={save.busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+      {children}
+    </fieldset>
+  )
+  const error = save.error ? <Note level="bad">{save.error}</Note> : null
+  const button = (
+    <Button variant="primary" busy={save.busy} busyText="กำลังส่งไปที่บอร์ด…" onClick={save.onSave}>
+      {save.label ?? 'บันทึกลงบอร์ด'}
+    </Button>
+  )
+
+  if (inDrawer) {
+    return (
+      <Area>
+        <StateBody state={state} onRetry={onRetry}>{fields}</StateBody>
+        {hasForm && (
+          <>
+            {error}
+            <div className="drwft">{button}</div>
+          </>
+        )}
+      </Area>
+    )
+  }
+  if (layout === 'phone') {
+    return (
+      <AppShell {...shell} form title={title} subtitle={subtitle} onBack={() => navigate('..')}>
+        <Area>
+          <StateBody state={state} onRetry={onRetry}>{fields}</StateBody>
+          {hasForm && <SaveBar>{error}{button}</SaveBar>}
+        </Area>
+      </AppShell>
+    )
+  }
+  return (
+    <AppShell {...shell} form title={title}>
+      <Area>
+        {hasForm ? (
+          <StateBody state={state} onRetry={onRetry}>
+            <SettingsCard title={title} footer={button}>
+              {fields}
+              {error}
+            </SettingsCard>
+          </StateBody>
+        ) : (
+          <StateBody state={state} onRetry={onRetry}>{null}</StateBody>
+        )}
+      </Area>
+    </AppShell>
+  )
+}
+
+/** A settings category page. Computer: the settings nav on the left and the cards on the right. Phone: a page of its own. */
+export function SettingsFrame({ title, nav, children }: {
+  title: string
+  nav: { to: string; label: string; icon: IconName }[]
+  children: ReactNode
+}) {
+  const shell = useShell()
+  const layout = useLayout()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  if (layout === 'phone') {
+    return (
+      <AppShell {...shell} title={title} onBack={() => navigate('..')}>
+        <Area>{children}</Area>
+      </AppShell>
+    )
+  }
+  const items = nav.map((n) => ({ icon: n.icon, text: n.label, current: pathname === n.to, onClick: () => navigate(n.to) }))
+  return (
+    <AppShell {...shell} title={title}>
+      <Area>
+        <SettingsLayout nav={<SettingsNav sections={[{ title, items }]} />}>{children}</SettingsLayout>
+      </Area>
+    </AppShell>
+  )
+}
+
+/** For a screen whose child routes are details (doc 3 2). No child: the screen alone. Phone: the child alone, as a page.
+ *  Narrow and desk: the screen with the child in a Drawer; closing goes to the screen's own URL, so a deep link and
+ *  the browser's Back both work. While an Inspector is a Drawer, no second Drawer opens. */
+export function DetailHost({ children }: { children: ReactNode }) {
+  const layout = useLayout()
+  const outlet = useOutlet()
+  const navigate = useNavigate()
+  const here = useResolvedPath('.').pathname
+  const inspectorOpen = useInspectorDrawerOpen()
+  const [title, setTitle] = useState('')
+  if (!outlet) return <>{children}</>
+  if (layout === 'phone') return <Outlet />
+  if (inspectorOpen) return <>{children}</>
+  return (
+    <>
+      {children}
+      <Drawer open onClose={() => navigate(here)} title={title}>
+        <InDrawerContext.Provider value={{ setTitle }}>{outlet}</InDrawerContext.Provider>
+      </Drawer>
+    </>
+  )
+}

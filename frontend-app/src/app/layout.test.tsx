@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import { act, render, renderHook } from '@testing-library/react'
 import { setViewportWidth } from '@/test/setup'
 import { FRoot } from './FRoot'
@@ -48,4 +49,14 @@ test('data-layout on the root follows forceLayout, else the viewport', () => {
   a.unmount()
   const b = render(<FRoot theme="light" motion>x</FRoot>)
   expect(b.container.firstElementChild).toHaveAttribute('data-layout', 'desk')
+})
+
+test('FRoot says so in dev when it sits inside the old .ph or .lg wrapper', () => {
+  const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(<div className="ph"><FRoot theme="light" motion>x</FRoot></div>)
+  expect(err.mock.calls.some((c) => String(c[0]).includes('.ph'))).toBe(true)
+  err.mockClear()
+  render(<FRoot theme="light" motion>x</FRoot>)
+  expect(err).not.toHaveBeenCalled()
+  err.mockRestore()
 })

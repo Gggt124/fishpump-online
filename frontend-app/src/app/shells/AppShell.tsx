@@ -4,6 +4,7 @@ import type { Role } from '@/domain/permissions'
 import { useLayout } from '@/app/layout'
 import { AppBar } from '@/ui/AppBar'
 import { BottomNav } from '@/ui/BottomNav'
+import { IconButton } from '@/ui/IconButton'
 import { SideNav, SideRail, type NavItemProps } from '@/ui/SideNav'
 import { ToastHost, useToast } from '@/ui/Toast'
 import { TopBar } from '@/ui/TopBar'
@@ -21,29 +22,31 @@ function currentTab(tabs: NavTab[], pathname: string): NavTab | undefined {
 /** Doc 2 7.4. Phone: AppBar + content + BottomNav (a `form` page has no BottomNav; its SaveBar is in the content).
  *  Narrow (768-1023): SideRail + TopBar. Desk: SideNav + TopBar. Its main area is the only scroll area on the page.
  *  An `ownerOnly` tab is locked for a technician: a lock, and a press shows a toast instead of going there (doc 3 3.1). */
-export function AppShell({ kind, tabs, form = false, title, role, children }: {
+export function AppShell({ children, ...props }: ShellProps & { children: ReactNode }) {
+  return (
+    <ToastHost>
+      <Body {...props}>{children}</Body>
+    </ToastHost>
+  )
+}
+
+/** The optional slots the frames fill (doc 2 7.1, 7.6). `onBack` shows the back arrow on the phone AppBar, `onTitle` makes
+ *  its title the pond switcher, `bell` is the AppBar bell on the phone and the TopBar bell elsewhere, `account` is the
+ *  TopBar avatar (and the phone AppBar's left button when there is no `onBack`). */
+export type ShellProps = {
   kind: 'customer' | 'shop'
   tabs: NavTab[]
   form?: boolean
   title: string
   role?: Role
-  children: ReactNode
-}) {
-  return (
-    <ToastHost>
-      <Body kind={kind} tabs={tabs} form={form} title={title} role={role}>{children}</Body>
-    </ToastHost>
-  )
+  subtitle?: string
+  onBack?: () => void
+  onTitle?: () => void
+  bell?: { count: number; onClick: () => void; expanded: boolean }
+  account?: { name: string; onClick: () => void }
 }
 
-function Body({ kind, tabs, form, title, role, children }: {
-  kind: 'customer' | 'shop'
-  tabs: NavTab[]
-  form: boolean
-  title: string
-  role?: Role
-  children: ReactNode
-}) {
+function Body({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, children }: ShellProps & { children: ReactNode }) {
   const layout = useLayout()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -82,7 +85,27 @@ function Body({ kind, tabs, form, title, role, children }: {
       </a>
       {layout === 'phone' ? (
         <>
-          <AppBar title={title} />
+          <AppBar
+            title={title}
+            subtitle={subtitle}
+            left={onBack ? 'back' : account ? 'account' : null}
+            onBack={onBack}
+            onAccount={account?.onClick}
+            onTitle={onTitle}
+            right={
+              bell && (
+                <IconButton
+                  icon="bell"
+                  label={bell.count > 0 ? `แจ้งเตือน ${bell.count} เรื่องใหม่` : 'แจ้งเตือน'}
+                  tone="blue"
+                  lit
+                  dot={bell.count > 0}
+                  expanded={bell.expanded}
+                  onClick={bell.onClick}
+                />
+              )
+            }
+          />
           {main}
           {!form && (
             <BottomNav
@@ -99,7 +122,7 @@ function Body({ kind, tabs, form, title, role, children }: {
         <>
           {layout === 'desk' ? <SideNav brand="FishPump" sections={[{ items }]} /> : <SideRail items={items} />}
           <div className="shcol">
-            <TopBar crumbs={[{ text: title }]} />
+            <TopBar crumbs={[{ text: title }]} bell={bell} account={account} />
             {main}
           </div>
         </>

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLayout } from '@/app/layout'
 import { Drawer } from './Drawer'
 import { IconButton } from './IconButton'
+import { useRegisterInspectorDrawer } from './useInspectorDrawer'
 
 /** Doc 2 8.4. The 440 pane beside a list on the wide computer. Below 1024 it is a Drawer instead (chosen here from
  *  `useLayout()`, so a screen renders the same Inspector everywhere). Shorter than the window it sticks while the page
@@ -13,6 +14,7 @@ export function Inspector({ title, onClose, children, footer }: {
   footer?: ReactNode
 }) {
   const layout = useLayout()
+  useRegisterInspectorDrawer(layout !== 'desk')
   if (layout !== 'desk') {
     return <Drawer open onClose={onClose} title={title} footer={footer}>{children}</Drawer>
   }

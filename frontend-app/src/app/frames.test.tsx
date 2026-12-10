@@ -1,0 +1,277 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Button } from '@/ui/Button'
+import { Inspector } from '@/ui/Inspector'
+import { setViewportWidth } from '@/test/setup'
+import { DetailFrame, DetailHost, FormFrame, PageFrame, SettingsFrame } from './frames'
+import { FRoot } from './FRoot'
+import { CUSTOMER_TABS } from './shells/nav'
+import { ShellProvider } from './shells/ShellContext'
+import { Outlet } from 'react-router'
+import type { ReactNode } from 'react'
+
+afterEach(() => setViewportWidth(0))
+
+function Wrap() {
+  return (
+    <FRoot theme="light" motion={false}>
+      <ShellProvider kind="customer" tabs={CUSTOMER_TABS}>
+        <Outlet />
+      </ShellProvider>
+    </FRoot>
+  )
+}
+
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>
+}
+
+function mount(width: number, parent: ReactNode, child: ReactNode, path = '/p/1/child') {
+  setViewportWidth(width)
+  const router = createMemoryRouter(
+    [
+      {
+        element: <Wrap />,
+        children: [
+          {
+            path: '/p/:id',
+            element: <DetailHost>{parent}</DetailHost>,
+            children: [{ path: 'child', element: child }],
+          },
+        ],
+      },
+    ],
+    { initialEntries: [path] },
+  )
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+const parent = (
+  <PageFrame title="บ่อ">
+    <p>parent body</p>
+    <Where />
+  </PageFrame>
+)
+const child = <DetailFrame title="ล้างกรอง"><p>child body</p></DetailFrame>
+
+describe('DetailHost', () => {
+  it('on phone shows only the child', () => {
+    mount(500, parent, child)
+    expect(screen.getByText('child body')).toBeInTheDocument()
+    expect(screen.queryByText('parent body')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // the child is a page of its own: AppBar with a back arrow and the BottomNav
+    expect(screen.getByRole('button', { name: 'กลับ' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'เมนู' })).toBeInTheDocument()
+  })
+
+  it('on phone the back arrow goes to the parent URL', async () => {
+    const router = mount(500, parent, child)
+    await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+    expect(router.state.location.pathname).toBe('/p/1')
+    expect(screen.getByText('parent body')).toBeInTheDocument()
+  })
+
+  it('on desk shows parent and child in a Drawer; closing goes to the parent URL', async () => {
+    const router = mount(1200, parent, child)
+    const dlg = screen.getByRole('dialog', { name: 'ล้างกรอง' })
+    expect(within(dlg).getByText('child body')).toBeInTheDocument()
+    expect(screen.getByText('parent body')).toBeInTheDocument()
+    // the frame inside the Drawer is bare: one shell only, no second title bar
+    expect(document.querySelectorAll('.shell')).toHaveLength(1)
+    await userEvent.click(within(dlg).getByRole('button', { name: 'ปิด' }))
+    expect(router.state.location.pathname).toBe('/p/1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opening the child URL directly on desk shows the parent behind it', () => {
+    mount(1200, parent, child, '/p/1/child')
+    expect(screen.getByTestId('where')).toHaveTextContent('/p/1/child')
+    expect(screen.getByText('parent body')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('narrow also uses the Drawer', () => {
+    mount(900, parent, child)
+    expect(screen.getByRole('dialog', { name: 'ล้างกรอง' })).toBeInTheDocument()
+    expect(screen.getByText('parent body')).toBeInTheDocument()
+  })
+
+  it('with no child route it renders the children only', () => {
+    mount(1200, parent, child, '/p/1')
+    expect(screen.getByText('parent body')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('renders no second Drawer while an Inspector is a Drawer', () => {
+    const withInspector = (
+      <PageFrame title="บ่อ">
+        <Inspector title="ตัวตรวจ" onClose={() => {}}>inspector body</Inspector>
+      </PageFrame>
+    )
+    mount(900, withInspector, child)
+    const dialogs = screen.getAllByRole('dialog')
+    expect(dialogs).toHaveLength(1)
+    expect(dialogs[0]).toHaveAccessibleName('ตัวตรวจ')
+  })
+})
+
+describe('FormFrame', () => {
+  const save = (over: Partial<{ busy: boolean; error: string | null }> = {}) => ({
+    onSave: vi.fn(),
+    busy: false,
+    error: null,
+    ...over,
+  })
+
+  function solo(width: number, ui: ReactNode) {
+    setViewportWidth(width)
+    const router = createMemoryRouter([{ element: <Wrap />, children: [{ path: '/', element: ui }] }])
+    return render(<RouterProvider router={router} />)
+  }
+
+  it('on phone has a pinned SaveBar and no BottomNav', async () => {
+    const s = save()
+    const { container } = solo(500, <FormFrame title="ตั้งเวลา" save={s}><label>ชม.<input /></label></FormFrame>)
+    expect(container.querySelector('.sbar')).not.toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'เมนู' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'บันทึกลงบอร์ด' }))
+    expect(s.onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('save.busy shows กำลังส่งไปที่บอร์ด… and blocks a second press and editing', async () => {
+    const s = save({ busy: true })
+    solo(500, <FormFrame title="ตั้งเวลา" save={s}><label>ชม.<input /></label></FormFrame>)
+    const btn = screen.getByRole('button', { name: /กำลังส่งไปที่บอร์ด…/ })
+    expect(btn).toBeDisabled()
+    await userEvent.click(btn)
+    expect(s.onSave).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('ชม.')).toBeDisabled()
+  })
+
+  it('shows save.error above the button and keeps the label option', () => {
+    solo(500, <FormFrame title="ตั้งเวลา" save={{ ...save({ error: 'ส่งไปที่บอร์ดไม่สำเร็จ' }), label: 'บันทึก' }}>x</FormFrame>)
+    expect(screen.getByRole('alert')).toHaveTextContent('ส่งไปที่บอร์ดไม่สำเร็จ')
+    expect(screen.getByRole('button', { name: 'บันทึก' })).toBeInTheDocument()
+  })
+
+  it('on desk the save button ends the card; inside a Drawer it ends the Drawer', () => {
+    const f = <FormFrame title="แก้กฎ" save={save()}>body</FormFrame>
+    solo(1200, f)
+    expect(screen.getByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeInTheDocument()
+    expect(document.querySelector('.sbar')).toBeNull()
+  })
+
+  it('inside the host Drawer the title is the Drawer title and there is one save button', () => {
+    mount(1200, parent, <FormFrame title="แก้กฎ" save={save()}>body</FormFrame>)
+    const dlg = screen.getByRole('dialog', { name: 'แก้กฎ' })
+    expect(within(dlg).getAllByRole('button', { name: 'บันทึกลงบอร์ด' })).toHaveLength(1)
+  })
+})
+
+describe('states', () => {
+  function solo(width: number, ui: ReactNode) {
+    setViewportWidth(width)
+    const router = createMemoryRouter([{ element: <Wrap />, children: [{ path: '/', element: ui }] }])
+    return render(<RouterProvider router={router} />)
+  }
+
+  it('loading shows a skeleton, not the content', () => {
+    const { container } = solo(500, <PageFrame title="บ่อ" state="loading">real</PageFrame>)
+    expect(container.querySelector('.skel')).not.toBeNull()
+    expect(screen.queryByText('real')).not.toBeInTheDocument()
+  })
+
+  it('loadError shows the retry button and calls onRetry', async () => {
+    const onRetry = vi.fn()
+    solo(500, <PageFrame title="บ่อ" state="loadError" onRetry={onRetry}>real</PageFrame>)
+    expect(screen.getByRole('alert')).toHaveTextContent('โหลดข้อมูลไม่สำเร็จ')
+    expect(screen.queryByText('real')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }))
+    expect(onRetry).toHaveBeenCalled()
+  })
+
+  it('phoneOffline wording differs on phone and desk, and the content stays', () => {
+    const ui = <PageFrame title="บ่อ" state="phoneOffline">real</PageFrame>
+    const a = solo(500, ui)
+    expect(screen.getByText('มือถือไม่มีอินเทอร์เน็ต')).toBeInTheDocument()
+    expect(screen.getByText('ค่าที่เห็นเป็นค่าล่าสุด · สั่งเครื่องไม่ได้ตอนนี้')).toBeInTheDocument()
+    expect(screen.getByText('real')).toBeInTheDocument()
+    a.unmount()
+    solo(1200, ui)
+    expect(screen.getByText(/เครื่องนี้ไม่มีอินเทอร์เน็ต/)).toBeInTheDocument()
+    expect(screen.queryByText(/มือถือไม่มีอินเทอร์เน็ต/)).not.toBeInTheDocument()
+  })
+
+  it('boardOffline adds nothing', () => {
+    solo(500, <PageFrame title="บ่อ" state="boardOffline">real</PageFrame>)
+    expect(screen.getByText('real')).toBeInTheDocument()
+    expect(document.querySelector('.strip, .note')).toBeNull()
+  })
+
+  it('PageFrame on desk has the PageHeader with actions', () => {
+    solo(1200, <PageFrame title="บ่อ" actions={<Button variant="primary">เพิ่ม</Button>}>real</PageFrame>)
+    expect(screen.getByRole('heading', { level: 1, name: 'บ่อ' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'เพิ่ม' })).toBeInTheDocument()
+  })
+
+  it('SettingsFrame on desk shows the settings nav beside the content', () => {
+    solo(
+      1200,
+      <SettingsFrame title="ตั้งค่า" nav={[{ to: '/', label: 'ปั๊ม', icon: 'pump' }, { to: '/x', label: 'ไวไฟ', icon: 'wifi' }]}>
+        card
+      </SettingsFrame>,
+    )
+    const nav = screen.getByRole('navigation', { name: 'หมวดตั้งค่า' })
+    expect(within(nav).getByRole('button', { name: /ปั๊ม/ })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('card')).toBeInTheDocument()
+  })
+})
+
+describe('one primary button per area (dev guard)', () => {
+  function solo(ui: ReactNode) {
+    setViewportWidth(500)
+    const router = createMemoryRouter([{ element: <Wrap />, children: [{ path: '/', element: ui }] }])
+    return render(<RouterProvider router={router} />)
+  }
+
+  it('logs when a frame holds two primary buttons', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    solo(
+      <PageFrame title="บ่อ">
+        <Button variant="primary">a</Button>
+        <Button variant="primary">b</Button>
+      </PageFrame>,
+    )
+    expect(err.mock.calls.some((c) => String(c[0]).includes('primary'))).toBe(true)
+    err.mockRestore()
+  })
+
+  it('counts the SaveBar with the content', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    solo(
+      <FormFrame title="ฟอร์ม" save={{ onSave() {}, busy: false, error: null }}>
+        <Button variant="primary">อีกปุ่ม</Button>
+      </FormFrame>,
+    )
+    expect(err.mock.calls.some((c) => String(c[0]).includes('primary'))).toBe(true)
+    err.mockRestore()
+  })
+
+  it('stays quiet with one, and does not count a primary inside an overlay', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setViewportWidth(900)
+    const router = createMemoryRouter([{ element: <Wrap />, children: [{ path: '/', element: (
+      <PageFrame title="บ่อ">
+        <Button variant="primary">a</Button>
+        <Inspector title="ตัวตรวจ" onClose={() => {}}><Button variant="primary">b</Button></Inspector>
+      </PageFrame>
+    ) }] }])
+    render(<RouterProvider router={router} />)
+    expect(err.mock.calls.filter((c) => String(c[0]).includes('primary'))).toHaveLength(0)
+    err.mockRestore()
+  })
+})
