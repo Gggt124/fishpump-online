@@ -6,6 +6,7 @@
 @import "./styles/f/tokens.css";
 @import "./styles/f/base.css";
 @import "./styles/f/icon.css";
+@import "./styles/f/controls.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
