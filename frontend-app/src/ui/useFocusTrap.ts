@@ -3,8 +3,12 @@ import { useEffect, useRef, type RefObject } from 'react'
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
+/** Only what is shown: a control with no box (display:none, or inside it) cannot take focus, and as the "last" one
+ *  it would let Tab leave the overlay. */
 function focusables(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest('[inert],[hidden]'))
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => !el.closest('[inert],[hidden]') && el.getClientRects().length > 0,
+  )
 }
 
 // Every open overlay is on this stack. Only the top one answers Tab and Esc, so a Dialog opened from a Drawer
@@ -20,6 +24,8 @@ function onKeyDown(e: KeyboardEvent) {
   const root = top?.root()
   if (!top || !root) return
   if (e.key === 'Escape') {
+    // a control inside already used this Esc (a search field clearing itself, an open list closing)
+    if (e.defaultPrevented) return
     e.preventDefault()
     top.escape()
     return

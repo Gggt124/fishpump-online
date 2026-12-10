@@ -194,6 +194,40 @@ describe('the overlay layer (inside FRoot)', () => {
   })
 })
 
+describe('the focus trap', () => {
+  it('skips a control that is not shown (display:none), so Tab cannot leave through it', async () => {
+    const user = userEvent.setup()
+    render(
+      <Drawer open onClose={() => {}} title="t">
+        <button>first</button>
+        <button>last</button>
+        <button style={{ display: 'none' }}>hidden</button>
+      </Drawer>,
+    )
+    screen.getByRole('button', { name: 'last' }).focus()
+    await user.tab()
+    // the header close button comes first in the Drawer
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'ปิด' }))
+  })
+
+  it('Esc that a control inside already handled (defaultPrevented) does not close the overlay', async () => {
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <Drawer open onClose={onClose} title="t">
+        <input aria-label="ค้นหา" onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault() }} />
+        <button>x</button>
+      </Drawer>,
+    )
+    screen.getByRole('textbox', { name: 'ค้นหา' }).focus()
+    await user.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+    screen.getByRole('button', { name: 'x' }).focus()
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('the page behind', () => {
   it.each<Kind>(['Sheet', 'Dialog'])('cannot scroll while a %s is open', async (kind) => {
     document.body.style.overflow = 'auto'
@@ -319,6 +353,16 @@ describe('Dialog', () => {
     await user.click(screen.getByRole('button', { name: 'ทิ้งที่แก้' }))
     expect(other).toHaveBeenCalledTimes(1)
     expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('on the computer the DOM order is the visual order: cancel, extra, confirm (Tab goes left to right)', () => {
+    setViewportWidth(1200)
+    render(<Dialog {...base} extra={{ label: 'ทิ้งที่แก้', onClick: () => {} }} />)
+    const names = Array.from(screen.getByRole('dialog').querySelectorAll('.mbtns button')).map((b) => b.textContent)
+    expect(names).toEqual(['ยกเลิก', 'ทิ้งที่แก้', 'ลบกฎ'])
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'ยกเลิก' }))
+    const css = readFileSync('src/styles/f/overlay.css', 'utf8')
+    expect(css).not.toMatch(/row-reverse/)
   })
 
   it('a click on the dark backdrop does not close it (it is for things that cannot be undone)', () => {
@@ -478,6 +522,10 @@ describe('overlay.css', () => {
   })
   it('motion is multiplied by --m', () => {
     for (const m of css.matchAll(/animation:[^;]*/g)) expect(m[0]).toMatch(/--m|--t-/)
+  })
+  it('the phone sheet keeps its footer above the home indicator (safe area)', () => {
+    const sheet = css.match(/\.f \.sheet\s*\{([^}]*)\}/)![1]
+    expect(sheet).toMatch(/padding:[^;]*calc\(1\.625rem \+ env\(safe-area-inset-bottom/)
   })
 })
 

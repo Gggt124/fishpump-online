@@ -64,6 +64,32 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'กำลังบันทึก…' })).toBeInTheDocument()
   })
 
+  it('busy is aria-disabled, not disabled: a focused button keeps focus when the save starts', async () => {
+    const onClick = vi.fn()
+    const { rerender } = render(<Button variant="primary" onClick={onClick}>บันทึก</Button>)
+    const b = screen.getByRole('button', { name: 'บันทึก' })
+    b.focus()
+    rerender(<Button variant="primary" busy onClick={onClick}>บันทึก</Button>)
+    expect(b).not.toBeDisabled()
+    expect(b).toHaveAttribute('aria-disabled', 'true')
+    expect(document.activeElement).toBe(b)
+    await userEvent.keyboard('{Enter}')
+    expect(onClick).not.toHaveBeenCalled()
+    rerender(<Button variant="primary" onClick={onClick}>บันทึก</Button>)
+    expect(b).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('a busy submit button does not submit its form', async () => {
+    const onSubmit = vi.fn((e: { preventDefault(): void }) => e.preventDefault())
+    render(<form onSubmit={onSubmit}><Button variant="primary" type="submit" busy>บันทึก</Button></form>)
+    await userEvent.click(screen.getByRole('button'))
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('a busy button gets no press or hover look', () => {
+    for (const sel of ['.f .btn:active', '.f .btnp:active', '.f .btns:active']) expect(css).toContain(`${sel}:not(:disabled, [aria-busy="true"])`)
+  })
+
   it('shows its icon and calls onClick', async () => {
     const onClick = vi.fn()
     const { container } = render(<Button variant="secondary" icon="phone" onClick={onClick}>โทร</Button>)

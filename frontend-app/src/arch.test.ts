@@ -1,6 +1,6 @@
 // Rules of the codebase that no single feature test would catch (spec 4, 7.1, 9).
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 
 const SRC = join(__dirname)
 
@@ -26,14 +26,56 @@ test('only tb/ and notify/client.ts call fetch or open a WebSocket', () => {
 
 // Doc 5 section 2. ui/ (outside legacy/) is views only: no data layer.
 const uiFiles = app.filter((p) => rel(p).startsWith('ui/') && !rel(p).startsWith('ui/legacy/'))
-const importsOf = (p: string) => [...readFileSync(p, 'utf8').matchAll(/(?:from|import)\s+['"]([^'"]+)['"]/g)].map((m) => m[1])
+/** Every module a file names: `from 'x'`, `import 'x'` and dynamic `import('x')`. A relative path is resolved and
+ *  written as `@/…`, so `../tb/client` from ui/ is caught like `@/tb/client`. */
+function importsOfText(code: string, file: string): string[] {
+  return [...code.matchAll(/\b(?:from|import)\s*\(?\s*['"`]([^'"`]+)['"`]/g)].map((m) =>
+    m[1].startsWith('.') ? `@/${rel(resolve(dirname(file), m[1]))}` : m[1],
+  )
+}
+const importsOf = (p: string) => importsOfText(readFileSync(p, 'utf8'), p)
 const DATA_LAYER = /^@\/(tb|pond|alerts|settings|shop|notify)(\/|$)/
 // view hooks, not data: useDisplay (doc 2 section 12) and useLayout (ruling R3)
 const UI_ALLOWED = new Set(['@/settings/useDisplay', '@/app/layout'])
+const isDataImport = (i: string) => (DATA_LAYER.test(i) || /^@\/app(\/|$)/.test(i)) && !UI_ALLOWED.has(i)
+/** The value of every className: "…", '…', or a {…} expression read to its matching brace (so a template literal with
+ *  ${} before the class, or a cn(…) call, is read whole). */
+function classNamesOf(code: string): string[] {
+  const out: string[] = []
+  for (const m of code.matchAll(/className=/g)) {
+    let i = m.index + m[0].length
+    const open = code[i]
+    if (open === '"' || open === "'") {
+      const end = code.indexOf(open, i + 1)
+      out.push(code.slice(i, end + 1))
+    } else if (open === '{') {
+      const start = i
+      let depth = 0
+      for (; i < code.length; i++) {
+        if (code[i] === '{') depth++
+        else if (code[i] === '}' && --depth === 0) break
+      }
+      out.push(code.slice(start, i + 1))
+    }
+  }
+  return out
+}
+
+test('the import scanner can fire: static, dynamic and relative imports into a data layer', () => {
+  const ui = join(SRC, 'ui', 'X.tsx')
+  const bad = (code: string) => importsOfText(code, ui).filter(isDataImport)
+  expect(bad("import { a } from '@/tb/client'")).toEqual(['@/tb/client'])
+  expect(bad("const m = await import('@/pond/live')")).toEqual(['@/pond/live'])
+  expect(bad('import x from "../tb/client"')).toEqual(['@/tb/client'])
+  expect(bad("export { y } from '../app/routes'")).toEqual(['@/app/routes'])
+  expect(bad("import '../shop/useShopSave'")).toEqual(['@/shop/useShopSave'])
+  // allowed view hooks, and plain ui neighbours, are not offenders
+  expect(bad("import { useLayout } from '../app/layout'; import { Icon } from './Icon'; import { useDisplay } from '@/settings/useDisplay'")).toEqual([])
+})
 
 test('ui/ imports no data layer', () => {
   const offenders = uiFiles.flatMap((p) =>
-    importsOf(p).filter((i) => (DATA_LAYER.test(i) || /^@\/app(\/|$)/.test(i)) && !UI_ALLOWED.has(i)).map((i) => `${rel(p)} -> ${i}`),
+    importsOf(p).filter(isDataImport).map((i) => `${rel(p)} -> ${i}`),
   )
   expect(offenders).toEqual([])
 })
@@ -43,9 +85,16 @@ const TW_COLOUR = /\b(bg|text|border|ring|fill|stroke)-(?!\[)(slate|gray|zinc|ne
 test('ui/ uses no Tailwind colour classes', () => {
   expect('className="bg-red-500"').toMatch(TW_COLOUR) // the rule can fire
   expect('className="bg-[var(--x)]"').not.toMatch(TW_COLOUR)
+  // the className scanner reads every form: double and single quotes, braces, template literals with ${} before the class
+  const hit = (code: string) => classNamesOf(code).some((c) => TW_COLOUR.test(c))
+  expect(hit('<a className="bg-red-500" />')).toBe(true)
+  expect(hit("<a className='text-white' />")).toBe(true)
+  expect(hit('<a className={`${a ? "x" : "y"} border-gray-200`} />')).toBe(true)
+  expect(hit("<a className={cn({ on: a }, 'ring-blue')} />")).toBe(true)
+  expect(hit('<a className={`${a} bg-[var(--x)]`} />')).toBe(false)
   const offenders = uiFiles
     .filter((p) => p.endsWith('.tsx'))
-    .filter((p) => (readFileSync(p, 'utf8').match(/className=(?:"[^"]*"|\{[^}]*\})/g) ?? []).some((c) => TW_COLOUR.test(c)))
+    .filter((p) => classNamesOf(readFileSync(p, 'utf8')).some((c) => TW_COLOUR.test(c)))
     .map(rel)
   expect(offenders).toEqual([])
 })

@@ -36,7 +36,8 @@
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-sheet);
-  padding: .625rem .75rem 1.625rem;
+  /* the footer stays above the phone's home indicator */
+  padding: .625rem .75rem calc(1.625rem + env(safe-area-inset-bottom, 0px));
   animation: f-up var(--t-panel) both;
 }
 .f .sheet:focus { outline: none; }
@@ -106,8 +107,9 @@
   border-radius: 1rem;
   padding: 1.5rem 1.25rem 1.125rem;
 }
-/* computer: pushed to the right, cancel on the left of confirm (confirm comes first in the DOM, so row-reverse) */
-.f.fd .mbtns { flex-direction: row-reverse; justify-content: flex-start; }
+/* computer: pushed to the right, cancel on the left of confirm; the DOM is in this order too (Dialog.tsx), so Tab
+   goes the way the eye does */
+.f.fd .mbtns { flex-direction: row; justify-content: flex-end; }
 
 /* ---------- Popover (8.3): the bell box ---------- */
 .f .popbg { position: fixed; inset: 0; z-index: 20; background: transparent; }

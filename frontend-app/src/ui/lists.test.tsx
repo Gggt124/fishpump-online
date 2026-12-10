@@ -55,6 +55,12 @@ describe('Card', () => {
     expect(g.querySelector('svg')).not.toBeNull()
   })
 
+  it('Card with onOpen puts no aria-label on its role-less box (the button carries the name), as Widget does', () => {
+    const { container } = render(<Card title="บ่อ 1" onOpen={() => {}}>x</Card>)
+    expect(container.firstElementChild).not.toHaveAttribute('aria-label')
+    expect(container.firstElementChild).not.toHaveAttribute('role')
+  })
+
   it('Card with onOpen is one button and holds no other button', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const onOpen = vi.fn()

@@ -38,7 +38,8 @@ function selectorsOf(css: string): string[] {
     while (i < src.length) {
       const open = src.indexOf('{', i)
       if (open < 0) break
-      const head = src.slice(i, open).trim()
+      // a bodyless at-rule (@import x; @layer a, b;) ends at its ';', so the rule after it starts there
+      const head = src.slice(i, open).split(';').pop()!.trim()
       let depth = 1
       let j = open + 1
       while (j < src.length && depth) {
@@ -48,11 +49,35 @@ function selectorsOf(css: string): string[] {
       }
       const body = src.slice(open + 1, j - 1)
       if (/^@(media|supports|container|layer)/.test(head)) walk(body)
-      else if (!head.startsWith('@')) out.push(...head.split(',').map((s) => s.trim()))
+      else if (!head.startsWith('@')) out.push(...splitList(head))
       i = j
     }
   }
   walk(text)
+  return out
+}
+
+test('the selector scanner can fire: nested bodies, and the rule after a bodyless at-rule', () => {
+  expect(selectorsOf('@import "x.css"; body{color:red}')).toEqual(['body'])
+  expect(selectorsOf('@charset "utf-8";@layer a, b; .x, .f .y{} @media (hover:hover){p{}}')).toEqual(['.x', '.f .y', 'p'])
+  // a comma inside :not(…) / :is(…) does not split the selector
+  expect(selectorsOf('.f a:not(:disabled, [x]), b{}')).toEqual(['.f a:not(:disabled, [x])', 'b'])
+})
+
+/** Split a selector list at its top-level commas only. */
+function splitList(head: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let from = 0
+  for (let k = 0; k < head.length; k++) {
+    if (head[k] === '(') depth++
+    else if (head[k] === ')') depth--
+    else if (head[k] === ',' && depth === 0) {
+      out.push(head.slice(from, k).trim())
+      from = k + 1
+    }
+  }
+  out.push(head.slice(from).trim())
   return out
 }
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useLocation, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +12,7 @@ import { FRoot } from './FRoot'
 import { CUSTOMER_TABS } from './shells/nav'
 import { ShellProvider } from './shells/ShellContext'
 import { Outlet } from 'react-router'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 afterEach(() => setViewportWidth(0))
 
@@ -144,14 +144,46 @@ describe('FormFrame', () => {
     expect(s.onSave).toHaveBeenCalledTimes(1)
   })
 
-  it('save.busy shows กำลังส่งไปที่บอร์ด… and blocks a second press and editing', async () => {
-    const s = save({ busy: true })
-    solo(500, <FormFrame title="ตั้งเวลา" save={s}><label>ชม.<input /></label></FormFrame>)
-    const btn = screen.getByRole('button', { name: /กำลังส่งไปที่บอร์ด…/ })
-    expect(btn).toBeDisabled()
-    await userEvent.click(btn)
-    expect(s.onSave).not.toHaveBeenCalled()
-    expect(screen.getByLabelText('ชม.')).toBeDisabled()
+  it('save.busy shows กำลังส่งไปที่บอร์ด… and blocks a second press and editing, without dropping focus', async () => {
+    const onSave = vi.fn()
+    const onPick = vi.fn()
+    let setBusy!: (b: boolean) => void
+    function Busy() {
+      const [busy, sb] = useState(false)
+      setBusy = sb
+      return (
+        <FormFrame title="ตั้งเวลา" save={{ onSave, busy, error: null }}>
+          <label>ชม.<input /></label>
+          <Button variant="secondary" onClick={onPick}>เลือก</Button>
+        </FormFrame>
+      )
+    }
+    solo(500, <Busy />)
+    const btn = screen.getByRole('button', { name: 'บันทึกลงบอร์ด' })
+    btn.focus()
+    act(() => setBusy(true))
+    const busy = screen.getByRole('button', { name: /กำลังส่งไปที่บอร์ด…/ })
+    expect(busy).toBe(btn)
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    expect(document.activeElement).toBe(busy)
+    await userEvent.click(busy)
+    expect(onSave).not.toHaveBeenCalled()
+    // the fields cannot be edited while the board is busy; a field that has focus keeps it
+    const group = screen.getByRole('group')
+    expect(group).toHaveAttribute('aria-disabled', 'true')
+    expect(group).not.toBeDisabled()
+    const field = screen.getByLabelText('ชม.')
+    await userEvent.type(field, '5')
+    expect(field).toHaveValue('')
+    expect(document.activeElement).toBe(field)
+    await userEvent.click(screen.getByRole('button', { name: 'เลือก' }))
+    expect(onPick).not.toHaveBeenCalled()
+    // and Tab still moves on
+    await userEvent.tab()
+    expect(document.activeElement).not.toBe(field)
+    act(() => setBusy(false))
+    await userEvent.type(field, '5')
+    expect(field).toHaveValue('5')
   })
 
   it('shows save.error above the button and keeps the label option', () => {

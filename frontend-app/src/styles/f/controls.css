@@ -59,9 +59,9 @@
 .f .btnsm.btnr { background: var(--danger); color: var(--on-primary); }
 /* the look stays small; the press area reaches 44 */
 .f .btnsm::after, .f .lnk::after { content: ""; position: absolute; inset: -.25rem 0; }
-.f .btn:active:not(:disabled) { transform: scale(.98); }
-.f .btnp:active:not(:disabled) { background: var(--primary-hover); }
-.f .btns:active:not(:disabled) { background: var(--hover); }
+.f .btn:active:not(:disabled, [aria-busy="true"]) { transform: scale(.98); }
+.f .btnp:active:not(:disabled, [aria-busy="true"]) { background: var(--primary-hover); }
+.f .btns:active:not(:disabled, [aria-busy="true"]) { background: var(--hover); }
 .f .btn:disabled { opacity: .4; cursor: not-allowed; }
 /* busy is not disabled: it is working, so it stays readable (F-System board .wait) */
 .f .btn[aria-busy="true"] { cursor: default; opacity: .85; }
@@ -80,9 +80,9 @@
 .f.fd .btnsm::after { inset: 0; }
 .f.fd .btn.full { width: auto; display: inline-flex; }
 @media (hover: hover) {
-  .f .btnp:hover:not(:disabled) { background: var(--primary-hover); }
-  .f .btns:hover:not(:disabled), .f.fd .btnsm:hover:not(:disabled) { background: var(--hover); }
-  .f .btnr:hover:not(:disabled) { filter: brightness(.92); }
+  .f .btnp:hover:not(:disabled, [aria-busy="true"]) { background: var(--primary-hover); }
+  .f .btns:hover:not(:disabled, [aria-busy="true"]), .f.fd .btnsm:hover:not(:disabled, [aria-busy="true"]) { background: var(--hover); }
+  .f .btnr:hover:not(:disabled, [aria-busy="true"]) { filter: brightness(.92); }
   .f .lnk:hover:not(:disabled), .f .btnq:hover:not(:disabled) { text-decoration: underline; }
 }
 

@@ -36,7 +36,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'md' | 'sm'
   /** drawn before the words (line style) */
   icon?: IconName
-  /** waiting for the board: cannot be pressed again, says so */
+  /** waiting for the board: cannot be pressed again, says so; keeps focus (aria-disabled, not disabled) */
   busy?: boolean
   /** default 'กำลังส่ง…' */
   busyText?: string
@@ -80,9 +80,13 @@ export function Button({
     <button
       type={type ?? 'button'}
       className={cls}
-      disabled={disabled || busy}
+      disabled={disabled}
       aria-busy={busy ? 'true' : undefined}
       {...rest}
+      // busy is not `disabled`: a disabled button drops focus to <body> mid-save. It stays focusable, says so with
+      // aria-disabled, and ignores presses (no submit either), as Switch does.
+      aria-disabled={busy ? 'true' : rest['aria-disabled']}
+      onClick={busy ? (e) => e.preventDefault() : rest.onClick}
     >
       {inner}
     </button>

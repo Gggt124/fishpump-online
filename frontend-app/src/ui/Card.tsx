@@ -43,7 +43,7 @@ export function Card({ title, icon, tone = 'blue', onOpen, alarm, loading, child
     children
   )
   return (
-    <div ref={onOpen ? track : undefined} className={cls} role={title && !onOpen ? 'group' : undefined} aria-label={title} aria-busy={loading ? 'true' : undefined}>
+    <div ref={onOpen ? track : undefined} className={cls} role={title && !onOpen ? 'group' : undefined} aria-label={onOpen ? undefined : title} aria-busy={loading ? 'true' : undefined}>
       {head}
       {body}
     </div>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react'
 import { Outlet, useLocation, useNavigate, useOutlet, useResolvedPath } from 'react-router'
 import { AlertStrip } from '@/ui/AlertStrip'
 import { Button } from '@/ui/Button'
@@ -117,6 +117,39 @@ export function DetailFrame({ title, subtitle, state = 'ready', onRetry, childre
   )
 }
 
+/** Keys that never change a value: moving on and closing still work while the board is busy. */
+const PASS_KEYS = new Set(['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'Meta'])
+
+/** The form's fields while a save is on its way (doc 3 3.2): nothing inside can change, but nothing is `disabled`
+ *  either, so a focused field or button keeps focus (a disabled fieldset drops it to <body>). It says so with
+ *  aria-disabled + aria-busy, and swallows presses, edit keys and text input in the capture phase. */
+function BusyFields({ busy, style, children }: { busy: boolean; style: CSSProperties; children: ReactNode }) {
+  const stop = (e: SyntheticEvent) => {
+    if (!busy) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  return (
+    <fieldset
+      style={style}
+      aria-disabled={busy ? 'true' : undefined}
+      aria-busy={busy ? 'true' : undefined}
+      onClickCapture={stop}
+      // a press may still focus a field (to read or select it); only the part's own handlers are cut off
+      onPointerDownCapture={(e) => busy && e.stopPropagation()}
+      onBeforeInputCapture={stop}
+      onPasteCapture={stop}
+      onCutCapture={stop}
+      onDropCapture={stop}
+      onKeyDownCapture={(e) => {
+        if (busy && !PASS_KEYS.has(e.key) && !e.ctrlKey && !e.metaKey) stop(e)
+      }}
+    >
+      {children}
+    </fieldset>
+  )
+}
+
 /** A page that ends in a save button. Phone: no BottomNav and a pinned SaveBar. In a Drawer: the button ends the Drawer.
  *  Otherwise on a computer: a SettingsCard with the button at its end. The values cannot be edited while `busy` (doc 3 3.2). */
 export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, children }: StateProps & {
@@ -131,10 +164,10 @@ export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, chi
   const inDrawer = useDrawerTitle(title)
   const hasForm = state !== 'loading' && state !== 'loadError'
   const fields = (
-    // a fieldset blocks every control inside it; the reset keeps it from drawing a box
-    <fieldset disabled={save.busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+    // the reset keeps the fieldset from drawing a box
+    <BusyFields busy={save.busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
       {children}
-    </fieldset>
+    </BusyFields>
   )
   const error = save.error ? <Note level="bad">{save.error}</Note> : null
   const button = (

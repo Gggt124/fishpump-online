@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react'
+import { useLayout } from '@/app/layout'
 import { Button } from './Button'
 import { Icon } from './Icon'
 import { OverlayPortal } from './overlayLayer'
@@ -33,6 +34,10 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   useFocusTrap(ref, true, cancel.onClick)
   useScrollLock(true)
   const look = tone ?? (confirm.variant === 'danger' ? 'bad' : 'info')
+  const phone = useLayout() === 'phone'
+  const yes = <Button key="yes" variant={confirm.variant} busy={confirm.busy} onClick={confirm.onClick}>{confirm.label}</Button>
+  const other = extra && <Button key="extra" variant="secondary" onClick={extra.onClick}>{extra.label}</Button>
+  const no = <Button key="no" variant="secondary" data-autofocus="" onClick={cancel.onClick}>{cancel.label ?? 'ยกเลิก'}</Button>
   return (
     <OverlayPortal>
       <div className="modalbg" aria-hidden="true" />
@@ -50,11 +55,9 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
         </span>
         <h2 className="mtitle" id={id}>{title}</h2>
         {detail && <p className="mdetail" id={`${id}-d`}>{detail}</p>}
-        <div className="mbtns">
-          <Button variant={confirm.variant} busy={confirm.busy} onClick={confirm.onClick}>{confirm.label}</Button>
-          {extra && <Button variant="secondary" onClick={extra.onClick}>{extra.label}</Button>}
-          <Button variant="secondary" data-autofocus="" onClick={cancel.onClick}>{cancel.label ?? 'ยกเลิก'}</Button>
-        </div>
+        {/* the DOM follows what is seen, so Tab does too: phone top to bottom confirm, extra, cancel; computer left to
+            right cancel, extra, confirm */}
+        <div className="mbtns">{phone ? [yes, other, no] : [no, other, yes]}</div>
       </div>
     </OverlayPortal>
   )

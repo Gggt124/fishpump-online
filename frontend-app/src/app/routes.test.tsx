@@ -22,3 +22,13 @@ test('a signed-out visit to /pond lands on the login page', async () => {
   renderApp(createFakeTb({ user: null }), '/pond')
   expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
 })
+
+test.each([['phone', false, false], ['narrow', true, false], ['desk', true, true]] as const)(
+  'renderApp(…, { layout: %s }) puts the viewport in that layout (doc 5 4.2)',
+  async (layout, narrowUp, deskUp) => {
+    renderApp(createFakeTb({ user: null }), '/pond', { layout })
+    expect(window.matchMedia('(min-width: 768px)').matches).toBe(narrowUp)
+    expect(window.matchMedia('(min-width: 1024px)').matches).toBe(deskUp)
+    expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
+  },
+)

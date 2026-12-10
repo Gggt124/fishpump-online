@@ -54,6 +54,15 @@ Object.defineProperty(window, 'matchMedia', {
   },
 })
 
+// jsdom does no layout, so getClientRects() is always empty. Answer as a browser does: no box for display:none (or
+// inside it), one box otherwise, so "is it shown?" checks (the focus trap's) work in tests.
+const noRects = Element.prototype.getClientRects
+const notShown = (el: Element): boolean =>
+  getComputedStyle(el).display === 'none' || (!!el.parentElement && notShown(el.parentElement))
+Element.prototype.getClientRects = function getClientRects(this: Element) {
+  return notShown(this) ? noRects.call(this) : ([new DOMRect(0, 0, 1, 1)] as unknown as DOMRectList)
+}
+
 // jsdom has no canvas; axe probes it. Answer "no context" quietly, as a browser without WebGL would.
 HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext']
 
