@@ -40,3 +40,12 @@ test('forceLayout wins over the viewport', () => {
   const { container } = render(<FRoot theme="light" motion forceLayout="phone">x</FRoot>)
   expect(container.firstElementChild).not.toHaveClass('fd')
 })
+
+test('data-layout on the root follows forceLayout, else the viewport', () => {
+  setViewportWidth(1400)
+  const a = render(<FRoot theme="light" motion forceLayout="narrow">x</FRoot>)
+  expect(a.container.firstElementChild).toHaveAttribute('data-layout', 'narrow')
+  a.unmount()
+  const b = render(<FRoot theme="light" motion>x</FRoot>)
+  expect(b.container.firstElementChild).toHaveAttribute('data-layout', 'desk')
+})

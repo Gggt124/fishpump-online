@@ -38,7 +38,26 @@
 .f .chead, .f .wh { display: flex; align-items: center; gap: .4375rem; min-height: 1.5rem; }
 .f .chead svg, .f .wh svg { flex: none; }
 .f .ctitle { flex: 1; min-width: 0; font-size: .875rem; font-weight: 500; color: var(--ink2); }
-.f .card.open .ctitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f .ctext { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the open action: a real button whose ::after covers the whole card (like .strip .go); it wraps no content */
+.f .ocover {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.f .ocover::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.f .ocover:focus-visible { outline: none; }
+.f .ocover:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.f .wh .ocover { flex: 0 1 auto; min-width: 0; font-weight: 600; }
+/* a pump Switch in an open card sits above the cover, in its own press area (doc 2 6.1) */
+.f .card.open [role="switch"] { position: relative; z-index: 1; }
+.f .card.open [role="switch"]::before { content: ""; position: absolute; inset: -.625rem -.375rem; }
 .f .cgo { display: inline-flex; flex: none; color: var(--ink3); }
 .f .cload { display: flex; flex-direction: column; gap: .5rem; }
 
@@ -94,6 +113,9 @@
 }
 .f.fd .row, .f.fd .dv2 { min-height: 4rem; padding: .625rem .25rem; border-radius: var(--r-sm); }
 .f.fd .row + .row::before, .f.fd .dv2 + .dv2::before { inset: 0 .25rem auto .25rem; }
+/* inside a ringed list the rows keep 16px from the ring; the 4px look above is for plain lists inside a Widget */
+.f.fd .lst > .row { padding-inline: 1rem; }
+.f.fd .lst > .row + .row::before { inset: 0 1rem auto 1rem; }
 
 .f .rico { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; }
 .f .rico.idle { color: var(--tone-idle); }
@@ -124,6 +146,8 @@
 .f .kvv { font-weight: 600; text-align: end; color: var(--ink); }
 .f.fd .kv { min-height: 2.75rem; padding: 0; font-size: .875rem; }
 .f.fd .kv + .kv::before { inset: 0 0 auto 0; }
+.f.fd .lst > .kv { padding-inline: 1rem; }
+.f.fd .lst > .kv + .kv::before { inset: 0 0 auto 1rem; }
 
 .f .opt {
   display: flex;
@@ -202,10 +226,8 @@
 .f.fd .wg.c8 { grid-column: span 8; }
 .f.fd .wg.c12 { grid-column: span 12; }
 .f.fd .wg.r2 { grid-row: span 2; }
-@media (max-width: 1023px) {
-  .f .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .f.fd .wg.c8, .f.fd .wg.c12 { grid-column: span 6; }
-}
+.f[data-layout="narrow"] .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.f[data-layout="narrow"] .wg.c8, .f[data-layout="narrow"] .wg.c12 { grid-column: span 6; }
 
 .f .kpi { display: flex; flex-direction: column; }
 .f .kn { display: flex; align-items: flex-start; gap: .125rem; line-height: 1; }
@@ -259,7 +281,5 @@
 }
 .f .grp .cap { font-weight: 400; }
 .f .tempty { border-top: 1px solid var(--line); }
-@media (max-width: 1023px) {
-  .f .tr { grid-template-columns: var(--cols-n); }
-  .f .hn { display: none; }
-}
+.f[data-layout="narrow"] .tr { grid-template-columns: var(--cols-n); }
+.f[data-layout="narrow"] .hn { display: none; }

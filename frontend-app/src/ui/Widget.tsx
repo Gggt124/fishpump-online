@@ -23,7 +23,13 @@ export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, 
   const head = (
     <span className="wh">
       <Icon name={icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
-      <span className="wt">{title}</span>
+      {onOpen ? (
+        <button type="button" data-open className="wt ocover" onClick={onOpen}>
+          <span className="ctext">{title}</span>
+        </button>
+      ) : (
+        <span className="wt">{title}</span>
+      )}
       {note && <span className="mut">{note}</span>}
       {link && (
         <button type="button" className="wlk" onClick={link.onClick}>
@@ -41,16 +47,8 @@ export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, 
   ) : (
     children
   )
-  if (onOpen) {
-    return (
-      <button type="button" ref={track} className={cls} onClick={onOpen} aria-busy={loading ? 'true' : undefined}>
-        {head}
-        {body}
-      </button>
-    )
-  }
   return (
-    <div className={cls} role="group" aria-label={title} aria-busy={loading ? 'true' : undefined}>
+    <div ref={onOpen ? track : undefined} className={cls} role={onOpen ? undefined : 'group'} aria-label={onOpen ? undefined : title} aria-busy={loading ? 'true' : undefined}>
       {head}
       {body}
     </div>

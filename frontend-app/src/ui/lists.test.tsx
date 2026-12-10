@@ -60,7 +60,9 @@ describe('Card', () => {
     const { container, rerender } = render(<Card title="บ่อ 1" icon="pond" tone="blue" onOpen={onOpen}>อุณหภูมิ 27</Card>)
     const b = screen.getByRole('button', { name: /บ่อ 1/ })
     expect(screen.getAllByRole('button')).toHaveLength(1)
-    expect(container.firstElementChild).toBe(b)
+    expect(container.firstElementChild).toContainElement(b)
+    expect(b).toHaveTextContent('บ่อ 1')
+    expect(b).not.toHaveTextContent('อุณหภูมิ 27') // the button wraps no content
     await userEvent.click(b)
     expect(onOpen).toHaveBeenCalledOnce()
     expect(err).not.toHaveBeenCalled()
@@ -68,10 +70,30 @@ describe('Card', () => {
     // a button inside a card button is a mistake, and dev mode says so
     rerender(
       <Card title="บ่อ 1" onOpen={onOpen}>
-        <span role="button" tabIndex={0}>ปั๊ม</span>
+        <button type="button">ปั๊ม</button>
       </Card>,
     )
     expect(err).toHaveBeenCalledWith(expect.stringContaining('one button'))
+  })
+
+  it('a pump Switch in an open card is allowed: it toggles and does not open', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onOpen = vi.fn()
+    const onChange = vi.fn()
+    render(
+      <Card title="บ่อ 1" icon="pond" tone="blue" onOpen={onOpen}>
+        <p>อุณหภูมิ 27</p>
+        <Switch label="ปั๊ม" checked={false} onChange={onChange} />
+      </Card>,
+    )
+    expect(err).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('switch', { name: 'ปั๊ม' }))
+    expect(onChange).toHaveBeenCalledWith(true)
+    expect(onOpen).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: /บ่อ 1/ }))
+    expect(onOpen).toHaveBeenCalledOnce()
+    expect(rule('.f .ocover::after')).toMatch(/inset:\s*0/)
+    expect(rule('.f .card.open [role="switch"]')).toMatch(/z-index:\s*1/)
   })
 
   it('alarm and loading', () => {
@@ -190,6 +212,15 @@ describe('ListRow', () => {
     expect(rule('.f .row')).toMatch(/min-height:\s*3\.75rem/)
     expect(rule('.f.fd .row')).toMatch(/min-height:\s*4rem/)
     expect(rule('.f .row.act .rd')).toMatch(/text-overflow:\s*ellipsis/)
+  })
+
+  it('on the computer a ringed list keeps rows 16px from the ring; plain rows keep 4px', () => {
+    expect(rule('.f.fd .row')).toMatch(/padding:\s*\.625rem \.25rem/)
+    expect(rule('.f.fd .lst > .row')).toMatch(/padding-inline:\s*1rem/)
+    expect(rule('.f.fd .lst > .row + .row::before')).toMatch(/inset:\s*0 1rem auto 1rem/)
+    expect(rule('.f.fd .kv')).toMatch(/padding:\s*0;/)
+    expect(rule('.f.fd .lst > .kv')).toMatch(/padding-inline:\s*1rem/)
+    expect(rule('.f.fd .lst > .kv + .kv::before')).toMatch(/inset:\s*0 0 auto 1rem/)
   })
 
   it('List is a surface with the card ring', () => {
@@ -322,10 +353,11 @@ describe('Widget, Kpi, DeviceRow', () => {
   })
 
   it('span above 6 is cut to 6 at 768 to 1023', () => {
-    const narrow = rules('.f.fd .wg.c8').find((r) => r.media.includes('max-width: 1023px'))
+    const narrow = rules('.f[data-layout="narrow"] .wg.c8')[0]
     expect(narrow?.body).toMatch(/grid-column:\s*span 6/)
-    const cols = rules('.f .bento').find((r) => r.media.includes('max-width: 1023px'))
-    expect(cols?.body).toMatch(/repeat\(6/)
+    const cols = rules('.f[data-layout="narrow"] .bento')[0]
+    expect(cols.media).toBe('')
+    expect(cols.body).toMatch(/repeat\(6/)
     expect(rule('.f .bento')).toMatch(/repeat\(12/)
   })
 
@@ -333,7 +365,7 @@ describe('Widget, Kpi, DeviceRow', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const onOpen = vi.fn()
     const { rerender } = render(<Widget title="น้ำ" icon="temp" tone="temp" span={3} onOpen={onOpen}>x</Widget>)
-    await userEvent.click(screen.getByRole('button', { name: /น้ำ/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'น้ำ' }))
     expect(onOpen).toHaveBeenCalledOnce()
     expect(err).not.toHaveBeenCalled()
     expect(rules('.f.fd .wg.open:not(.alarm):hover')[0].media).toBe('@media (hover: hover)')
@@ -527,9 +559,9 @@ describe('DataTable', () => {
   it('columns marked hideNarrow are hidden at 768 to 1023; numbers sit at the end', () => {
     const { container } = render(table())
     expect(container.querySelectorAll('.hn')).toHaveLength(4) // header + 3 rows
-    const narrow = rules('.f .hn').find((r) => r.media.includes('max-width: 1023px'))
+    const narrow = rules('.f[data-layout="narrow"] .hn')[0]
     expect(narrow?.body).toMatch(/display:\s*none/)
-    const tpl = rules('.f .tr').find((r) => r.media.includes('max-width: 1023px'))
+    const tpl = rules('.f[data-layout="narrow"] .tr')[0]
     expect(tpl?.body).toMatch(/var\(--cols-n\)/)
     const grid = container.querySelector<HTMLElement>('[role="table"]')
     expect(grid?.style.getPropertyValue('--cols')).toBe('2fr 1fr 6rem')

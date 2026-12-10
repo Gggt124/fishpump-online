@@ -23,7 +23,7 @@ export function FRoot({
 function Inner({ theme, motion, children }: { theme: 'light' | 'dark'; motion: boolean; children: ReactNode }) {
   const layout = useLayout()
   return (
-    <div className={layout === 'phone' ? 'f' : 'f fd'} data-theme={theme} data-motion={motion ? undefined : 'off'}>
+    <div className={layout === 'phone' ? 'f' : 'f fd'} data-layout={layout} data-theme={theme} data-motion={motion ? undefined : 'off'}>
       {children}
     </div>
   )
