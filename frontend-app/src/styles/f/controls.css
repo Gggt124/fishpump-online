@@ -287,7 +287,7 @@
 
 /* ---------- StepSlider (4.7) ---------- */
 .f .sld { padding: .125rem .875rem 0; }
-.f .sldw { position: relative; height: 1.875rem; display: flex; align-items: center; touch-action: none; cursor: pointer; }
+.f .sldw { position: relative; height: 2.75rem; display: flex; align-items: center; touch-action: none; cursor: pointer; }
 .f .sldt { position: relative; width: 100%; height: .375rem; border-radius: var(--r-full); background: var(--track); overflow: hidden; }
 .f .sldf {
   position: absolute;
@@ -326,7 +326,7 @@
   transform: translateX(-50%);
   transition: color var(--t-base);
 }
-.f .sldl button::after { content: ""; position: absolute; inset: -.3125rem -.375rem; }
+.f .sldl button::after { content: ""; position: absolute; inset: -.5rem -.75rem; }
 .f .sldl button.a0 { transform: none; }
 .f .sldl button.a2 { transform: translateX(-100%); }
 .f .sldl button[aria-pressed="true"] { color: var(--primary-ink); font-weight: 600; }
@@ -417,7 +417,8 @@
   color: var(--ink3);
   margin-right: -.25rem;
 }
-.f .eye::after, .f .srch .x::after { content: ""; position: absolute; inset: -.5rem; }
+.f .eye::after { content: ""; position: absolute; inset: -.75rem; }
+.f .srch .x::after { content: ""; position: absolute; inset: -.875rem; }
 .f .eye[aria-pressed="true"] { color: var(--primary-ink); }
 .f .kbd {
   display: none;

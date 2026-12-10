@@ -555,6 +555,21 @@ describe('controls.css', () => {
     expect(rule('.f.fd .stp button')).toMatch(/width:\s*2\.5rem/)
   })
 
+  it('phone press areas of the slider, eye and clear are at least 44px', () => {
+    const rem = (v: string) => parseFloat(v)
+    // slider track: the only drag target
+    expect(rem(rule('.f .sldw').match(/height:\s*([\d.]+)rem/)![1])).toBeGreaterThanOrEqual(2.75)
+    // a slider label: its height plus the ::after growth on both sides
+    const lab = rem(rule('.f .sldl button').match(/min-height:\s*([\d.]+)rem/)![1])
+    const labGrow = rem(rule('.f .sldl button::after').match(/inset:\s*-([\d.]+)rem/)![1])
+    expect(lab + 2 * labGrow).toBeGreaterThanOrEqual(2.75)
+    // eye and clear: icon (20 / 18px) plus the ::after growth
+    const eye = rem(rule('.f .eye::after').match(/inset:\s*-([\d.]+)rem/)![1])
+    const clr = rem(rule('.f .srch .x::after').match(/inset:\s*-([\d.]+)rem/)![1])
+    expect(20 / 16 + 2 * eye).toBeGreaterThanOrEqual(2.75)
+    expect(18 / 16 + 2 * clr).toBeGreaterThanOrEqual(2.75)
+  })
+
   it('hover only where hover exists', () => {
     expect(css).toMatch(/@media \(hover:\s*hover\)/)
     // take out the @media (hover:hover){...} blocks: no :hover may be left outside them
