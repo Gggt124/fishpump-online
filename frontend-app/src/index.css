@@ -8,6 +8,7 @@
 @import "./styles/f/icon.css";
 @import "./styles/f/controls.css";
 @import "./styles/f/status.css";
+@import "./styles/f/chart.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
