@@ -133,6 +133,15 @@ describe('LineChart', () => {
     expect(container).toHaveTextContent('ปั๊มน้ำ')
   })
 
+  it('breaks the line over a gap when gapMs is given', () => {
+    const gapped = [...series, { ts: T0 + 120 * MIN, value: 30 }, { ts: T0 + 125 * MIN, value: 31 }]
+    const a = render(<LineChart series={gapped} unit="°C" label="อุณหภูมิ" gapMs={10 * MIN} />)
+    expect(a.container.querySelectorAll('polyline')).toHaveLength(2)
+    a.unmount()
+    const b = render(<LineChart series={gapped} unit="°C" label="อุณหภูมิ" />)
+    expect(b.container.querySelectorAll('polyline')).toHaveLength(1)
+  })
+
   it('shows an empty state, not a flat line, with no data', () => {
     const { container } = render(<LineChart series={[]} unit="°C" label="อุณหภูมิ" />)
     expect(container.querySelector('polyline')).toBeNull()

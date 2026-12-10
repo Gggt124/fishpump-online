@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Empty } from './Feedback'
 import { IconButton } from './IconButton'
-import { finitePoints, fmtNum, stampText } from './chartMath'
+import { finitePoints, fmtNum, segmentsOf, stampText } from './chartMath'
 
 const W = 1000
 const H = 200
 
 /** Doc 2 5.7, the full chart: value axis, time axis and the normal band; touch or point to read a value (crosshair + box)
  *  or step with the arrows; run bars under it on the same time axis; a table of every value is always there. */
-export function LineChart({ series, band, unit, label, runs }: {
+export function LineChart({ series, band, unit, label, runs, gapMs }: {
   series: { ts: number; value: number }[]
   /** normal range, drawn as a chart-band */
   band?: [number, number]
@@ -16,6 +16,8 @@ export function LineChart({ series, band, unit, label, runs }: {
   label: string
   /** when the pump, chiller or wash ran, drawn under the chart */
   runs?: { label: string; spans: [number, number][] }[]
+  /** two points further apart than this are a gap: the line breaks there */
+  gapMs?: number
 }) {
   const pts = useMemo(() => finitePoints(series), [series])
   const [sel, setSel] = useState<number | null>(null)
@@ -49,6 +51,7 @@ export function LineChart({ series, band, unit, label, runs }: {
     setSel(best)
   }
 
+  const segments = gapMs === undefined ? [pts] : segmentsOf(pts, gapMs)
   const ticks = [vHi - pad, (vHi + vLo) / 2, vLo + pad]
   const timeTicks = [t0, t0 + tSpan / 2, t1]
   const bandText = band ? `${fmtNum(band[0])}–${fmtNum(band[1])} ${unit}` : ''
@@ -91,7 +94,13 @@ export function LineChart({ series, band, unit, label, runs }: {
             ))}
             {band && <rect className="lc-band" x="0" y={fy(band[1]) * H} width={W} height={Math.max(0, (fy(band[0]) - fy(band[1])) * H)} />}
             <g key={`${pts.length}:${last.ts}:${last.value}`} className="draw">
-              {pts.length > 1 ? <polyline className="lc-line" points={pts.map(point).join(' ')} /> : <circle className="lc-one" cx={fx(last.ts) * W} cy={fy(last.value) * H} r="4" />}
+              {segments.map((seg, i) =>
+                seg.length > 1 ? (
+                  <polyline key={i} className="lc-line" points={seg.map(point).join(' ')} />
+                ) : (
+                  <circle key={i} className="lc-one" cx={fx(seg[0].ts) * W} cy={fy(seg[0].value) * H} r="4" />
+                ),
+              )}
             </g>
             {cur && <line className="lc-cross" x1={fx(cur.ts) * W} x2={fx(cur.ts) * W} y1="0" y2={H} />}
           </svg>
