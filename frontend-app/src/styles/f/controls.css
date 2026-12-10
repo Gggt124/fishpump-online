@@ -63,7 +63,8 @@
 .f .btnp:active:not(:disabled) { background: var(--primary-hover); }
 .f .btns:active:not(:disabled) { background: var(--hover); }
 .f .btn:disabled { opacity: .4; cursor: not-allowed; }
-.f .btn[aria-busy="true"] { cursor: default; }
+/* busy is not disabled: it is working, so it stays readable (F-System board .wait) */
+.f .btn[aria-busy="true"] { cursor: default; opacity: .85; }
 .f .btnd { cursor: default; }
 .f .btn.pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: fpulse calc(var(--m) * 2s) ease-out infinite; }
 .f.fd .btnp, .f.fd .btns, .f.fd .btnd, .f.fd .btnr {
@@ -242,7 +243,7 @@
   transform: translateX(calc(var(--si, 0) * 100%));
   transition: transform var(--t-move);
 }
-.f.fd .seg { border-radius: var(--r-sm); }
+.f.fd .seg { border-radius: .625rem; }
 .f.fd .seg button { min-height: 2rem; }
 @media (hover: hover) {
   .f .seg button[aria-checked="false"]:hover:not(:disabled) { color: var(--ink); }

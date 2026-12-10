@@ -385,6 +385,11 @@ describe('overlay.css', () => {
     expect(css).not.toMatch(/@media[^{]*max-width/)
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
+  it('the computer drawer footer starts at the left, save first (F-System board)', () => {
+    const ft = css.match(/\.f\.fd \.drwft\s*\{([^}]*)\}/)![1]
+    expect(ft).toMatch(/flex-direction:\s*row/)
+    expect(ft).not.toMatch(/flex-end/)
+  })
   it('motion is multiplied by --m', () => {
     for (const m of css.matchAll(/animation:[^;]*/g)) expect(m[0]).toMatch(/--m|--t-/)
   })

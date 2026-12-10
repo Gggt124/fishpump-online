@@ -240,6 +240,10 @@ describe('shell.css', () => {
     expect(css).not.toMatch(/backdrop-filter/)
   })
 
+  it('the AppBar subtitle sits under the title, not beside it', () => {
+    expect(css).toMatch(/\.f \.atitle\s*\{[^}]*flex-direction:\s*column/)
+  })
+
   it('the rail tooltip uses tooltip-bg and shows on hover and on focus', () => {
     expect(css).toMatch(/\.f \.rail \.tip\s*\{[^}]*var\(--tooltip-bg\)/)
     expect(css).toMatch(/\.ri:hover \.tip/)

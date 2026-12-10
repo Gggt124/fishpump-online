@@ -575,6 +575,15 @@ describe('controls.css', () => {
     expect(18 / 16 + 2 * clr).toBeGreaterThanOrEqual(2.75)
   })
 
+  it('a busy button stays readable, a disabled one fades (F-System board .wait)', () => {
+    expect(rule('.f .btn:disabled')).toMatch(/opacity:\s*\.4/)
+    expect(rule('.f .btn[aria-busy="true"]')).toMatch(/opacity:\s*\.85/)
+  })
+
+  it('the computer Segmented rail has the 10px corner of doc 2 4.5', () => {
+    expect(rule('.f.fd .seg')).toMatch(/border-radius:\s*\.625rem/)
+  })
+
   it('the small link button is a link, not a filled pill', () => {
     const r = rule('.f .btnsm.lnk')
     expect(r).toMatch(/background:\s*none/)
