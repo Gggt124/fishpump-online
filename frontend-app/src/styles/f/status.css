@@ -1,0 +1,296 @@
+/* Doc 2 section 5: status. Classes follow the F-System board; sizes in rem (hairlines stay 1px); every rule starts with .f.
+   .f.fd is the computer (narrow or wide): the root class, never a prop (doc 2 2.3). Status is always icon + word + colour. */
+
+/* ---------- StatusWord (5.1) ---------- */
+.f .sword {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f .sword svg, .f .badge svg, .f .chp svg { flex: none; width: .875rem; height: .875rem; }
+.f .sword.ok { color: var(--ok); }
+.f .sword.warn { color: var(--warn); }
+.f .sword.bad { color: var(--bad); }
+.f .sword.off { color: var(--off); }
+
+/* ---------- Badge (phone) and StatusChip (computer) (5.2) ---------- */
+.f .badge, .f .chp {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: var(--r-full);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f .badge { gap: .1875rem; height: 1.375rem; padding: 0 .5rem; }
+.f .chp { gap: .25rem; height: 1.5rem; padding: 0 .5625rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; justify-self: start; }
+.f .badge.ok, .f .chp.ok { background: var(--ok-bg); color: var(--ok); }
+.f .badge.warn, .f .chp.warn { background: var(--warn-bg); color: var(--warn); }
+.f .badge.bad, .f .chp.bad { background: var(--bad-bg); color: var(--bad); }
+.f .badge.blue, .f .chp.blue { background: var(--primary-soft); color: var(--primary-ink); }
+/* off and lock: no fill, a hairline border instead (never a grey fill behind text) */
+.f .badge.off, .f .chp.off { box-shadow: inset 0 0 0 1px var(--off-line); color: var(--ink2); }
+.f .badge.lock, .f .chp.lock { box-shadow: inset 0 0 0 1px var(--off-line); color: var(--ink3); }
+
+/* ---------- FilterChip (5.3) ---------- */
+.f .chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: .25rem;
+  min-height: 2.25rem;
+  padding: 0 .625rem 0 .875rem;
+  box-sizing: border-box;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--ink2);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--t-fast);
+  --duo: currentColor;
+}
+.f .chip.on { box-shadow: inset 0 0 0 1px var(--primary-ink); color: var(--primary-ink); }
+.f:not(.fd) .chip { position: relative; }
+.f:not(.fd) .chip::after { content: ""; position: absolute; inset: -.25rem; }
+.f .chip:active { background: var(--hover); }
+@media (hover: hover) {
+  .f .chip:hover { background: var(--hover); }
+}
+
+/* ---------- FilterTile (5.3) ---------- */
+.f .tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: .25rem;
+  box-sizing: border-box;
+  min-height: 5.25rem;
+  padding: .75rem;
+  border-radius: 1.125rem;
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow var(--t-fast), background var(--t-fast);
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f.fd .tile { border-radius: var(--r-card-desk); gap: .375rem; }
+.f .tile.bad { --lv: var(--bad); }
+.f .tile.warn { --lv: var(--warn); }
+.f .tile.off { --lv: var(--off); }
+.f .tile.ok { --lv: var(--ok); }
+.f .tile .tn { display: flex; align-items: center; gap: .375rem; }
+.f .tile .tn svg { flex: none; color: var(--lv); }
+.f .tile .num { font-size: 1.25rem; line-height: 1.1; color: var(--ink); }
+.f.fd .tile .num { font-size: var(--fs-value-l); }
+.f .tile .tw { font-size: var(--fs-small); font-weight: 600; color: var(--lv); }
+.f .tile[aria-pressed="true"] { background: var(--tile-selected); box-shadow: 0 0 0 2px var(--accent); }
+.f .tile.zero { opacity: .6; }
+@media (hover: hover) {
+  .f .tile:hover:not([aria-pressed="true"]) { box-shadow: 0 0 0 1px var(--card-hover-ring); }
+}
+
+/* ---------- StatusHero (5.4) ---------- */
+.f .status {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0 .875rem;
+  border-radius: var(--r-xl);
+  font-size: .875rem;
+  text-align: left;
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f .status > svg { flex: none; }
+.f .status .sx { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: .375rem 0; line-height: 1.3; }
+.f .status .sx b { font-weight: 600; }
+.f .status .sx span { font-size: var(--fs-caption); }
+.f .status.ok { background: var(--ok-hero); color: var(--ok); }
+.f .status.ok .sx span { color: var(--ink3); }
+/* white text sits on danger, never on bad: bad turns light in the dark theme */
+.f .status.bad { background: var(--danger); color: var(--on-primary); }
+.f .status.off { box-shadow: inset 0 0 0 1px var(--off-line); color: var(--ink2); }
+.f .status.off > svg { color: var(--off); }
+.f .status.off .sx span { color: var(--ink3); }
+.f .status.loading { padding: 0; overflow: hidden; }
+.f .status.loading .skel { display: block; flex: 1; align-self: stretch; border-radius: 0; }
+.f .status .go {
+  min-height: 1.875rem;
+  padding: 0 .625rem;
+  gap: .125rem;
+  border-radius: .9375rem;
+  background: color-mix(in srgb, var(--on-primary) 22%, transparent);
+  color: var(--on-primary);
+  font-size: var(--fs-small);
+}
+/* the look stays small; the press area reaches 44 on the phone */
+.f .status .go::after { inset: -.4375rem 0; }
+.f.fd .status { min-height: 3.25rem; padding: 0 1rem; gap: .75rem; border-radius: var(--r-md); }
+.f.fd .status .sx span { font-size: var(--fs-small); }
+.f.fd .status .go::after { inset: -.25rem 0; }
+
+/* ---------- AlertStrip (5.5) ---------- */
+.f .strip {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3rem;
+  padding: .5rem .625rem .5rem .875rem;
+  border-radius: var(--r-xl);
+  font-size: .875rem;
+  line-height: 1.3;
+  text-align: left;
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f.fd .strip { border-radius: var(--r-md); }
+.f .strip > svg { flex: none; }
+.f .strip .sx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.f .strip .sx b { font-weight: 600; }
+.f .strip .sx span { font-size: var(--fs-caption); }
+.f .strip.bad { background: var(--bad-bg); color: var(--bad); }
+.f .strip.warn { background: var(--warn-bg); color: var(--warn); }
+.f .strip.off { box-shadow: inset 0 0 0 1px var(--off-line); color: var(--ink2); }
+.f .strip.off > svg { color: var(--off); }
+.f .strip.off .sx span { color: var(--ink3); }
+.f .strip .go {
+  position: static; /* so its ::after reaches the strip, not the button */
+  min-height: 1.875rem;
+  padding: 0 .625rem;
+  gap: .125rem;
+  border-radius: .9375rem;
+  color: var(--on-primary);
+  font-size: var(--fs-small);
+}
+.f .strip.bad .go { background: var(--danger); }
+.f .strip.warn .go { background: var(--warn); }
+.f[data-theme="dark"] .strip.warn .go { color: var(--page); }
+/* the whole strip presses: the button is only the sign for it (no button inside a button) */
+.f .strip.act { position: relative; cursor: pointer; }
+.f .strip .go::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.f .strip.act:has(.go:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.f .strip .go:focus-visible { outline: none; }
+
+/* ---------- Note (5.6) ---------- */
+.f .note {
+  display: flex;
+  align-items: flex-start;
+  gap: .625rem;
+  box-sizing: border-box;
+  padding: .75rem .875rem;
+  border-radius: var(--r-xl);
+  font-size: .875rem;
+  line-height: 1.5;
+  color: var(--ink2);
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f.fd .note { border-radius: var(--r-md); }
+.f .note > svg { flex: none; margin-top: .0625rem; }
+.f .note.info { background: var(--surface); box-shadow: var(--shadow-ring-well); }
+.f .note.info > svg { color: var(--primary-ink); }
+.f .note.warn { background: var(--warn-bg); }
+.f .note.warn > svg { color: var(--warn); }
+.f .note.bad { background: var(--bad-bg); }
+.f .note.bad > svg { color: var(--bad); }
+
+/* ---------- Toast (5.8) ---------- */
+.f .toasts {
+  position: fixed;
+  z-index: 60;
+  top: 4.5rem;
+  left: 1rem;
+  right: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  pointer-events: none;
+}
+.f.fd .toasts { left: auto; width: 23.75rem; max-width: calc(100vw - 2rem); }
+.f .toast {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  box-sizing: border-box;
+  padding: .75rem 1rem;
+  border-radius: var(--r-xl);
+  background: var(--toast-bg);
+  color: var(--on-primary);
+  font-size: .875rem;
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+  /* doc 2 5.8: the light icon colours; the toast is dark in both themes, so these do not follow the theme */
+  --ti-info: #7CC4FF;
+  --ti-done: #5BE0A8;
+  --ti-bad: #FFD2C7;
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f .toast.bad { background: var(--toast-bad-bg); }
+.f .toast > svg { flex: none; }
+.f .toast.info > svg { color: var(--ti-info); }
+.f .toast.done > svg { color: var(--ti-done); }
+.f .toast.bad > svg { color: var(--ti-bad); }
+.f .toast .tx { flex: 1; min-width: 0; }
+.f .toast .ta { background: none; color: var(--on-primary); font-weight: 600; text-decoration: underline; }
+.f .toast .abtn { width: 2.25rem; height: 2.25rem; color: var(--on-primary); }
+.f .toast .abtn:active:not(:disabled) { background: color-mix(in srgb, var(--on-primary) 16%, transparent); }
+@media (hover: hover) {
+  .f .toast .abtn:hover:not(:disabled) { background: color-mix(in srgb, var(--on-primary) 16%, transparent); }
+}
+
+/* ---------- Empty, Skeleton, Spinner, Progress (5.9) ---------- */
+.f .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .375rem;
+  padding: 1.625rem 1.25rem;
+  text-align: center;
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f .empty b { font-size: var(--fs-title-s); font-weight: 600; color: var(--ink); }
+.f .empty span { font-size: var(--fs-small); color: var(--ink3); }
+.f .empty .btn { margin-top: .5rem; }
+
+@keyframes fshimmer { from { background-position: -12.5rem 0; } to { background-position: 12.5rem 0; } }
+.f .skel {
+  display: inline-block;
+  border-radius: var(--r-md);
+  background: linear-gradient(90deg, var(--track) 0, var(--skeleton) 50%, var(--track) 100%) 0 0 / 25rem 100%;
+  animation: fshimmer calc(var(--m) * 1.5s) linear infinite;
+}
+/* motion off: a flat fill */
+.f[data-motion="off"] .skel { animation: none; background: var(--track); }
+@media (prefers-reduced-motion: reduce) {
+  .f .skel { animation: none; background: var(--track); }
+}
+
+.f .spin.sp { color: var(--accent); }
+.f .spin.sp.dark { color: var(--on-primary); }
+
+.f .prog { display: grid; gap: .375rem; }
+.f .prog i { display: block; height: .375rem; border-radius: .1875rem; background: var(--track); }
+.f .prog i.on { background: var(--accent); }
