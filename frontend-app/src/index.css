@@ -3,6 +3,8 @@
 @import "./styles/legacy/fp.css";
 @import "./styles/legacy/shop.css";
 @import "./styles/legacy/app.css";
+@import "./styles/f/tokens.css";
+@import "./styles/f/base.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
