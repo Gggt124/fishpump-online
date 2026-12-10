@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useRef, useState, type ReactNode } from 'react'
@@ -315,6 +315,22 @@ describe('Drawer', () => {
     await user.click(screen.getByRole('button', { name: 'ปิด' }))
     await user.click(screen.getByRole('button', { name: 'บันทึก' }))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('a rejecting save closes the question and stays open; ทิ้งที่แก้ does nothing while saving', async () => {
+    const onClose = vi.fn()
+    let fail!: (e: Error) => void
+    const save = vi.fn(() => new Promise<{ ok: boolean }>((_, rej) => { fail = rej }))
+    const user = userEvent.setup()
+    render(<Drawer open dirty save={save} onClose={onClose} title="กฎ">x</Drawer>)
+    await user.click(screen.getByRole('button', { name: 'ปิด' }))
+    await user.click(screen.getByRole('button', { name: 'บันทึก' }))
+    await user.click(screen.getByRole('button', { name: 'ทิ้งที่แก้' }))
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => { fail(new Error('boom')) })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'บันทึกที่แก้ไหม?' })).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'กฎ' })).toBeInTheDocument()
   })
 
   it('without save the question has no บันทึก button', async () => {

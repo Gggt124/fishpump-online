@@ -12,7 +12,8 @@ export function Drawer({ open, onClose, title, children, footer, dirty, save }: 
   children: ReactNode
   footer?: ReactNode
   dirty?: boolean
-  /** With it, the dirty question also offers บันทึก: ok closes, a failure stays open. */
+  /** With it, the dirty question also offers บันทึก: ok closes, a failure (or a rejection) stays open. The Drawer shows
+   *  no error itself: the consumer shows the save error inside the content, as FormFrame's SaveBar does. */
   save?: () => Promise<{ ok: boolean }>
 }) {
   if (!open) return null
@@ -32,12 +33,17 @@ function DrawerBody({ onClose, title, children, footer, dirty, save }: {
   const [asking, setAsking] = useState(false)
   const [saving, setSaving] = useState(false)
   const doSave = async () => {
-    if (!save) return
+    if (!save || saving) return
     setSaving(true)
     try {
-      const r = await save()
+      let ok = false
+      try {
+        ok = (await save()).ok
+      } catch {
+        ok = false
+      }
       setAsking(false)
-      if (r.ok) onClose()
+      if (ok) onClose()
     } finally {
       setSaving(false)
     }
@@ -65,8 +71,8 @@ function DrawerBody({ onClose, title, children, footer, dirty, save }: {
         confirm={save
           ? { label: 'บันทึก', variant: 'primary', onClick: doSave, busy: saving }
           : { label: 'ทิ้งที่แก้', variant: 'danger', onClick: () => { setAsking(false); onClose() } }}
-        extra={save ? { label: 'ทิ้งที่แก้', onClick: () => { setAsking(false); onClose() } } : undefined}
-        cancel={{ label: 'แก้ต่อ', onClick: () => setAsking(false) }}
+        extra={save ? { label: 'ทิ้งที่แก้', onClick: () => { if (!saving) { setAsking(false); onClose() } } } : undefined}
+        cancel={{ label: 'แก้ต่อ', onClick: () => { if (!saving) setAsking(false) } }}
       />
     </>
   )

@@ -2,6 +2,7 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Link, RouterProvider, useNavigate } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { useFormDraft, useUnsavedGuard } from './unsaved'
 
 function Page({ dirty, save }: { dirty: boolean; save: () => Promise<{ ok: boolean }> }) {
@@ -94,6 +95,38 @@ describe('useUnsavedGuard', () => {
     expect(await screen.findByText('หน้าก่อน')).toBeInTheDocument()
   })
 
+  it('a rejecting save stays on the page; ทิ้งที่แก้ and แก้ต่อ do nothing while a save is in flight', async () => {
+    let fail!: (e: Error) => void
+    const save = vi.fn(() => new Promise<{ ok: boolean }>((_, rej) => { fail = rej }))
+    const router = setup(true, save)
+    const user = userEvent.setup()
+    await user.click(screen.getByText('ไปหน้าอื่น'))
+    await user.click(await screen.findByRole('button', { name: 'บันทึก' }))
+    await user.click(screen.getByRole('button', { name: 'ทิ้งที่แก้' }))
+    await user.click(screen.getByRole('button', { name: 'แก้ต่อ' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/form')
+    await act(async () => { fail(new Error('boom')) })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.pathname).toBe('/form')
+  })
+
+  it('a successful save that makes the form clean still lets the navigation through', async () => {
+    function Saving() {
+      const [dirty, setDirty] = useState(true)
+      return <Page dirty={dirty} save={async () => { setDirty(false); return { ok: true } }} />
+    }
+    const router = createMemoryRouter(
+      [{ path: '/form', element: <Saving /> }, { path: '/other', element: <p>หน้าอื่น</p> }],
+      { initialEntries: ['/form'] },
+    )
+    render(<RouterProvider router={router} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByText('ไปหน้าอื่น'))
+    await user.click(await screen.findByRole('button', { name: 'บันทึก' }))
+    expect(await screen.findByText('หน้าอื่น')).toBeInTheDocument()
+  })
+
   it('beforeunload is set only while dirty', () => {
     const fire = () => {
       const e = new Event('beforeunload', { cancelable: true })
@@ -156,6 +189,17 @@ describe('useFormDraft', () => {
     expect(result.current.savedChanged).toBe(false)
     act(() => result.current.set({ b: 'q' }))
     expect(result.current.dirty).toBe(true)
+  })
+
+  it('once saved equals the edit, a later saved change is not a phantom unsaved state', () => {
+    const { result, rerender } = renderHook(({ s }) => useFormDraft<V>(s), { initialProps: { s: v1 as V | null } })
+    act(() => result.current.set({ a: 2 }))
+    rerender({ s: { a: 2, b: 'x' } })
+    expect(result.current.dirty).toBe(false)
+    rerender({ s: { a: 7, b: 'x' } })
+    expect(result.current.dirty).toBe(false)
+    expect(result.current.draft).toEqual({ a: 7, b: 'x' })
+    expect(result.current.savedChanged).toBe(false)
   })
 
   it('saved null: draft null, set does nothing', () => {

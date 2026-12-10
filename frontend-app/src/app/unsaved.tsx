@@ -10,6 +10,8 @@ const jsonSame = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b)
 export function useFormDraft<T extends object>(saved: T | null, same: (a: T, b: T) => boolean = jsonSame) {
   // `edit` is the user's copy, `base` is what `saved` was when the first edit began.
   const [state, setState] = useState<{ edit: T; base: T } | null>(null)
+  // Settled: the board now equals the edit (the normal save path), so drop the edit. Adjusting state while rendering, no effect.
+  if (state && saved && same(state.edit, saved)) setState(null)
   const dirty = !!saved && !!state && !same(state.edit, saved)
   const draft = dirty ? state!.edit : saved
   const savedChanged = dirty && !same(state!.base, saved!)
@@ -40,10 +42,16 @@ export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolea
   }, [dirty])
   const blocked = blocker.state === 'blocked'
   const onSave = async () => {
+    if (busy) return
     setBusy(true)
     try {
-      const r = await save()
-      if (r.ok) blocker.proceed?.()
+      let ok = false
+      try {
+        ok = (await save()).ok
+      } catch {
+        ok = false // a rejected save is a failed save
+      }
+      if (ok) blocker.proceed?.()
       else blocker.reset?.()
     } finally {
       setBusy(false)
@@ -55,8 +63,8 @@ export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolea
       title="บันทึกที่แก้ไหม?"
       detail="ที่แก้ไว้ยังไม่ได้ส่งไปที่บอร์ด"
       confirm={{ label: 'บันทึก', variant: 'primary', onClick: onSave, busy }}
-      extra={{ label: 'ทิ้งที่แก้', onClick: () => blocker.proceed?.() }}
-      cancel={{ label: 'แก้ต่อ', onClick: () => blocker.reset?.() }}
+      extra={{ label: 'ทิ้งที่แก้', onClick: () => { if (!busy) blocker.proceed?.() } }}
+      cancel={{ label: 'แก้ต่อ', onClick: () => { if (!busy) blocker.reset?.() } }}
     />
   )
 }
