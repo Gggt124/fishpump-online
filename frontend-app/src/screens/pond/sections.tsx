@@ -14,6 +14,7 @@ import { MiniChart } from '@/ui/MiniChart'
 import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/SecH'
 import { Tile } from '@/ui/Tile'
+import { qk } from '@/app/queryKeys'
 
 const DAY_MS = 24 * 3_600_000
 const GAP_MS = 5 * 60_000
@@ -164,7 +165,7 @@ export function TempChartCard({ deviceId, view, now }: { deviceId: string; view:
   const tb = useTb()
   const key = view.tempKey
   const q = useQuery({
-    queryKey: ['history', deviceId, key, 'day'],
+    queryKey: qk.history(deviceId, key),
     queryFn: () => {
       const end = Date.now()
       return tb.history(deviceId, [key], end - DAY_MS, end)

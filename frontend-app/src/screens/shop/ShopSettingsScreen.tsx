@@ -2,7 +2,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { avatarLetters, copyToCustomers, isYes, ROLE_ROWS } from '@/domain/roles'
-import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { failText } from '@/shop/failText'
 import { useShopProfile } from '@/shop/useShopProfile'
 import { useSession } from '@/app/session'
@@ -14,7 +13,8 @@ import { Icon, type IconName } from '@/ui/Icon'
 import { Toast } from '@/ui/Toast'
 import { Input, Note, useFlash } from './parts'
 import { ShopShell } from './ShopShell'
-import { ADMINS_KEY, TechnicianAccounts } from './TechnicianAccounts'
+import { TechnicianAccounts } from './TechnicianAccounts'
+import { qk } from '@/app/queryKeys'
 
 const PHONE = /^[0-9\s-]*$/
 const clean = (s: string): string | null => s.trim() || null
@@ -214,9 +214,9 @@ export function ShopSettingsScreen() {
   const tb = useTb()
   const { user } = useSession()
   const shop = useShopProfile()
-  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
-  const admins = useQuery({ queryKey: ADMINS_KEY, queryFn: () => tb.tenantAdmins() })
-  const devices = useQuery({ queryKey: ['shop-devices', user?.id], queryFn: () => tb.listShopDevices(), enabled: !!user })
+  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
+  const admins = useQuery({ queryKey: qk.admins(), queryFn: () => tb.tenantAdmins() })
+  const devices = useQuery({ queryKey: qk.shopDevices(user?.id), queryFn: () => tb.listShopDevices(), enabled: !!user })
 
   const list: Customers = {
     state: customers.isError && !customers.data ? 'error' : customers.data ? 'ready' : 'loading',

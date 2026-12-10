@@ -8,6 +8,7 @@ import { LoadError } from '@/app/theme'
 import { BarChart } from '@/ui/BarChart'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
+import { qk } from '@/app/queryKeys'
 
 const KEYS = ['pump_energy_wh', 'chiller_energy_wh']
 
@@ -23,7 +24,7 @@ interface PowerData {
 export function PowerGraph({ deviceId, range }: { deviceId: string; range: RangeId }) {
   const tb = useTb()
   const q = useQuery({
-    queryKey: ['graph', deviceId, range, 'power'],
+    queryKey: qk.graph(deviceId, range, 'power'),
     staleTime: 60_000,
     queryFn: async (): Promise<PowerData> => {
       const now = Date.now()

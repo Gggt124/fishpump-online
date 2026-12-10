@@ -3,13 +3,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { validateEmail } from '@/screens/login/validate'
-import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { failText } from '@/shop/failText'
 import { useShopProfile } from '@/shop/useShopProfile'
 import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { HttpError } from '@/tb/http'
 import { copyText } from '@/lib/copyText'
+import { qk, qkRoot } from '@/app/queryKeys'
 
 export const SEND = 'ส่งลิงก์เชิญทางอีเมล'
 
@@ -120,9 +120,9 @@ export function useAddCustomer(onDone: (message: string) => void) {
     } finally {
       running.current = false
       setBusy(false)
-      void qc.invalidateQueries({ queryKey: CUSTOMERS_KEY })
-      void qc.invalidateQueries({ queryKey: ['customer-users'] })
-      void qc.invalidateQueries({ queryKey: ['shop-devices'] })
+      void qc.invalidateQueries({ queryKey: qk.customers() })
+      void qc.invalidateQueries({ queryKey: qkRoot('customer-users') })
+      void qc.invalidateQueries({ queryKey: qkRoot('shop-devices') })
       if (finished) {
         onDone(`ส่งลิงก์เชิญไปที่ ${mail} แล้ว`)
         reset()

@@ -101,3 +101,9 @@ test('customer screens have no shop path', () => {
     .map(rel)
   expect(offenders).toEqual([])
 })
+
+test('query keys are only built in app/queryKeys.ts', () => {
+  const offenders = app.filter((p) => rel(p) !== 'app/queryKeys.ts')
+    .filter((p) => /queryKey:\s*\[/.test(readFileSync(p, 'utf8'))).map(rel)
+  expect(offenders).toEqual([])
+})

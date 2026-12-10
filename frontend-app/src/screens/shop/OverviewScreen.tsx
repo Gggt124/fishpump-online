@@ -7,7 +7,6 @@ import { clockText } from '@/domain/format'
 import { compareVersion } from '@/domain/ota'
 import { countLevels, lastSeenText, levelOf, matchSearch, shopOrder } from '@/domain/overview'
 import type { Level } from '@/domain/pond'
-import { FW_PACKAGES_KEY } from '@/shop/queryKeys'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
@@ -17,6 +16,7 @@ import { SecH } from '@/ui/SecH'
 import { useWide } from '@/ui/useWide'
 import { None } from './parts'
 import { ShopShell } from './ShopShell'
+import { qk } from '@/app/queryKeys'
 
 const ICON: Record<Level, IconName> = { bad: 'alert', off: 'wifioff', warn: 'temp', ok: 'check' }
 const KPI_ICON: Record<Level, IconName> = { bad: 'alert', off: 'wifioff', warn: 'temp', ok: 'shield' }
@@ -139,7 +139,7 @@ function Events() {
 /** boards behind the newest package, or 0 when there is no package to compare with */
 function useOldBoards(ponds: ShopPond[]): number {
   const tb = useTb()
-  const packages = useQuery({ queryKey: FW_PACKAGES_KEY, queryFn: () => tb.firmwarePackages() })
+  const packages = useQuery({ queryKey: qk.fwPackages(), queryFn: () => tb.firmwarePackages() })
   const newest = packages.data?.[0]?.version
   if (!newest) return 0
   return ponds.filter((p) => p.fw !== null && compareVersion(p.fw, newest) < 0).length

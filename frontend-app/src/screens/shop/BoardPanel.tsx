@@ -5,10 +5,11 @@ import type { PondLive } from '@/pond/usePond'
 import { fwOf } from '@/pond/usePonds'
 import { useTb } from '@/tb/context'
 import { None, Note } from './parts'
+import { qk } from '@/app/queryKeys'
 
 export function BoardPanel({ deviceId, deviceName, live }: { deviceId: string; deviceName: string; live: PondLive }) {
   const tb = useTb()
-  const fw = useQuery({ queryKey: ['device-firmware', deviceId], queryFn: () => tb.deviceFirmware(deviceId) })
+  const fw = useQuery({ queryKey: qk.deviceFirmware(deviceId), queryFn: () => tb.deviceFirmware(deviceId) })
   const version = fwOf(live.snapshot.client.tb_link?.value) ?? fw.data?.running ?? null
   const wifi = wifiFrom(live.snapshot.client.wifi?.value)
   return (

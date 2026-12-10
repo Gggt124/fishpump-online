@@ -4,6 +4,7 @@ import { usePonds } from '@/pond/usePonds'
 import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
 import { pondName } from '@/tb/queries'
+import { qk } from '@/app/queryKeys'
 
 export interface ShopPond {
   id: string
@@ -23,7 +24,7 @@ export function useShopPonds(): { ponds: ShopPond[]; loading: boolean; settled: 
   const tb = useTb()
   const { user } = useSession()
   const list = usePonds()
-  const devices = useQuery({ queryKey: ['shop-devices', user?.id], queryFn: () => tb.listShopDevices(), enabled: !!user })
+  const devices = useQuery({ queryKey: qk.shopDevices(user?.id), queryFn: () => tb.listShopDevices(), enabled: !!user })
   const byId = new Map((devices.data ?? []).map((d) => [d.id, d]))
   return {
     ponds: list.ponds.map((p) => ({

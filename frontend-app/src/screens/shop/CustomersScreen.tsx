@@ -2,7 +2,6 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { countLevels, lastSeenText } from '@/domain/overview'
-import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
@@ -15,6 +14,7 @@ import { InviteDrawer } from './InviteDrawer'
 import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 import { ShopShell } from './ShopShell'
 import { useAddCustomer } from './useAddCustomer'
+import { qk, qkRoot } from '@/app/queryKeys'
 
 /** not read yet: no status and no failure either */
 const isLoading = (p: ShopPond) => !p.view && !p.failed
@@ -76,9 +76,9 @@ export function CustomersScreen() {
   const tb = useTb()
   const wide = useWide()
   const shop = useShopPonds()
-  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
   const accounts = useQueries({
-    queries: (customers.data ?? []).map((c) => ({ queryKey: ['customer-users', c.id], queryFn: () => tb.customerUsers(c.id) })),
+    queries: (customers.data ?? []).map((c) => ({ queryKey: qk.customerUsers(c.id), queryFn: () => tb.customerUsers(c.id) })),
   })
   const [q, setQ] = useState('')
   const qc = useQueryClient()
@@ -86,7 +86,7 @@ export function CustomersScreen() {
   const [toast, setToast] = useState<string | null>(null)
   const recovery = useInviteRecovery(
     (message) => setToast(message),
-    () => void qc.invalidateQueries({ queryKey: ['customer-users'] }),
+    () => void qc.invalidateQueries({ queryKey: qkRoot('customer-users') }),
   )
   const flow = useAddCustomer((message) => {
     setAdding(false)

@@ -10,7 +10,6 @@ import { num } from '@/domain/values'
 import { fwOf, rememberPond } from '@/pond/usePonds'
 import { usePond, type PondLive } from '@/pond/usePond'
 import { PondLoading } from '@/screens/pond/PondLoading'
-import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { useShopPonds } from '@/shop/useShopPonds'
 import { useTb } from '@/tb/context'
 import { LoadError, Splash } from '@/app/theme'
@@ -20,6 +19,7 @@ import { CoolingPanel } from './CoolingPanel'
 import { None, Note } from './parts'
 import { ProtectionPanel } from './ProtectionPanel'
 import { ShopShell } from './ShopShell'
+import { qk } from '@/app/queryKeys'
 
 const DAY_MS = 86_400_000
 const RESULT_CLASS = { ok: 'st ok', warn: 'st warn', bad: 'st bad', off: 'st off' } as const
@@ -45,7 +45,7 @@ function History({ deviceId, live }: { deviceId: string; live: PondLive }) {
   const tb = useTb()
   const [since] = useState(() => Date.now() - 7 * DAY_MS)
   const q = useQuery({
-    queryKey: ['pond-history', deviceId, since],
+    queryKey: qk.pondHistory(deviceId, since),
     queryFn: async () => {
       const cleared = await tb.clearedAlarms(deviceId, since)
       let audit: HistoryLine[] | null = null
@@ -167,7 +167,7 @@ function Body({ deviceId, name, deviceName, customer, phone, live }: {
 function Loaded({ deviceId }: { deviceId: string }) {
   const tb = useTb()
   const shop = useShopPonds()
-  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
   const live = usePond(deviceId)
   useEffect(() => rememberPond(deviceId), [deviceId])
   const pond = shop.ponds.find((p) => p.id === deviceId)

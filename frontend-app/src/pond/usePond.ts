@@ -5,6 +5,7 @@ import { dryRunState } from '@/domain/values'
 import type { DeviceSnapshot, TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { emptySnapshot } from '@/tb/live'
+import { qk } from '@/app/queryKeys'
 
 /** the socket has been down this long: values that still look fresh may no longer be true */
 const LINK_LOST_AFTER_MS = 10_000
@@ -76,7 +77,7 @@ export function usePond(deviceId: string): PondLive {
   const snapshot = useMemo(() => (snap && snap.id === deviceId ? snap.s : emptySnapshot()), [snap, deviceId])
 
   const alarmsQ = useQuery({
-    queryKey: ['alarms', deviceId],
+    queryKey: qk.alarms(deviceId),
     queryFn: () => tb.activeAlarms(deviceId),
     refetchInterval: 30_000,
   })

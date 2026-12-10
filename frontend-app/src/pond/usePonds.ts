@@ -4,6 +4,7 @@ import { parseValue } from '@/tb/live'
 import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
 import { pondName, type Pond } from '@/tb/queries'
+import { qk } from '@/app/queryKeys'
 
 /** view: null while loading, or when its status could not be read (failed: true) */
 export type PondItem = Pond & {
@@ -26,14 +27,14 @@ export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: bool
   const tb = useTb()
   const { user } = useSession()
   const list = useQuery({
-    queryKey: ['ponds', user?.id],
+    queryKey: qk.ponds(user?.id),
     queryFn: () => tb.listPonds(user!),
     enabled: !!user,
   })
   const ponds = list.data ?? []
   const details = useQueries({
     queries: ponds.map((p) => ({
-      queryKey: ['pond-summary', p.id],
+      queryKey: qk.pondSummary(p.id),
       queryFn: async () => {
         const [s, a] = await Promise.all([tb.snapshot(p.id), tb.activeAlarms(p.id)])
         const view = derivePond(s, a, Date.now())

@@ -3,7 +3,6 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { levelOf } from '@/domain/overview'
 import { compareVersion, otaRow, type OtaRow } from '@/domain/ota'
-import { FW_PACKAGES_KEY } from '@/shop/queryKeys'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import { useSession } from '@/app/session'
 import type { DeviceFirmware } from '@/tb/client'
@@ -15,6 +14,7 @@ import { useWide } from '@/ui/useWide'
 import { CancelSheet, SendSheet, type Target } from './FirmwareSheets'
 import { None, Note } from './parts'
 import { ShopShell } from './ShopShell'
+import { qk, qkRoot } from '@/app/queryKeys'
 
 const POLL_MS = 10_000
 const LEVEL_ICON: Record<OtaRow['level'], IconName> = { ok: 'check', warn: 'clock', bad: 'alert', off: 'wifioff' }
@@ -46,8 +46,8 @@ export function FirmwareScreen() {
   const qc = useQueryClient()
   const { user } = useSession()
   const shop = useShopPonds()
-  const packages = useQuery({ queryKey: FW_PACKAGES_KEY, queryFn: () => tb.firmwarePackages() })
-  const devices = useQuery({ queryKey: ['shop-devices', user?.id], queryFn: () => tb.listShopDevices(), enabled: !!user })
+  const packages = useQuery({ queryKey: qk.fwPackages(), queryFn: () => tb.firmwarePackages() })
+  const devices = useQuery({ queryKey: qk.shopDevices(user?.id), queryFn: () => tb.listShopDevices(), enabled: !!user })
   const [chosen, setChosen] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   /** the boards the open send sheet is about: fixed when it opens */
@@ -65,7 +65,7 @@ export function FirmwareScreen() {
 
   const fwQueries = useQueries({
     queries: shop.ponds.map((p) => ({
-      queryKey: ['device-fw', p.id],
+      queryKey: qk.deviceFw(p.id),
       queryFn: () => tb.deviceFirmware(p.id),
       // only boards that are working on an update, or were offered one they do not run yet
       refetchInterval: (q: { state: { data: DeviceFirmware | undefined } }) =>
@@ -119,8 +119,8 @@ export function FirmwareScreen() {
   const allPicked = bulk.length > 0 && bulk.every((it) => picked.has(it.pond.id))
   const toggleAll = () => setPicked(allPicked ? new Set() : new Set(bulk.map((it) => it.pond.id)))
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['shop-devices'] })
-    void qc.invalidateQueries({ queryKey: ['device-fw'] })
+    void qc.invalidateQueries({ queryKey: qkRoot('shop-devices') })
+    void qc.invalidateQueries({ queryKey: qkRoot('device-fw') })
   }
   const asTarget = (it: Item): Target => ({ id: it.pond.id, name: it.pond.name, running: it.running })
 

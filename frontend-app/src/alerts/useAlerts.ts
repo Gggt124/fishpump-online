@@ -7,6 +7,7 @@ import { usePonds } from '@/pond/usePonds'
 import type { TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { pondName } from '@/tb/queries'
+import { qk, qkRoot } from '@/app/queryKeys'
 
 const REFRESH_MS = 30_000
 const HISTORY_DAYS = 30
@@ -20,7 +21,7 @@ export function useActiveAlerts() {
   const { ponds, loading, error, retry } = usePonds()
   const active = useQueries({
     queries: ponds.map((p) => ({
-      queryKey: ['alarms', p.id],
+      queryKey: qk.alarms(p.id),
       queryFn: () => tb.activeAlarms(p.id),
       refetchInterval: REFRESH_MS,
     })),
@@ -60,7 +61,7 @@ export function useAlerts() {
   const a = useActiveAlerts()
   const cleared = useQueries({
     queries: a.ponds.map((p) => ({
-      queryKey: ['alarms-cleared', p.id],
+      queryKey: qk.alarmsCleared(p.id),
       queryFn: () => tb.clearedAlarms(p.id, Date.now() - HISTORY_DAYS * 86_400_000),
       refetchInterval: REFRESH_MS,
     })),
@@ -102,7 +103,7 @@ export function useAckAlert() {
     setBusy(alarm.id)
     setErrors((e) => ({ ...e, [alarm.id]: '' }))
     const r = await ackAlert(tb, alarm)
-    if (r.ok) await qc.invalidateQueries({ queryKey: ['alarms'] })
+    if (r.ok) await qc.invalidateQueries({ queryKey: qkRoot('alarms') })
     else setErrors((e) => ({ ...e, [alarm.id]: explainError(r.error).text }))
     setBusy(null)
   }

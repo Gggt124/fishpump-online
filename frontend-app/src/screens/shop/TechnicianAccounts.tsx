@@ -17,8 +17,7 @@ import { useInviteRecovery, InviteRecoveryView } from './inviteRecovery'
 import { Input, Note, useFlash } from './parts'
 import { isTaken, SEND } from './useAddCustomer'
 import { copyText } from '@/lib/copyText'
-
-export const ADMINS_KEY = ['tenant-admins']
+import { qk } from '@/app/queryKeys'
 
 const nameOf = (u: AppUser) => u.firstName ?? u.email
 
@@ -40,7 +39,7 @@ function ConfirmDelete({ user, onClose }: { user: AppUser; onClose: () => void }
     setProblem(null)
     try {
       await tb.deleteUser(user.id)
-      void qc.invalidateQueries({ queryKey: ADMINS_KEY })
+      void qc.invalidateQueries({ queryKey: qk.admins() })
       onClose()
     } catch (e) {
       setProblem(`ลบไม่สำเร็จ ${failText(e)}`)
@@ -88,7 +87,7 @@ function AddForm({ onClose, onSent }: { onClose: () => void; onSent: (message: s
         try {
           const sent = await tb.inviteUser({ email: email.trim(), firstName: name.trim(), technician: true })
           made.current = sent.user
-          void qc.invalidateQueries({ queryKey: ADMINS_KEY })
+          void qc.invalidateQueries({ queryKey: qk.admins() })
           if (sent.mailSent) {
             onSent(`ส่งลิงก์เชิญไปที่ ${email.trim()} แล้ว`)
             return
@@ -162,7 +161,7 @@ export function TechnicianAccounts({ admins, loading, error, retry }: { admins: 
       setToast(message)
       flash()
     },
-    () => void qc.invalidateQueries({ queryKey: ADMINS_KEY }),
+    () => void qc.invalidateQueries({ queryKey: qk.admins() }),
   )
   const now = Date.now()
   const techs = admins.filter((u) => u.role === 'technician')

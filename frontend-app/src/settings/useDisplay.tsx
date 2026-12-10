@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useReducedMotion } from '@/ui/useReducedMotion'
 import { useTb } from '@/tb/context'
 import { DEFAULT_DISPLAY, parseDisplay, type Display } from './display'
+import { qk } from '@/app/queryKeys'
 
 const CACHE_KEY = 'fp.display'
 
@@ -42,7 +43,6 @@ function writeCache(d: Display) {
   }
 }
 
-const SETTINGS_KEY = ['user-settings']
 
 type Settings = Record<string, unknown>
 
@@ -62,7 +62,7 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   const queue = useRef<Promise<unknown>>(Promise.resolve())
 
   const q = useQuery({
-    queryKey: SETTINGS_KEY,
+    queryKey: qk.userSettings(),
     queryFn: () => tb.userSettings(),
     // a failed read is tried again, not given up on
     refetchInterval: (query) => (query.state.status === 'error' ? 15_000 : false),
@@ -91,12 +91,12 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
       const run = queue.current.then(async () => {
         try {
           // a refetch that started before this save would answer with the copy from before it: drop it
-          await qc.cancelQueries({ queryKey: SETTINGS_KEY })
+          await qc.cancelQueries({ queryKey: qk.userSettings() })
           const base = server.current ?? {}
           const fishpump = { ...asObject(base.fishpump), ...patch }
           await tb.saveUserSettings({ fishpump })
           server.current = { ...base, fishpump }
-          qc.setQueryData(SETTINGS_KEY, server.current)
+          qc.setQueryData(qk.userSettings(), server.current)
           return 'ok' as const
         } catch {
           return 'local_only' as const

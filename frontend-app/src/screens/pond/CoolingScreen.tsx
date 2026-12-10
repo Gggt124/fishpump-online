@@ -14,6 +14,7 @@ import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/SecH'
 import { DetailBar, OfflineNote } from './PumpScreen'
+import { qk } from '@/app/queryKeys'
 
 type Mode = 'auto' | 'force_off'
 const MODES: Array<{ id: Mode; label: string }> = [
@@ -90,7 +91,7 @@ export function CoolingScreen() {
 
   const midnight = startOfToday(live.now)
   const hist = useQuery({
-    queryKey: ['today', deviceId, 'chiller', midnight],
+    queryKey: qk.today(deviceId, 'chiller', midnight),
     queryFn: () => tb.history(deviceId, ['chiller_energy_wh'], midnight, Date.now()),
     refetchInterval: 60_000,
   })

@@ -11,6 +11,7 @@ import { MiniChart } from '@/ui/MiniChart'
 import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/SecH'
 import { Tag } from '@/ui/Tag'
+import { qk } from '@/app/queryKeys'
 
 const KEYS = ['pt100_temp_c', 'water_temp_c', 'water_ph']
 
@@ -29,7 +30,7 @@ interface WaterData {
 export function WaterGraph({ deviceId, range }: { deviceId: string; range: RangeId }) {
   const tb = useTb()
   const q = useQuery({
-    queryKey: ['graph', deviceId, range, 'water'],
+    queryKey: qk.graph(deviceId, range, 'water'),
     staleTime: 60_000,
     queryFn: async (): Promise<WaterData> => {
       const now = Date.now()

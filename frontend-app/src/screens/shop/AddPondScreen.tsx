@@ -7,7 +7,6 @@ import { bindProgress, freeBoards, type BindStep } from '@/domain/bind'
 import { explainError } from '@/domain/errors'
 import { lastSeenText } from '@/domain/overview'
 import { derivePond } from '@/domain/pond'
-import { CUSTOMERS_KEY } from '@/shop/queryKeys'
 import { failText } from '@/shop/failText'
 import { useShopProfile } from '@/shop/useShopProfile'
 import { useSession } from '@/app/session'
@@ -19,6 +18,7 @@ import { useWide } from '@/ui/useWide'
 import { Note } from './parts'
 import { ShopShell } from './ShopShell'
 import { copyText } from '@/lib/copyText'
+import { qk, qkRoot } from '@/app/queryKeys'
 
 const KEY = 'fp.add'
 const POLL_MS = 5000
@@ -118,7 +118,7 @@ function Steps({ step }: { step: number }) {
 
 function NameStep({ w, set }: { w: Wiz; set: (p: Partial<Wiz>) => void }) {
   const tb = useTb()
-  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
+  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
   const blocked = customers.isPending || customers.isError
   return (
     <Box title="ตั้งชื่อบ่อและลูกค้า">
@@ -177,7 +177,7 @@ function Instructions() {
   const tb = useTb()
   const { user } = useSession()
   const profile = useShopProfile()
-  const prov = useQuery({ queryKey: ['provision-info', user?.id], queryFn: () => tb.provisionInfo(), enabled: !!user })
+  const prov = useQuery({ queryKey: qk.provisionInfo(user?.id), queryFn: () => tb.provisionInfo(), enabled: !!user })
   return (
     <Box title="ใส่ข้อมูลนี้ในหน้าเว็บของบอร์ด">
       <ol className="steps off">
@@ -267,10 +267,10 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
   const tb = useTb()
   const qc = useQueryClient()
   const wide = useWide()
-  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
-  const devices = useQuery({ queryKey: ['add-devices'], queryFn: () => tb.listShopDevices(), refetchInterval: POLL_MS })
+  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
+  const devices = useQuery({ queryKey: qk.addDevices(), queryFn: () => tb.listShopDevices(), refetchInterval: POLL_MS })
   const snap = useQuery({
-    queryKey: ['add-snap', w.deviceId], queryFn: () => tb.snapshot(w.deviceId!), enabled: w.deviceId !== null, refetchInterval: POLL_MS,
+    queryKey: qk.addSnap(w.deviceId), queryFn: () => tb.snapshot(w.deviceId!), enabled: w.deviceId !== null, refetchInterval: POLL_MS,
   })
   const all = devices.data ?? []
   const device = all.find((d) => d.id === w.deviceId) ?? null
@@ -322,9 +322,9 @@ function WaitStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
       if (wref.current.deviceId === bound) set({ step: 3 })
     } finally {
       // the asset or the name may be made even when a later part failed: the lists other shop screens keep were read before that
-      void qc.invalidateQueries({ queryKey: ['ponds'] })
-      void qc.invalidateQueries({ queryKey: ['shop-devices'] })
-      void qc.invalidateQueries({ queryKey: CUSTOMERS_KEY })
+      void qc.invalidateQueries({ queryKey: qkRoot('ponds') })
+      void qc.invalidateQueries({ queryKey: qkRoot('shop-devices') })
+      void qc.invalidateQueries({ queryKey: qk.customers() })
       busyRef.current = false
       setBusy(false)
     }
@@ -403,9 +403,9 @@ function SafeStep({ w, set }: { w: Wiz; set: (p: Partial<Wiz>) => void }) {
 
 function DoneStep({ w, reset }: { w: Wiz; reset: () => void }) {
   const tb = useTb()
-  const customers = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => tb.listCustomers() })
-  const devices = useQuery({ queryKey: ['add-devices'], queryFn: () => tb.listShopDevices() })
-  const snap = useQuery({ queryKey: ['add-snap', w.deviceId], queryFn: () => tb.snapshot(w.deviceId!), enabled: w.deviceId !== null })
+  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
+  const devices = useQuery({ queryKey: qk.addDevices(), queryFn: () => tb.listShopDevices() })
+  const snap = useQuery({ queryKey: qk.addSnap(w.deviceId), queryFn: () => tb.snapshot(w.deviceId!), enabled: w.deviceId !== null })
   const device = devices.data?.find((d) => d.id === w.deviceId)
   const customer = customers.data?.find((c) => c.id === w.customerId)?.title ?? (w.customerId ? null : 'ยังไม่มอบให้ใคร')
   const status = snap.data ? derivePond(snap.data, [], Date.now()).title : snap.isError ? 'อ่านสถานะไม่ได้' : 'กำลังอ่านสถานะ'

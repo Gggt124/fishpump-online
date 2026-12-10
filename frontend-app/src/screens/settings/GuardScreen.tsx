@@ -11,6 +11,7 @@ import { PondSettings } from './PondSettings'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/SecH'
+import { qk } from '@/app/queryKeys'
 
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
 const DAY_MS = 86_400_000
@@ -36,7 +37,7 @@ function Body({ deviceId }: { deviceId: string }) {
   // one month back from the moment the screen opened
   const [since] = useState(() => Date.now() - 30 * DAY_MS)
   const locks = useQuery({
-    queryKey: ['alarmCount', deviceId, DRY_RUN_ALARM_TYPE, since],
+    queryKey: qk.alarmCount(deviceId, DRY_RUN_ALARM_TYPE, since),
     queryFn: () => tb.alarmCountSince(deviceId, DRY_RUN_ALARM_TYPE, since),
     staleTime: 60_000,
   })

@@ -17,6 +17,7 @@ import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/SecH'
 import { Tag, type TagLevel } from '@/ui/Tag'
 import { usePumpActions } from './pumpActions'
+import { qk } from '@/app/queryKeys'
 
 const RING = 2 * Math.PI * 48
 const BEFORE_MIDNIGHT_MS = 6 * 3_600_000
@@ -60,12 +61,12 @@ export function PumpScreen() {
   const midnight = startOfToday(live.now)
 
   const hist = useQuery({
-    queryKey: ['today', deviceId, 'pump', midnight],
+    queryKey: qk.today(deviceId, 'pump', midnight),
     queryFn: () => tb.history(deviceId, ['relay1_on', 'pump_energy_wh'], midnight - BEFORE_MIDNIGHT_MS, Date.now()),
     refetchInterval: 60_000,
   })
   const trips = useQuery({
-    queryKey: ['today', deviceId, 'dry', midnight],
+    queryKey: qk.today(deviceId, 'dry', midnight),
     queryFn: () => tb.alarmCountSince(deviceId, 'rule_65001', midnight),
     refetchInterval: 60_000,
   })

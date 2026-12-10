@@ -17,6 +17,7 @@ import { PondLoading } from './PondLoading'
 import { PondSwitch } from './PondSwitch'
 import { usePumpActions } from './pumpActions'
 import { DangerCard, DevicesSection, OfflineCard, PondPhoto, TempChartCard, WaterSection } from './sections'
+import { qk } from '@/app/queryKeys'
 
 export function PondScreen() {
   const { deviceId = '' } = useParams()
@@ -33,7 +34,7 @@ export function useShopPhone(): string | null {
   const tb = useTb()
   const { user } = useSession()
   const cid = user?.customerId ?? null
-  const q = useQuery({ queryKey: ['shop', cid], queryFn: () => tb.shopContact(cid!), enabled: !!cid, staleTime: 10 * 60_000 })
+  const q = useQuery({ queryKey: qk.shopContact(cid), queryFn: () => tb.shopContact(cid!), enabled: !!cid, staleTime: 10 * 60_000 })
   return q.data?.phone ?? null
 }
 
