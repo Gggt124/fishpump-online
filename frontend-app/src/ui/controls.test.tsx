@@ -558,7 +558,12 @@ describe('controls.css', () => {
   it('phone press areas of the slider, eye and clear are at least 44px', () => {
     const rem = (v: string) => parseFloat(v)
     // slider track: the only drag target
-    expect(rem(rule('.f .sldw').match(/height:\s*([\d.]+)rem/)![1])).toBeGreaterThanOrEqual(2.75)
+    const sh = rem(rule('.f .sldw').match(/height:\s*([\d.]+)rem/)![1])
+    expect(sh).toBe(1.875) // the drawn row does not move
+    expect(sh + 2 * rem(rule('.f .sldw::after').match(/inset:\s*-([\d.]+)rem/)![1])).toBeGreaterThanOrEqual(2.75)
+    // desk keeps its original sizes
+    expect(rule('.f.fd .sldw::after')).toMatch(/inset:\s*0\b/)
+    expect(rule('.f.fd .sldl button::after')).toMatch(/inset:\s*-\.3125rem -\.375rem/)
     // a slider label: its height plus the ::after growth on both sides
     const lab = rem(rule('.f .sldl button').match(/min-height:\s*([\d.]+)rem/)![1])
     const labGrow = rem(rule('.f .sldl button::after').match(/inset:\s*-([\d.]+)rem/)![1])
