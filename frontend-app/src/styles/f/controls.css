@@ -54,6 +54,7 @@
   background: var(--primary);
   color: var(--on-primary);
 }
+.f .btnsm.lnk { min-height: 2.25rem; padding: 0 .25rem; background: none; color: var(--primary-ink); }
 .f .btnsm.btns { background: var(--surface); color: var(--primary-ink); }
 .f .btnsm.btnr { background: var(--danger); color: var(--on-primary); }
 /* the look stays small; the press area reaches 44 */

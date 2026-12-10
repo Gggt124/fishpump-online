@@ -10,6 +10,7 @@ import { FilterChip, FilterTile } from './FilterChip'
 import { Note } from './Note'
 import { StatusHero } from './StatusHero'
 import { StatusWord } from './StatusWord'
+import { setViewportWidth } from '@/test/setup'
 import { ToastHost, useToast } from './Toast'
 
 const css = readFileSync('src/styles/f/status.css', 'utf8')
@@ -260,6 +261,38 @@ describe('Toast', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  it('on the computer up to 3 stack, the oldest drops for a 4th, each with its own 4 s timer', () => {
+    vi.useFakeTimers()
+    setViewportWidth(1280)
+    try {
+      render(
+        <ToastHost>
+          {['a', 'b', 'c', 'd'].map((m) => (
+            <Pusher key={m} msg={m} />
+          ))}
+        </ToastHost>,
+      )
+      const press = (m: string) => fireEvent.click(screen.getByRole('button', { name: m }))
+      press('a')
+      act(() => void vi.advanceTimersByTime(1000))
+      press('b')
+      act(() => void vi.advanceTimersByTime(1000))
+      press('c')
+      expect(screen.getAllByRole('status')).toHaveLength(3)
+      press('d')
+      const now = screen.getAllByRole('status')
+      expect(now).toHaveLength(3)
+      expect(now.map((n) => n.textContent)).toEqual(['b', 'c', 'd'])
+      // b showed at 1 s (leaves at 5 s), c and d at 2 s (leave at 6 s); now it is 2 s
+      act(() => void vi.advanceTimersByTime(3100))
+      expect(screen.getAllByRole('status').map((n) => n.textContent)).toEqual(['c', 'd'])
+      act(() => void vi.advanceTimersByTime(1000))
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      setViewportWidth(0)
+    }
+  })
+
   it('bad is an alert that stays until it is closed', async () => {
     vi.useFakeTimers()
     render(
@@ -291,6 +324,20 @@ describe('Toast', () => {
   it('bad uses the toast-bad-bg token and the others toast-bg', () => {
     expect(rule('.f .toast')).toMatch(/var\(--toast-bg\)/)
     expect(rule('.f .toast.bad')).toMatch(/var\(--toast-bad-bg\)/)
+  })
+
+  it('the bad toast close button keeps the 44px phone size: only the desk may shrink it', () => {
+    expect(rule('.f .toast .abtn')).not.toMatch(/width|height/)
+    expect(css).not.toMatch(/\.f \.toast \.abtn\s*\{[^}]*(width|height)/)
+  })
+
+  it('the toast action is not given a fill of its own', () => {
+    expect(rule('.f .toast .ta')).not.toMatch(/background/)
+  })
+
+  it('toast icon tints come from tokens', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    expect(rule('.f .toast.done > svg')).toMatch(/var\(--toast-ic-done\)/)
   })
 
   it('useToast outside the host fails loudly', () => {

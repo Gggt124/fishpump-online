@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLayout } from '@/app/layout'
 import { Button } from './Button'
 import { Icon, type IconName } from './Icon'
 import { IconButton } from './IconButton'
@@ -42,36 +43,59 @@ type Show = (msg: string, opts?: { level?: ToastLevel; action?: ToastAction }) =
 
 const ToastContext = createContext<{ show: Show } | null>(null)
 
-/** Render once, around the screens (the shells do). One toast at a time: a newer `show` replaces the older. */
+/** Render once, around the screens (the shells do). Phone: one at a time, a newer `show` replaces the older.
+ *  Computer (narrow or wide): up to 3 stacked, the oldest drops when a 4th comes (doc 2 5.8). */
 export function ToastHost({ children }: { children?: ReactNode }) {
-  const [toast, setToast] = useState<Shown | null>(null)
+  const [toasts, setToasts] = useState<Shown[]>([])
   const nextId = useRef(1)
-  const show = useCallback<Show>((msg, opts) => {
-    setToast({ id: nextId.current++, msg, level: opts?.level ?? 'info', action: opts?.action })
+  const max = useLayout() === 'phone' ? 1 : 3
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+
+  const close = useCallback((id: number) => {
+    clearTimeout(timers.current.get(id))
+    timers.current.delete(id)
+    setToasts((l) => l.filter((x) => x.id !== id))
   }, [])
-  const api = useMemo(() => ({ show }), [show])
 
-  // keyed on id: a replacing toast clears the old timer and starts its own
+  const maxRef = useRef(max)
   useEffect(() => {
-    if (!toast || toast.level === 'bad') return
-    const t = setTimeout(() => setToast(null), LEAVE_MS)
-    return () => clearTimeout(t)
-  }, [toast])
+    maxRef.current = max
+  }, [max])
+  const show = useCallback<Show>((msg, opts) => {
+    const id = nextId.current++
+    const level = opts?.level ?? 'info'
+    // each toast owns its timer, so a newer one never takes an older one away early or late
+    if (level !== 'bad') timers.current.set(id, setTimeout(() => close(id), LEAVE_MS))
+    setToasts((l) => {
+      const all = [...l, { id, msg, level, action: opts?.action }]
+      for (const gone of all.slice(0, Math.max(0, all.length - maxRef.current))) {
+        clearTimeout(timers.current.get(gone.id))
+        timers.current.delete(gone.id)
+      }
+      return all.slice(-maxRef.current)
+    })
+  }, [close])
+  const api = useMemo(() => ({ show }), [show])
+  useEffect(() => {
+    const t = timers.current
+    return () => t.forEach(clearTimeout)
+  }, [])
 
-  const close = () => setToast(null)
   return (
     <ToastContext.Provider value={api}>
       {children}
-      {toast && (
+      {toasts.length > 0 && (
         <div className="toasts">
-          <Toast
-            key={toast.id}
-            level={toast.level}
-            onClose={close}
-            action={toast.action && { label: toast.action.label, onPress: () => { toast.action?.onPress(); close() } }}
-          >
-            {toast.msg}
-          </Toast>
+          {toasts.slice(-max).map((toast) => (
+            <Toast
+              key={toast.id}
+              level={toast.level}
+              onClose={() => close(toast.id)}
+              action={toast.action && { label: toast.action.label, onPress: () => { toast.action?.onPress(); close(toast.id) } }}
+            >
+              {toast.msg}
+            </Toast>
+          ))}
         </div>
       )}
     </ToastContext.Provider>

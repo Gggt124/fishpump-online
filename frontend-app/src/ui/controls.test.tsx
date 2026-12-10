@@ -575,6 +575,12 @@ describe('controls.css', () => {
     expect(18 / 16 + 2 * clr).toBeGreaterThanOrEqual(2.75)
   })
 
+  it('the small link button is a link, not a filled pill', () => {
+    const r = rule('.f .btnsm.lnk')
+    expect(r).toMatch(/background:\s*none/)
+    expect(r).toMatch(/color:\s*var\(--primary-ink\)/)
+  })
+
   it('hover only where hover exists', () => {
     expect(css).toMatch(/@media \(hover:\s*hover\)/)
     // take out the @media (hover:hover){...} blocks: no :hover may be left outside them

@@ -240,21 +240,17 @@
   font-size: .875rem;
   box-shadow: var(--shadow-pop);
   pointer-events: auto;
-  /* doc 2 5.8: the light icon colours; the toast is dark in both themes, so these do not follow the theme */
-  --ti-info: #7CC4FF;
-  --ti-done: #5BE0A8;
-  --ti-bad: #FFD2C7;
   --duo: currentColor;
   --duo-o: .5;
 }
 .f .toast.bad { background: var(--toast-bad-bg); }
 .f .toast > svg { flex: none; }
-.f .toast.info > svg { color: var(--ti-info); }
-.f .toast.done > svg { color: var(--ti-done); }
-.f .toast.bad > svg { color: var(--ti-bad); }
+.f .toast.info > svg { color: var(--toast-ic-info); }
+.f .toast.done > svg { color: var(--toast-ic-done); }
+.f .toast.bad > svg { color: var(--toast-ic-bad); }
 .f .toast .tx { flex: 1; min-width: 0; }
-.f .toast .ta { background: none; color: var(--on-primary); font-weight: 600; text-decoration: underline; }
-.f .toast .abtn { width: 2.25rem; height: 2.25rem; color: var(--on-primary); }
+.f .toast .ta { color: var(--on-primary); font-weight: 600; text-decoration: underline; }
+.f .toast .abtn { color: var(--on-primary); }
 .f .toast .abtn:active:not(:disabled) { background: color-mix(in srgb, var(--on-primary) 16%, transparent); }
 @media (hover: hover) {
   .f .toast .abtn:hover:not(:disabled) { background: color-mix(in srgb, var(--on-primary) 16%, transparent); }
