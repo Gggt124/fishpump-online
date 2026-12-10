@@ -1,0 +1,341 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
+import { useRef, useState, type ReactNode } from 'react'
+import { axe } from 'vitest-axe'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setViewportWidth } from '@/test/setup'
+import { Dialog } from './Dialog'
+import { Drawer } from './Drawer'
+import { Inspector } from './Inspector'
+import { Popover } from './Popover'
+import { Sheet } from './Sheet'
+
+afterEach(() => setViewportWidth(0))
+
+type Kind = 'Sheet' | 'Dialog' | 'Drawer' | 'Popover'
+
+/** an opener button and one overlay of `kind`, with two buttons inside, closed by its own onClose */
+function Harness({ kind, onClosed }: { kind: Kind; onClosed?: () => void }) {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const close = () => {
+    setOpen(false)
+    onClosed?.()
+  }
+  const body: ReactNode = (
+    <>
+      <button>first</button>
+      <button>last</button>
+    </>
+  )
+  return (
+    <div className="f">
+      <button ref={anchor} onClick={() => setOpen(true)}>opener</button>
+      {kind === 'Sheet' && <Sheet open={open} onClose={close} title="ชื่อแผ่น">{body}</Sheet>}
+      {kind === 'Drawer' && <Drawer open={open} onClose={close} title="ชื่อลิ้นชัก">{body}</Drawer>}
+      {kind === 'Popover' && <Popover open={open} onClose={close} anchor={anchor} title="ชื่อกล่อง">{body}</Popover>}
+      {kind === 'Dialog' && (
+        <Dialog
+          open={open}
+          title="ชื่อหน้าต่าง"
+          confirm={{ label: 'ตกลง', variant: 'primary', onClick: close }}
+          cancel={{ onClick: close }}
+        />
+      )}
+    </div>
+  )
+}
+
+const NAME: Record<Kind, string> = { Sheet: 'ชื่อแผ่น', Dialog: 'ชื่อหน้าต่าง', Drawer: 'ชื่อลิ้นชัก', Popover: 'ชื่อกล่อง' }
+/** the last control in DOM order inside the overlay, and the first the trap should land on after it */
+const LAST: Record<Kind, string> = { Sheet: 'last', Dialog: 'ตกลง', Drawer: 'last', Popover: 'last' }
+const FIRST: Record<Kind, string> = { Sheet: 'first', Dialog: 'ยกเลิก', Drawer: 'ปิด', Popover: 'first' }
+
+async function open(kind: Kind) {
+  const user = userEvent.setup()
+  const utils = render(<Harness kind={kind} />)
+  const opener = screen.getByRole('button', { name: 'opener' })
+  await user.click(opener)
+  return { user, opener, ...utils }
+}
+
+describe.each<Kind>(['Sheet', 'Dialog', 'Drawer', 'Popover'])('%s', (kind) => {
+  it('role=dialog with a name', async () => {
+    await open(kind)
+    expect(screen.getByRole('dialog', { name: NAME[kind] })).toBeInTheDocument()
+  })
+
+  it('focus moves inside on open', async () => {
+    await open(kind)
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('Tab from the last control goes to the first', async () => {
+    const { user } = await open(kind)
+    screen.getByRole('button', { name: LAST[kind] }).focus()
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: FIRST[kind] }))
+  })
+
+  it('Shift+Tab from the first control goes to the last', async () => {
+    const { user } = await open(kind)
+    screen.getByRole('button', { name: FIRST[kind] }).focus()
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: LAST[kind] }))
+  })
+
+  it('Esc closes', async () => {
+    const onClosed = vi.fn()
+    const user = userEvent.setup()
+    render(<Harness kind={kind} onClosed={onClosed} />)
+    await user.click(screen.getByRole('button', { name: 'opener' }))
+    await user.keyboard('{Escape}')
+    expect(onClosed).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('focus returns to the opener', async () => {
+    const { user, opener } = await open(kind)
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('passes axe', async () => {
+    const { container } = await open(kind)
+    expect(await axe(container)).toHaveNoViolations()
+  })
+})
+
+describe('the page behind', () => {
+  it.each<Kind>(['Sheet', 'Dialog'])('cannot scroll while a %s is open', async (kind) => {
+    document.body.style.overflow = 'auto'
+    const { user } = await open(kind)
+    expect(document.body.style.overflow).toBe('hidden')
+    await user.keyboard('{Escape}')
+    expect(document.body.style.overflow).toBe('auto')
+    document.body.style.overflow = ''
+  })
+
+  it('stays locked until the last of two nested overlays closes', async () => {
+    const user = userEvent.setup()
+    function Both() {
+      const [a, setA] = useState(true)
+      const [b, setB] = useState(true)
+      return (
+        <div className="f">
+          <Sheet open={a} onClose={() => setA(false)} title="a"><button>x</button></Sheet>
+          <Dialog open={b} title="b" confirm={{ label: 'ok', variant: 'primary', onClick: () => setB(false) }} cancel={{ onClick: () => setB(false) }} />
+        </div>
+      )
+    }
+    render(<Both />)
+    expect(document.body.style.overflow).toBe('hidden')
+    await user.keyboard('{Escape}') // the dialog, on top
+    expect(document.body.style.overflow).toBe('hidden')
+    await user.keyboard('{Escape}') // the sheet
+    expect(document.body.style.overflow).toBe('')
+  })
+})
+
+describe('Sheet', () => {
+  it('is a bottom sheet on the phone, with a handle', async () => {
+    await open('Sheet')
+    expect(document.querySelector('.f .sheet .grab')).not.toBeNull()
+  })
+
+  it('is a window (Dialog look) on narrow and desk: no handle', async () => {
+    setViewportWidth(800)
+    await open('Sheet')
+    expect(document.querySelector('.f .sheet .grab')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'ชื่อแผ่น' })).toHaveAttribute('data-form', 'dialog')
+  })
+
+  it('closes on the scrim, and on a swipe down on the handle', async () => {
+    const onClose = vi.fn()
+    const { rerender } = render(<Sheet open onClose={onClose} title="t"><button>x</button></Sheet>)
+    fireEvent.click(document.querySelector('.sheetbg')!)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    rerender(<Sheet open onClose={onClose} title="t"><button>x</button></Sheet>)
+    const head = document.querySelector('.shhd')!
+    fireEvent.pointerDown(head, { clientY: 100, pointerId: 1 })
+    fireEvent.pointerUp(head, { clientY: 130, pointerId: 1 })
+    expect(onClose).toHaveBeenCalledTimes(1) // too short
+    fireEvent.pointerDown(head, { clientY: 100, pointerId: 1 })
+    fireEvent.pointerUp(head, { clientY: 200, pointerId: 1 })
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the footer', async () => {
+    render(<Sheet open onClose={() => {}} title="t" footer={<span>ท้ายแผ่น</span>}><button>x</button></Sheet>)
+    expect(screen.getByText('ท้ายแผ่น')).toBeInTheDocument()
+  })
+
+  it('renders nothing while closed', () => {
+    render(<Sheet open={false} onClose={() => {}} title="t">x</Sheet>)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('Dialog', () => {
+  const base = { open: true, title: 'ลบกฎนี้?', confirm: { label: 'ลบกฎ', variant: 'danger' as const, onClick: () => {} }, cancel: { onClick: () => {} } }
+
+  it('first focus is on cancel, whose label defaults to ยกเลิก', () => {
+    render(<Dialog {...base} />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'ยกเลิก' }))
+  })
+
+  it('a given cancel label is used', () => {
+    render(<Dialog {...base} cancel={{ label: 'แก้ต่อ', onClick: () => {} }} />)
+    expect(screen.getByRole('button', { name: 'แก้ต่อ' })).toBeInTheDocument()
+  })
+
+  it('detail is the description; tone picks the icon colour (default bad for danger, info for primary)', () => {
+    const { rerender } = render(<Dialog {...base} detail="กู้คืนไม่ได้" />)
+    const d = screen.getByRole('dialog')
+    expect(d).toHaveAccessibleDescription('กู้คืนไม่ได้')
+    expect(d.querySelector('.micon')).toHaveClass('t-bad')
+    rerender(<Dialog {...base} confirm={{ ...base.confirm, variant: 'primary' }} />)
+    expect(screen.getByRole('dialog').querySelector('.micon')).toHaveClass('t-blue')
+    rerender(<Dialog {...base} tone="info" />)
+    expect(screen.getByRole('dialog').querySelector('.micon')).toHaveClass('t-blue')
+  })
+
+  it('confirm and cancel call their handlers', async () => {
+    const yes = vi.fn()
+    const no = vi.fn()
+    const user = userEvent.setup()
+    render(<Dialog {...base} confirm={{ ...base.confirm, onClick: yes }} cancel={{ onClick: no }} />)
+    await user.click(screen.getByRole('button', { name: 'ลบกฎ' }))
+    expect(yes).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'ยกเลิก' }))
+    expect(no).toHaveBeenCalledTimes(1)
+  })
+
+  it('confirm busy: aria-busy, ignores a second press, shows its busyText', async () => {
+    const yes = vi.fn()
+    const user = userEvent.setup()
+    render(<Dialog {...base} confirm={{ ...base.confirm, onClick: yes, busy: true }} />)
+    const b = screen.getByRole('button', { name: /กำลังส่ง/ })
+    expect(b).toHaveAttribute('aria-busy', 'true')
+    await user.click(b)
+    expect(yes).not.toHaveBeenCalled()
+  })
+
+  it('a click on the dark backdrop does not close it (it is for things that cannot be undone)', () => {
+    const no = vi.fn()
+    render(<Dialog {...base} cancel={{ onClick: no }} />)
+    fireEvent.click(document.querySelector('.modalbg')!)
+    expect(no).not.toHaveBeenCalled()
+  })
+})
+
+describe('Popover', () => {
+  it('shows title, children and footer, and closes on a press outside', async () => {
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    const anchor = { current: document.createElement('button') }
+    document.body.append(anchor.current)
+    render(<Popover open onClose={onClose} anchor={anchor} title="แจ้งเตือน" footer={<a href="/alerts">ดูทั้งหมด</a>}><button>one</button></Popover>)
+    expect(screen.getByRole('dialog', { name: 'แจ้งเตือน' })).toBeInTheDocument()
+    expect(screen.getByText('ดูทั้งหมด')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'one' }))
+    expect(onClose).not.toHaveBeenCalled()
+    await user.click(document.querySelector('.popbg')!)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    anchor.current.remove()
+  })
+
+  it('does not lock the page scroll', () => {
+    const anchor = { current: document.createElement('button') }
+    render(<Popover open onClose={() => {}} anchor={anchor} title="t"><button>x</button></Popover>)
+    expect(document.body.style.overflow).toBe('')
+  })
+})
+
+describe('Drawer', () => {
+  it('has a close button in the header and the footer at the end of the content', async () => {
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    render(<Drawer open onClose={onClose} title="ปั๊ม" footer={<button>บันทึก</button>}><p>เนื้อหา</p></Drawer>)
+    const d = screen.getByRole('dialog', { name: 'ปั๊ม' })
+    expect(d.querySelector('.ib2')!.lastElementChild).toContainElement(screen.getByRole('button', { name: 'บันทึก' }))
+    await user.click(screen.getByRole('button', { name: 'ปิด' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes on the scrim', () => {
+    const onClose = vi.fn()
+    render(<Drawer open onClose={onClose} title="t">x</Drawer>)
+    fireEvent.click(document.querySelector('.drwbg')!)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('dirty: asks first. แก้ต่อ keeps it open (focus there first), ทิ้งที่แก้ closes', async () => {
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    render(<Drawer open dirty onClose={onClose} title="กฎ">x</Drawer>)
+    await user.click(screen.getByRole('button', { name: 'ปิด' }))
+    expect(onClose).not.toHaveBeenCalled()
+    const ask = screen.getByRole('dialog', { name: 'บันทึกที่แก้ไหม?' })
+    expect(ask).toHaveAccessibleDescription('ที่แก้ไว้ยังไม่ได้ส่งไปที่บอร์ด')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'แก้ต่อ' }))
+    await user.keyboard('{Escape}') // Esc closes only the top one: the question
+    expect(screen.queryByRole('dialog', { name: 'บันทึกที่แก้ไหม?' })).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'กฎ' })).toBeInTheDocument()
+    await user.keyboard('{Escape}') // now the drawer asks again
+    await user.click(screen.getByRole('button', { name: 'ทิ้งที่แก้' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('not dirty: closes at once', async () => {
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    render(<Drawer open onClose={onClose} title="กฎ">x</Drawer>)
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Inspector', () => {
+  it('on desk: a pane beside the list, with a titled heading and a close button', async () => {
+    setViewportWidth(1200)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    render(<div className="f fd"><Inspector title="น้ำร้อน" onClose={onClose} footer={<span>ท้าย</span>}><p>เนื้อหา</p></Inspector></div>)
+    const pane = screen.getByRole('complementary', { name: 'น้ำร้อน' })
+    expect(pane).toHaveClass('insp')
+    expect(screen.getByRole('heading', { name: 'น้ำร้อน' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'ปิด' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('at 768 to 1023 it opens as a Drawer', () => {
+    setViewportWidth(800)
+    render(<div className="f fd"><Inspector title="น้ำร้อน" onClose={() => {}}><p>เนื้อหา</p></Inspector></div>)
+    expect(screen.getByRole('dialog', { name: 'น้ำร้อน' })).toHaveClass('drw')
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+
+  it('passes axe on desk', async () => {
+    setViewportWidth(1200)
+    const { container } = render(<div className="f fd"><Inspector title="น้ำร้อน" onClose={() => {}}><p>x</p></Inspector></div>)
+    expect(await axe(container)).toHaveNoViolations()
+  })
+})
+
+describe('overlay.css', () => {
+  const css = readFileSync('src/styles/f/overlay.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  it('every rule starts with .f, nothing is a media query for layout, no hex', () => {
+    const heads = css.split('}').map((s) => s.slice(0, s.indexOf('{')).trim()).filter((h) => h && !h.startsWith('@') && !/^(from|to|\d+%)/.test(h))
+    for (const h of heads) for (const sel of h.split(',')) expect(sel.trim().startsWith('.f')).toBe(true)
+    expect(css).not.toMatch(/@media[^{]*max-width/)
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+  it('motion is multiplied by --m', () => {
+    for (const m of css.matchAll(/animation:[^;]*/g)) expect(m[0]).toMatch(/--m|--t-/)
+  })
+})

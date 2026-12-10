@@ -1,0 +1,55 @@
+import { useId, useRef, useState, type ReactNode } from 'react'
+import { Dialog } from './Dialog'
+import { IconButton } from './IconButton'
+import { useFocusTrap, useScrollLock } from './useFocusTrap'
+
+/** Doc 2 8.4. Slides in from the right, 480 wide, over a scrim. Esc, the scrim and the × close it. The save button
+ *  goes in `footer`, at the end of the content. `dirty` asks first (doc 3 3.3). */
+export function Drawer({ open, onClose, title, children, footer, dirty }: {
+  open: boolean
+  onClose: () => void
+  title: string
+  children: ReactNode
+  footer?: ReactNode
+  dirty?: boolean
+}) {
+  if (!open) return null
+  return <DrawerBody onClose={onClose} title={title} footer={footer} dirty={dirty}>{children}</DrawerBody>
+}
+
+function DrawerBody({ onClose, title, children, footer, dirty }: {
+  onClose: () => void
+  title: string
+  children: ReactNode
+  footer?: ReactNode
+  dirty?: boolean
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const [asking, setAsking] = useState(false)
+  const requestClose = () => (dirty ? setAsking(true) : onClose())
+  useFocusTrap(ref, true, requestClose)
+  useScrollLock(true)
+  return (
+    <>
+      <div className="drwbg" onClick={requestClose} aria-hidden="true" />
+      <div ref={ref} className="drw" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+        <div className="ih">
+          <h2 id={id}>{title}</h2>
+          <IconButton icon="close" label="ปิด" onClick={requestClose} />
+        </div>
+        <div className="ib2">
+          {children}
+          {footer && <div className="drwft">{footer}</div>}
+        </div>
+      </div>
+      <Dialog
+        open={asking}
+        title="บันทึกที่แก้ไหม?"
+        detail="ที่แก้ไว้ยังไม่ได้ส่งไปที่บอร์ด"
+        confirm={{ label: 'ทิ้งที่แก้', variant: 'danger', onClick: () => { setAsking(false); onClose() } }}
+        cancel={{ label: 'แก้ต่อ', onClick: () => setAsking(false) }}
+      />
+    </>
+  )
+}

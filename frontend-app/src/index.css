@@ -10,6 +10,7 @@
 @import "./styles/f/status.css";
 @import "./styles/f/chart.css";
 @import "./styles/f/list.css";
+@import "./styles/f/overlay.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
