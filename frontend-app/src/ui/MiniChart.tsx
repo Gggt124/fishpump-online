@@ -1,8 +1,10 @@
 import { useId } from 'react'
-import type { TsValue } from '@/tb/live'
 import { clockText } from '@/domain/format'
 import { Empty } from './Feedback'
 import { finitePoints, fmtNum, segmentsOf } from './chartMath'
+
+/** a sample: the same shape as the data layer's TsValue, declared here so ui/ stays free of @/tb */
+type TsValue = { ts: number; value: unknown }
 
 const W = 326
 
