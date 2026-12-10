@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react'
 import { Button } from './Button'
 import { Icon } from './Icon'
+import { OverlayPortal } from './overlayLayer'
 import { useFocusTrap, useScrollLock } from './useFocusTrap'
 
 /** Doc 2 8.2. For what cannot be undone, and for being signed out. First focus is on cancel, so a stray Enter
@@ -33,7 +34,7 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   useScrollLock(true)
   const look = tone ?? (confirm.variant === 'danger' ? 'bad' : 'info')
   return (
-    <>
+    <OverlayPortal>
       <div className="modalbg" aria-hidden="true" />
       <div
         ref={ref}
@@ -55,6 +56,6 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
           <Button variant="secondary" data-autofocus="" onClick={cancel.onClick}>{cancel.label ?? 'ยกเลิก'}</Button>
         </div>
       </div>
-    </>
+    </OverlayPortal>
   )
 }

@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { OverlayPortal } from './overlayLayer'
 import { useFocusTrap } from './useFocusTrap'
 
 /** Doc 2 8.3. The bell box: 316 wide, under `anchor`, its right edge on the anchor's. A press outside, or Esc, closes it. */
@@ -41,7 +42,7 @@ function PopoverBody({ onClose, anchor, title, children, footer }: {
   }, [anchor])
 
   return (
-    <>
+    <OverlayPortal>
       <div className="popbg" onClick={onClose} aria-hidden="true" />
       <div ref={ref} className="pop" role="dialog" aria-labelledby={id} style={pos} tabIndex={-1}>
         <h2 className="pophd" id={id}>{title}</h2>
@@ -49,6 +50,6 @@ function PopoverBody({ onClose, anchor, title, children, footer }: {
         {footer && <div className="popdiv" aria-hidden="true" />}
         {footer}
       </div>
-    </>
+    </OverlayPortal>
   )
 }

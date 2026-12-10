@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { Dialog } from './Dialog'
 import { IconButton } from './IconButton'
+import { OverlayPortal } from './overlayLayer'
 import { useFocusTrap, useScrollLock } from './useFocusTrap'
 
 /** Doc 2 8.4. Slides in from the right, 480 wide, over a scrim. Esc, the scrim and the × close it. The save button
@@ -52,7 +53,7 @@ function DrawerBody({ onClose, title, children, footer, dirty, save }: {
   useFocusTrap(ref, true, requestClose)
   useScrollLock(true)
   return (
-    <>
+    <OverlayPortal>
       <div className="drwbg" onClick={requestClose} aria-hidden="true" />
       <div ref={ref} className="drw" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
         <div className="ih">
@@ -74,6 +75,6 @@ function DrawerBody({ onClose, title, children, footer, dirty, save }: {
         extra={save ? { label: 'ทิ้งที่แก้', onClick: () => { if (!saving) { setAsking(false); onClose() } } } : undefined}
         cancel={{ label: 'แก้ต่อ', onClick: () => { if (!saving) setAsking(false) } }}
       />
-    </>
+    </OverlayPortal>
   )
 }

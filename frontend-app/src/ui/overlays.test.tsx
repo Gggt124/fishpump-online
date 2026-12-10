@@ -1,15 +1,17 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useRef, useState, type ReactNode } from 'react'
 import { axe } from 'vitest-axe'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FRoot } from '@/app/FRoot'
 import { setViewportWidth } from '@/test/setup'
 import { Dialog } from './Dialog'
 import { Drawer } from './Drawer'
 import { Inspector } from './Inspector'
 import { Popover } from './Popover'
 import { Sheet } from './Sheet'
+import { ToastHost, useToast } from './Toast'
 
 afterEach(() => setViewportWidth(0))
 
@@ -105,6 +107,90 @@ describe.each<Kind>(['Sheet', 'Dialog', 'Drawer', 'Popover'])('%s', (kind) => {
   it('passes axe', async () => {
     const { container } = await open(kind)
     expect(await axe(container)).toHaveNoViolations()
+  })
+})
+
+describe('the overlay layer (inside FRoot)', () => {
+  // doc 3 2: a Dialog or Sheet opened from content inside a Drawer is a window over the whole screen, so it must not
+  // sit inside the Drawer's box (a transform or a scroll box there would place and clip it)
+  function InDrawer() {
+    const [dlg, setDlg] = useState(false)
+    const [sheet, setSheet] = useState(false)
+    return (
+      <FRoot theme="dark" motion={false}>
+        <p>page</p>
+        <Drawer open onClose={() => {}} title="ลิ้นชัก">
+          <button onClick={() => setDlg(true)}>ถาม</button>
+          <button onClick={() => setSheet(true)}>แผ่น</button>
+          <Dialog open={dlg} title="ถามจริง" confirm={{ label: 'ตกลง', variant: 'primary', onClick: () => setDlg(false) }} cancel={{ onClick: () => setDlg(false) }} />
+          <Sheet open={sheet} onClose={() => setSheet(false)} title="แผ่นจริง"><button>ในแผ่น</button></Sheet>
+        </Drawer>
+      </FRoot>
+    )
+  }
+
+  it('Drawer, and a Dialog and a Sheet opened inside it, render in the layer inside .f, not inside the Drawer', async () => {
+    setViewportWidth(1200)
+    const { container } = render(<InDrawer />)
+    const user = userEvent.setup()
+    const root = container.querySelector('.f')!
+    const layer = root.querySelector(':scope > .flayer')!
+    expect(layer).not.toBeNull()
+    expect(root).toHaveAttribute('data-theme', 'dark')
+    const drawer = screen.getByRole('dialog', { name: 'ลิ้นชัก' })
+    expect(layer.contains(drawer)).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'ถาม' }))
+    const dlg = screen.getByRole('dialog', { name: 'ถามจริง' })
+    expect(layer.contains(dlg)).toBe(true)
+    expect(drawer.contains(dlg)).toBe(false)
+    await user.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }))
+    await user.click(screen.getByRole('button', { name: 'แผ่น' }))
+    const sheet = screen.getByRole('dialog', { name: 'แผ่นจริง' })
+    expect(layer.contains(sheet)).toBe(true)
+    expect(drawer.contains(sheet)).toBe(false)
+  })
+
+  it('the keys still go to the top overlay, and focus returns to the opener inside the Drawer', async () => {
+    setViewportWidth(1200)
+    render(<InDrawer />)
+    const user = userEvent.setup()
+    const opener = screen.getByRole('button', { name: 'ถาม' })
+    await user.click(opener)
+    const dlg = screen.getByRole('dialog', { name: 'ถามจริง' })
+    expect(document.activeElement).toBe(within(dlg).getByRole('button', { name: 'ยกเลิก' }))
+    for (let i = 0; i < 4; i++) {
+      await user.tab()
+      expect(dlg.contains(document.activeElement)).toBe(true)
+    }
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'ถามจริง' })).toBeNull()
+    // the Drawer is still open: Esc went to the Dialog only
+    expect(screen.getByRole('dialog', { name: 'ลิ้นชัก' })).toBeInTheDocument()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('the Popover and the toasts portal into the layer too', async () => {
+    function Page() {
+      const anchor = useRef<HTMLButtonElement>(null)
+      const toast = useToast()
+      return (
+        <div className="box">
+          <button ref={anchor} onClick={() => toast.show('สวัสดี')}>ping</button>
+          <Popover open onClose={() => {}} anchor={anchor} title="กล่อง"><p>x</p></Popover>
+        </div>
+      )
+    }
+    const { container } = render(<FRoot theme="light" motion={false}><ToastHost><Page /></ToastHost></FRoot>)
+    const layer = container.querySelector('.f > .flayer')!
+    expect(container.querySelector('.box .pop')).toBeNull()
+    expect(layer.querySelector('.pop')).not.toBeNull()
+    expect(layer.querySelector('.toasts')).not.toBeNull()
+  })
+
+  it('without FRoot the overlay renders where it stands', async () => {
+    render(<Harness kind="Dialog" />)
+    await userEvent.click(screen.getByRole('button', { name: 'opener' }))
+    expect(screen.getByRole('dialog').closest('.f')).not.toBeNull()
   })
 })
 

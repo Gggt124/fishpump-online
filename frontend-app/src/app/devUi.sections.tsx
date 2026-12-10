@@ -27,6 +27,7 @@ import { MiniChart } from '@/ui/MiniChart'
 import { Note } from '@/ui/Note'
 import { PageHeader } from '@/ui/PageHeader'
 import { Phrases } from '@/ui/Phrases'
+import { OverlayLayerContext } from '@/ui/overlayLayer'
 import { Popover } from '@/ui/Popover'
 import { PowerCard } from '@/ui/PowerCard'
 import { SaveBar } from '@/ui/SaveBar'
@@ -100,9 +101,14 @@ function Grid({ n, phone = 2, children }: { n: number; phone?: number; children:
   return <div className="ui-grid" style={{ '--n': cols } as CSSProperties}>{children}</div>
 }
 
-/** A box that holds what is fixed to the screen: its transform makes it the containing block of position:fixed. */
+/** A box that holds what is fixed to the screen: its transform makes it the containing block of position:fixed.
+ *  It turns the overlay layer off, so a sample overlay (or a frame's toast) renders inside it, not over the gallery. */
 function Frm({ h, children }: { h: number; children: ReactNode }) {
-  return <div className="ui-frm" style={{ height: `${h / 16}rem` }}>{children}</div>
+  return (
+    <div className="ui-frm" style={{ height: `${h / 16}rem` }}>
+      <OverlayLayerContext.Provider value={null}>{children}</OverlayLayerContext.Provider>
+    </div>
+  )
 }
 
 /** An overlay shown open for comparing with the board. It mounts for real once (so the markup is the part's own),
@@ -1222,6 +1228,31 @@ function DrawerTry() {
   )
 }
 
+/** Doc 3 2: an overlay opened from inside a Drawer (a form's leave prompt in DetailHost, the stop-pump choice of a
+ *  detail) is still a window in the middle of the screen over a full scrim, not a box inside the Drawer. */
+function DrawerNestTry() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button variant="secondary" size="sm" icon="play" onClick={() => setOpen(true)}>เปิดแผงขวาที่เปิดของซ้อน</Button>
+      <Drawer open={open} onClose={() => setOpen(false)} title="ปั๊มน้ำ">
+        <div className="ui-row">
+          <Opener label="เปิดหน้าต่างถามจากแผงขวา">
+            {(o, close) => <Dialog open={o} {...deleteDialog} confirm={{ ...deleteDialog.confirm, onClick: close }} cancel={{ onClick: close }} />}
+          </Opener>
+          <Opener label="เปิดแผ่นล่างจากแผงขวา">
+            {(o, close) => (
+              <Sheet open={o} onClose={close} title="เลือกบ่อ" footer={<Button variant="secondary" onClick={close}>ปิด</Button>}>
+                <PondSheetBody />
+              </Sheet>
+            )}
+          </Opener>
+        </div>
+      </Drawer>
+    </>
+  )
+}
+
 function Drawers() {
   return (
     <Blk title="แผงขวา" code="Drawer" note="กว้าง 480 เลื่อนเข้าจากขวา 0.28 วินาที · พื้นหลังมืด scrim · Esc หรือกดพื้นหลังเพื่อปิด (ถ้ายังไม่บันทึกต้องถามก่อน: บันทึก / ทิ้งที่แก้ / แก้ต่อ)">
@@ -1241,6 +1272,7 @@ function Drawers() {
         </Drawer>
       </Frozen>
       <Cell lab="ลองของจริง" block><DrawerTry /></Cell>
+      <Cell lab="ลองของจริง: เปิดของซ้อนจากในแผงขวา" block><DrawerNestTry /></Cell>
     </Blk>
   )
 }

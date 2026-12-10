@@ -1,5 +1,6 @@
 import { useId, useRef, type PointerEvent, type ReactNode } from 'react'
 import { useLayout } from '@/app/layout'
+import { OverlayPortal } from './overlayLayer'
 import { useFocusTrap, useScrollLock } from './useFocusTrap'
 
 /** Swipe down this far (px) on the handle to close. */
@@ -46,7 +47,7 @@ function SheetBody({ phone, onClose, title, children, footer }: {
   }
 
   return (
-    <>
+    <OverlayPortal>
       <div className="sheetbg" onClick={onClose} aria-hidden="true" />
       <div
         ref={ref}
@@ -64,6 +65,6 @@ function SheetBody({ phone, onClose, title, children, footer }: {
         <div className="shb">{children}</div>
         {footer && <div className="shf">{footer}</div>}
       </div>
-    </>
+    </OverlayPortal>
   )
 }

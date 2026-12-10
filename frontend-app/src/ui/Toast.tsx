@@ -3,6 +3,7 @@ import { useLayout } from '@/app/layout'
 import { Button } from './Button'
 import { Icon, type IconName } from './Icon'
 import { IconButton } from './IconButton'
+import { OverlayPortal } from './overlayLayer'
 
 type ToastLevel = 'info' | 'done' | 'bad'
 type ToastAction = { label: string; onPress: () => void }
@@ -86,19 +87,21 @@ export function ToastHost({ children }: { children?: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       {/* always in the page, so a screen reader is already listening when the first toast arrives:
-          polite for info and done; a bad toast is its own role=alert inside it */}
-      <div className="toasts" aria-live="polite">
-        {toasts.slice(-max).map((toast) => (
-          <Toast
-            key={toast.id}
-            level={toast.level}
-            onClose={() => close(toast.id)}
-            action={toast.action && { label: toast.action.label, onPress: () => { toast.action?.onPress(); close(toast.id) } }}
-          >
-            {toast.msg}
-          </Toast>
-        ))}
-      </div>
+          polite for info and done; a bad toast is its own role=alert inside it. In FRoot's overlay layer. */}
+      <OverlayPortal>
+        <div className="toasts" aria-live="polite">
+          {toasts.slice(-max).map((toast) => (
+            <Toast
+              key={toast.id}
+              level={toast.level}
+              onClose={() => close(toast.id)}
+              action={toast.action && { label: toast.action.label, onPress: () => { toast.action?.onPress(); close(toast.id) } }}
+            >
+              {toast.msg}
+            </Toast>
+          ))}
+        </div>
+      </OverlayPortal>
     </ToastContext.Provider>
   )
 }

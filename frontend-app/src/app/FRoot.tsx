@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { OverlayLayerContext } from '@/ui/overlayLayer'
 import { LayoutContext, useLayout, type Layout } from './layout'
 
 /** The F look's root. Theme and motion arrive already resolved (app/theme.tsx does that for the old screens). */
@@ -29,9 +30,13 @@ function Inner({ theme, motion, children }: { theme: 'light' | 'dark'; motion: b
       console.error('FRoot must not render inside the old .ph or .lg wrapper: its CSS would restyle the F parts.')
     }
   }, [])
+  // the overlay layer: the parts portal into it (ui/OverlayLayer). The content waits for it, so an overlay that is open
+  // on the first render (a deep link to a Drawer) mounts once, in the layer, not inline and then moved.
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   return (
     <div ref={ref} className={layout === 'phone' ? 'f' : 'f fd'} data-layout={layout} data-theme={theme} data-motion={motion ? undefined : 'off'}>
-      {children}
+      <OverlayLayerContext.Provider value={layer}>{layer && children}</OverlayLayerContext.Provider>
+      <div ref={setLayer} className="flayer" />
     </div>
   )
 }

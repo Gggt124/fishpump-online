@@ -118,6 +118,35 @@ for (const [w, layout, shown] of [[390, 'phone', 'phone'], [768, 'auto', 'narrow
   })
 }
 
+// doc 3 2: a Dialog or a Sheet opened from inside a Drawer is a window in the middle of the screen, over a scrim that
+// covers the whole viewport (a transformed or scrolling Drawer must not become its box)
+test('an overlay opened inside a Drawer is centred on the viewport (1440)', async ({ page }) => {
+  await open(page, 1440, 'desk')
+  await page.getByRole('button', { name: 'เปิดแผงขวาที่เปิดของซ้อน' }).click()
+  const measure = (box: string, scrim: string) => page.evaluate(([box, scrim]) => {
+    const live = (sel: string) => [...document.querySelectorAll(sel)].find((el) => !el.closest('[inert]')) as HTMLElement
+    const r = live(box).getBoundingClientRect()
+    const s = live(scrim).getBoundingClientRect()
+    return {
+      vw: window.innerWidth, vh: window.innerHeight,
+      cx: r.left + r.width / 2, cy: r.top + r.height / 2,
+      scrim: [s.left, s.top, s.width, s.height],
+    }
+  }, [box, scrim] as const)
+  for (const [opener, box, scrim, close] of [
+    ['เปิดหน้าต่างถามจากแผงขวา', '.modal', '.modalbg', 'ยกเลิก'],
+    ['เปิดแผ่นล่างจากแผงขวา', '.sheet', '.sheetbg', 'ปิด'],
+  ] as const) {
+    await page.locator('.drw').getByRole('button', { name: opener }).click()
+    await page.locator(`${box}:not([inert] *)`).first().waitFor()
+    const m = await measure(box, scrim)
+    expect(Math.abs(m.cx - m.vw / 2), `${box} centred across`).toBeLessThanOrEqual(2)
+    expect(Math.abs(m.cy - m.vh / 2), `${box} centred down`).toBeLessThanOrEqual(2)
+    expect(m.scrim, `${scrim} covers the viewport`).toEqual([0, 0, m.vw, m.vh])
+    await page.getByRole('dialog').last().getByRole('button', { name: close, exact: true }).click()
+  }
+})
+
 // candidates only: FP_SHOTS=1 npx playwright test ui-gallery.spec.ts --update-snapshots (images are reviewed before any baseline is committed)
 test('screenshots', async ({ page }) => {
   test.skip(process.env.FP_SHOTS !== '1', 'candidate images only, run with FP_SHOTS=1')
