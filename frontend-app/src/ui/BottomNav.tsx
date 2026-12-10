@@ -11,12 +11,12 @@ export function BottomNav({ tabs, current, onChange }: {
 }) {
   const index = tabs.findIndex((t) => t.key === current)
   return (
-    <nav className="bnav" aria-label="เมนู" style={{ '--i': Math.max(index, 0), '--n': tabs.length } as CSSProperties}>
-      <span className="bnpill" aria-hidden="true" hidden={index < 0} />
+    <nav className="nav" aria-label="เมนู" style={{ '--i': Math.max(index, 0), '--n': tabs.length } as CSSProperties}>
+      <span className="pill" aria-hidden="true" hidden={index < 0} />
       {tabs.map((t) => {
         const on = t.key === current
         return (
-          <button key={t.key} type="button" className="bt" aria-current={on ? 'page' : undefined} onClick={() => onChange(t.key)}>
+          <button key={t.key} type="button" className="tab" aria-current={on ? 'page' : undefined} onClick={() => onChange(t.key)}>
             <span className="bti">
               <Icon name={t.icon} size={24} style={on ? 'duo' : 'line'} tone={on ? 'blue' : undefined} />
               {!!t.count && <span className="bcnt num" aria-hidden="true">{t.count}</span>}

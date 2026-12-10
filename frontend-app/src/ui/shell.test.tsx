@@ -242,7 +242,7 @@ describe('shell.css', () => {
 
   it('the rail tooltip uses tooltip-bg and shows on hover and on focus', () => {
     expect(css).toMatch(/\.f \.rail \.tip\s*\{[^}]*var\(--tooltip-bg\)/)
-    expect(css).toMatch(/\.rbtn:hover \.tip/)
-    expect(css).toMatch(/\.rbtn:focus-visible \.tip/)
+    expect(css).toMatch(/\.ri:hover \.tip/)
+    expect(css).toMatch(/\.ri:focus-visible \.tip/)
   })
 })

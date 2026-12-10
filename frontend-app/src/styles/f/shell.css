@@ -1,6 +1,6 @@
 /* Doc 2 section 7: the shell parts. Classes follow the F-System board (.abar .sbar .sb .ni .rail .tip .crumb .setl ...).
-   A few board names collide with an old global rule (.top .nav .ri .phd .logo .tab .cnt), so those are renamed:
-   .tbar .bnav .rbtn .pghd .wmk .bt .ncnt. Every rule starts with .f; the computer is the root class .f.fd, never a width query.
+   Names are the canvas ones (.top .nav .ri .phd .logo .tab .cnt .pill .acts): the old CSS is wrapped in :where(.ph, .lg), so it never reaches .f.
+   Every rule starts with .f; the computer is the root class .f.fd, never a width query.
    Bars are opaque and every z-index here stays below the popover (20): bars 4-6, the rail 7. */
 
 /* ---------- AppShell (7.4): the one scroll area is .shmain ---------- */
@@ -98,7 +98,7 @@
 .f .atbtn:active { background: var(--track); }
 
 /* ---------- BottomNav (7.2) ---------- */
-.f .bnav {
+.f .nav {
   position: relative;
   z-index: 5;
   flex: none;
@@ -110,7 +110,7 @@
   background: var(--bar-bg);
   box-shadow: 0 -1px 0 var(--hair);
 }
-.f .bnpill {
+.f .pill {
   position: absolute;
   top: .5rem;
   width: 3.625rem;
@@ -120,8 +120,8 @@
   left: calc(.375rem + (100% - .75rem) / var(--n, 4) * var(--i, 0) + ((100% - .75rem) / var(--n, 4) - 3.625rem) / 2);
   transition: left calc(var(--m) * .36s) cubic-bezier(.3, 1.25, .5, 1);
 }
-.f .bnpill[hidden] { display: none; }
-.f .bt {
+.f .pill[hidden] { display: none; }
+.f .tab {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -134,7 +134,7 @@
   font-size: var(--fs-caption);
   font-weight: 500;
 }
-.f .bt[aria-current="page"] { color: var(--primary-ink); font-weight: 600; }
+.f .tab[aria-current="page"] { color: var(--primary-ink); font-weight: 600; }
 .f .bti { position: relative; display: grid; place-items: center; height: 2rem; }
 .f .bti svg { position: relative; }
 .f .btw { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -164,7 +164,7 @@
   background: var(--bar-bg);
   border-radius: 50%;
 }
-.f .bt:active { background: var(--hover); }
+.f .tab:active { background: var(--hover); }
 
 /* ---------- SaveBar (7.3) ---------- */
 .f .sbar {
@@ -195,7 +195,7 @@
   border-right: 1px solid var(--hair);
   overflow-y: auto;
 }
-.f .wmk {
+.f .logo {
   display: flex;
   align-items: center;
   gap: .625rem;
@@ -205,7 +205,7 @@
   font-weight: 600;
   letter-spacing: -.01em;
 }
-.f .wmk i {
+.f .logo i {
   display: grid;
   place-items: center;
   flex: none;
@@ -252,7 +252,7 @@
 .f .ni .rtx { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .f .ni .rtx > b { font-size: .875rem; font-weight: 500; color: inherit; }
 .f .ni .rtx > span { font-size: var(--fs-caption); font-weight: 400; }
-.f .ncnt {
+.f .cnt {
   margin-inline-start: auto;
   min-width: 1.375rem;
   height: 1.25rem;
@@ -287,10 +287,10 @@
   background: var(--sidebar);
   border-right: 1px solid var(--hair);
 }
-.f .rail .wmk { padding: 0; margin-bottom: .625rem; }
+.f .rail .logo { padding: 0; margin-bottom: .625rem; }
 .f .rln, .f .rpd { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
 .f .rsep { width: 2rem; height: 1px; margin: .5rem 0; background: var(--hair); }
-.f .rbtn {
+.f .ri {
   position: relative;
   display: grid;
   place-items: center;
@@ -301,7 +301,7 @@
   --duo: currentColor;
   --duo-o: .45;
 }
-.f .rbtn[aria-current="page"] { background: var(--selected); color: var(--primary-ink); }
+.f .ri[aria-current="page"] { background: var(--selected); color: var(--primary-ink); }
 .f .rail .rc {
   position: absolute;
   top: .1875rem;
@@ -339,14 +339,14 @@
   pointer-events: none;
   transition: opacity var(--t-fast);
 }
-.f .rbtn:focus-visible .tip { opacity: 1; visibility: visible; }
+.f .ri:focus-visible .tip { opacity: 1; visibility: visible; }
 @media (hover: hover) {
-  .f .rbtn:hover:not([aria-current="page"]) { background: var(--hover); }
-  .f .rbtn:hover .tip { opacity: 1; visibility: visible; }
+  .f .ri:hover:not([aria-current="page"]) { background: var(--hover); }
+  .f .ri:hover .tip { opacity: 1; visibility: visible; }
 }
 
 /* ---------- TopBar (7.6) ---------- */
-.f .tbar {
+.f .top {
   position: relative;
   z-index: 5;
   flex: none;
@@ -374,11 +374,11 @@
 
 /* ---------- PageHeader (7.7) ---------- */
 .f .pghw { margin-bottom: 1.125rem; }
-.f .pghd { display: flex; align-items: flex-end; gap: 1rem; margin-bottom: .5rem; }
+.f .phd { display: flex; align-items: flex-end; gap: 1rem; margin-bottom: .5rem; }
 .f .pgt { flex: 1; min-width: 0; }
 .f .pgt h1 { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; }
 .f .pgt p { margin: .25rem 0 0; font-size: .875rem; color: var(--ink3); }
-.f .pghd .pgacts { display: flex; align-items: center; gap: .625rem; flex: none; }
+.f .phd .acts { display: flex; align-items: center; gap: .625rem; flex: none; }
 
 /* ---------- SettingsLayout, SettingsNav, SettingsCard (7.8) ---------- */
 .f .setl { display: grid; grid-template-columns: 13.75rem minmax(0, 42.5rem); gap: 2rem; align-items: start; }

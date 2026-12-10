@@ -10,12 +10,12 @@ export function PageHeader({ title, description, actions, tabs }: {
 }) {
   return (
     <div className="pghw">
-      <div className="pghd">
+      <div className="phd">
         <div className="pgt">
           <h1>{title}</h1>
           {description && <p>{description}</p>}
         </div>
-        {actions && <div className="pgacts">{actions}</div>}
+        {actions && <div className="acts">{actions}</div>}
       </div>
       {tabs && <Tabs {...tabs} />}
     </div>

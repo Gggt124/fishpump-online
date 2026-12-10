@@ -26,7 +26,7 @@ export function TopBar({ crumbs, search, bell, account }: {
   }, [hasSearch])
 
   return (
-    <header className="tbar">
+    <header className="top">
       <nav className="crumb" aria-label="ทางเดิน">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1

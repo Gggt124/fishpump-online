@@ -30,7 +30,7 @@ export function NavItem({ icon, text, current, count, tone = 'blue', category, d
       ) : (
         <span>{text}</span>
       )}
-      {!!count && <span className="ncnt num" aria-hidden="true">{count}</span>}
+      {!!count && <span className="cnt num" aria-hidden="true">{count}</span>}
       {!!count && <span className="sr-only"> {count}</span>}
       {locked && <span className="lk" aria-hidden="true"><Icon name="lock" size={16} /></span>}
       {locked && <span className="sr-only">, เฉพาะเจ้าของร้าน</span>}
@@ -40,7 +40,7 @@ export function NavItem({ icon, text, current, count, tone = 'blue', category, d
 
 function Brand({ name }: { name?: string }) {
   return (
-    <div className="wmk">
+    <div className="logo">
       <i><Icon name="pond" size={18} style="duo" /></i>
       {name}
     </div>
@@ -96,7 +96,7 @@ export function SideRail({ items, ponds }: { items: NavItemProps[]; ponds?: Rail
         {items.map((item) => {
           const label = [item.text, item.count ? String(item.count) : '', item.locked ? 'เฉพาะเจ้าของร้าน' : ''].filter(Boolean).join(', ')
           return (
-            <button key={item.text} type="button" className="rbtn" aria-label={label} aria-current={item.current ? 'page' : undefined} onClick={item.onClick}>
+            <button key={item.text} type="button" className="ri" aria-label={label} aria-current={item.current ? 'page' : undefined} onClick={item.onClick}>
               <Icon name={item.icon} size={22} style={item.current ? 'duo' : 'line'} tone={item.current ? (item.tone ?? 'blue') : 'idle'} />
               {!!item.count && <span className="rc num" aria-hidden="true">{item.count}</span>}
               {item.locked && <span className="rlk" aria-hidden="true"><Icon name="lock" size={16} /></span>}
@@ -110,7 +110,7 @@ export function SideRail({ items, ponds }: { items: NavItemProps[]; ponds?: Rail
           <span className="rsep" aria-hidden="true" />
           <div className="rpd">
             {ponds.map((p) => (
-              <button key={p.name} type="button" className="rbtn" aria-label={p.name} onClick={p.onClick}>
+              <button key={p.name} type="button" className="ri" aria-label={p.name} onClick={p.onClick}>
                 <Icon name={POND[p.level].icon} size={22} style="duo" tone={POND[p.level].tone} />
                 <span className="tip" aria-hidden="true">{p.name}</span>
               </button>
