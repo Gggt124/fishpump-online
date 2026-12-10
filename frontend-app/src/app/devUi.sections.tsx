@@ -327,7 +327,7 @@ function LeavePromptDemo() {
   const [dirty, setDirty] = useState(false)
   const [fails, setFails] = useState(false)
   const navigate = useNavigate()
-  const prompt = useUnsavedGuard(dirty, () => new Promise((ok) => setTimeout(() => ok({ ok: !fails }), 800)))
+  const { dialog: prompt } = useUnsavedGuard(dirty, () => new Promise((ok) => setTimeout(() => ok({ ok: !fails }), 800)))
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Checkbox label="มีที่แก้ค้างอยู่ (dirty)" checked={dirty} onChange={setDirty} />

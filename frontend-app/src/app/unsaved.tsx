@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { useBlocker } from 'react-router'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useBlocker, useLocation, useNavigate, type To } from 'react-router'
 import { Dialog } from '@/ui/Dialog'
 
 /** Plain data only (the board's settings are numbers, strings, booleans, arrays): JSON text is a structural deep-equal. */
@@ -26,10 +26,37 @@ export function useFormDraft<T extends object>(saved: T | null, same: (a: T, b: 
   return { draft, set, dirty, reset, savedChanged }
 }
 
+/** What the guard gives the page: the Dialog to render, and `leave` for the page's own way out after a save. */
+export interface UnsavedGuard {
+  dialog: ReactNode
+  /** "Saved, now leave": navigates past the guard. After a save ok the form is still `dirty` until the board's new
+   *  value comes back over the WebSocket (doc 5 6.3), so a plain `navigate('..')` would ask "บันทึกที่แก้ไหม?". */
+  leave: (to: To | number) => void
+}
+
 /** Leaving a dirty form by link, Back or menu asks first; closing the tab uses the browser's own prompt.
- *  The page renders the returned Dialog. A failed save keeps the page (its SaveBar shows the error). */
-export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolean }>): ReactNode {
-  const blocker = useBlocker(dirty)
+ *  The page renders `dialog`. A failed save keeps the page (its SaveBar shows the error).
+ *  The page's own save (doc 3 3.2: save ok -> Toast -> back) leaves with `leave('..')` or `leave(-1)`, which never asks. */
+export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolean }>): UnsavedGuard {
+  const navigate = useNavigate()
+  const { key } = useLocation()
+  const dirtyNow = useRef(dirty)
+  const leaving = useRef(false)
+  useLayoutEffect(() => {
+    dirtyNow.current = dirty
+  }, [dirty])
+  // a new location means the leave is done (or the page stayed mounted on a new address): guard again
+  useLayoutEffect(() => {
+    leaving.current = false
+  }, [key])
+  // a function blocker reads the refs when a navigation starts, so `leave` can skip it in the same tick
+  const shouldBlock = useCallback(() => dirtyNow.current && !leaving.current, [])
+  const blocker = useBlocker(shouldBlock)
+  const leave = useCallback((to: To | number) => {
+    leaving.current = true
+    if (typeof to === 'number') void navigate(to)
+    else void navigate(to)
+  }, [navigate])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!dirty) return
@@ -57,7 +84,7 @@ export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolea
       setBusy(false)
     }
   }
-  return (
+  const dialog = (
     <Dialog
       open={blocked}
       title="บันทึกที่แก้ไหม?"
@@ -67,4 +94,5 @@ export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolea
       cancel={{ label: 'แก้ต่อ', onClick: () => { if (!busy) blocker.reset?.() } }}
     />
   )
+  return { dialog, leave }
 }

@@ -1,18 +1,18 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, Link, RouterProvider, useNavigate } from 'react-router'
+import { createMemoryRouter, Link, Outlet, RouterProvider, useNavigate } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { useFormDraft, useUnsavedGuard } from './unsaved'
 
 function Page({ dirty, save }: { dirty: boolean; save: () => Promise<{ ok: boolean }> }) {
-  const guard = useUnsavedGuard(dirty, save)
+  const { dialog } = useUnsavedGuard(dirty, save)
   const navigate = useNavigate()
   return (
     <div>
       <Link to="/other">ไปหน้าอื่น</Link>
       <button onClick={() => navigate(-1)}>ย้อน</button>
-      {guard}
+      {dialog}
     </div>
   )
 }
@@ -125,6 +125,62 @@ describe('useUnsavedGuard', () => {
     await user.click(screen.getByText('ไปหน้าอื่น'))
     await user.click(await screen.findByRole('button', { name: 'บันทึก' }))
     expect(await screen.findByText('หน้าอื่น')).toBeInTheDocument()
+  })
+
+  // doc 3 3.2: save ok -> Toast -> back to the parent. The board's new value comes back over the WebSocket later, so the
+  // form is still dirty when the page leaves; leave() goes past the guard without asking.
+  function SavedPage({ to, save }: { to: string | number; save: () => Promise<{ ok: boolean }> }) {
+    const { dialog, leave } = useUnsavedGuard(true, async () => ({ ok: true }))
+    return (
+      <div>
+        <button onClick={async () => { if ((await save()).ok) leave(to) }}>บันทึกลงบอร์ด</button>
+        <Link to="/other">ไปหน้าอื่น</Link>
+        {dialog}
+      </div>
+    )
+  }
+  function savedSetup(to: string | number, save: () => Promise<{ ok: boolean }> = async () => ({ ok: true })) {
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/p',
+          element: <Outlet />,
+          children: [
+            { index: true, element: <p>หน้าแม่</p> },
+            { path: 'edit', element: <SavedPage to={to} save={save} /> },
+          ],
+        },
+        { path: '/other', element: <p>หน้าอื่น</p> },
+      ],
+      { initialEntries: ['/p', '/p/edit'], initialIndex: 1 },
+    )
+    render(<RouterProvider router={router} />)
+    return router
+  }
+
+  it("after the page's own save, leave('..') goes to the parent without asking, while still dirty", async () => {
+    const router = savedSetup('..')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'บันทึกลงบอร์ด' }))
+    expect(await screen.findByText('หน้าแม่')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(router.state.location.pathname).toBe('/p')
+  })
+
+  it('leave(-1) goes back without asking', async () => {
+    const router = savedSetup(-1)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'บันทึกลงบอร์ด' }))
+    expect(await screen.findByText('หน้าแม่')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(router.state.location.pathname).toBe('/p')
+  })
+
+  it('a failed save does not leave, and other ways out still ask', async () => {
+    const router = savedSetup('..', async () => ({ ok: false }))
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'บันทึกลงบอร์ด' }))
+    expect(router.state.location.pathname).toBe('/p/edit')
+    await user.click(screen.getByText('ไปหน้าอื่น'))
+    expect(await screen.findByRole('dialog', { name: 'บันทึกที่แก้ไหม?' })).toBeInTheDocument()
   })
 
   it('beforeunload is set only while dirty', () => {
