@@ -8,16 +8,16 @@ import { FRoot } from './FRoot'
 import { Sections } from './devUi.sections'
 import './devUi.css'
 
-type Look = { theme: 'light' | 'dark'; big: boolean; still: boolean; layout: 'phone' | 'desk' }
+type Look = { theme: 'light' | 'dark'; big: boolean; still: boolean; layout: 'phone' | 'desk' | 'auto' }
 
-/** The first look comes from the address (`?theme=dark&layout=desk&text=large&motion=off`), so a screenshot can ask for it.
+/** The first look comes from the address (`?theme=dark&layout=desk|auto&text=large&motion=off`), so a screenshot can ask for it.
  *  After that the toolbar keeps it in state: a router navigation would trip the leave-prompt demo's blocker. */
 function firstLook(q: URLSearchParams): Look {
   return {
     theme: q.get('theme') === 'dark' ? 'dark' : 'light',
     big: q.get('text') === 'large',
     still: q.get('motion') === 'off',
-    layout: q.get('layout') === 'desk' ? 'desk' : 'phone',
+    layout: q.get('layout') === 'desk' ? 'desk' : q.get('layout') === 'auto' ? 'auto' : 'phone',
   }
 }
 
@@ -40,7 +40,7 @@ export function DevUi() {
   }, [look.big])
 
   return (
-    <FRoot theme={look.theme} motion={!look.still} forceLayout={look.layout}>
+    <FRoot theme={look.theme} motion={!look.still} forceLayout={look.layout === 'auto' ? undefined : look.layout}>
       <div className="ui-page">
         <div className="ui-bar" role="toolbar" aria-label="หน้าตาของหน้านี้">
           <b className="ui-brand">/_ui</b>
@@ -62,6 +62,7 @@ export function DevUi() {
               options={[
                 { value: 'phone', text: 'มือถือ 390', icon: 'phone2', tone: 'blue' },
                 { value: 'desk', text: 'คอม 1440', icon: 'cpu', tone: 'blue' },
+                { value: 'auto', text: 'ตามจอ', icon: 'cpu', tone: 'blue' },
               ]}
               onChange={(layout) => set({ layout })}
             />
@@ -69,7 +70,7 @@ export function DevUi() {
           <Checkbox label="ตัวหนังสือใหญ่" checked={look.big} onChange={(big) => set({ big })} />
           <Checkbox label="ปิดภาพขยับ" checked={look.still} onChange={(still) => set({ still })} />
         </div>
-        <div className="ui-frame" data-w={look.layout === 'phone' ? 390 : 1440}>
+        <div className="ui-frame" data-w={look.layout === 'phone' ? 390 : look.layout === 'desk' ? 1440 : 'auto'}>
           {/* ปิดภาพขยับ stops the JS motion too (Ticker, pulse), not only the CSS --m */}
           <MotionOverride.Provider value={!look.still}>
             <Sections />

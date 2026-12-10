@@ -15,12 +15,13 @@
   box-shadow: 0 1px 0 var(--hair);
 }
 .f .ui-brand { font-family: ui-monospace, monospace; font-size: .875rem; color: var(--primary-ink); }
-.f .ui-tool { width: 15rem; }
+.f .ui-tool { width: 20rem; max-width: 100%; }
 
 /* ---------- the 390 / 1440 frame ---------- */
 .f .ui-frame { margin: 0 auto; box-sizing: border-box; }
 .f .ui-frame[data-w="390"] { width: 390px; }
 .f .ui-frame[data-w="1440"] { width: 1440px; }
+.f .ui-frame[data-w="auto"] { width: 100%; }
 .f .ui-sy { display: flex; flex-direction: column; gap: 2.5rem; padding: 1.5rem 1rem 4rem; }
 .f.fd .ui-sy { padding: 2.5rem 3rem 5rem; }
 
@@ -46,6 +47,8 @@
   box-shadow: var(--shadow-ring-card);
 }
 .f.fd .ui-blk { padding: 1.5rem; }
+/* a page layout (menu + form) needs the whole row on the narrow computer layout */
+.f.fd .ui-blk.wide { grid-column: 1 / -1; }
 .f .ui-blk h3 { margin: 0; font-size: 1rem; font-weight: 600; }
 .f .ui-note { margin: 0; font-size: var(--fs-caption); color: var(--ink3); line-height: 1.6; }
 

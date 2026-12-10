@@ -1,7 +1,7 @@
 // /_ui, the F parts gallery (dev build only): the old CSS must not touch F parts, text and tap sizes hold, no sideways scroll.
 import { expect, test, type Page } from '@playwright/test'
 
-type Layout = 'phone' | 'desk'
+type Layout = 'phone' | 'desk' | 'auto'
 const open = async (page: Page, w: number, layout: Layout, extra = '') => {
   await page.setViewportSize({ width: w, height: 900 })
   await page.goto(`/_ui?layout=${layout}&motion=off${extra}`)
@@ -90,10 +90,6 @@ test('every button and link on /_ui at 390 is at least 44x44', async ({ page }) 
     const out: string[] = []
     for (const el of document.querySelectorAll('.f button, .f a[href], .f [role="button"], .f [role="link"]')) {
       if (el.closest('.fd') || el.closest('[inert]')) continue
-      // the gallery's desk-only parts (SideNav, TopBar, Widget...) are listed on the phone frame too, but never meet a thumb there
-      if ([...document.querySelectorAll('.ui-sec')].some((sec) => sec.querySelector('h2')?.textContent?.startsWith('ชิ้นส่วนคอม') && sec.contains(el))) continue
-      // the skip link sits off screen until the keyboard reaches it
-      if (el.classList.contains('skip')) continue
       const s = getComputedStyle(el)
       if (s.display === 'none' || s.visibility === 'hidden') continue
       const r = el.getBoundingClientRect()
@@ -112,13 +108,11 @@ test('every button and link on /_ui at 390 is at least 44x44', async ({ page }) 
   expect(small).toEqual([])
 })
 
-// the gallery's frame is 390 or 1440 wide, so 768 and 1024 use the phone frame (the layout flip itself is pinned by the unit tests)
-for (const [w, layout] of [[390, 'phone'], [768, 'phone'], [1024, 'phone'], [1440, 'desk']] as const) {
+// 390 and 1440 use the fixed frames; 768 and 1024 use ?layout=auto, where the page follows the viewport (narrow, then desk)
+for (const [w, layout, shown] of [[390, 'phone', 'phone'], [768, 'auto', 'narrow'], [1024, 'auto', 'desk'], [1440, 'desk', 'desk']] as const) {
   test(`no horizontal scroll at ${w}`, async ({ page }) => {
     await open(page, w, layout)
-    // the gallery lists its desk-only section (SideNav, SettingsLayout...) on the phone frame too, and those parts need a desk width:
-    // they stick out past 390, which no phone ever shows. Only the phone sections are measured at 390.
-    if (w === 390) await page.evaluate(() => document.querySelectorAll('.ui-sec').forEach((sec) => sec.querySelector('h2')?.textContent?.startsWith('ชิ้นส่วนคอม') && sec.setAttribute('hidden', '')))
+    await expect(page.locator('.f').first()).toHaveAttribute('data-layout', shown)
     const d = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
     expect(d.sw).toBeLessThanOrEqual(d.cw)
   })

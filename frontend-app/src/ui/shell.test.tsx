@@ -225,6 +225,12 @@ describe('PageHeader and SettingsLayout', () => {
 describe('shell.css', () => {
   const css = readFileSync('src/styles/f/shell.css', 'utf8')
 
+  it('the skip link is a 44 tall tap area, its words centred', () => {
+    const skip = css.match(/\.f \.skip\s*\{([^}]*)\}/)![1]
+    expect(skip).toMatch(/min-height:\s*2\.75rem/)
+    expect(skip).toMatch(/align-items:\s*center/)
+  })
+
   it('fences every rule under .f and never lays out with a width media query', () => {
     const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/(^|\})\s*[^{}@]+\{/g) ?? []
     for (const s of selectors) {

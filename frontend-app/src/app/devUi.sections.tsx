@@ -73,9 +73,9 @@ function Sec({ title, lead, one, children }: { title: string; lead?: string; one
   )
 }
 
-function Blk({ title, code, note, children }: { title: string; code: string; note?: string; children: ReactNode }) {
+function Blk({ title, code, note, wide, children }: { title: string; code: string; note?: string; wide?: boolean; children: ReactNode }) {
   return (
-    <div className="ui-blk">
+    <div className={wide ? 'ui-blk wide' : 'ui-blk'}>
       <h3>
         {title} <code>{code}</code>
       </h3>
@@ -1266,7 +1266,7 @@ function SettingsPage() {
   const [on, setOn] = useState(45)
   const [rest, setRest] = useState(15)
   return (
-    <Blk title="หน้าตั้งค่า" code="SettingsLayout · SettingsNav · SettingsCard" note="เมนูย่อยกว้าง 220 ติดที่ · ไอคอนหมวดมีสีเสมอ · ฟอร์มกว้างประมาณ 640 ชิดซ้าย · ปุ่มบันทึกท้ายฟอร์ม">
+    <Blk wide title="หน้าตั้งค่า" code="SettingsLayout · SettingsNav · SettingsCard" note="เมนูย่อยกว้าง 220 ติดที่ · ไอคอนหมวดมีสีเสมอ · ฟอร์มกว้างประมาณ 640 ชิดซ้าย · ปุ่มบันทึกท้ายฟอร์ม">
       <SettingsLayout
         nav={
           <SettingsNav
@@ -1319,19 +1319,26 @@ function DeskToasts() {
 }
 
 function DeskParts() {
+  const layout = useLayout()
   return (
-    <Sec title="ชิ้นส่วนคอม ทุกสถานะ" lead="ใช้บนคอมทั้งแอปลูกค้าและแอปร้าน · ปุ่มคอมเตี้ยกว่า (36) มุมเล็กกว่า (9) · สลับเป็น คอม 1440 ด้านบนเพื่อดูขนาดคอม">
-      <Navs />
-      <Tops />
-      <DeskButtons />
-      <Headers />
-      <Widgets />
-      <Tables />
-      <Inspectors />
-      <Drawers />
-      <DeskOverlays />
-      <SettingsPage />
-      <DeskToasts />
+    <Sec title="ชิ้นส่วนคอม ทุกสถานะ" lead="ใช้บนคอมทั้งแอปลูกค้าและแอปร้าน · ปุ่มคอมเตี้ยกว่า (36) มุมเล็กกว่า (9) · สลับเป็น คอม 1440 หรือ ตามจอ ด้านบนเพื่อดูขนาดคอม">
+      {layout === 'phone' ? (
+        <p className="ui-note">ดูในโหมดคอม</p>
+      ) : (
+        <>
+        <Navs />
+        <Tops />
+        <DeskButtons />
+        <Headers />
+        <Widgets />
+        <Tables />
+        <Inspectors />
+        <Drawers />
+        <DeskOverlays />
+        <SettingsPage />
+        <DeskToasts />
+        </>
+      )}
     </Sec>
   )
 }
