@@ -1,0 +1,12 @@
+.f .t-temp{color:var(--tone-temp)}
+.f .t-ph{color:var(--tone-ph)}
+.f .t-power{color:var(--tone-power)}
+.f .t-pump{color:var(--tone-pump)}
+.f .t-cool{color:var(--tone-cool)}
+.f .t-wash{color:var(--tone-wash)}
+.f .t-guard{color:var(--tone-guard)}
+.f .t-warn{color:var(--tone-warn)}
+.f .t-bad{color:var(--tone-bad)}
+.f .t-off{color:var(--tone-off)}
+.f .t-idle{color:var(--tone-idle)}
+.f .t-blue{color:var(--tone-pump)}
