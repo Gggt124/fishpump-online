@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useRef, useState, type ReactNode } from 'react'
@@ -223,6 +223,18 @@ describe('Dialog', () => {
     expect(yes).not.toHaveBeenCalled()
   })
 
+  it('extra: a plain button between confirm and cancel (DOM order = phone order; desk reverses by CSS), axe clean', async () => {
+    const other = vi.fn()
+    const user = userEvent.setup()
+    const { container } = render(<Dialog {...base} extra={{ label: 'ทิ้งที่แก้', onClick: other }} />)
+    const names = Array.from(screen.getByRole('dialog').querySelectorAll('.mbtns button')).map((b) => b.textContent)
+    expect(names).toEqual(['ลบกฎ', 'ทิ้งที่แก้', 'ยกเลิก'])
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'ยกเลิก' }))
+    await user.click(screen.getByRole('button', { name: 'ทิ้งที่แก้' }))
+    expect(other).toHaveBeenCalledTimes(1)
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('a click on the dark backdrop does not close it (it is for things that cannot be undone)', () => {
     const no = vi.fn()
     render(<Dialog {...base} cancel={{ onClick: no }} />)
@@ -288,6 +300,28 @@ describe('Drawer', () => {
     await user.keyboard('{Escape}') // now the drawer asks again
     await user.click(screen.getByRole('button', { name: 'ทิ้งที่แก้' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('save: the question also offers บันทึก; ok closes, a failed save stays open', async () => {
+    const onClose = vi.fn()
+    const save = vi.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true })
+    const user = userEvent.setup()
+    render(<Drawer open dirty save={save} onClose={onClose} title="กฎ">x</Drawer>)
+    await user.click(screen.getByRole('button', { name: 'ปิด' }))
+    await user.click(screen.getByRole('button', { name: 'บันทึก' }))
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'กฎ' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'ปิด' }))
+    await user.click(screen.getByRole('button', { name: 'บันทึก' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('without save the question has no บันทึก button', async () => {
+    const user = userEvent.setup()
+    render(<Drawer open dirty onClose={() => {}} title="กฎ">x</Drawer>)
+    await user.click(screen.getByRole('button', { name: 'ปิด' }))
+    expect(screen.queryByRole('button', { name: 'บันทึก' })).toBeNull()
   })
 
   it('not dirty: closes at once', async () => {

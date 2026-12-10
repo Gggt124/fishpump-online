@@ -4,24 +4,27 @@ import { Icon } from './Icon'
 import { useFocusTrap, useScrollLock } from './useFocusTrap'
 
 /** Doc 2 8.2. For what cannot be undone, and for being signed out. First focus is on cancel, so a stray Enter
- *  never confirms. Esc is cancel; the dark backdrop does nothing. */
-export function Dialog({ open, title, detail, tone, confirm, cancel }: {
+ *  never confirms. Esc is cancel; the dark backdrop does nothing.
+ *  `extra` is an optional plain button between confirm and cancel (the leave prompt's ทิ้งที่แก้); still one primary. */
+export function Dialog({ open, title, detail, tone, confirm, extra, cancel }: {
   open: boolean
   title: string
   detail?: string
   tone?: 'bad' | 'info'
   confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean }
+  extra?: { label: string; onClick: () => void }
   cancel: { label?: string; onClick: () => void }
 }) {
   if (!open) return null
-  return <DialogBody title={title} detail={detail} tone={tone} confirm={confirm} cancel={cancel} />
+  return <DialogBody title={title} detail={detail} tone={tone} confirm={confirm} extra={extra} cancel={cancel} />
 }
 
-function DialogBody({ title, detail, tone, confirm, cancel }: {
+function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   title: string
   detail?: string
   tone?: 'bad' | 'info'
   confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean }
+  extra?: { label: string; onClick: () => void }
   cancel: { label?: string; onClick: () => void }
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -48,6 +51,7 @@ function DialogBody({ title, detail, tone, confirm, cancel }: {
         {detail && <p className="mdetail" id={`${id}-d`}>{detail}</p>}
         <div className="mbtns">
           <Button variant={confirm.variant} busy={confirm.busy} onClick={confirm.onClick}>{confirm.label}</Button>
+          {extra && <Button variant="secondary" onClick={extra.onClick}>{extra.label}</Button>}
           <Button variant="secondary" data-autofocus="" onClick={cancel.onClick}>{cancel.label ?? 'ยกเลิก'}</Button>
         </div>
       </div>

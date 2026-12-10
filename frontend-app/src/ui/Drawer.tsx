@@ -5,28 +5,43 @@ import { useFocusTrap, useScrollLock } from './useFocusTrap'
 
 /** Doc 2 8.4. Slides in from the right, 480 wide, over a scrim. Esc, the scrim and the × close it. The save button
  *  goes in `footer`, at the end of the content. `dirty` asks first (doc 3 3.3). */
-export function Drawer({ open, onClose, title, children, footer, dirty }: {
+export function Drawer({ open, onClose, title, children, footer, dirty, save }: {
   open: boolean
   onClose: () => void
   title: string
   children: ReactNode
   footer?: ReactNode
   dirty?: boolean
+  /** With it, the dirty question also offers บันทึก: ok closes, a failure stays open. */
+  save?: () => Promise<{ ok: boolean }>
 }) {
   if (!open) return null
-  return <DrawerBody onClose={onClose} title={title} footer={footer} dirty={dirty}>{children}</DrawerBody>
+  return <DrawerBody onClose={onClose} title={title} footer={footer} dirty={dirty} save={save}>{children}</DrawerBody>
 }
 
-function DrawerBody({ onClose, title, children, footer, dirty }: {
+function DrawerBody({ onClose, title, children, footer, dirty, save }: {
   onClose: () => void
   title: string
   children: ReactNode
   footer?: ReactNode
   dirty?: boolean
+  save?: () => Promise<{ ok: boolean }>
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const id = useId()
   const [asking, setAsking] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const doSave = async () => {
+    if (!save) return
+    setSaving(true)
+    try {
+      const r = await save()
+      setAsking(false)
+      if (r.ok) onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
   const requestClose = () => (dirty ? setAsking(true) : onClose())
   useFocusTrap(ref, true, requestClose)
   useScrollLock(true)
@@ -47,7 +62,10 @@ function DrawerBody({ onClose, title, children, footer, dirty }: {
         open={asking}
         title="บันทึกที่แก้ไหม?"
         detail="ที่แก้ไว้ยังไม่ได้ส่งไปที่บอร์ด"
-        confirm={{ label: 'ทิ้งที่แก้', variant: 'danger', onClick: () => { setAsking(false); onClose() } }}
+        confirm={save
+          ? { label: 'บันทึก', variant: 'primary', onClick: doSave, busy: saving }
+          : { label: 'ทิ้งที่แก้', variant: 'danger', onClick: () => { setAsking(false); onClose() } }}
+        extra={save ? { label: 'ทิ้งที่แก้', onClick: () => { setAsking(false); onClose() } } : undefined}
         cancel={{ label: 'แก้ต่อ', onClick: () => setAsking(false) }}
       />
     </>
