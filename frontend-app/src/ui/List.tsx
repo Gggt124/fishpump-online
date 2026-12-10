@@ -1,0 +1,128 @@
+import type { KeyboardEvent, ReactNode } from 'react'
+import { Button } from './Button'
+import { Icon, type IconName, type Tone } from './Icon'
+import { useNoNestedControl } from './useNoNestedControl'
+
+/** Doc 2 6.3: surface, card ring, radius 16, overflow hidden. */
+export function List({ children }: { children: ReactNode }) {
+  return <div className="lst">{children}</div>
+}
+
+/** Doc 2 6.3. A coloured duo icon when lit; a line icon in the idle colour when cleared, read, or off. */
+export function ListRow({ icon, tone = 'blue', lit = true, title, detail, trailing, unread, onClick }: {
+  icon: IconName
+  tone?: Tone
+  lit?: boolean
+  title: string
+  detail?: ReactNode
+  trailing?: 'chevron' | ReactNode
+  unread?: boolean
+  onClick?: () => void
+}) {
+  const track = useNoNestedControl('ListRow with onClick', !!onClick)
+  const duo = lit && unread !== false && tone !== 'off'
+  const body = (
+    <>
+      <span className={duo ? 'rico' : tone === 'off' ? 'rico off' : 'rico idle'}>
+        <Icon name={icon} size={22} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />
+      </span>
+      <span className="rtx">
+        <span className="rt">{title}</span>
+        {detail !== undefined && detail !== null && <span className="rd">{detail}</span>}
+      </span>
+      {unread && (
+        <>
+          <span className="dot" aria-hidden="true" />
+          <span className="sr-only">ยังไม่ได้อ่าน</span>
+        </>
+      )}
+      {trailing === 'chevron' ? (
+        <span className="chev">
+          <Icon name="right" size={16} />
+        </span>
+      ) : (
+        trailing !== undefined && trailing !== null && <span className="rtail">{trailing}</span>
+      )}
+    </>
+  )
+  if (onClick) {
+    return (
+      <button type="button" ref={track} className="row act" onClick={onClick}>
+        {body}
+      </button>
+    )
+  }
+  return <div className="row">{body}</div>
+}
+
+/** Doc 2 6.3: label left, value right; a number sits at the end in the number font. */
+export function KeyValueRow({ label, value, numeric }: { label: string; value: ReactNode; numeric?: boolean }) {
+  return (
+    <div className="kv">
+      <span className="kl">{label}</span>
+      <b className={numeric ? 'kvv num' : 'kvv'}>{value}</b>
+    </div>
+  )
+}
+
+const STEP: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
+
+/** Doc 2 6.3: put these in a `role="radiogroup"` with a name. Arrow keys move to the next option and pick it. */
+export function OptionRow({ icon, tone = 'blue', title, detail, selected, onSelect }: {
+  icon?: IconName
+  tone?: Tone
+  title: string
+  detail?: string
+  selected: boolean
+  onSelect: () => void
+}) {
+  const move = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const step = STEP[e.key]
+    const group = e.currentTarget.closest('[role="radiogroup"]')
+    if (!step || !group) return
+    const all = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)'))
+    const next = all[(all.indexOf(e.currentTarget) + step + all.length) % all.length]
+    e.preventDefault()
+    next.focus()
+    next.click()
+  }
+  return (
+    <button type="button" role="radio" aria-checked={selected} className="opt" onClick={onSelect} onKeyDown={move}>
+      {icon && (
+        <span className="rico">
+          <Icon name={icon} size={22} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
+        </span>
+      )}
+      <span className="rtx">
+        <span className="rt">{title}</span>
+        {detail && <span className="rd">{detail}</span>}
+      </span>
+      {selected && (
+        <span className="opt-ok">
+          <Icon name="ok" size={22} style="duo" tone="blue" />
+        </span>
+      )}
+    </button>
+  )
+}
+
+/** Doc 2 6.3: replaces SecH. The note (a second line under the title) came over from SecH. */
+export function SectionHeader({ title, note, action }: {
+  title: string
+  note?: string
+  action?: { label: string; icon?: IconName; onClick: () => void }
+}) {
+  return (
+    <div className="sh">
+      <div className="shl">
+        <h2 className="sht">{title}</h2>
+        {note && <span className="shn">{note}</span>}
+      </div>
+      {action && (
+        <Button variant="link" icon={action.icon} onClick={action.onClick}>
+          {action.label}
+        </Button>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,265 @@
+/* Doc 2 section 6: lists and cards. Classes follow the F-System board (.card .lst .row .kv .opt .sh .av .wg .kn .kst .dv2 .tbx .tr .grp);
+   sizes in rem; every rule starts with .f. .f.fd is the computer (narrow or wide): the root class, never a prop (doc 2 2.3). */
+
+/* ---------- Card (6.1) and Widget (6.5): a surface with the card ring ---------- */
+.f .card, .f .wg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: .625rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-ring-card);
+  font: inherit;
+  text-align: start;
+}
+.f .card { border-radius: var(--r-card-phone); }
+.f .card.headed { padding: .875rem; }
+.f.fd .card { border-radius: var(--r-card-desk); }
+.f .card.open, .f .wg.open { cursor: pointer; transition: box-shadow var(--t-fast); }
+/* alarm: a 1.5px bad ring and a faint red shadow */
+.f .card.alarm, .f .wg.alarm {
+  box-shadow: 0 0 0 1.5px var(--bad), 0 .625rem 1.5rem -.875rem color-mix(in srgb, var(--bad) 45%, transparent);
+}
+/* pressed on the phone: the same ring as hover */
+.f .card.open:active:not(.alarm), .f .wg.open:active:not(.alarm) { box-shadow: 0 0 0 1px var(--card-hover-ring); }
+@media (hover: hover) {
+  .f .card.open:not(.alarm):hover {
+    box-shadow: 0 0 0 1px var(--card-hover-ring), 0 .25rem .75rem -.375rem color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+}
+
+.f .chead, .f .wh { display: flex; align-items: center; gap: .4375rem; min-height: 1.5rem; }
+.f .chead svg, .f .wh svg { flex: none; }
+.f .ctitle { flex: 1; min-width: 0; font-size: .875rem; font-weight: 500; color: var(--ink2); }
+.f .card.open .ctitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f .cgo { display: inline-flex; flex: none; color: var(--ink3); }
+.f .cload { display: flex; flex-direction: column; gap: .5rem; }
+
+/* PowerCard (6.2) */
+.f .ptot { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .25rem; }
+.f .pbig { font-size: 2.5rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
+.f .pbig.off { color: var(--ink3); }
+.f .pu { font-size: 1rem; color: var(--ink3); }
+.f .psince { flex-basis: 100%; font-size: var(--fs-small); color: var(--ink3); }
+.f .prow { display: grid; grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr) minmax(4rem, auto); align-items: center; gap: .75rem; font-size: var(--fs-small); color: var(--ink2); }
+.f .prow b { color: var(--ink); font-weight: 600; text-align: end; white-space: nowrap; }
+.f .prow .pf { grid-column: 2 / -1; }
+/* opaque bars */
+.f .prow .bar { display: block; height: .625rem; border-radius: .3125rem; background: var(--track); overflow: hidden; }
+.f .prow .bar i { display: block; height: 100%; border-radius: .3125rem; background: var(--tone-power); }
+.f .prow .bar.off i { background: var(--tone-off-duo); }
+
+/* ---------- List, ListRow, KeyValueRow, OptionRow (6.3) ---------- */
+.f .lst {
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+  overflow: hidden;
+}
+.f.fd .lst { border-radius: var(--r-card-desk); }
+.f .row, .f .dv2 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: .625rem 1rem;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.f .row + .row::before, .f .dv2 + .dv2::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 3.25rem;
+  height: 1px;
+  background: var(--line);
+}
+.f .row.act { cursor: pointer; }
+.f .row.act:active { background: var(--hover); }
+@media (hover: hover) {
+  .f.fd .row.act:hover { background: var(--hover); }
+}
+.f.fd .row, .f.fd .dv2 { min-height: 4rem; padding: .625rem .25rem; border-radius: var(--r-sm); }
+.f.fd .row + .row::before, .f.fd .dv2 + .dv2::before { inset: 0 .25rem auto .25rem; }
+
+.f .rico { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; }
+.f .rico.idle { color: var(--tone-idle); }
+.f .rico.off { color: var(--tone-off); }
+.f .rtx { display: flex; flex: 1; min-width: 0; flex-direction: column; line-height: 1.35; }
+.f .rt { font-size: var(--fs-body); font-weight: 500; color: var(--ink); }
+.f .rd { font-size: var(--fs-small); color: var(--ink3); }
+.f.fd .rt { font-size: .875rem; font-weight: 600; }
+/* a button, an option and a tab cut long text with an ellipsis; everything else wraps */
+.f .row.act .rt, .f .row.act .rd, .f .opt .rt, .f .opt .rd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f .chev { display: inline-flex; flex: none; color: var(--ink3); }
+.f .rtail { display: inline-flex; flex: none; align-items: center; gap: .5rem; }
+.f .dot { flex: none; width: .5625rem; height: .5625rem; border-radius: 50%; background: var(--danger); }
+
+.f .kv {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  box-sizing: border-box;
+  min-height: 3.125rem;
+  padding: 0 1rem;
+  font-size: var(--fs-body);
+}
+.f .kv + .kv::before { content: ""; position: absolute; inset: 0 0 auto 1rem; height: 1px; background: var(--line); }
+.f .kl { color: var(--ink2); }
+.f .kvv { font-weight: 600; text-align: end; color: var(--ink); }
+.f.fd .kv { min-height: 2.75rem; padding: 0; font-size: .875rem; }
+.f.fd .kv + .kv::before { inset: 0 0 auto 0; }
+
+.f .opt {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.625rem;
+  padding: .5rem .625rem;
+  border: 0;
+  border-radius: var(--r-xl);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.f .opt:active { background: var(--hover); }
+@media (hover: hover) {
+  .f .opt:hover { background: var(--hover); }
+}
+.f .opt-ok { display: inline-flex; flex: none; }
+
+/* SectionHeader */
+.f .sh { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2rem; margin: 1.25rem .375rem .5rem; }
+.f .shl { display: flex; flex-direction: column; min-width: 0; }
+.f .sht { margin: 0; font-size: .875rem; font-weight: 600; color: var(--ink2); }
+.f .shn { font-size: var(--fs-small); color: var(--ink3); }
+
+/* ---------- Avatar (6.4) ---------- */
+.f .av {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--primary-ink);
+  font-size: var(--fs-title-s);
+  font-weight: 600;
+}
+.f .av.s32 { width: 2rem; height: 2rem; font-size: .8125rem; }
+.f.fd .av { border-radius: .75rem; }
+
+/* ---------- Widget, Kpi, DeviceRow (6.5) ---------- */
+.f .wg { padding: 1rem 1.125rem; gap: .5rem; border-radius: var(--r-card-desk); }
+.f .wh { font-size: .875rem; font-weight: 600; color: var(--ink); }
+.f .wt { min-width: 0; }
+.f .wh .mut { font-size: var(--fs-small); font-weight: 400; color: var(--ink3); }
+.f .wlk {
+  display: inline-flex;
+  align-items: center;
+  gap: .125rem;
+  min-height: 1.5rem;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--primary-ink);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .f.fd .wg.open:not(.alarm):hover {
+    box-shadow: 0 0 0 1px var(--card-hover-ring), 0 .25rem .75rem -.375rem color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+}
+/* the bento: 12 columns, 6 at 768-1023px */
+.f .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; }
+.f.fd .wg.c3 { grid-column: span 3; }
+.f.fd .wg.c4 { grid-column: span 4; }
+.f.fd .wg.c6 { grid-column: span 6; }
+.f.fd .wg.c8 { grid-column: span 8; }
+.f.fd .wg.c12 { grid-column: span 12; }
+.f.fd .wg.r2 { grid-row: span 2; }
+@media (max-width: 1023px) {
+  .f .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .f.fd .wg.c8, .f.fd .wg.c12 { grid-column: span 6; }
+}
+
+.f .kpi { display: flex; flex-direction: column; }
+.f .kn { display: flex; align-items: flex-start; gap: .125rem; line-height: 1; }
+.f .kn .num { font-size: 2.125rem; font-weight: 500; letter-spacing: -.03em; }
+.f .kn .u { margin-top: .25rem; font-size: 1rem; color: var(--ink3); }
+.f .kpi.bad .kn .num { color: var(--bad); }
+.f .kst { display: flex; margin-top: .5rem; }
+
+/* ---------- DataTable (6.6) ---------- */
+.f .tbx { min-width: 0; border-radius: var(--r-card-desk); background: var(--surface); box-shadow: var(--shadow-ring-card); overflow: hidden; }
+.f .twh { display: flex; align-items: center; gap: .625rem; padding: .875rem 1.125rem; font-size: .875rem; font-weight: 600; }
+.f .tcount { font-size: var(--fs-small); font-weight: 400; color: var(--ink3); }
+.f .ttools { display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; }
+.f .tr {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  gap: .875rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: .5rem 1.125rem;
+  border-top: 1px solid var(--line);
+  font-size: .875rem;
+  text-align: start;
+}
+.f .tr.th { min-height: 2.375rem; background: var(--th-bg); font-size: var(--fs-caption); font-weight: 600; color: var(--ink3); }
+.f .tr .cell { min-width: 0; }
+.f .tr .end { justify-self: end; text-align: end; }
+.f .tr.act { cursor: pointer; }
+.f .tr.act:focus-visible { outline-offset: -2px; }
+.f .tr.act:active:not(.selc) { background: var(--hover); }
+@media (hover: hover) {
+  .f .tr.act:hover:not(.selc) { background: var(--hover); }
+}
+.f .tr.selc { background: var(--selected); }
+.f .tr.selc::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--accent); }
+.f .tgo { display: inline-flex; justify-content: flex-end; color: var(--ink3); }
+.f .grp {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  min-height: 2.25rem;
+  padding: 0 1.125rem;
+  border-top: 1px solid var(--line);
+  background: var(--th-bg);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--ink2);
+}
+.f .grp .cap { font-weight: 400; }
+.f .tempty { border-top: 1px solid var(--line); }
+@media (max-width: 1023px) {
+  .f .tr { grid-template-columns: var(--cols-n); }
+  .f .hn { display: none; }
+}
