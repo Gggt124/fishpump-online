@@ -185,6 +185,16 @@
   flex-direction: column;
   gap: .5rem;
 }
+/* a form page on the phone (doc 2 7.3, "อยู่ล่างจอเสมอแม้ฟอร์มจะสั้น"): the main area is a column, the frame fills it,
+   and the bar takes the space left above it, so a short form still has its bar at the bottom of the screen.
+   A long form scrolls as before, the bar sticky; at the end it keeps its 1rem gap below the fields. The main area has
+   no bottom padding here (sticky stops at the scroll box's padding, so the bar would float 1.5rem up), and the bar
+   no negative bottom margin. */
+.f[data-layout="phone"] .shell[data-form] .shmain { display: flex; flex-direction: column; padding-bottom: 0; }
+.f[data-layout="phone"] .shell[data-form] .shmain > * { flex: 1 0 auto; display: flex; flex-direction: column; }
+/* the 1rem gap above the bar: a spacer ordered just before it (the fields may carry their own margin reset) */
+.f[data-layout="phone"] .shell[data-form] .shmain > *::after { content: ""; order: 1; flex: none; height: 1rem; }
+.f[data-layout="phone"] .shell[data-form] .shmain > * > .sbar { order: 2; margin-top: auto; margin-bottom: 0; }
 .f .sbnote { margin: 0; font-size: var(--fs-small); color: var(--ink3); text-align: center; }
 
 /* ---------- SideNav (7.5), NavItem ---------- */

@@ -5,12 +5,13 @@ import { MotionOverride } from '@/settings/motionOverride'
 import { Checkbox } from '@/ui/Checkbox'
 import { Segmented } from '@/ui/Segmented'
 import { FRoot } from './FRoot'
-import { Sections } from './devUi.sections'
+import { Sections, ShortFormPage } from './devUi.sections'
 import './devUi.css'
 
 type Look = { theme: 'light' | 'dark'; big: boolean; still: boolean; layout: 'phone' | 'desk' | 'auto' }
 
-/** The first look comes from the address (`?theme=dark&layout=desk|auto&text=large&motion=off`), so a screenshot can ask for it.
+/** The first look comes from the address (`?theme=dark&layout=desk|auto&text=large&motion=off`, and `page=form` for the
+ *  short form page alone), so a screenshot can ask for it.
  *  After that the toolbar keeps it in state: a router navigation would trip the leave-prompt demo's blocker. */
 function firstLook(q: URLSearchParams): Look {
   return {
@@ -26,6 +27,7 @@ function firstLook(q: URLSearchParams): Look {
 export function DevUi() {
   const [q] = useSearchParams()
   const [look, setLook] = useState(() => firstLook(q))
+  const page = q.get('page')
   const set = (patch: Partial<Look>) => setLook((l) => ({ ...l, ...patch }))
 
   // ตัวหนังสือใหญ่ is the same root font size the app sets for TEXT_SCALE.large; the old value comes back after
@@ -38,6 +40,15 @@ export function DevUi() {
       root.style.fontSize = before
     }
   }, [look.big])
+
+  // ?page=form: a short FormFrame as a whole page (no toolbar, no frame), to check the phone SaveBar sits at the bottom
+  if (page === 'form') {
+    return (
+      <FRoot theme={look.theme} motion={!look.still} forceLayout={look.layout === 'auto' ? undefined : look.layout}>
+        <ShortFormPage rows={Number(q.get('rows')) || undefined} />
+      </FRoot>
+    )
+  }
 
   return (
     <FRoot theme={look.theme} motion={!look.still} forceLayout={look.layout === 'auto' ? undefined : look.layout}>

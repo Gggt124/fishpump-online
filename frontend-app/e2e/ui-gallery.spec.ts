@@ -147,6 +147,33 @@ test('an overlay opened inside a Drawer is centred on the viewport (1440)', asyn
   }
 })
 
+// doc 2 7.3: on the phone the SaveBar is at the bottom of the screen, even when the form is short; a long form scrolls
+// under it and, at the end, keeps a gap above it
+test('the phone SaveBar sits at the bottom of the screen, short form or long (390)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const measure = () => page.evaluate(() => {
+    const bar = document.querySelector('.f .sbar')!.getBoundingClientRect()
+    const field = [...document.querySelectorAll('.f .shmain fieldset')].pop()!.getBoundingClientRect()
+    return { vh: window.innerHeight, barBottom: bar.bottom, barTop: bar.top, fieldBottom: field.bottom }
+  })
+  await page.goto('/_ui?page=form&layout=phone&motion=off')
+  await page.locator('.f .sbar').waitFor()
+  const short = await measure()
+  expect(Math.abs(short.barBottom - short.vh)).toBeLessThanOrEqual(1)
+  // the short form leaves space: the bar is well below the fields, not right under them
+  expect(short.barTop - short.fieldBottom).toBeGreaterThan(100)
+
+  await page.goto('/_ui?page=form&rows=30&layout=phone&motion=off')
+  await page.locator('.f .sbar').waitFor()
+  const top = await measure()
+  expect(top.fieldBottom).toBeGreaterThan(top.vh) // long: the fields go past the screen
+  expect(Math.abs(top.barBottom - top.vh)).toBeLessThanOrEqual(1)
+  await page.locator('.f .shmain').evaluate((m) => m.scrollTo(0, m.scrollHeight))
+  const end = await measure()
+  expect(Math.abs(end.barBottom - end.vh)).toBeLessThanOrEqual(1)
+  expect(end.barTop - end.fieldBottom).toBeGreaterThanOrEqual(15)
+})
+
 // candidates only: FP_SHOTS=1 npx playwright test ui-gallery.spec.ts --update-snapshots (images are reviewed before any baseline is committed)
 test('screenshots', async ({ page }) => {
   test.skip(process.env.FP_SHOTS !== '1', 'candidate images only, run with FP_SHOTS=1')

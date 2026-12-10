@@ -1470,6 +1470,20 @@ function Live() {
   )
 }
 
+/** /_ui?page=form: a short form as a whole page (`&rows=30` makes it long). On the phone its SaveBar sits at the bottom
+ *  of the screen either way (doc 2 7.3). */
+export function ShortFormPage({ rows = 2 }: { rows?: number }) {
+  return (
+    <ShellProvider kind="customer" tabs={DEMO_TABS}>
+      <FormFrame title="ช่วงปกติ" subtitle="บ่อหลังบ้าน" save={{ onSave: noop, busy: false, error: null }}>
+        {Array.from({ length: rows }, (_, i) => (
+          <KeyValueRow key={i} label={i % 2 ? 'สูงสุด' : 'ต่ำสุด'} value={i % 2 ? '30°' : '24°'} numeric />
+        ))}
+      </FormFrame>
+    </ShellProvider>
+  )
+}
+
 // ---------------------------------------------------------------- the page
 
 /** The gallery's own ToastHost (ShellProvider brings one for the frame demos; the bare shop AppShell demo has its own). */

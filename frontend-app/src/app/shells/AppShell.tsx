@@ -64,7 +64,7 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
   )
 
   return (
-    <div className="shell" data-kind={kind}>
+    <div className="shell" data-kind={kind} data-form={form ? '' : undefined}>
       <a
         className="skip"
         href={`#${MAIN_ID}`}
