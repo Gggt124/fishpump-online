@@ -11,6 +11,7 @@
 @import "./styles/f/chart.css";
 @import "./styles/f/list.css";
 @import "./styles/f/overlay.css";
+@import "./styles/f/shell.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
