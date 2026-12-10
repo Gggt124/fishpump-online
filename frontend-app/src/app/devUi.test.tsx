@@ -1,5 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { DevUi } from './devUi'
 
 const UI = join(__dirname, '..', 'ui')
 
@@ -17,4 +21,32 @@ test('every exported ui part appears on /_ui', () => {
   // rendered as an element, not only named in a comment
   const missing = names.filter((n) => !new RegExp(`<${n}[\\s/>]`).test(gallery))
   expect(missing).toEqual([])
+})
+
+describe('/_ui ปิดภาพขยับ', () => {
+  // the whole gallery, as the route shows it; the +125 W button moves the Ticker from 820 to 945
+  async function ticker(query: string) {
+    const router = createMemoryRouter([{ path: '/_ui', Component: DevUi }], { initialEntries: [`/_ui${query}`] })
+    render(<RouterProvider router={router} />)
+    const plus = await screen.findByRole('button', { name: '+125 W' })
+    await userEvent.click(plus)
+    return plus.parentElement!.querySelector('.tk')!.textContent
+  }
+
+  it('motion on: the Ticker starts from the old value', async () => {
+    expect(Number(await ticker(''))).toBeLessThan(945)
+  })
+
+  it('motion off: the Ticker shows the new value at once, it does not animate', async () => {
+    expect(await ticker('?motion=off')).toBe('945')
+  })
+
+  it('the toolbar checkbox turns JS motion off too', async () => {
+    const router = createMemoryRouter([{ path: '/_ui', Component: DevUi }], { initialEntries: ['/_ui'] })
+    render(<RouterProvider router={router} />)
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'ปิดภาพขยับ' }))
+    const plus = screen.getByRole('button', { name: '+125 W' })
+    await userEvent.click(plus)
+    expect(plus.parentElement!.querySelector('.tk')!.textContent).toBe('945')
+  })
 })

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useReducedMotion } from '@/ui/useReducedMotion'
 import { useTb } from '@/tb/context'
 import { DEFAULT_DISPLAY, parseDisplay, type Display } from './display'
+import { MotionOverride } from './motionOverride'
 import { qk } from '@/app/queryKeys'
 
 const CACHE_KEY = 'fp.display'
@@ -121,7 +122,9 @@ export function useDisplay(): Ctx {
 /** False when the phone asks for less motion or the user turned motion off in the app. */
 export function useMotionAllowed(): boolean {
   const reduced = useReducedMotion()
-  return !reduced && useDisplay().display.motion
+  const forced = useContext(MotionOverride)
+  const saved = useDisplay().display.motion
+  return !reduced && (forced ?? saved)
 }
 
 export function buzz(display: Display): void {

@@ -396,4 +396,4 @@
 .f .scard h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
 .f .scard .scd { margin: .25rem 0 0; font-size: .875rem; color: var(--ink3); }
 .f .scb { max-width: 40rem; margin-top: 1.25rem; }
-.f .scft { display: flex; align-items: center; gap: .625rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.f .scft { display: flex; align-items: center; gap: .5rem; margin-top: 1.25rem; }

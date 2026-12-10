@@ -394,3 +394,22 @@ describe('overlay.css', () => {
     for (const m of css.matchAll(/animation:[^;]*/g)) expect(m[0]).toMatch(/--m|--t-/)
   })
 })
+
+describe('Popover footer', () => {
+  it('a line sits above the footer link (board .popdiv), none without a footer', () => {
+    const anchor = { current: document.body }
+    const { unmount } = render(
+      <Popover open onClose={() => {}} anchor={anchor} title="แจ้งเตือน" footer={<button className="popft">ดูทั้งหมด</button>}>x</Popover>,
+    )
+    const div = document.querySelector('.pop .popdiv')!
+    expect(div).not.toBeNull()
+    expect(div.nextElementSibling).toHaveClass('popft')
+    unmount()
+    render(<Popover open onClose={() => {}} anchor={anchor} title="แจ้งเตือน">x</Popover>)
+    expect(document.querySelector('.popdiv')).toBeNull()
+  })
+  it('.popdiv is a 1px line in --line', () => {
+    const css = readFileSync('src/styles/f/overlay.css', 'utf8')
+    expect(css).toMatch(/\.f \.popdiv\s*\{[^}]*height:\s*1px[^}]*background:\s*var\(--line\)/)
+  })
+})

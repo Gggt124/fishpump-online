@@ -46,6 +46,7 @@ function PopoverBody({ onClose, anchor, title, children, footer }: {
       <div ref={ref} className="pop" role="dialog" aria-labelledby={id} style={pos} tabIndex={-1}>
         <h2 className="pophd" id={id}>{title}</h2>
         {children}
+        {footer && <div className="popdiv" aria-hidden="true" />}
         {footer}
       </div>
     </>

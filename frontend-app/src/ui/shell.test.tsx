@@ -240,6 +240,12 @@ describe('shell.css', () => {
     expect(css).not.toMatch(/backdrop-filter/)
   })
 
+  it('the SettingsCard footer has no line above it (board .setc)', () => {
+    const ft = css.match(/\.f \.scft\s*\{([^}]*)\}/)![1]
+    expect(ft).not.toMatch(/border/)
+    expect(ft).toMatch(/margin-top:\s*1\.25rem/)
+  })
+
   it('the AppBar subtitle sits under the title, not beside it', () => {
     expect(css).toMatch(/\.f \.atitle\s*\{[^}]*flex-direction:\s*column/)
   })

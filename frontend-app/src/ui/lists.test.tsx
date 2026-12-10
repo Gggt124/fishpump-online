@@ -12,6 +12,7 @@ import { PowerCard } from './PowerCard'
 import { StatusChip } from './Badge'
 import { Switch } from './Switch'
 import { DeviceRow, Kpi, Widget } from './Widget'
+import { Icon } from './Icon'
 
 const css = readFileSync('src/styles/f/list.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 /** the declarations of every rule whose selector list holds `sel` (also inside @media), with the @media prelude it sits in ('' at top level) */
@@ -281,6 +282,20 @@ describe('OptionRow', () => {
     expect(screen.getAllByRole('radio')[1]).toHaveFocus()
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
     expect(onSelect).toHaveBeenLastCalledWith(2)
+  })
+
+  it('a state icon is duo and blue only on the chosen row, line idle on the others (board Wi-Fi list)', () => {
+    render(group(1, () => {}))
+    const svgs = screen.getAllByRole('radio').map((r) => r.querySelector('.rico svg')!)
+    const duo = render(<Icon name="pond" style="duo" />).container.querySelector('svg')!.innerHTML
+    const line = render(<Icon name="pond" style="line" />).container.querySelector('svg')!.innerHTML
+    expect(svgs.map((s) => s.innerHTML)).toEqual([line, duo, line])
+    expect(svgs.map((s) => s.getAttribute('class'))).toEqual(['t-idle', 't-blue', 't-idle'])
+  })
+
+  it('a status tone keeps its colour when not chosen (board pond sheet)', () => {
+    render(<OptionRow icon="ok" tone="guard" title="บ่อหน้าบ้าน" selected={false} onSelect={() => {}} />)
+    expect(document.querySelector('.rico svg')!.getAttribute('class')).toBe('t-guard')
   })
 
   it('is 58 high with radius 16 and no chevron', () => {
@@ -590,5 +605,13 @@ describe('DataTable', () => {
     render(table({ onRowClick }))
     fireEvent.keyDown(screen.getAllByRole('row')[2], { key: ' ' })
     expect(onRowClick).toHaveBeenCalledWith(PONDS[1])
+  })
+})
+
+describe('row and key-value divider', () => {
+  it('a KeyValueRow after a ListRow gets the same divider as after another KeyValueRow (board .kv.dv)', () => {
+    expect(rule('.f .row + .kv::before')).toBe(rule('.f .kv + .kv::before'))
+    expect(rule('.f .row + .kv::before')).toMatch(/background:\s*var\(--line\)/)
+    expect(rules('.f.fd .row + .kv::before').length).toBeGreaterThan(0)
   })
 })

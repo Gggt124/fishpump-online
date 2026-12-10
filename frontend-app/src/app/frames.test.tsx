@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button } from '@/ui/Button'
+import { Icon } from '@/ui/Icon'
 import { Inspector } from '@/ui/Inspector'
 import { setViewportWidth } from '@/test/setup'
 import { DetailFrame, DetailHost, FormFrame, PageFrame, SettingsFrame } from './frames'
@@ -204,6 +205,13 @@ describe('states', () => {
     solo(1200, ui)
     expect(screen.getByText(/เครื่องนี้ไม่มีอินเทอร์เน็ต/)).toBeInTheDocument()
     expect(screen.queryByText(/มือถือไม่มีอินเทอร์เน็ต/)).not.toBeInTheDocument()
+  })
+
+  it('phoneOffline shows the cut-cloud icon of the board', () => {
+    solo(500, <PageFrame title="บ่อ" state="phoneOffline">real</PageFrame>)
+    const shown = document.querySelector('.strip svg')!.innerHTML
+    const cloudx = render(<Icon name="cloudx" />).container.querySelector('svg')!.innerHTML
+    expect(shown).toBe(cloudx)
   })
 
   it('boardOffline adds nothing', () => {

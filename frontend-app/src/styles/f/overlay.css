@@ -163,6 +163,8 @@
 .f .ai-warn { --aiBg: var(--ai-warn); }
 .f .ai-blue { --aiBg: var(--ai-blue); }
 .f .ai-off { --aiBg: var(--ai-off); }
+/* the line above the footer link (board .popdiv) */
+.f .popdiv { height: 1px; margin: .25rem .5rem 0; background: var(--line); }
 .f .popft {
   display: flex;
   align-items: center;

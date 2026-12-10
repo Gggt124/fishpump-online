@@ -69,7 +69,7 @@ function StateBody({ state, onRetry, children }: { state: FrameState; onRetry?: 
       {state === 'phoneOffline' && (
         <AlertStrip
           level="off"
-          icon="wifi"
+          icon="cloudx"
           title={layout === 'phone' ? 'มือถือไม่มีอินเทอร์เน็ต' : 'เครื่องนี้ไม่มีอินเทอร์เน็ต'}
           detail="ค่าที่เห็นเป็นค่าล่าสุด · สั่งเครื่องไม่ได้ตอนนี้"
         />

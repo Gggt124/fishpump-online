@@ -114,3 +114,13 @@
 .f.fd .ui-hov .abtn:not(:disabled) { background: var(--hover); }
 .f .ui-hov .row.act, .f .ui-hov .opt, .f .ui-hov .chip, .f .ui-hov .ni:not([aria-current="page"]) { background: var(--hover); }
 .f .ui-foc :is(.btn, .abtn, .tog, .cbxr, .chip, .ni, .stp output, .sldw, .inp) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.f .ui-hov .btnr:not(:disabled) { filter: brightness(.92); }
+/* pressed: the parts' :active */
+.f .ui-prs .btn:not(:disabled) { transform: scale(.98); }
+.f .ui-prs .btnp:not(:disabled) { background: var(--primary-hover); }
+.f .ui-prs .btns:not(:disabled) { background: var(--hover); }
+/* the pressable card: hover ring, and the focus ring its cover button draws */
+.f .ui-hov .card.open:not(.alarm) {
+  box-shadow: 0 0 0 1px var(--card-hover-ring), 0 .25rem .75rem -.375rem color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.f .ui-foc .ocover::after { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -86,11 +86,14 @@ export function OptionRow({ icon, tone = 'blue', title, detail, selected, onSele
     next.focus()
     next.click()
   }
+  // board: a state icon (the default blue, e.g. Wi-Fi) is duo only on the chosen row, line idle elsewhere;
+  // a status tone (a pond's level) keeps its colour on every row
+  const lit = tone !== 'off' && (selected || tone !== 'blue')
   return (
     <button type="button" role="radio" aria-checked={selected} className="opt" onClick={onSelect} onKeyDown={move}>
       {icon && (
         <span className="rico">
-          <Icon name={icon} size={22} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
+          <Icon name={icon} size={22} style={lit ? 'duo' : 'line'} tone={lit ? tone : tone === 'off' ? undefined : 'idle'} />
         </span>
       )}
       <span className="rtx">

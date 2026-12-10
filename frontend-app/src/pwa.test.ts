@@ -15,7 +15,11 @@ test('/_ui is not in a production build', () => {
   // named once, and only inside the import.meta.env.DEV branch, so Vite drops it (and its lazy chunk) from the build
   expect(src.match(/'\/_ui'/g)).toHaveLength(1)
   expect(src).toMatch(/import\.meta\.env\.DEV\s*\?[\s\S]{0,120}'\/_ui'/)
-  // the gallery is only ever loaded lazily, never imported at the top
-  expect(src).not.toMatch(/^import .*devUi/m)
   expect(src).toMatch(/import\('\.\/devUi'\)/)
+  // the gallery is only ever loaded lazily: no static import anywhere in the text (also one split over lines)
+  for (const f of [join(__dirname, 'main.tsx'), join(__dirname, 'app', 'routes.tsx')]) {
+    const text = readFileSync(f, 'utf8')
+    expect(text).not.toMatch(/from\s+['"]\.\/(app\/)?devUi/)
+    expect(text).not.toMatch(/import\s+['"]\.\/(app\/)?devUi/)
+  }
 })

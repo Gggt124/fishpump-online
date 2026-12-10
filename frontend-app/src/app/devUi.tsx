@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { TEXT_SCALE } from '@/settings/display'
+import { MotionOverride } from '@/settings/motionOverride'
 import { Checkbox } from '@/ui/Checkbox'
 import { Segmented } from '@/ui/Segmented'
 import { FRoot } from './FRoot'
@@ -69,7 +70,10 @@ export function DevUi() {
           <Checkbox label="ปิดภาพขยับ" checked={look.still} onChange={(still) => set({ still })} />
         </div>
         <div className="ui-frame" data-w={look.layout === 'phone' ? 390 : 1440}>
-          <Sections />
+          {/* ปิดภาพขยับ stops the JS motion too (Ticker, pulse), not only the CSS --m */}
+          <MotionOverride.Provider value={!look.still}>
+            <Sections />
+          </MotionOverride.Provider>
         </div>
       </div>
     </FRoot>

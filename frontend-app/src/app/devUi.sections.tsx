@@ -86,10 +86,10 @@ function Blk({ title, code, note, children }: { title: string; code: string; not
 }
 
 /** One state. `hov` and `foc` copy the :hover and :focus-visible looks (devUi.css), since a pointer can only be in one place. */
-function Cell({ lab, hov, foc, block, children }: { lab: string; hov?: boolean; foc?: boolean; block?: boolean; children: ReactNode }) {
+function Cell({ lab, hov, prs, foc, block, children }: { lab: string; hov?: boolean; prs?: boolean; foc?: boolean; block?: boolean; children: ReactNode }) {
   return (
     <div className="ui-cell">
-      <div className={cx('ui-cin', block && 'block', hov && 'ui-hov', foc && 'ui-foc')}>{children}</div>
+      <div className={cx('ui-cin', block && 'block', hov && 'ui-hov', prs && 'ui-prs', foc && 'ui-foc')}>{children}</div>
       <span className="ui-lab">{lab}</span>
     </div>
   )
@@ -413,15 +413,21 @@ function Buttons() {
     <Blk title="ปุ่ม" code="Button" note="ปุ่มหลัก 1 ปุ่มต่อหน้า สูง 52 เต็มความกว้าง · ปุ่มรองวางนอกการ์ด · พื้นที่กดทุกปุ่มอย่างน้อย 44×44">
       <Grid n={3}>
         <Cell lab="หลัก · ปกติ"><Button variant="primary" icon="ok">บันทึกลงบอร์ด</Button></Cell>
-        <Cell lab="หลัก · ชี้ / กดค้าง" hov><Button variant="primary" icon="ok">บันทึกลงบอร์ด</Button></Cell>
+        <Cell lab="หลัก · ชี้" hov><Button variant="primary" icon="ok">บันทึกลงบอร์ด</Button></Cell>
+        <Cell lab="หลัก · กดอยู่ (ย่อ .98)" prs><Button variant="primary" icon="ok">บันทึกลงบอร์ด</Button></Cell>
         <Cell lab="หลัก · โฟกัสจากแป้นพิมพ์" foc><Button variant="primary" icon="ok">บันทึกลงบอร์ด</Button></Cell>
         <Cell lab="หลัก · รอบอร์ดตอบ (busy)"><Button variant="primary" icon="ok" busy>บันทึกลงบอร์ด</Button></Cell>
         <Cell lab="หลัก · ปิดใช้ (ความทึบ .4)"><Button variant="primary" icon="ok" disabled>บันทึกลงบอร์ด</Button></Cell>
         <Cell lab="รอง · ปกติ"><Button variant="secondary" icon="phone">โทรหาช่าง</Button></Cell>
         <Cell lab="รอง · ชี้" hov><Button variant="secondary" icon="phone">โทรหาช่าง</Button></Cell>
+        <Cell lab="รอง · กดอยู่" prs><Button variant="secondary" icon="phone">โทรหาช่าง</Button></Cell>
+        <Cell lab="รอง · โฟกัส" foc><Button variant="secondary" icon="phone">โทรหาช่าง</Button></Cell>
         <Cell lab="รอง · ปิดใช้"><Button variant="secondary" icon="phone" disabled>โทรหาช่าง</Button></Cell>
         <Cell lab="ทำแล้ว (เขียว ไม่ใช่ปุ่มกด)"><Button variant="done" icon="ok">รับทราบแล้ว</Button></Cell>
         <Cell lab="ลบ danger · ต้องถามก่อนเสมอ"><Button variant="danger" icon="trash">ลบกฎ</Button></Cell>
+        <Cell lab="ลบ · ชี้" hov><Button variant="danger" icon="trash">ลบกฎ</Button></Cell>
+        <Cell lab="ลบ · โฟกัส" foc><Button variant="danger" icon="trash">ลบกฎ</Button></Cell>
+        <Cell lab="ลบ · ปิดใช้"><Button variant="danger" icon="trash" disabled>ลบกฎ</Button></Cell>
         <Cell lab="แก้อันตราย · pulse (ปุ่มเดียวต่อจอ)"><Button variant="danger" icon="powerbtn" pulse>ปิดปั๊ม</Button></Cell>
         <Cell lab="ลบแบบเบา quiet (ท้ายฟอร์ม)"><Button variant="quiet" icon="trash">ลบกฎนี้</Button></Cell>
         <Cell lab='เล็ก size="sm"'><Button variant="primary" size="sm">เชื่อมใหม่</Button></Cell>
@@ -1372,6 +1378,12 @@ function Live() {
               <Switch label="ปั๊มน้ำ" checked={pump} onChange={setPump} />
             </span>
           </Card>
+          <Cell lab="กดทั้งการ์ด · ชี้" hov block>
+            <Card title="ค่า pH" icon="ph" tone="ph" onOpen={noop}><Kpi value="7.2" level="ok" status="ปกติ" /></Card>
+          </Cell>
+          <Cell lab="กดทั้งการ์ด · โฟกัส" foc block>
+            <Card title="ค่า pH" icon="ph" tone="ph" onOpen={noop}><Kpi value="7.2" level="ok" status="ปกติ" /></Card>
+          </Cell>
           <Card title="อุณหภูมิน้ำ" icon="temp" tone="temp" alarm onOpen={noop}><Kpi value="31.2" unit="°C" level="bad" status="สูงเกิน" /></Card>
           <Card title="ล้างกรอง" icon="wash" tone="off"><StatusWord level="off">ไม่ตอบ</StatusWord></Card>
           <Card title="ชิลเลอร์" icon="cool" tone="cool" loading />

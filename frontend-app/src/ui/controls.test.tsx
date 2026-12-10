@@ -584,6 +584,10 @@ describe('controls.css', () => {
     expect(rule('.f.fd .seg')).toMatch(/border-radius:\s*\.625rem/)
   })
 
+  it('the computer Segmented words are 13px, as on the board', () => {
+    expect(rule('.f.fd .seg button')).toMatch(/font-size:\s*\.8125rem/)
+  })
+
   it('the small link button is a link, not a filled pill', () => {
     const r = rule('.f .btnsm.lnk')
     expect(r).toMatch(/background:\s*none/)
