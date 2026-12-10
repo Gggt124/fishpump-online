@@ -4,7 +4,7 @@ import { F_TEXT_PAIRS, F_TOKENS } from './tokens'
 import { renderTokensCss } from './tokensCss'
 
 test('f/tokens.css is exactly what tokens.ts renders', () => {
-  const file = readFileSync('src/styles/f/tokens.css', 'utf8')
+  const file = readFileSync('src/styles/f/tokens.css', 'utf8').replace(/\r\n/g, '\n')
   if (process.env.UPDATE_TOKENS) writeFileSync('src/styles/f/tokens.css', renderTokensCss())
   else expect(file).toBe(renderTokensCss())
 })
