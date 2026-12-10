@@ -1,16 +1,15 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
 import './index.css'
-import App from './App'
+import { App } from './app/App'
+import { createAppRouter } from './app/routes'
 import { createBrowserTbClient } from './tb/browser'
 
 const tb = createBrowserTbClient()
+const router = createAppRouter({})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <App tb={tb} />
-    </BrowserRouter>
+    <App tb={tb} router={router} />
   </StrictMode>,
 )

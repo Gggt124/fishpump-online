@@ -2,7 +2,7 @@
 // never for a customer, with no resend of its own. unknown_result is "not known", not "not saved".
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { explainError } from '@/domain/errors'
-import { useSession } from '@/session'
+import { useSession } from '@/app/session'
 import type { RpcResult } from '@/tb/client'
 import { AuthLostError } from '@/tb/http'
 import { useTb } from '@/tb/context'

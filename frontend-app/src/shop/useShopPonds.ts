@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { PondView } from '@/domain/pond'
 import { usePonds } from '@/pond/usePonds'
-import { useSession } from '@/session'
+import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
 import { pondName } from '@/tb/queries'
 

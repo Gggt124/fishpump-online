@@ -5,7 +5,7 @@ import { barLabel, DAY, HOUR, outOfRange, RANGES, rangeWindow, seriesStats, type
 import { derivePond, type GaugeView } from '@/domain/pond'
 import { useTb } from '@/tb/context'
 import type { Bucket } from '@/tb/queries'
-import { LoadError } from '@/theme'
+import { LoadError } from '@/app/theme'
 import { Icon, type IconName } from '@/ui/Icon'
 import { MiniChart } from '@/ui/MiniChart'
 import { Phrases } from '@/ui/Phrases'

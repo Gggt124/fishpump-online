@@ -1,6 +1,6 @@
 // The shop that installed the pond: its name and phone, read once and kept for 10 minutes.
 import { useQuery } from '@tanstack/react-query'
-import { useSession } from '@/session'
+import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
 
 export function useShop(): { name: string | null; phone: string | null } {

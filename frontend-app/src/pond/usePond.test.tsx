@@ -15,7 +15,7 @@ function wrapper(tb: FakeTb) {
   )
 }
 
-vi.mock('@/session', () => ({ useSession: () => ({ user: { id: 'u2', authority: 'TENANT_ADMIN', customerId: null }, role: 'owner' }) }))
+vi.mock('@/app/session', () => ({ useSession: () => ({ user: { id: 'u2', authority: 'TENANT_ADMIN', customerId: null }, role: 'owner' }) }))
 
 const NOW = Date.now()
 

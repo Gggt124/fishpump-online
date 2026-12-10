@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useUnackedCount } from '@/alerts/useAlerts'
-import { useSession } from '@/session'
+import { useSession } from '@/app/session'
 import { Icon, type IconName } from './Icon'
 
 export type NavTab = 'pond' | 'graph' | 'alerts' | 'settings'

@@ -1,6 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { Navigate, Outlet, Route, Routes } from 'react-router'
+import { useEffect } from 'react'
+import { createBrowserRouter, createMemoryRouter, createRoutesFromElements, Navigate, Outlet, Route, type RouteObject } from 'react-router'
 import { LoginScreen } from '@/screens/login/LoginScreen'
 import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
 import { AlertDetailScreen } from '@/screens/alerts/AlertDetailScreen'
@@ -27,24 +26,17 @@ import { OverviewScreen } from '@/screens/shop/OverviewScreen'
 import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
 import { RequireShop } from '@/screens/shop/ShopShell'
 import { ShopSettingsScreen } from '@/screens/shop/ShopSettingsScreen'
-import { SessionProvider, useSession } from '@/session'
-import type { TbClient } from '@/tb/client'
-import { TbProvider } from '@/tb/context'
-import { LoadError, Splash, ThemeProvider } from '@/theme'
+import { SessionProvider, useSession } from '@/app/session'
+import { LoadError, Splash, ThemeProvider } from '@/app/theme'
 
-/** `theme`, when given, beats the user's saved theme (tests use it to force one). */
-export default function App({ tb, theme }: { tb: TbClient; theme?: ThemeChoice }) {
-  const [qc] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000, networkMode: 'always' } } }),
-  )
+export type AppRouter = ReturnType<typeof createBrowserRouter>
+
+/** The root route: the session lives inside the router, so session code may use router hooks. */
+export function RootLayout() {
   return (
-    <QueryClientProvider client={qc}>
-      <TbProvider client={tb}>
-        <SessionProvider>
-          <AppRoutes theme={theme} />
-        </SessionProvider>
-      </TbProvider>
-    </QueryClientProvider>
+    <SessionProvider>
+      <Outlet />
+    </SessionProvider>
   )
 }
 
@@ -81,20 +73,33 @@ function homeOf(role: Role | null) {
   return role === 'owner' || role === 'technician' ? '/shop' : '/pond'
 }
 
-function AppRoutes({ theme }: { theme?: ThemeChoice }) {
+function LoginRoute() {
   const s = useSession()
-  const login =
-    s.status === 'loading' ? <ThemeProvider theme="light"><Splash /></ThemeProvider>
-      : s.status === 'error' ? <ThemeProvider theme="light"><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} /></ThemeProvider>
-      : s.status === 'signedIn' && !s.fresh ? <Navigate to={homeOf(s.role)} replace />
-        : <LoginScreen onSignedIn={s.setUser} />
-  return (
-    <Routes>
-      <Route path="/login" element={login} />
-      <Route path="/login/createPassword" element={<SetPasswordScreen mode="activate" onSignedIn={s.setUser} />} />
-      <Route path="/login/resetPassword" element={<SetPasswordScreen mode="reset" onSignedIn={s.setUser} />} />
+  if (s.status === 'loading') return <ThemeProvider theme="light"><Splash /></ThemeProvider>
+  if (s.status === 'error') return <ThemeProvider theme="light"><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} /></ThemeProvider>
+  if (s.status === 'signedIn' && !s.fresh) return <Navigate to={homeOf(s.role)} replace />
+  return <LoginScreen onSignedIn={s.setUser} />
+}
+
+function ActivateRoute({ mode }: { mode: 'activate' | 'reset' }) {
+  const { setUser } = useSession()
+  return <SetPasswordScreen mode={mode} onSignedIn={setUser} />
+}
+
+function HomeRedirect() {
+  const { role } = useSession()
+  return <Navigate to={homeOf(role)} replace />
+}
+
+/** `theme`, when given, beats the user's saved theme (tests use it to force one). */
+export function appRouteObjects(theme?: ThemeChoice): RouteObject[] {
+  return createRoutesFromElements(
+    <Route element={<RootLayout />}>
+      <Route path="/login" element={<LoginRoute />} />
+      <Route path="/login/createPassword" element={<ActivateRoute mode="activate" />} />
+      <Route path="/login/resetPassword" element={<ActivateRoute mode="reset" />} />
       <Route element={<RequireSession theme={theme} />}>
-        <Route path="/" element={<Navigate to={homeOf(s.role)} replace />} />
+        <Route path="/" element={<HomeRedirect />} />
         <Route element={<RequireShop />}>
           <Route path="/shop" element={<OverviewScreen />} />
           <Route path="/shop/ponds" element={<OverviewScreen all />} />
@@ -127,6 +132,11 @@ function AppRoutes({ theme }: { theme?: ThemeChoice }) {
         ))}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    </Route>,
   )
+}
+
+export function createAppRouter({ theme, initialEntries }: { theme?: ThemeChoice; initialEntries?: string[] } = {}): AppRouter {
+  const routes = appRouteObjects(theme)
+  return initialEntries ? createMemoryRouter(routes, { initialEntries }) : createBrowserRouter(routes)
 }

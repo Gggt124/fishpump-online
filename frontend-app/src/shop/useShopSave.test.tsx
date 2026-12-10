@@ -9,7 +9,7 @@ import { createFakeTb } from '@/test/fakeTb'
 import { useShopSave } from './useShopSave'
 
 let role: Role | null = 'owner'
-vi.mock('@/session', () => ({ useSession: () => ({ role }) }))
+vi.mock('@/app/session', () => ({ useSession: () => ({ role }) }))
 
 const PARAMS = { pump: { enabled: true, prime_sec: 30, dry_trip_sec: 20, retry_wait_min: 10, retry_backoff: true, max_retries: 3 } }
 const METHOD = 'protection.set'

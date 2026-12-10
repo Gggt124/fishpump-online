@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { Link, Navigate, Outlet } from 'react-router'
 import { useUnackedCount } from '@/alerts/useAlerts'
-import { useSession } from '@/session'
+import { useSession } from '@/app/session'
 import { StaffNav } from '@/ui/BottomNav'
 import { Icon, type IconName } from '@/ui/Icon'
 import { useWide } from '@/ui/useWide'

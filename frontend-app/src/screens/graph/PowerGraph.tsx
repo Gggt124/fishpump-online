@@ -4,7 +4,7 @@ import { barLabel, compareText, costBaht, DAY, energyBars, hasGaps, HOUR, RANGES
 import { useDisplay } from '@/settings/useDisplay'
 import { useTb } from '@/tb/context'
 import type { Bucket } from '@/tb/queries'
-import { LoadError } from '@/theme'
+import { LoadError } from '@/app/theme'
 import { BarChart } from '@/ui/BarChart'
 import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSession } from '@/session'
+import { useSession } from '@/app/session'
 import type { ShopProfile } from '@/tb/client'
 import { useTb } from '@/tb/context'
 
