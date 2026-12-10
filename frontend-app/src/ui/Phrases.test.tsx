@@ -43,7 +43,7 @@ test('no text, no output', () => {
 })
 
 test('the .nb class is an inline box that shrinks to its line, never a nowrap', () => {
-  const css = readFileSync('src/styles/fp.css', 'utf8')
+  const css = readFileSync('src/styles/legacy/fp.css', 'utf8')
   expect(css).toMatch(/\.nb\{[^}]*display:inline-block/)
   expect(css).not.toMatch(/\.nb\{[^}]*white-space:nowrap/)
 })

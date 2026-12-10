@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import type { ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
-import { Button } from '@/ui/Button'
+import { Button } from '@/ui/legacy/Button'
 
 const DARK = '(prefers-color-scheme: dark)'
 

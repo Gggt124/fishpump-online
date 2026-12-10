@@ -1,6 +1,6 @@
 import type { Level } from '@/domain/pond'
 import { Icon, type IconName } from './Icon'
-import { Phrases } from './Phrases'
+import { Phrases } from '@/ui/Phrases'
 
 const LOOK: Record<Level, { circ: string; icon: IconName; hero: string }> = {
   ok: { circ: 'bg-ok', icon: 'shield', hero: 'hero' },

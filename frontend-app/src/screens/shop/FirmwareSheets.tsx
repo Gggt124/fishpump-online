@@ -3,9 +3,9 @@ import { useRef, useState } from 'react'
 import { compareVersion } from '@/domain/ota'
 import { failText } from '@/shop/failText'
 import { useTb } from '@/tb/context'
-import { Button } from '@/ui/Button'
-import { Icon } from '@/ui/Icon'
-import { Sheet } from '@/ui/Sheet'
+import { Button } from '@/ui/legacy/Button'
+import { Icon } from '@/ui/legacy/Icon'
+import { Sheet } from '@/ui/legacy/Sheet'
 import { Note } from './parts'
 
 export interface Target {

@@ -1,6 +1,6 @@
 // Small pieces the pond panels of the shop share.
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Icon, type IconName } from '@/ui/Icon'
+import { Icon, type IconName } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
 
 export const NO_VALUE = 'ยังไม่ได้ค่าจากบอร์ด'

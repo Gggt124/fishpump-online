@@ -6,12 +6,12 @@ import { useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
 import type { Display } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
-import { BottomNav } from '@/ui/BottomNav'
-import { Icon } from '@/ui/Icon'
+import { BottomNav } from '@/ui/legacy/BottomNav'
+import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
-import { Segmented } from '@/ui/Segmented'
-import { StatusHero } from '@/ui/StatusHero'
-import { Switch } from '@/ui/Switch'
+import { Segmented } from '@/ui/legacy/Segmented'
+import { StatusHero } from '@/ui/legacy/StatusHero'
+import { Switch } from '@/ui/legacy/Switch'
 
 /** The text size sample: the real status line of this pond. */
 function Sample({ deviceId }: { deviceId: string }) {

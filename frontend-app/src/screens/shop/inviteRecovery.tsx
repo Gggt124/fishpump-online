@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { failText, isAlreadyActive } from '@/shop/failText'
 import { useTb } from '@/tb/context'
-import { Button } from '@/ui/Button'
+import { Button } from '@/ui/legacy/Button'
 import { Note } from './parts'
 import { copyText } from '@/lib/copyText'
 

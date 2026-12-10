@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { Icon } from '@/ui/Icon'
+import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
 
 /** Pond name (tap to switch ponds) and the bell with the count of alerts nobody has acknowledged. */

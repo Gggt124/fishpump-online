@@ -3,9 +3,9 @@ import type { ReactNode } from 'react'
 import { Link, Navigate, Outlet } from 'react-router'
 import { useUnackedCount } from '@/alerts/useAlerts'
 import { useSession } from '@/app/session'
-import { StaffNav } from '@/ui/BottomNav'
-import { Icon, type IconName } from '@/ui/Icon'
-import { useWide } from '@/ui/useWide'
+import { StaffNav } from '@/ui/legacy/BottomNav'
+import { Icon, type IconName } from '@/ui/legacy/Icon'
+import { useWide } from '@/ui/legacy/useWide'
 
 export type ShopPage = 'overview' | 'ponds' | 'customers' | 'firmware' | 'settings'
 

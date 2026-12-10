@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { explainError } from '@/domain/errors'
 import { stopRequest, useCommand, type StopChoice } from '@/pond/commands'
 import { buzz, useDisplay } from '@/settings/useDisplay'
-import { Button } from '@/ui/Button'
-import { Icon } from '@/ui/Icon'
-import { Sheet } from '@/ui/Sheet'
+import { Button } from '@/ui/legacy/Button'
+import { Icon } from '@/ui/legacy/Icon'
+import { Sheet } from '@/ui/legacy/Sheet'
 
 const LABEL: Record<Exclude<StopChoice, 'until_started'>, string> = { 15: '15 นาที', 30: '30 นาที', 60: '1 ชั่วโมง' }
 

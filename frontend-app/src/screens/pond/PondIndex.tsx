@@ -2,7 +2,7 @@ import { Navigate } from 'react-router'
 import { choosePond, lastPond, usePonds } from '@/pond/usePonds'
 import { useSession } from '@/app/session'
 import { LoadError, Splash } from '@/app/theme'
-import { Button } from '@/ui/Button'
+import { Button } from '@/ui/legacy/Button'
 
 /** /pond: open the pond in danger, else the last one chosen, else the first by name. */
 export function PondIndex() {

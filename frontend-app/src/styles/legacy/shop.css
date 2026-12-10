@@ -1,3 +1,5 @@
+/* The old look only matches inside .ph (signed-in screens) and .lg (login). F parts never render inside them. */
+:where(.ph, .lg) {
 /* The shop screens of the design board (desktop: business owner), ported 2026-12-02 with the soft minimal look.
    Colours come from the variables of fp.css; font sizes are rem so the user's text size applies. */
 .wrap:has(> .dk){max-width:none;margin:0}
@@ -56,7 +58,7 @@
 .pm .fx{display:inline-flex;align-items:center;gap:6px;font-size:.875rem;color:var(--ink3);font-weight:600}
 
 @media (prefers-reduced-motion:reduce){.dk *,.dk *::before,.dk *::after{animation:none!important;transition:none!important}}
-[data-motion="off"] .dk *,[data-motion="off"] .dk *::before,[data-motion="off"] .dk *::after{animation:none!important;transition:none!important}
+&[data-motion="off"] .dk *,&[data-motion="off"] .dk *::before,&[data-motion="off"] .dk *::after{animation:none!important;transition:none!important}
 
 /* the pond search of the overview: a real input inside the board's field look */
 .search input{flex:1;min-width:0;min-height:48px;border:0;background:none;color:var(--ink);font:inherit;outline-offset:4px}
@@ -127,3 +129,6 @@
 .panel .list{border:0;border-radius:0}
 progress.pg{width:100%;height:10px;accent-color:var(--ok);display:block;margin-top:6px}
 .row.tech{flex-wrap:wrap}
+}
+
+

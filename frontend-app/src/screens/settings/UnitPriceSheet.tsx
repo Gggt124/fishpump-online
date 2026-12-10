@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { LOCAL_ONLY_TEXT } from '@/domain/settingsText'
 import { useDisplay } from '@/settings/useDisplay'
-import { Button } from '@/ui/Button'
-import { Icon } from '@/ui/Icon'
+import { Button } from '@/ui/legacy/Button'
+import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
-import { Sheet } from '@/ui/Sheet'
-import { Stepper } from '@/ui/Stepper'
+import { Sheet } from '@/ui/legacy/Sheet'
+import { Stepper } from '@/ui/legacy/Stepper'
 
 const MIN = 1
 const MAX = 15

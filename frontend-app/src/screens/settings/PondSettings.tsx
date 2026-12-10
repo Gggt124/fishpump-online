@@ -5,8 +5,8 @@ import { Link, useParams } from 'react-router'
 import { usePonds } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
 import { LoadError, Splash } from '@/app/theme'
-import { BottomNav } from '@/ui/BottomNav'
-import { Icon } from '@/ui/Icon'
+import { BottomNav } from '@/ui/legacy/BottomNav'
+import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
 
 export function PondSettings({ title, children }: { title: string; children: (deviceId: string) => ReactNode }) {

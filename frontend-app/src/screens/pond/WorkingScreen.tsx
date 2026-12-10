@@ -7,8 +7,8 @@ import { jobKey, markSawOn, settleFlow, useJob, type JobKind, type StepId } from
 import { usePond } from '@/pond/usePond'
 import { usePonds } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
-import { BottomNav } from '@/ui/BottomNav'
-import { Icon } from '@/ui/Icon'
+import { BottomNav } from '@/ui/legacy/BottomNav'
+import { Icon } from '@/ui/legacy/Icon'
 import { useMotionAllowed } from '@/settings/useDisplay'
 
 const STEP_TEXT: Record<JobKind, Partial<Record<StepId, string>>> = {

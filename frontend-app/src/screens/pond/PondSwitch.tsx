@@ -4,8 +4,8 @@ import type { Level } from '@/domain/pond'
 import { rememberPond, sortedPonds, type PondItem } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
 import { Phrases } from '@/ui/Phrases'
-import { Icon, type IconName } from '@/ui/Icon'
-import { Sheet } from '@/ui/Sheet'
+import { Icon, type IconName } from '@/ui/legacy/Icon'
+import { Sheet } from '@/ui/legacy/Sheet'
 
 const LOOK: Record<Level, { circ: string; icon: IconName }> = {
   ok: { circ: 'bg-ok', icon: 'shield' },

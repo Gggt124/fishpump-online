@@ -1,7 +1,7 @@
 // Round gauge with the normal range as a green arc (board ข1, "Animated Circular
 // Progress Bar" as adapted in fp.css). The arc moves from the old value to the new one.
 import type { GaugeView } from '@/domain/pond'
-import { Phrases } from './Phrases'
+import { Phrases } from '@/ui/Phrases'
 import { Tag, type TagLevel } from './Tag'
 
 const ARC = 254.5 // 270° of r = 54

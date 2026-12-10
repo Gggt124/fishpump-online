@@ -15,7 +15,7 @@ import { Sheet } from './Sheet'
 import { Stepper } from './Stepper'
 import { Switch } from './Switch'
 import { Tag } from './Tag'
-import { Ticker } from './Ticker'
+import { Ticker } from '@/ui/Ticker'
 import { Tile } from './Tile'
 
 const temp: GaugeView = { value: 26.4, ts: 1, unit: '°C', range: [24, 28], rangeSet: true, scale: [20, 32], level: 'ok', stale: false, fault: false }

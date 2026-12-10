@@ -1,9 +1,9 @@
 // Board จ3: the add-customer form. The flow itself (steps, memory of what is done) is in useAddCustomer.
 import type { ShopPond } from '@/shop/useShopPonds'
-import { Button } from '@/ui/Button'
-import { Icon } from '@/ui/Icon'
+import { Button } from '@/ui/legacy/Button'
+import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
-import { Sheet } from '@/ui/Sheet'
+import { Sheet } from '@/ui/legacy/Sheet'
 import { Input } from './parts'
 import { SEND, type AddFlow } from './useAddCustomer'
 

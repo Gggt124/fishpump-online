@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-const css = readFileSync('src/styles/app.css', 'utf8')
+const css = readFileSync('src/styles/legacy/app.css', 'utf8')
 /** z-index of the rule whose selector is exactly `sel` */
 const z = (sel: string): number => {
   const line = css.split('\n').find((l) => l.startsWith(`${sel} {`))
@@ -9,11 +9,11 @@ const z = (sel: string): number => {
 }
 
 test('every sheet and its dim area stack above the toast, so a toast button can never be tapped through a sheet', () => {
-  expect(z('.ph .toast')).toBeLessThan(z('.ph .scrim'))
-  expect(z('.ph .toast')).toBeLessThan(z('.ph .sheet'))
+  expect(z('&.ph .toast')).toBeLessThan(z('&.ph .scrim'))
+  expect(z('&.ph .toast')).toBeLessThan(z('&.ph .sheet'))
 })
 
-const fp = readFileSync('src/styles/fp.css', 'utf8')
+const fp = readFileSync('src/styles/legacy/fp.css', 'utf8')
 
 test('gauge cards in a row keep their arcs on one line: head on top, arc and range line anchored at the bottom', () => {
   expect(fp).toMatch(/\.gcard \.mtop\{[^}]*margin-bottom:auto/)
@@ -27,9 +27,9 @@ test('section heads and power rows wrap instead of squeezing, and power rows col
 })
 
 test('no new class reuses the name of the layout wrapper (.wrap is a column flexbox)', () => {
-  const app = readFileSync('src/styles/app.css', 'utf8')
+  const app = readFileSync('src/styles/legacy/app.css', 'utf8')
   expect(fp + app).not.toMatch(/[\w\]]\.wrap\b/)
-  for (const f of ['src/ui/Gauge.tsx', 'src/ui/PowerCard.tsx']) expect(readFileSync(f, 'utf8')).not.toMatch(/className="[^"]*\bwrap\b/)
+  for (const f of ['src/ui/legacy/Gauge.tsx', 'src/ui/legacy/PowerCard.tsx']) expect(readFileSync(f, 'utf8')).not.toMatch(/className="[^"]*\bwrap\b/)
 })
 
 test('tab labels never wrap and stop growing past what four tabs can hold', () => {
@@ -49,7 +49,7 @@ test('the gauge arc is rotated inside its svg, so the svg box stays inside the c
 })
 
 test('an input fills its min-height box, so the whole box takes the tap', () => {
-  const app = readFileSync('src/styles/app.css', 'utf8')
+  const app = readFileSync('src/styles/legacy/app.css', 'utf8')
   const lc = app.match(/\.lc input \{([^}]*)\}/)![1]
   expect(lc).toMatch(/align-self:\s*stretch/)
   expect(lc).not.toMatch(/height:\s*100%/)
@@ -68,13 +68,13 @@ test('only the account e-mail may break anywhere; Thai phrases keep their own li
 })
 
 test('shop.css has no hex colours and no px font sizes', () => {
-  const shop = readFileSync('src/styles/shop.css', 'utf8')
+  const shop = readFileSync('src/styles/legacy/shop.css', 'utf8')
   expect(shop).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   expect(shop).not.toMatch(/font-size:\s*[\d.]+px/)
 })
 
 test('the cooling curve table is stacked at every width and is not held open by the 880 px table minimum', () => {
-  const shop = readFileSync('src/styles/shop.css', 'utf8')
+  const shop = readFileSync('src/styles/legacy/shop.css', 'utf8')
   // it sits in a third-width column on a computer: a table 880 px wide pushed the page sideways (e2e L8)
   expect(shop).toMatch(/\.tbl\.cpts\{[^}]*min-width:0/)
   const media = shop.indexOf('@media (max-width:640px){\n  .cpts')
@@ -83,7 +83,7 @@ test('the cooling curve table is stacked at every width and is not held open by 
 })
 
 test('the value cell of a key/value row never reuses the big-number class .val', () => {
-  const shop = readFileSync('src/styles/shop.css', 'utf8')
+  const shop = readFileSync('src/styles/legacy/shop.css', 'utf8')
   expect(shop).not.toMatch(/\.kv \.val\b/)
   expect(readFileSync('src/screens/shop/AddPondScreen.tsx', 'utf8')).not.toMatch(/className="val"/)
   expect(shop).toMatch(/\.kv \.kvv\{[^}]*flex-wrap:wrap/)

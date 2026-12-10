@@ -7,7 +7,7 @@ import { baselineOf, flowLimitMs } from '@/pond/commands'
 import { runJob, type JobKind } from '@/pond/jobs'
 import type { PondLive } from '@/pond/usePond'
 import { useTb } from '@/tb/context'
-import { Toast } from '@/ui/Toast'
+import { Toast } from '@/ui/legacy/Toast'
 import { StopSheet } from './StopSheet'
 
 export function usePumpActions(deviceId: string, live: PondLive) {

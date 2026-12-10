@@ -1,10 +1,10 @@
 // Change the signed-in user's own ThingsBoard password. The two checks run when the button is pressed, not while typing.
 import { useId, useState } from 'react'
 import { useTb } from '@/tb/context'
-import { Button } from '@/ui/Button'
-import { Icon } from '@/ui/Icon'
+import { Button } from '@/ui/legacy/Button'
+import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
-import { Sheet } from '@/ui/Sheet'
+import { Sheet } from '@/ui/legacy/Sheet'
 
 const FAILED = {
   wrong_current: 'รหัสผ่านตอนนี้ไม่ถูกต้อง',

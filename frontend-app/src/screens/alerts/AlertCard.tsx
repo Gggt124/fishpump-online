@@ -1,10 +1,10 @@
 import { Link } from 'react-router'
 import type { AlertView } from '@/domain/alerts'
 import { rememberPond } from '@/pond/usePonds'
-import { Button } from '@/ui/Button'
-import { Icon } from '@/ui/Icon'
+import { Button } from '@/ui/legacy/Button'
+import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
-import { Tag } from '@/ui/Tag'
+import { Tag } from '@/ui/legacy/Tag'
 
 const ICON = { bad: 'alert', warn: 'calert', info: 'info' } as const
 const CIRC = { bad: 'bg-bad', warn: 'bg-warn', info: 'bg-s2' } as const

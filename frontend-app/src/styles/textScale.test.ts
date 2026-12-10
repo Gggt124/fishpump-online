@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const read = (p: string) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-const sheets = ['src/styles/fp.css', 'src/styles/app.css', 'src/index.css'].map((p) => ({ p, css: read(p) }))
+const sheets = ['src/styles/legacy/fp.css', 'src/styles/legacy/app.css', 'src/index.css'].map((p) => ({ p, css: read(p) }))
 
 interface Rule { selector: string; body: string }
 function rules(css: string): Rule[] {

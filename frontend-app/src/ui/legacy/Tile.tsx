@@ -2,7 +2,7 @@
 // state line = status (spec 8).
 import type { TileView } from '@/domain/tiles'
 import { Icon, type IconName } from './Icon'
-import { Phrases } from './Phrases'
+import { Phrases } from '@/ui/Phrases'
 import { useMotionAllowed } from '@/settings/useDisplay'
 
 export type TileKind = 'pump' | 'cool' | 'filter' | 'guard'

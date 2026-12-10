@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Icon } from './Icon'
-import { Phrases } from './Phrases'
-import { Ticker } from './Ticker'
+import { Phrases } from '@/ui/Phrases'
+import { Ticker } from '@/ui/Ticker'
 
 function Row({ name, w, scale, stale, fault }: { name: string; w: number | null; scale: number; stale: boolean; fault: boolean }) {
   const pct = w === null ? 0 : Math.min(100, Math.max(0, (w / scale) * 100))

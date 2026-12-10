@@ -1,5 +1,5 @@
 import { contrast } from './contrast'
-import { TEXT_PAIRS, TOKENS_DARK, TOKENS_LIGHT } from './tokens'
+import { TEXT_PAIRS, TOKENS_DARK, TOKENS_LIGHT } from './legacy/tokens'
 
 test('contrast() follows WCAG: black on white is 21:1', () => {
   expect(contrast('#000000', '#ffffff', '#ffffff')).toBeCloseTo(21, 1)
