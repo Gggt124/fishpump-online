@@ -93,6 +93,16 @@ function HomeRedirect() {
 
 /** `theme`, when given, beats the user's saved theme (tests use it to force one). */
 export function appRouteObjects(theme?: ThemeChoice): RouteObject[] {
+  return [...appRoutes(theme), ...devRoutes]
+}
+
+/** The part gallery (doc 2 section 12): development only, outside the session, so it needs no ThingsBoard.
+ *  Vite turns import.meta.env.DEV into false in a build, so this branch and its lazy chunk are left out. */
+const devRoutes: RouteObject[] = import.meta.env.DEV
+  ? [{ path: '/_ui', HydrateFallback: () => null, lazy: () => import('./devUi').then((m) => ({ Component: m.DevUi })) }]
+  : []
+
+function appRoutes(theme?: ThemeChoice): RouteObject[] {
   return createRoutesFromElements(
     <Route element={<RootLayout />}>
       <Route path="/login" element={<LoginRoute />} />
