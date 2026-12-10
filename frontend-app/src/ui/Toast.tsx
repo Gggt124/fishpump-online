@@ -43,7 +43,8 @@ type Show = (msg: string, opts?: { level?: ToastLevel; action?: ToastAction }) =
 
 const ToastContext = createContext<{ show: Show } | null>(null)
 
-/** Render once, around the screens (the shells do). Phone: one at a time, a newer `show` replaces the older.
+/** Render once, around the screens: ShellProvider (the route-level shell) does, so a toast outlives the page that
+ *  showed it and any screen hook or Drawer child can show one. Phone: one at a time, a newer `show` replaces the older.
  *  Computer (narrow or wide): up to 3 stacked, the oldest drops when a 4th comes (doc 2 5.8). */
 export function ToastHost({ children }: { children?: ReactNode }) {
   const [toasts, setToasts] = useState<Shown[]>([])
@@ -84,20 +85,20 @@ export function ToastHost({ children }: { children?: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      {toasts.length > 0 && (
-        <div className="toasts">
-          {toasts.slice(-max).map((toast) => (
-            <Toast
-              key={toast.id}
-              level={toast.level}
-              onClose={() => close(toast.id)}
-              action={toast.action && { label: toast.action.label, onPress: () => { toast.action?.onPress(); close(toast.id) } }}
-            >
-              {toast.msg}
-            </Toast>
-          ))}
-        </div>
-      )}
+      {/* always in the page, so a screen reader is already listening when the first toast arrives:
+          polite for info and done; a bad toast is its own role=alert inside it */}
+      <div className="toasts" aria-live="polite">
+        {toasts.slice(-max).map((toast) => (
+          <Toast
+            key={toast.id}
+            level={toast.level}
+            onClose={() => close(toast.id)}
+            action={toast.action && { label: toast.action.label, onPress: () => { toast.action?.onPress(); close(toast.id) } }}
+          >
+            {toast.msg}
+          </Toast>
+        ))}
+      </div>
     </ToastContext.Provider>
   )
 }

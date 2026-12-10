@@ -1,10 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
+import { createMemoryRouter, RouterProvider, useLocation, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Inspector } from '@/ui/Inspector'
+import { useToast } from '@/ui/Toast'
 import { setViewportWidth } from '@/test/setup'
 import { DetailFrame, DetailHost, FormFrame, PageFrame, SettingsFrame } from './frames'
 import { FRoot } from './FRoot'
@@ -281,5 +282,48 @@ describe('one primary button per area (dev guard)', () => {
     render(<RouterProvider router={router} />)
     expect(err.mock.calls.filter((c) => String(c[0]).includes('primary'))).toHaveLength(0)
     err.mockRestore()
+  })
+})
+
+describe('toasts live at the shell (route level), not in a frame', () => {
+  // a screen hook calls useToast above its own frame, as a command hook does (doc 3 3.4)
+  function Saver() {
+    const toast = useToast()
+    const navigate = useNavigate()
+    return (
+      <DetailFrame title="ล้างกรอง">
+        <button onClick={() => { toast.show('บันทึกแล้ว', { level: 'done' }); navigate('..') }}>บันทึกแล้วกลับ</button>
+      </DetailFrame>
+    )
+  }
+
+  it('a screen hook above its frame can show a toast', async () => {
+    mount(500, parent, <Saver />)
+    expect(screen.getByRole('button', { name: 'บันทึกแล้วกลับ' })).toBeInTheDocument()
+  })
+
+  it('a toast shown just before navigate(..) is still there on the parent page', async () => {
+    const router = mount(500, parent, <Saver />)
+    await userEvent.click(screen.getByRole('button', { name: 'บันทึกแล้วกลับ' }))
+    expect(router.state.location.pathname).toBe('/p/1')
+    expect(screen.getByText('parent body')).toBeInTheDocument()
+    expect(screen.getByText('บันทึกแล้ว', { selector: '.toast .tx' })).toBeInTheDocument()
+  })
+
+  it('useToast works inside the DetailHost Drawer on desk, and the toast outlives the Drawer', async () => {
+    const router = mount(1200, parent, <Saver />)
+    const dlg = screen.getByRole('dialog', { name: 'ล้างกรอง' })
+    await userEvent.click(within(dlg).getByRole('button', { name: 'บันทึกแล้วกลับ' }))
+    expect(router.state.location.pathname).toBe('/p/1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('บันทึกแล้ว', { selector: '.toast .tx' })).toBeInTheDocument()
+  })
+
+  it('the toast live region is in the page before the first toast, so the first one is announced', () => {
+    mount(500, parent, child, '/p/1')
+    const region = document.querySelector('.toasts')
+    expect(region).not.toBeNull()
+    expect(region).toHaveAttribute('aria-live', 'polite')
+    expect(region).toBeEmptyDOMElement()
   })
 })

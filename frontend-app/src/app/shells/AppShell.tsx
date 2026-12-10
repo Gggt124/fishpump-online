@@ -6,7 +6,7 @@ import { AppBar } from '@/ui/AppBar'
 import { BottomNav } from '@/ui/BottomNav'
 import { IconButton } from '@/ui/IconButton'
 import { SideNav, SideRail, type NavItemProps } from '@/ui/SideNav'
-import { ToastHost, useToast } from '@/ui/Toast'
+import { useToast } from '@/ui/Toast'
 import { TopBar } from '@/ui/TopBar'
 import type { NavTab } from './nav'
 
@@ -17,17 +17,6 @@ function currentTab(tabs: NavTab[], pathname: string): NavTab | undefined {
   return tabs
     .filter((t) => pathname === t.to || pathname.startsWith(`${t.to}/`))
     .sort((a, b) => b.to.length - a.to.length)[0]
-}
-
-/** Doc 2 7.4. Phone: AppBar + content + BottomNav (a `form` page has no BottomNav; its SaveBar is in the content).
- *  Narrow (768-1023): SideRail + TopBar. Desk: SideNav + TopBar. Its main area is the only scroll area on the page.
- *  An `ownerOnly` tab is locked for a technician: a lock, and a press shows a toast instead of going there (doc 3 3.1). */
-export function AppShell({ children, ...props }: ShellProps & { children: ReactNode }) {
-  return (
-    <ToastHost>
-      <Body {...props}>{children}</Body>
-    </ToastHost>
-  )
 }
 
 /** The optional slots the frames fill (doc 2 7.1, 7.6). `onBack` shows the back arrow on the phone AppBar, `onTitle` makes
@@ -46,7 +35,11 @@ export type ShellProps = {
   account?: { name: string; onClick: () => void }
 }
 
-function Body({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, children }: ShellProps & { children: ReactNode }) {
+/** Doc 2 7.4. Phone: AppBar + content + BottomNav (a `form` page has no BottomNav; its SaveBar is in the content).
+ *  Narrow (768-1023): SideRail + TopBar. Desk: SideNav + TopBar. Its main area is the only scroll area on the page.
+ *  An `ownerOnly` tab is locked for a technician: a lock, and a press shows a toast instead of going there (doc 3 3.1).
+ *  Layout only: the ToastHost is above it, in ShellProvider (the route-level shell). */
+export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, children }: ShellProps & { children: ReactNode }) {
   const layout = useLayout()
   const navigate = useNavigate()
   const { pathname } = useLocation()

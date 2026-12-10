@@ -353,9 +353,12 @@ function Layouts() {
           </Cell>
           <Cell lab="ร้าน · ช่าง (แท็บ ร้าน ล็อก)" block>
             <Frm h={desk ? 460 : 640}>
-              <AppShell kind="shop" tabs={SHOP_DEMO_TABS} role="technician" title="ภาพรวม" account={{ name: 'ช่างเอก', onClick: noop }}>
-                <Note>กดแท็บ ร้าน เพื่อดูข้อความ เฉพาะเจ้าของร้าน</Note>
-              </AppShell>
+              {/* a ToastHost of its own (the app's is in ShellProvider), so the lock toast shows inside this frame */}
+              <ToastHost>
+                <AppShell kind="shop" tabs={SHOP_DEMO_TABS} role="technician" title="ภาพรวม" account={{ name: 'ช่างเอก', onClick: noop }}>
+                  <Note>กดแท็บ ร้าน เพื่อดูข้อความ เฉพาะเจ้าของร้าน</Note>
+                </AppShell>
+              </ToastHost>
             </Frm>
           </Cell>
         </Grid>
@@ -1437,7 +1440,7 @@ function Live() {
 
 // ---------------------------------------------------------------- the page
 
-/** The gallery's own ToastHost (the AppShell demos bring theirs). */
+/** The gallery's own ToastHost (ShellProvider brings one for the frame demos; the bare shop AppShell demo has its own). */
 export function Sections() {
   return (
     <ToastHost>

@@ -27,10 +27,12 @@ function setup(opts: {
   const router = createMemoryRouter(
     [{ path: '*', element: (
       <FRoot theme="light" motion forceLayout={layout}>
-        <AppShell kind={kind} tabs={tabs} form={form} title="ภาพรวม" role={role}>
-          <button>ในเนื้อหา</button>
-          <Where />
-        </AppShell>
+        <ShellProvider kind={kind} tabs={tabs} role={role}>
+          <AppShell kind={kind} tabs={tabs} form={form} title="ภาพรวม" role={role}>
+            <button>ในเนื้อหา</button>
+            <Where />
+          </AppShell>
+        </ShellProvider>
       </FRoot>
     ) }],
     { initialEntries: [path] },
