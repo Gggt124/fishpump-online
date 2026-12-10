@@ -74,9 +74,10 @@ frontend-app/src/
     routes.tsx              ตารางเส้นทางทั้งแอป (หัวข้อ 5)
     queryKeys.ts            qk.* ทุก key (หัวข้อ 6)
     layout.ts               useLayout(): 'phone' | 'narrow' | 'desk'
-    shells/                 CustomerShell, ShopShell (AppShell kind=…) · NotFound · RequireRole
-    frames.tsx              PageFrame, DetailFrame, FormFrame, SettingsFrame (หัวข้อ 4)
-    unsaved.tsx             useUnsavedGuard() + Dialog ถามก่อนออก
+    FRoot.tsx               root .f ของหน้าตา F: class fd · data-layout · data-theme · ชั้นของที่ลอยทับ (ฉบับที่ 2 ข้อ 8)
+    shells/                 ShellProvider + useShell() (kind, tabs, role และ ToastHost ตัวเดียว) · AppShell (โครงหน้าอย่างเดียว) · nav.ts · NotFound · RequireRole
+    frames.tsx              PageFrame, DetailFrame, FormFrame, SettingsFrame, DetailHost (หัวข้อ 4)
+    unsaved.tsx             useFormDraft() · useUnsavedGuard() → { dialog, leave }
     devUi.tsx               หน้า /_ui (dev เท่านั้น) ฉบับที่ 2 ข้อ 12
   tb/                       เดิม + ฟังก์ชันใหม่ตามฉบับที่ 4 (หัวข้อ 7)
   notify/
@@ -149,7 +150,7 @@ export function WashScreen() {
 - `state` ของกรอบคือสถานะหน้าตามฉบับที่ 3 ข้อ 3.1 (`loading` / `loadError` / `phoneOffline` / `boardOffline` / `ready`) กรอบแสดง Skeleton, Note หรือ AlertStrip ให้เอง หน้าจอไม่ต้องเขียนซ้ำ
 - สถานะที่เหลือของข้อ 3.1 ไม่ได้อยู่ในกรอบ: **หลุดจากระบบ** เป็น Dialog ของ shell ทับทุกหน้า (ฟอร์มไม่หาย) · **ไม่มีสิทธิ์** และ **ไม่พบ** ส่งกลับหน้าหลักของแท็บพร้อม Toast (หัวข้อ 5)
 - **หน้าแม่บนคอม:** `PondScreen` render ภาพรวมแล้ววาง `<Outlet />` ใน `Drawer` ของ `app/shells` · พอ URL กลับมาที่ `/pond/:id` Drawer ก็ปิด
-- **`useLayout()`** ใช้ `matchMedia` ตามจุดตัดของฉบับที่ 1 (<768 phone · 768–1023 narrow · ≥1024 desk) · test ตั้งค่าได้ผ่าน `renderApp(…, {layout})`
+- **`useLayout()`** ใช้ `matchMedia` ตามจุดตัดของฉบับที่ 1 (<768 phone · 768–1023 narrow · ≥1024 desk) · test ตั้งค่าได้ผ่าน `renderApp(…, {layout})` (มีแล้ว: ตั้งความกว้างจอ 390 / 900 / 1280 และคืนค่าหลัง test)
 
 ## 5. เส้นทาง (router)
 
@@ -167,7 +168,7 @@ export function WashScreen() {
 /login, /login/createPassword, /login/resetPassword        (ไม่ต้อง login)
 <RequireSession>
   /start                                                    เริ่มใช้ครั้งแรก (ไม่มีแถบเมนู)
-  <CustomerShell>                                           แถบเมนูลูกค้า 4 แท็บ
+  <FRoot> <ShellProvider kind="customer">                   แถบเมนูลูกค้า 4 แท็บ (แทน CustomerShell)
     /pond → /pond/:pondId
       /pond/:pondId                    PageFrame
         water/:kind, pump, cooling, wash, power             DetailFrame (ลูก)
@@ -180,7 +181,7 @@ export function WashScreen() {
       /settings/:pondId/{safe,pump,wash,wifi,people}       SettingsFrame / FormFrame
       /settings/:pondId/guard                               SettingsFrame (ดูอย่างเดียว)
       /settings/{shop,phone,display}
-  <RequireRole shop> <ShopShell>                            แถบเมนูร้าน 4 แท็บ (lazy)
+  <RequireRole shop> <FRoot> <ShellProvider kind="shop">   แถบเมนูร้าน 4 แท็บ (lazy · แทน ShopShell)
     /shop · /shop/pond/:pondId/{tech,board,history,…} · /shop/customers/… · /shop/alerts/… · /shop/settings · …
     <RequireRole owner> /shop/techs, /shop/info
 /_ui                                                        dev เท่านั้น (import.meta.env.DEV)
@@ -205,27 +206,35 @@ export function WashScreen() {
 ### 6.1 query key ที่เดียว
 
 ```ts
-// app/queryKeys.ts
+// app/queryKeys.ts (ตามโค้ดตอนจบเฟส 0: array เดิมทุกตัว)
 export const qk = {
-  ponds: (userId: string) => ['ponds', userId],
+  ponds: (userId: string | undefined) => ['ponds', userId],
   pondSummary: (pondId: string) => ['pond-summary', pondId],
   alarms: (pondId: string) => ['alarms', pondId],
   alarmsCleared: (pondId: string) => ['alarms-cleared', pondId],
-  graph: (pondId: string, k: GraphKind, r: Range) => ['graph', pondId, k, r],
-  today: (pondId: string, what: 'pump' | 'chiller' | 'dry' | 'energy', midnight: number) => ['today', pondId, what, midnight],
-  energyMonth: (pondId: string, month: string) => ['energy-month', pondId, month],
-  shopContact: (customerId: string) => ['shop', customerId],
-  ruleMeta: (pondId: string) => ['rule-meta', pondId],
+  graph: (pondId: string, range: string, kind: string) => ['graph', pondId, range, kind],
+  today: (pondId: string, what: string, midnight: number) => ['today', pondId, what, midnight],
+  history: (pondId: string, key: string) => ['history', pondId, key, 'day'],
+  alarmCount: (pondId: string, type: string, since: number) => ['alarmCount', pondId, type, since],
+  shopContact: (customerId: string | null | undefined) => ['shop', customerId],
   pondHistory: (pondId: string, since: number) => ['pond-history', pondId, since],
   customers: () => ['shop-customers'],
   customerUsers: (customerId: string) => ['customer-users', customerId],
-  shopDevices: () => ['shop-devices'],
+  shopDevices: (userId?: string) => ['shop-devices', userId],
+  shopProfile: () => ['shop-profile'],
   fwPackages: () => ['fw-packages'],
   deviceFw: (pondId: string) => ['device-fw', pondId],
+  deviceFirmware: (pondId: string) => ['device-firmware', pondId],
   admins: () => ['tenant-admins'],
-  notify: { me: () => ['notify', 'me'], mutes: () => ['notify', 'mutes'], people: (pondId: string) => ['notify', 'people', pondId] },
-} as const
+  provisionInfo: (userId: string | undefined) => ['provision-info', userId],
+  addDevices: () => ['add-devices'],
+  addSnap: (deviceId: string | null) => ['add-snap', deviceId],
+  userSettings: () => ['user-settings'],
+}
+export const qkRoot = (name: QkRoot) => [name]   // ล้างทั้งกลุ่ม
 ```
+
+- key ของเฟสถัดไป (`energyMonth`, `ruleMeta`, `notify.me / mutes / people`) เพิ่มพร้อมหน้าที่ใช้ ในรูปเดียวกัน (ชื่อเรื่องขึ้นก่อน)
 
 - key ขึ้นต้นด้วยชื่อเรื่อง จึงล้างทั้งกลุ่มได้ (`['alarms']` ล้างทุกบ่อ)
 - ค่าเดิมที่ใช้อยู่ (`'alarms'`, `'ponds'`, `'shop-customers'` …) คงชื่อเดิม test เก่าจึงไม่ต้องแก้
@@ -277,7 +286,8 @@ export const qk = {
 
 **ฟอร์ม:**
 - `useFormDraft(saved)` ถือร่างที่แก้ · `dirty` · `reset()` · คิดจากค่าที่บอร์ดส่งมา ถ้าค่าบนบอร์ดเปลี่ยนระหว่างแก้ ให้คงร่างไว้และแสดง Note "ค่าบนบอร์ดเพิ่งเปลี่ยน" (ไม่ทับร่างเงียบๆ)
-- `useUnsavedGuard(dirty, save)` ใช้ `useBlocker` แสดง Dialog บันทึก / ทิ้งที่แก้ / แก้ต่อ (ฉบับที่ 3 ข้อ 3.3) และ `beforeunload` ตอนปิดแท็บ
+- `useUnsavedGuard(dirty, save)` ใช้ `useBlocker` แสดง Dialog บันทึก / ทิ้งที่แก้ / แก้ต่อ (ฉบับที่ 3 ข้อ 3.3) และ `beforeunload` ตอนปิดแท็บ · คืน `{ dialog, leave }`: หน้า render `dialog` · หลังหน้าบันทึกเองสำเร็จ (ฉบับที่ 3 ข้อ 3.2: Toast `done` แล้วกลับ) ให้ออกด้วย `leave('..')` หรือ `leave(-1)` ซึ่งไม่ถาม เพราะร่างยัง `dirty` อยู่จนค่าใหม่มาทาง WebSocket
+- Toast ของการบันทึกและคำสั่งเรียกจาก `useToast()` ได้ทุกที่ใต้ `ShellProvider` (ซึ่งถือ `ToastHost`) และอยู่ต่อหลังเปลี่ยนหน้า
 - SaveBar อ่าน `busy` / `error` / `done` จาก hook เขียน · หมดเวลา 10 วินาทีแสดง Note ตามฉบับที่ 3 ข้อ 3.2
 
 **กฎในโค้ดที่คงไว้:** หน้าใน `screens/settings/` ห้ามเรียก `tb.rpc` ตรง · `applyViaShop` เรียกได้แค่ `useShopSave` · หน้าลูกค้าห้ามมีทางของร้าน · ชื่อคำสั่งอันตรายอ่านจาก `rpc_policy.json` เท่านั้น
@@ -318,8 +328,8 @@ export function createNotifyClient(env: { fetch: typeof fetch; token: () => Prom
 - **token:** `styles/tokens.ts` ของ F แทนของเดิม แล้วสร้าง `tokens.css` (สว่าง + `[data-theme="dark"]`) เหมือนเดิม · test `contrast.test.ts` ตรวจคู่สีตามฉบับที่ 1
 - **CSS:** `styles/f/*.css` ตามฉบับที่ 2 ข้อ 2.2 · `fp.css`, `shop.css`, `app.css` ลบเมื่อย้ายกลุ่มสุดท้ายเสร็จ
 - **ระหว่างย้าย:** หน้าตาเก่าและ F อยู่ร่วมกันใน branch ได้ เพราะ CSS ของ F ทุกตัวอยู่ใต้ class `.f` ที่ root ของ shell ใหม่ · หน้าที่ยังไม่ย้ายไม่โดน
-- **density:** `AppShell` ใส่ `.fd` เมื่อ `useLayout()` เป็น `desk` หรือ `narrow` (ฉบับที่ 2 ข้อ 2.3)
-- **ธีมและขนาดตัวหนังสือ:** `useDisplay` เดิม (ThingsBoard user settings + สำเนาในเครื่อง) · `ThemeProvider` ตั้ง `data-theme` · `TEXT_SCALE` ตั้ง font-size ที่ root (เดิม)
+- **density:** `FRoot` ใส่ `.fd` เมื่อ `useLayout()` เป็น `desk` หรือ `narrow` (ฉบับที่ 2 ข้อ 2.3) พร้อม `data-layout`
+- **ธีมและขนาดตัวหนังสือ:** `useDisplay` เดิม (ThingsBoard user settings + สำเนาในเครื่อง) · `ThemeProvider` ตั้ง `data-theme` ของหน้าเดิม ส่วนหน้า F ได้ `data-theme` ที่ root `.f` จาก `FRoot` (ไม่ใช่ `<html>` ฉบับที่ 1 ข้อ 13) · `TEXT_SCALE` ตั้ง font-size ที่ root (เดิม)
 - **ไอคอน:** Solar แบบเลือกเฉพาะที่ใช้ (ฉบับที่ 2) รวมเป็นไฟล์ SVG sprite หรือ component ต่อไอคอน · ห้ามโหลดชุดไอคอนทั้งชุด
 
 ## 11. สิทธิ์ในแอป

@@ -144,7 +144,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 - `size="sm"` บนมือถือสูง 40 มุม 14 พื้น `primary` ส่วนบนคอม (`.b3`) สูง 30 มุม 8 ขอบ `hair`
 - `variant="ghost"` ของเดิมเลิกใช้ ให้ใช้ `link` หรือ `quiet` แทน
 - **ปุ่มหลักต่อหน้า:** เกิน 1 ปุ่มในพื้นที่เดียวกันให้ `console.error` ตอนพัฒนา แบบเดียวกับ `pulse` เดิม
-- **Test:** ทุก variant มีชื่อที่อ่านได้ · `busy` ทำให้กดไม่ได้และมี `aria-busy` · `danger` ไม่เรียก `onClick` ตรงๆ ในหน้าที่ใช้ (ตรวจในหน้าจอ)
+- **`busy`:** ไม่ใช่ `disabled` (ปุ่มที่ถูก disable ทำโฟกัสหลุดไปที่ `<body>` กลางการบันทึก) ใช้ `aria-disabled` + `aria-busy` แล้วไม่รับการกด (ไม่ submit ด้วย) แบบ Switch · ปุ่มยังโฟกัสอยู่และไม่มีหน้าตาตอนกดหรือชี้
+- **Test:** ทุก variant มีชื่อที่อ่านได้ · `busy` ทำให้กดไม่ได้ มี `aria-busy` และโฟกัสไม่หลุด · `danger` ไม่เรียก `onClick` ตรงๆ ในหน้าที่ใช้ (ตรวจในหน้าจอ)
 
 ### 4.2 IconButton · ทำใหม่ (canvas `.abtn` / คอม `.ib .xb`)
 
@@ -354,6 +355,7 @@ FilterTile { level: 'bad' | 'warn' | 'off' | 'ok'; count: number; text: string; 
   - แตะหรือชี้เพื่ออ่านค่า มีเส้นชี้และกล่องค่า และปุ่ม ‹ › เลื่อนทีละช่วง
   - แถบเครื่องทำงาน (ปั๊ม ชิลเลอร์ ล้างกรอง) อยู่ใต้กราฟ ใช้แกนเวลาเดียวกัน
   - **มีตารางค่าทุกช่วงให้เปิดดูเสมอ** เพื่อให้อ่านได้โดยไม่ต้องเห็นสี
+  - props ในโค้ด: `{ series: { ts; value }[]; band?: [lo, hi]; unit; label; runs?: { label; spans: [from, to][] }[]; gapMs?: number }` · `runs` คือแถบเครื่องทำงานใต้กราฟ · `gapMs` คือช่วงที่ห่างเกินนี้ถือว่าข้อมูลขาด เส้นจึงขาดตรงนั้น
 - **BarChart:** แท่งปลายมน 4px ช่องห่าง 2px · พลังงานรายวันใช้สี `power`
 - **ภาพขยับ:** เส้นวาดใหม่เมื่อเปลี่ยนค่าหรือช่วง (0.5 วินาที × `--m`)
 
@@ -368,7 +370,8 @@ FilterTile { level: 'bad' | 'warn' | 'off' | 'ok'; count: number; text: string; 
   - ไอคอนสีอ่อน `#7CC4FF` / `#5BE0A8` / `#FFD2C7`
 - **ตำแหน่ง:** มือถือใต้หัวจอ ระยะ 16 · คอมขวาบนใต้แถบบน กว้าง 380 ซ้อนได้ไม่เกิน 3
 - **ระยะเวลา:** หายเองใน 4 วินาที ยกเว้น `bad` ที่ค้างจนกดปิด
-- **การเข้าถึงได้:** `role="status"` (`bad` ใช้ `role="alert"`)
+- **การเข้าถึงได้:** `role="status"` (`bad` ใช้ `role="alert"`) · กล่อง `.toasts` อยู่ในหน้าตลอด (`aria-live="polite"`) แม้ยังไม่มี Toast เพื่อให้ Toast แรกถูกอ่าน
+- **`ToastHost` อยู่ที่ไหน:** ใน `ShellProvider` (shell ระดับ route) ไม่ใช่ใน `AppShell` ของแต่ละหน้า · Toast ที่แสดงก่อน `navigate('..')` จึงยังอยู่ และ hook ของหน้าจอ (เรียกก่อนกรอบ) กับหน้าลูกใน Drawer ของ `DetailHost` เรียก `useToast()` ได้ · กล่อง Toast วาดในชั้นของที่ลอยทับ (หัวข้อ 8)
 
 ### 5.9 Empty · Skeleton · Spinner · Progress · ทำใหม่
 
@@ -413,6 +416,7 @@ SectionHeader { title: string; action?: { label; icon?; onClick } }           //
 
 - **ListRow:**
   - สูงอย่างน้อย 60 ระยะใน 10×16 (คอม 10×4 แบบ `.dv2`, สูง 64)
+  - บนคอม แถวที่อยู่ใน `List` ที่มีวงแหวน (`.lst`) ใช้ระยะซ้ายขวา 16 และเส้นคั่นเยื้องตาม · ระยะ 4 แบบ `.dv2` ใช้กับรายการเรียบใน `Widget` เท่านั้น
   - ชื่อ 15/500 · รอง 13 `ink3`
   - เส้นคั่นเริ่มหลังไอคอน
 - **`unread`:** ไอคอน duo + จุดแดง 9px ก่อนลูกศร · อ่านแล้ว = ไอคอนเส้น `idle`
@@ -420,6 +424,7 @@ SectionHeader { title: string; action?: { label; icon?; onClick } }           //
 - **KeyValueRow:** สูง 50 ป้าย `ink2` ค่า 600 · ตัวเลขชิดขวาด้วย `tabular-nums`
 - **OptionRow:**
   - สูง 58 มุม 16 ไม่มีลูกศร · เลือกอยู่ = ไอคอน `ok` duo สี `blue` ท้ายแถว
+  - ไอคอนหน้าแถว: tone ค่าเริ่มต้น `blue` เป็นไอคอนเส้นสี `idle` จนกว่าจะเลือก แล้วเป็น duo สี `blue` · ถ้าส่ง tone สถานะ (เช่นระดับของบ่อ) ไอคอนเป็น duo สีนั้นทุกแถว เลือกหรือไม่ก็ตาม · tone `off` เป็นเส้นเสมอ
   - ใช้ `role="radio"` ใน `role="radiogroup"`
 - **SectionHeader:** 14/600 `ink2` ห่างการ์ด 8 ลิงก์ด้านขวาใช้ `Button variant="link"` · ตอนนี้ `SecH` มี `note` ให้ย้ายไปเป็นบรรทัดรองใต้หัวข้อ
 
@@ -499,20 +504,24 @@ DeviceRow { icon; tone; on: boolean; title; detail; control?: ReactNode }   // t
 
 - ติดล่างจอ พื้น `bar-bg` ทึบ เส้นบน `hair` ระยะใน 12×16 ล่าง 30 + safe-area
 - อยู่ล่างจอเสมอแม้ฟอร์มจะสั้น เนื้อหาจึงต้องเว้นที่ด้านล่างเท่าความสูงแถบ
+  - ในโค้ด: หน้าฟอร์มบนมือถือ (`.shell[data-form]`) พื้นที่เนื้อหาเป็น flex column ไม่มีระยะล่าง กรอบเต็มพื้นที่ และแถบดันตัวเองลงล่าง (`margin-top: auto`) ฟอร์มยาวเลื่อนใต้แถบที่ติดล่าง (sticky) และท้ายฟอร์มเว้น 16 เหนือแถบ · ตรวจใน e2e ที่ `/_ui?page=form`
 - **บนคอม:** ไม่ใช้ SaveBar ปุ่มบันทึกอยู่ท้ายการ์ดตั้งค่า (`SettingsCard`)
 
 ### 7.4 AppShell · แก้ `useWide.ts` · ทำ component ใหม่
 
 ```ts
-{ kind: 'customer' | 'shop'; nav: NavConfig; form?: boolean; children }
+{ kind: 'customer' | 'shop'; tabs: NavTab[]; form?: boolean; title: string; role?: Role; subtitle?: string;
+  onBack?(); onTitle?(); bell?: { count; onClick; expanded }; account?: { name; onClick }; children }
 ```
 
+- **ช่องที่กรอบเติมให้:** `role` (ช่างเห็นแท็บ `ownerOnly` ติดกุญแจ กดแล้วขึ้น Toast "เฉพาะเจ้าของร้าน") · `subtitle` บรรทัดรองบน AppBar · `onBack` ปุ่มย้อนบน AppBar · `onTitle` ทำให้ชื่อบน AppBar เป็นที่สลับบ่อ · `bell` กระดิ่งบน AppBar (มือถือ) หรือ TopBar (คอม) · `account` รูปบัญชีบน TopBar (และปุ่มซ้ายของ AppBar เมื่อไม่มี `onBack`)
+- **`ShellProvider` / `useShell()`:** shell ระดับ route บอก `kind` `tabs` `role` ครั้งเดียว กรอบอ่านแล้ว render `AppShell` เอง หน้าจอจึงไม่ส่ง `kind` หรือ `tabs` · `ShellProvider` ถือ `ToastHost` ตัวเดียวด้วย (ข้อ 5.8) ส่วน `AppShell` เป็นแค่โครงหน้า
 - **เลือก layout ตามความกว้าง:**
   - ไม่ถึง 768: มือถือ (`AppBar` + เนื้อหา + `BottomNav` หรือ `SaveBar`)
   - 768–1023: คอมแบบแคบ (`SideRail` + `TopBar`)
   - 1024 ขึ้นไป: คอม (`SideNav` + `TopBar`)
 - **hook:** `useWide()` เดิมให้ค่าแค่ true/false ให้เปลี่ยนเป็น `useLayout(): 'phone' | 'narrow' | 'desk'` (คำถามเดียวกัน ค่าละเอียดขึ้น)
-- **class ที่ root:** ใส่ `fd` เมื่อเป็น `narrow` หรือ `desk` (หัวข้อ 2.3)
+- **class ที่ root:** `FRoot` (root `.f` ของหน้าตา F) ใส่ `fd` เมื่อเป็น `narrow` หรือ `desk` (หัวข้อ 2.3) และใส่ `data-layout="phone|narrow|desk"` กับ `data-theme` ด้วย
 - **การเลื่อน:** มีที่เลื่อนแห่งเดียว คือพื้นที่เนื้อหา
 - **ลิงก์ข้าม:** ต้องมีลิงก์ "ข้ามไปเนื้อหา" สำหรับแป้นพิมพ์
 
@@ -575,6 +584,9 @@ SettingsCard   { title: string; description?: string; footer: ReactNode /* save 
 
 กติการ่วม (หัวข้อ 2.6) และลำดับชั้นจากฉบับที่ 1 หัวข้อ 8
 
+**ชั้นของที่ลอยทับ:** `FRoot` มีชั้นว่างหนึ่งชั้นท้าย root `.f` และส่งให้ทาง context · Sheet, Dialog, Drawer (รวม Inspector ที่เป็น Drawer), Popover และกล่อง Toast วาดลงชั้นนั้นด้วย `createPortal` จึงยังอยู่ใต้ `.f` (ธีม `.fd` และ `data-layout` ถึง) แต่ไม่อยู่ใน Drawer หรือกล่องที่เลื่อนได้ · Dialog หรือ Sheet ที่เปิดจากใน Drawer จึงอยู่กลางจอ พื้นมืดเต็มจอ · ถ้าไม่มี `FRoot` อยู่ด้านบน (test เปล่า) วาดตรงที่อยู่ · ชั้นนี้อยู่ใน `.f` เสมอ ห้ามอยู่ใน `.ph`
+- **กับดักโฟกัส:** นับเฉพาะตัวที่แสดงอยู่ (ไม่นับ `display:none`) · Esc ที่ตัวควบคุมข้างในใช้ไปแล้ว (`defaultPrevented`) ไม่ปิดของที่ลอยทับ
+
 ### 8.1 Sheet · แก้ของเดิม
 
 ```ts
@@ -583,7 +595,7 @@ SettingsCard   { title: string; description?: string; footer: ReactNode /* save 
 
 - **มือถือ:**
   - เลื่อนขึ้นจากล่าง มุมบน 24 (canvas 28) และมีที่จับ 40×5
-  - พื้นหลังมืด `scrim` สูงไม่เกิน 86%
+  - พื้นหลังมืด `scrim` สูงไม่เกิน 86% · ระยะล่าง 26 + safe-area เพื่อให้ท้ายแผ่นพ้นแถบ home ของมือถือ
   - ถ้ายาวกว่านั้น **เลื่อนในแผ่นได้** ซึ่งเป็นข้อยกเว้นเดียวของกฎห้ามเลื่อนซ้อน เพราะแผ่นทับหน้าอยู่และหน้าข้างหลังไม่เลื่อน
 - **คอม (`fd`):** กลายเป็นหน้าต่างกลางจอ กว้าง 460 มุม 16 และไม่มีที่จับ
 - **การปิด:** ปัดลง แตะพื้นมืด หรือ Esc
@@ -591,13 +603,17 @@ SettingsCard   { title: string; description?: string; footer: ReactNode /* save 
 ### 8.2 Dialog · ทำใหม่ (canvas `.modal`)
 
 ```ts
-{ open; title: string; detail?: string; tone?: 'bad' | 'info'; confirm: { label; variant: 'danger' | 'primary'; onClick; busy? }; cancel: { label?: string /* ยกเลิก */; onClick } }
+{ open; title: string; detail?: string; tone?: 'bad' | 'info'; confirm: { label; variant: 'danger' | 'primary'; onClick; busy? };
+  extra?: { label; onClick }; cancel: { label?: string /* ยกเลิก */; onClick } }
 ```
+
+- **`extra`:** ปุ่มรองหนึ่งปุ่มระหว่างยืนยันกับยกเลิก (เช่น "ทิ้งที่แก้" ของคำถามก่อนออก) ยังมีปุ่มหลักปุ่มเดียว
 
 - **ใช้กับ:** เรื่องที่ย้อนไม่ได้ (ลบกฎ ตัดกันปั๊มเดินแห้ง ออกก่อนบันทึก) และหลุดจากระบบ
 - **ลำดับปุ่ม:**
   - มือถือ: ปุ่มยืนยันอยู่บน ยกเลิกอยู่ล่าง เต็มกว้าง
   - คอม: ปุ่มชิดขวา ยกเลิกอยู่ซ้ายของปุ่มยืนยัน
+  - ลำดับใน DOM ตรงกับที่เห็นในแต่ละ layout (มือถือ ยืนยัน · extra · ยกเลิก / คอม ยกเลิก · extra · ยืนยัน) Tab จึงไปทางเดียวกับตา ไม่ใช้ `row-reverse`
 - **ขนาด:** มือถือห่างขอบ 16 มุม 28 · คอมกว้าง 420 มุม 16
 - **โฟกัสแรก:** อยู่ที่ "ยกเลิก" (กันกดยืนยันโดยไม่ตั้งใจ)
 
@@ -615,7 +631,7 @@ SettingsCard   { title: string; description?: string; footer: ReactNode /* save 
 
 ```ts
 Inspector { title: string; onClose(); children; footer?: ReactNode }   // the right pane next to a list
-Drawer    { open; onClose(); title: string; children; footer?: ReactNode; dirty?: boolean }
+Drawer    { open; onClose(); title: string; children; footer?: ReactNode; dirty?: boolean; save?: () => Promise<{ ok: boolean }> }
 ```
 
 - **Inspector:**
@@ -625,7 +641,7 @@ Drawer    { open; onClose(); title: string; children; footer?: ReactNode; dirty?
 - **Drawer:**
   - กว้าง 480 เลื่อนจากขวา 0.28 วินาที × `--m` พื้นหลัง `scrim` หัว 60 พร้อมปุ่มปิด
   - ปุ่มบันทึกท้ายเนื้อหา
-  - `dirty` = ถามก่อนปิด
+  - `dirty` = ถามก่อนปิด · มี `save` คำถามมีปุ่ม "บันทึก" ด้วย บันทึกได้ = ปิด ไม่ได้ (หรือ reject) = เปิดค้าง Drawer ไม่แสดงข้อผิดพลาดเอง ให้เนื้อหาแสดง
 
 ## 9. ประกอบชิ้นกันอย่างไร
 
@@ -646,6 +662,7 @@ Drawer    { open; onClose(); title: string; children; footer?: ReactNode; dirty?
 | `card-hover-ring` | `#C9D3E1` | `rgba(255,255,255,.16)` | การ์ดที่กดได้ตอนชี้ |
 | `toast-bg` | `#13213D` | `#13213D` | แจ้งชั่วคราว |
 | `toast-bad-bg` | `#A02C16` | `#A02C16` | แจ้งชั่วคราวผิดพลาด |
+| `toast-ic-info` · `toast-ic-done` · `toast-ic-bad` | `#7CC4FF` · `#5BE0A8` · `#FFD2C7` | เหมือนสว่าง | สีไอคอนใน Toast (ข้อ 5.8) |
 | `tooltip-bg` | `#13213D` | `#E9EEF6` | ป้ายชื่อของเมนูแคบ |
 | `appbar-title` | `#0B5FD0` | `#7DBBFF` | ชื่อบนหัวจอมือถือ |
 | `ok-hero` | `#EDFAF4` | `rgba(61,211,154,.1)` | พื้นหัวสถานะตอนปกติ (canvas `--stOk`) |
