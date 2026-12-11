@@ -7,6 +7,7 @@ import { pondName } from '@/tb/queries'
 import { Empty } from '@/ui/Feedback'
 import { useToast } from '@/ui/Toast'
 import { PondScreen } from './PondScreen'
+import { WaterScreen, type WaterKind } from './WaterScreen'
 
 /** The element of /pond/:pondId (doc 5 sections 4, 5, 9). It holds the pond's one live link for the page and its child
  *  pages. A matched child shows in place of the page on the phone and in a Drawer over it on narrow and desk (DetailHost);
@@ -54,7 +55,7 @@ export function WaterRoute() {
   const { pondId = '', kind = '' } = useParams()
   const title = WATER_TITLE[kind]
   if (!title) return <NotFound to={`/pond/${pondId}`} />
-  return <MovingStandIn title={title} />
+  return <WaterScreen kind={kind as WaterKind} />
 }
 
 /** Stand-in until Tasks 8, 11 and 12 build these pages (Task 13 checks none is left). */

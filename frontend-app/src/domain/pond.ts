@@ -75,7 +75,8 @@ function gauge(
   return { value, ts: v?.ts ?? null, unit, range: r, rangeSet: range !== null, scale, level, stale: isStale(v?.ts, now), fault: value === null && faultFlag }
 }
 
-function gaugeReason(g: GaugeView, name: 'temp' | 'ph'): string | null {
+/** the sentence for a value outside its range, e.g. "ค่า pH สูงกว่าปกติ · 8.6"; null when in range or unknown */
+export function gaugeReason(g: GaugeView, name: 'temp' | 'ph'): string | null {
   if (g.level !== 'warn' || g.value === null) return null
   const high = g.value > g.range[1]
   const v = g.value.toFixed(1)

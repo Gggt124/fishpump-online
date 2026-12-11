@@ -72,8 +72,6 @@ test('water/:kind with a wrong kind goes back to the pond page', async () => {
 })
 
 test.each([
-  ['/pond/p1/water/temp', 'อุณหภูมิน้ำ'],
-  ['/pond/p1/water/ph', 'ค่า pH'],
   ['/pond/p1/wash', 'ล้างกรอง'],
   ['/pond/p1/power', 'ไฟฟ้า'],
 ])('%s shows its title and the moving stand-in for now', async (path, title) => {

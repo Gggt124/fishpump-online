@@ -24,3 +24,13 @@
 
 /* the stop sheet's caption sits right under the title */
 .f .sheet .shcap.top { margin: 0 .625rem .5rem; }
+
+/* the water page: the big value, its status line, and the three numbers under the chart */
+.f .wbig { display: flex; align-items: baseline; gap: .375rem; }
+.f .wbig .pbigv { font-size: 3rem; }
+.f .wbig .pbigv.dash { color: var(--ink3); }
+.f .wunit { font-size: 1.125rem; color: var(--ink3); }
+.f .wstat { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; }
+.f .wsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 0; text-align: center; }
+.f .wsum dt { margin: 0; }
+.f .wsum dd { margin: 0; font-size: 1.25rem; font-weight: 500; }

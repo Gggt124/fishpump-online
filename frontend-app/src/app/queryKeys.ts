@@ -9,6 +9,8 @@ export const qk = {
   graph: (pondId: string, range: string, kind: string) => ['graph', pondId, range, kind] as const,
   today: (pondId: string, what: string, midnight: number) => ['today', pondId, what, midnight] as const,
   history: (pondId: string, key: string) => ['history', pondId, key, 'day'] as const,
+  /** the water page's 24 h at 5 minutes (AVG, MIN, MAX); under the 'history' root so one invalidation covers both */
+  waterDay: (pondId: string, key: string) => ['history', pondId, key, 'water-day'] as const,
   alarmCount: (pondId: string, type: string, since: number) => ['alarmCount', pondId, type, since] as const,
   shopContact: (customerId: string | null | undefined) => ['shop', customerId] as const,
   pondHistory: (pondId: string, since: number) => ['pond-history', pondId, since] as const,
