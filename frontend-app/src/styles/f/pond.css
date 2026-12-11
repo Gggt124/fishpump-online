@@ -44,6 +44,7 @@
 .f .prng .rfl { fill: none; stroke: var(--tone-off); stroke-width: 10; stroke-linecap: round; stroke-dasharray: 320.4; transition: stroke-dashoffset var(--t-move); }
 .f .prng.ok .rfl { stroke: var(--tone-pump); }
 .f .prng.bad .rfl { stroke: var(--bad); }
+.f .prng.cool .rfl { stroke: var(--tone-cool); }
 .f .prng .rvl { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .f .prng .rvl b { font-size: var(--fs-value); font-weight: 500; line-height: 1.1; }
 .f .prng.bad .rvl b { color: var(--bad); }

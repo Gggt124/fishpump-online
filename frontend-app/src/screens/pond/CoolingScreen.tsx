@@ -1,199 +1,183 @@
-// Board ข9: cooling state, the customer's two modes (spec 6.2), and the curve the technician set (read only).
-import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { explainError } from '@/domain/errors'
-import { energyUsedWh, startOfToday } from '@/domain/today'
-import { bool, coolingMode, num, str } from '@/domain/values'
-import { useCommand } from '@/pond/commands'
+// Doc 3 6.5: the chiller in detail. The ring, the customer's two modes, the curve the technician set (read only).
+// On the phone a page of its own; on narrow and desk the Drawer over the overview.
+import { useState } from 'react'
+import { DetailFrame, type FrameState } from '@/app/frames'
+import { useOnline } from '@/app/useOnline'
+import { clockText } from '@/domain/format'
+import { coolingStored } from '@/domain/shopForms'
+import { bool, num, str } from '@/domain/values'
+import { useCoolingMode, type CoolMode } from '@/pond/useCoolingMode'
 import { usePondLive } from '@/pond/usePondLive'
-import { useTb } from '@/tb/context'
-import { PondLoading } from '@/screens/legacy/pond/PondLoading'
-import { BottomNav } from '@/ui/legacy/BottomNav'
-import { Icon } from '@/ui/legacy/Icon'
+import { buzz, useDisplay } from '@/settings/useDisplay'
+import { Card } from '@/ui/Card'
+import { Dialog } from '@/ui/Dialog'
+import { KeyValueRow, List, SectionHeader } from '@/ui/List'
+import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
-import { SecH } from '@/ui/legacy/SecH'
-import { DetailBar, OfflineNote } from '@/screens/legacy/pond/detailParts'
-import { qk } from '@/app/queryKeys'
+import { Segmented } from '@/ui/Segmented'
+import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
 
-type Mode = 'auto' | 'force_off'
-const MODES: Array<{ id: Mode; label: string }> = [
-  { id: 'auto', label: 'อัตโนมัติ' },
-  { id: 'force_off', label: 'ปิดไว้' },
+const RING = 320.4 // the circumference of the ring (r 51)
+
+const OPTIONS: Array<{ value: CoolMode; text: string }> = [
+  { value: 'auto', text: 'อัตโนมัติ' },
+  { value: 'force_off', text: 'ปิดไว้' },
 ]
 
-interface Point { temp_c: number; output_mv: number }
-
-function curveOf(cfg: unknown): Point[] {
-  const pts = (cfg as { points?: unknown } | undefined)?.points
-  if (!Array.isArray(pts)) return []
-  return pts
-    .map((p) => ({ temp_c: Number((p as Point).temp_c), output_mv: Number((p as Point).output_mv) }))
-    .filter((p) => Number.isFinite(p.temp_c) && Number.isFinite(p.output_mv))
-    .sort((a, b) => a.temp_c - b.temp_c)
-}
+const OFFLINE_NOTE = 'บอร์ดออฟไลน์ สั่งความเย็นไม่ได้ตอนนี้ บอร์ดยังคุมความเย็นเองตามโหมดที่ตั้งไว้'
 
 /** start: last temperature before the output rises; full: first temperature at the highest output */
-function curveEnds(pts: Point[]): { start: number; full: number } | null {
+function curveEnds(pts: Array<{ tempC: number; volts: number }>): { start: number; full: number } | null {
   if (pts.length < 2) return null
-  const max = Math.max(...pts.map((p) => p.output_mv))
+  const max = Math.max(...pts.map((p) => p.volts))
   if (max <= 0) return null
-  const rise = pts.findIndex((p) => p.output_mv > 0)
-  const start = rise > 0 ? pts[rise - 1].temp_c : pts[0].temp_c
-  const full = pts.find((p) => p.output_mv === max)!.temp_c
-  return { start, full }
-}
-
-function CurveChart({ pts, temp, duty }: { pts: Point[]; temp: number | null; duty: number | null }) {
-  const W = 326, H = 120
-  const max = Math.max(...pts.map((p) => p.output_mv), 1)
-  const t0 = pts[0].temp_c - 2
-  const t1 = pts[pts.length - 1].temp_c + 2
-  const x = (t: number) => Math.min(W, Math.max(0, ((t - t0) / (t1 - t0)) * W))
-  const y = (mv: number) => H - (mv / max) * (H - 10)
-  const line = [`0,${y(pts[0].output_mv)}`, ...pts.map((p) => `${x(p.temp_c).toFixed(1)},${y(p.output_mv).toFixed(1)}`), `${W},${y(pts[pts.length - 1].output_mv)}`].join(' ')
-  const ticks = Array.from({ length: 4 }, (_, i) => t0 + ((t1 - t0) * i) / 3)
-  const ends = curveEnds(pts)
-  const label = `กราฟแรงทำความเย็น${ends ? ` เริ่มที่ ${ends.start} องศา แรงสุดที่ ${ends.full} องศา` : ''}${temp !== null ? ` ตอนนี้ ${temp.toFixed(1)} องศา` : ''}${duty !== null ? ` แรง ${Math.round(duty)} เปอร์เซ็นต์` : ''}`
-  return (
-    <svg className="chart" viewBox={`0 -8 ${W} 150`} role="img" aria-label={label}>
-      <line x1="0" y1={H} x2={W} y2={H} style={{ stroke: 'var(--line)' }} />
-      <polyline points={line} style={{ fill: 'none', stroke: 'var(--brand)', strokeWidth: 3, strokeLinejoin: 'round' }} />
-      {temp !== null && (
-        <>
-          <line x1={x(temp)} y1="0" x2={x(temp)} y2={H} style={{ stroke: 'var(--gold)', strokeWidth: 2, strokeDasharray: '4 5' }} />
-          {duty !== null && <circle cx={x(temp)} cy={y((duty / 100) * max)} r="7" style={{ fill: 'var(--gold)', stroke: 'var(--surface)', strokeWidth: 3 }} />}
-        </>
-      )}
-      {ticks.map((t, i) => (
-        <text key={i} x={Math.min(W - 26, x(t))} y={H + 18} style={{ fill: 'var(--ink3)', fontSize: '.8125rem' }}>{`${Math.round(t)}°`}</text>
-      ))}
-    </svg>
-  )
+  const rise = pts.findIndex((p) => p.volts > 0)
+  return { start: rise > 0 ? pts[rise - 1].tempC : pts[0].tempC, full: pts.find((p) => p.volts === max)!.tempC }
 }
 
 export function CoolingScreen() {
-  const tb = useTb()
   const live = usePondLive()
-  const deviceId = live.pondId
-  const cmd = useCommand(deviceId)
-  const [override, setOverride] = useState<Mode | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const t = live.snapshot.telemetry
-  const v = live.view
-  const mode = coolingMode(t.cooling_mode_name)
-  const testing = mode === 'test'
+  const { pondId, view, snapshot } = live
+  const t = snapshot.telemetry
+  const cool = useCoolingMode(pondId)
+  const phoneOnline = useOnline()
+  const { display } = useDisplay()
+  const [asking, setAsking] = useState(false)
 
-  // the board's own value wins once it agrees with what was just set
-  useEffect(() => {
-    if (override && mode === override) setOverride(null)
-  }, [mode, override])
+  const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
+  const online = view.online
+  const { mode, testing, busy } = cool
 
-  const midnight = startOfToday(live.now)
-  const hist = useQuery({
-    queryKey: qk.today(deviceId, 'chiller', midnight),
-    queryFn: () => tb.history(deviceId, ['chiller_energy_wh'], midnight, Date.now()),
-    refetchInterval: 60_000,
-  })
-  const wh = energyUsedWh(hist.data?.chiller_energy_wh ?? [])
-
-  const checked: Mode | null = testing ? null : override ?? (mode === 'auto' || mode === 'force_off' ? mode : null)
-  const choose = async (m: Mode) => {
-    if (m === checked || cmd.busy) return
-    setError(null)
-    const r = await cmd.send('cooling.mode.set', { mode: m })
-    if (!r) return
-    if (r.ok) setOverride(m)
-    else setError(explainError(r.error).text)
+  const choose = (m: CoolMode) => {
+    if (m === 'force_off') setAsking(true)
+    else {
+      buzz(display)
+      void cool.set(m)
+    }
   }
 
-  const cfg = live.snapshot.client.cfg_cooling?.value as { min_off_sec?: unknown } | undefined
-  const pts = curveOf(cfg)
-  const ends = curveEnds(pts)
-  const minOff = num({ ts: 0, value: cfg?.min_off_sec })
-  const restMin = minOff !== null ? Math.max(1, Math.round(minOff / 60)) : null
   const duty = num(t.cooling_duty_pct)
-  const temp = v.temp.value
+  const temp = view.temp.value
   const on = bool(t.cooling_on) === true
   const sensor = str(t.cooling_sensor_state)
   // in auto mode the board switches the chiller off while it cannot read the temperature
   const sensorDead = sensor === 'fault' || ['read_failed', 'out_of_range'].includes(str(t.cooling_fault_code) ?? '')
-  const stopped = mode === 'auto' && sensorDead
-  const title = !v.online ? 'ไม่ทราบ' : testing ? 'ช่างกำลังทดสอบ' : mode === 'force_off' ? 'ปิดความเย็นไว้' : stopped ? 'หยุดอยู่ เซนเซอร์อุณหภูมิเสีย' : on ? 'กำลังทำความเย็น' : 'พัก น้ำเย็นพอแล้ว'
-  const when = [duty !== null && !stopped ? `แรง ${Math.round(duty)}%` : null, temp !== null ? `น้ำ ${temp.toFixed(1)}°` : null].filter(Boolean).join(' · ')
+  const stopped = online && mode === 'auto' && sensorDead
+  const tile = view.cool
+
+  let word: { level: StatusLevel; text: string }
+  let head: string
+  let sub = ''
+  if (!online) {
+    word = { level: 'off', text: 'ไม่ทราบ' }
+    head = view.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ค่าล่าสุด ${clockText(view.lastTs)}`
+  } else if (testing) {
+    word = { level: 'warn', text: 'ช่างกำลังทดสอบ' }
+    head = 'ความเย็นอยู่ในโหมดทดสอบ'
+  } else if (mode === 'force_off') {
+    word = { level: 'off', text: 'ปิดไว้' }
+    head = 'ปิดความเย็นไว้'
+    sub = 'ไม่ทำความเย็นจนกว่าจะเปลี่ยนกลับ'
+  } else if (stopped) {
+    word = { level: 'bad', text: 'หยุดอยู่' }
+    head = 'เซนเซอร์อุณหภูมิเสีย'
+  } else if (tile.level === 'warn') {
+    word = { level: 'warn', text: tile.state }
+    head = tile.sub
+  } else {
+    word = on ? { level: 'ok', text: 'ทำงาน' } : { level: 'off', text: 'พัก' }
+    head = on ? 'กำลังทำความเย็น' : 'น้ำเย็นพอแล้ว'
+    sub = [duty !== null ? `แรง ${Math.round(duty)}%` : null, temp !== null ? `น้ำ ${temp.toFixed(1)}°` : null].filter(Boolean).join(' · ')
+  }
+
+  // the ring shows the strength only while the board is cooling by itself
+  const showDuty = online && mode === 'auto' && !stopped && duty !== null
+  const frac = showDuty ? Math.min(1, Math.max(0, duty / 100)) : 0
+  const ringTone = online && word.level === 'ok' ? 'cool' : 'off'
+  const ringLabel = showDuty ? `แรงทำความเย็น ${Math.round(duty)} เปอร์เซ็นต์` : 'ไม่มีค่าแรงทำความเย็น'
+
+  const stored = coolingStored(snapshot.client.cfg_cooling?.value)
+  const ends = stored ? curveEnds(stored.points) : null
+  const restMin = stored?.minOffSec != null ? Math.max(1, Math.round(stored.minOffSec / 60)) : null
   const chillerW = num(t.chiller_power_w)
+  const sensorText = !online ? 'ไม่ทราบ' : sensor === 'ok' ? 'ปกติ' : sensor === 'fault' ? 'เสีย' : 'ไม่ทราบ'
 
   return (
-    <>
-      <DetailBar title="ความเย็น" deviceId={deviceId} />
-      <main className="body">
-        {live.loading ? <PondLoading live={live} /> : (<>
-        <section className="card" style={{ gap: 16 }}>
-          <div className="phead">
-            <span className="circ c56 pad cool"><Icon name="snow" size={30} /></span>
-            <div style={{ flex: 1 }}>
-              <h2 style={{ fontSize: '1.375rem', lineHeight: 1.3 }}><Phrases text={title} /></h2>
-              {when && <span className="when"><Phrases text={when} sep=" · " /></span>}
-            </div>
-          </div>
-          <div className="fld">
-            <span className="lb" id="cool-mode">โหมด</span>
-            <div className="seg" role="radiogroup" aria-labelledby="cool-mode">
-              {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={checked === m.id}
-                  className={checked === m.id ? 'on' : undefined}
-                  disabled={!v.online || testing || cmd.busy}
-                  onClick={() => choose(m.id)}
-                >
-                  {checked === m.id && <Icon name="ccheck" size={20} />}
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            {cmd.busy && <span className="hint" role="status">กำลังส่งไปที่บอร์ด…</span>}
-            <span className="hint">อัตโนมัติ: เย็นแรงขึ้นเมื่อน้ำอุ่นขึ้น ปิดไว้: ไม่ทำความเย็นเลย จนกว่าจะเปลี่ยนกลับ</span>
-          </div>
-          {testing && <div className="note warn"><Icon name="alert" size={22} /><span>ช่างกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้</span></div>}
-          {error && <div className="note bad" role="alert"><Icon name="alert" size={22} /><span>{error}</span></div>}
-          {!v.online && <OfflineNote />}
-        </section>
-
-        <section className="sec">
-          <SecH title="เย็นแรงแค่ไหน" note="ตั้งโดยช่าง" />
-          <div className="card">
-            {pts.length >= 2 ? <CurveChart pts={pts} temp={temp} duty={duty} /> : <p className="when">ยังไม่มีข้อมูลกราฟความเย็นจากบอร์ด</p>}
-            {ends && (
-              <div className="note">
-                <span style={{ color: 'var(--brand)' }}><Icon name="info" size={22} /></span>
-                <span>{`เริ่มเย็นที่ ${ends.start.toFixed(1)}° และเย็นแรงสุดที่ ${ends.full.toFixed(1)}° ถ้าอยากเปลี่ยน ติดต่อช่างประจำบ่อ`}</span>
+    <DetailFrame title="ชิลเลอร์" state={frame} onRetry={live.reload}>
+      <div className="pstack">
+        <Card>
+          <div className="prow2">
+            <div className={`prng ${ringTone}`} role="img" aria-label={ringLabel}>
+              <svg viewBox="0 0 112 112" aria-hidden="true" focusable="false">
+                <circle className="rtk" cx="56" cy="56" r="51" />
+                <circle className="rfl" cx="56" cy="56" r="51" style={{ strokeDashoffset: (RING * (1 - frac)).toFixed(1) }} />
+              </svg>
+              <div className="rvl" aria-hidden="true">
+                <b className="num">{showDuty ? Math.round(duty) : '–'}</b>
+                {showDuty && <small>%</small>}
               </div>
-            )}
+            </div>
+            <div className="ptx2">
+              <StatusWord level={word.level}>{word.text}</StatusWord>
+              <b className="phead"><Phrases text={head} /></b>
+              {sub && <span className="pcap"><Phrases text={sub} sep=" · " /></span>}
+            </div>
           </div>
+          <Segmented
+            label="โหมดชิลเลอร์"
+            value={mode ?? 'auto'}
+            options={OPTIONS}
+            onChange={choose}
+            disabled={!online || !phoneOnline || testing || busy}
+          />
+          {busy ? (
+            <span className="pcap" role="status">กำลังส่งไปที่บอร์ด…</span>
+          ) : (
+            <span className="pcap"><Phrases text="อัตโนมัติ: เย็นแรงขึ้นเมื่อน้ำอุ่นขึ้น · ปิดไว้: ไม่ทำความเย็นเลยจนกว่าจะเปลี่ยนกลับ" sep=" · " /></span>
+          )}
+          {testing && online && <Note level="warn">ช่างกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้</Note>}
+          {!online && <Note>{OFFLINE_NOTE}</Note>}
+        </Card>
+
+        <section aria-label="เย็นแรงแค่ไหน">
+          <SectionHeader title="เย็นแรงแค่ไหน" note="ช่างตั้งไว้" />
+          <Card>
+            {ends ? (
+              <Note>{`เริ่มเย็นที่ ${ends.start.toFixed(1)}° และเย็นแรงสุดที่ ${ends.full.toFixed(1)}° ถ้าอยากเปลี่ยน ติดต่อช่างประจำบ่อ`}</Note>
+            ) : (
+              <span className="pcap">ยังไม่มีข้อมูลความเย็นจากบอร์ด</span>
+            )}
+            {restMin !== null && (
+              <span className="pcap"><Phrases text={`ระบบพักคอมเพรสเซอร์อย่างน้อย ${restMin} นาทีหลังปิดทุกครั้ง เพื่อไม่ให้เครื่องเสีย บางครั้งจึงเริ่มเย็นช้ากว่าที่คาด`} /></span>
+            )}
+          </Card>
         </section>
 
-        <section className="sec" aria-label="ตอนนี้">
-          <SecH title="ตอนนี้" />
-          <div className="card" style={{ gap: 0 }}>
-            <div className="kv">
-              <span>เซนเซอร์อุณหภูมิ</span>
-              <b style={{ color: sensor === 'ok' ? 'var(--ok)' : sensor === 'fault' ? 'var(--bad)' : undefined }}>
-                {sensor === 'ok' ? 'ปกติ' : sensor === 'fault' ? 'เสีย' : 'ไม่ทราบ'}
-              </b>
-            </div>
-            <div className="kv"><span>กำลังไฟ Chiller</span><b>{chillerW === null ? '–' : `${Math.round(chillerW)} W`}</b></div>
-            <div className="kv"><span>ไฟที่ใช้วันนี้</span><b>{wh === null ? '–' : `${(wh / 1000).toFixed(1)} kWh`}</b></div>
-            <div className="kv"><span>พักเครื่องหลังปิด</span><b>{restMin === null ? '–' : `อย่างน้อย ${restMin} นาที`}</b></div>
-          </div>
-          {restMin !== null && (
-            <p className="when">{`ระบบพักคอมเพรสเซอร์อย่างน้อย ${restMin} นาทีหลังปิดทุกครั้ง เพื่อไม่ให้เครื่องเสีย บางครั้งจึงเริ่มเย็นช้ากว่าที่คาด`}</p>
-          )}
+        <section aria-label="ตอนนี้">
+          <SectionHeader title="ตอนนี้" />
+          <List>
+            <KeyValueRow label="เซนเซอร์" value={sensorText} />
+            <KeyValueRow label="อุณหภูมิน้ำ" value={online && temp !== null ? `${temp.toFixed(1)}°` : '–'} numeric />
+            <KeyValueRow label="ไฟที่ชิลเลอร์ใช้" value={online && chillerW !== null ? `${Math.round(chillerW)} W` : '–'} numeric />
+          </List>
         </section>
-        </>)}
-      </main>
-      <BottomNav current="pond" />
-    </>
+      </div>
+
+      <Dialog
+        open={asking}
+        title="ปิดความเย็น?"
+        detail="ชิลเลอร์จะไม่ทำความเย็นเลย จนกว่าจะเปลี่ยนกลับเป็นอัตโนมัติ น้ำอาจร้อนขึ้น"
+        confirm={{
+          label: 'ปิดความเย็น',
+          variant: 'danger',
+          onClick: () => {
+            setAsking(false)
+            buzz(display)
+            void cool.set('force_off')
+          },
+        }}
+        cancel={{ onClick: () => setAsking(false) }}
+      />
+    </DetailFrame>
   )
 }

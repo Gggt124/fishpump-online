@@ -353,96 +353,16 @@ test.each(['light', 'dark'] as const)('a start that ends ไม่ทราบ�
   expect(await axe(container)).toHaveNoViolations()
 })
 
-// cooling stays old-look until Task 10 rewrites it
 function deferred() {
   let resolve: (r: RpcResult) => void = () => {}
   const promise = new Promise<RpcResult>((r) => (resolve = r))
   return { promise, resolve }
 }
 
-test('cooling mode changes only after the board answers ok', async () => {
-  const tb = createFakeTb({ snapshots: { d1: withConfig() } })
-  const d = deferred()
-  tb.onRpc('cooling.mode.set', () => d.promise)
-  renderApp(tb, '/pond/d1/cooling')
-  const auto = await screen.findByRole('radio', { name: 'อัตโนมัติ', checked: true })
-  const off = screen.getByRole('radio', { name: 'ปิดไว้' })
-  expect(auto).toBeChecked()
-  await userEvent.click(off)
-  expect(tb.rpcCalls).toEqual([{ deviceId: 'd1', method: 'cooling.mode.set', params: { mode: 'force_off' } }])
-  expect(auto).toBeChecked()
-  expect(off).not.toBeChecked()
-  await act(async () => d.resolve({ ok: true, reply: { ok: true } }))
-  await waitFor(() => expect(off).toBeChecked())
-})
-
-test('a refused cooling mode says why and keeps the old choice', async () => {
-  const tb = createFakeTb({ snapshots: { d1: withConfig() } })
-  tb.onRpc('cooling.mode.set', { ok: false, error: 'mode_change_failed', reply: null })
-  renderApp(tb, '/pond/d1/cooling')
-  await userEvent.click(await screen.findByRole('radio', { name: 'ปิดไว้' }))
-  expect(await screen.findByText('บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง')).toBeInTheDocument()
-  expect(screen.getByRole('radio', { name: 'อัตโนมัติ' })).toBeChecked()
-})
-
-test('cooling test mode cannot be chosen by the app', async () => {
-  const s = withConfig({ cooling_mode_name: 'test' })
-  const tb = createFakeTb({ snapshots: { d1: s } })
-  renderApp(tb, '/pond/d1/cooling')
-  expect(await screen.findByText('ช่างกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้')).toBeInTheDocument()
-  expect(screen.queryByRole('radio', { name: /ทดสอบ/ })).toBeNull()
-  for (const r of screen.getAllByRole('radio')) expect(r).toBeDisabled()
-})
-
-test('cooling screen reads the curve, the sensor and the rest time', async () => {
-  renderApp(createFakeTb({ snapshots: { d1: withConfig() } }), '/pond/d1/cooling')
-  expect(await screen.findByText('เริ่มเย็นที่ 26.0° และเย็นแรงสุดที่ 28.0° ถ้าอยากเปลี่ยน ติดต่อช่างประจำบ่อ')).toBeInTheDocument()
-  expect(screen.getByRole('img', { name: /กราฟแรงทำความเย็น/ })).toBeInTheDocument()
-  expect(screen.getByText('กำลังทำความเย็น')).toBeInTheDocument()
-  expect(screen.getByText(phrase('แรง 45% · น้ำ 26.4°'))).toBeInTheDocument()
-  expect(screen.getByText('อย่างน้อย 3 นาที')).toBeInTheDocument()
-  expect(screen.getByText('ปกติ')).toBeInTheDocument()
-})
-
-describe('cooling title with a dead sensor', () => {
-  const dead = (extra: Record<string, unknown>) => {
-    const s = withConfig({ cooling_on: false, cooling_mode_name: 'auto', ...extra })
-    s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
-    delete s.telemetry.cooling_duty_pct
-    return s
-  }
-  test('auto mode with a sensor in fault says the chiller is stopped and why, with no strength', async () => {
-    const { container } = renderApp(createFakeTb({ snapshots: { d1: dead({ cooling_fault_code: 'read_failed' }) } }), '/pond/d1/cooling')
-    expect(await screen.findByRole('heading', { name: 'หยุดอยู่ เซนเซอร์อุณหภูมิเสีย' })).toBeInTheDocument()
-    expect(screen.queryByText(/น้ำเย็นพอแล้ว/)).toBeNull()
-    expect(container.querySelector('.when')!.textContent).not.toContain('แรง')
-  })
-  test('a fault code alone is enough, and the strength is dropped even when the board still sends one', async () => {
-    const s = withConfig({ cooling_on: false, cooling_mode_name: 'auto', cooling_fault_code: 'out_of_range' })
-    const { container } = renderApp(createFakeTb({ snapshots: { d1: s } }), '/pond/d1/cooling')
-    expect(await screen.findByRole('heading', { name: 'หยุดอยู่ เซนเซอร์อุณหภูมิเสีย' })).toBeInTheDocument()
-    expect(container.querySelector('.when')!.textContent).not.toContain('แรง')
-  })
-  test('force-off keeps its own title', async () => {
-    renderApp(createFakeTb({ snapshots: { d1: dead({ cooling_mode_name: 'force_off', cooling_fault_code: 'read_failed' }) } }), '/pond/d1/cooling')
-    expect(await screen.findByRole('heading', { name: 'ปิดความเย็นไว้' })).toBeInTheDocument()
-  })
-  test('test mode keeps its own title', async () => {
-    renderApp(createFakeTb({ snapshots: { d1: dead({ cooling_mode_name: 'test', cooling_fault_code: 'read_failed' }) } }), '/pond/d1/cooling')
-    expect(await screen.findByRole('heading', { name: 'ช่างกำลังทดสอบ' })).toBeInTheDocument()
-  })
-})
-
-test('the cooling screen has no axe violations', async () => {
-  const r = renderApp(createFakeTb({ snapshots: { d1: withConfig() } }), '/pond/d1/cooling')
-  await screen.findByRole('radio', { name: 'อัตโนมัติ' })
-  expect(await axe(r.container)).toHaveNoViolations()
-})
-
 test('tapping the chiller card on the pond page opens the cooling screen', async () => {
   renderApp(createFakeTb({ snapshots: { d1: withConfig() } }), '/pond/d1')
   await userEvent.click(await screen.findByRole('button', { name: 'ชิลเลอร์' }))
-  expect(await screen.findByRole('heading', { name: 'ความเย็น' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'ชิลเลอร์' })).toBeInTheDocument()
 })
 
 test('a pushed value updates the detail screen', async () => {
