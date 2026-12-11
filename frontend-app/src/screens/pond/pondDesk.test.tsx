@@ -65,7 +65,7 @@ test('desk: the pump widget goes to /pond/p1/pump, its link to the timer setting
   const { router } = renderApp(pond(), '/pond/p1', desk)
   await userEvent.click(await screen.findByRole('button', { name: 'ปั๊มน้ำ' }))
   expect(router.state.location.pathname).toBe('/pond/p1/pump')
-  expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'ปั๊มน้ำ' })).toBeInTheDocument()
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1'))
   await userEvent.click(screen.getByRole('button', { name: 'ตั้งเวลา' }))

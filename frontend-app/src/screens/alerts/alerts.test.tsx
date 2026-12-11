@@ -144,7 +144,7 @@ test('detail of the dry-run alarm offers unlock and leads to the working screen'
   expect(await screen.findByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:0812345678')
   await userEvent.click(screen.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
   await waitFor(() => expect(tb.rpcCalls.map((c) => c.method)).toContain('pump.start'))
-  expect(await screen.findByRole('heading', { name: 'กำลังปลดล็อกปั๊มน้ำ' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'กำลังปลดล็อกปั๊ม' })).toBeInTheDocument()
 })
 
 test('detail of another alarm shows what the board saw and the ways on', async () => {

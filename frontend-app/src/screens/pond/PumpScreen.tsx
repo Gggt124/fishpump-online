@@ -1,26 +1,31 @@
-// Board ข8: the water pump in detail, the wash timer, today's totals and recent changes.
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { Link } from 'react-router'
-import { explainError } from '@/domain/errors'
+// Doc 3 6.3: the water pump in detail. On the phone a page of its own; on narrow and desk the Drawer over the overview.
+// With `job` (the route working/:job on narrow and desk) the steps of that start take the place of the buttons (6.4).
+import { useNavigate } from 'react-router'
+import { DetailFrame, type FrameState } from '@/app/frames'
+import { useOnline } from '@/app/useOnline'
 import { clockText, countdownText, durationText } from '@/domain/format'
-import { energyUsedWh, onSeconds, startOfToday, transitions } from '@/domain/today'
+import type { PondView } from '@/domain/pond'
 import { bool, num, phaseOf, remainingSec } from '@/domain/values'
-import { useCommand } from '@/pond/commands'
+import { jobKey, useJob, type JobKind } from '@/pond/jobs'
 import { usePondLive } from '@/pond/usePondLive'
-import { useTb } from '@/tb/context'
-import { PondLoading } from '@/screens/legacy/pond/PondLoading'
-import { BottomNav } from '@/ui/legacy/BottomNav'
-import { Button } from '@/ui/legacy/Button'
-import { Icon } from '@/ui/legacy/Icon'
+import { usePumpCommands } from '@/pond/usePumpCommands'
+import { usePumpDay } from '@/pond/usePumpDay'
+import { useShopPhone } from '@/pond/useShopPhone'
+import { buzz, useDisplay } from '@/settings/useDisplay'
+import { Button } from '@/ui/Button'
+import { Card } from '@/ui/Card'
+import { Icon, type IconName } from '@/ui/Icon'
+import { KeyValueRow, List, ListRow, SectionHeader } from '@/ui/List'
+import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
-import { SecH } from '@/ui/legacy/SecH'
-import { Tag, type TagLevel } from '@/ui/legacy/Tag'
-import { usePumpActions } from '@/screens/legacy/pond/pumpActions'
-import { qk } from '@/app/queryKeys'
+import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
+import { CallShop } from './CallShop'
+import { JobSteps } from './JobSteps'
+import { BOARD_OFFLINE_NOTE, heroText, lockedSince } from './pondText'
+import { StopSheet } from './StopSheet'
 
-const RING = 2 * Math.PI * 48
-const BEFORE_MIDNIGHT_MS = 6 * 3_600_000
+const RING = 320.4 // the circumference of the ring (r 51)
+const STOP_MAX_SEC = 3600 // the longest timed stop the sheet offers
 
 type Cfg = Record<string, unknown>
 
@@ -31,172 +36,198 @@ function setTimes(cfg: Cfg | undefined, set: number): { on: number; off: number 
   return Number.isFinite(on) && Number.isFinite(off) && on > 0 && off > 0 ? { on, off } : null
 }
 
-export function DetailBar({ title, deviceId }: { title: string; deviceId: string }) {
-  return (
-    <header className="appbar">
-      <Link className="back" to={`/pond/${deviceId}`} aria-label="กลับไปหน้าบ่อ" style={{ color: 'inherit' }}><Icon name="chevl" size={26} /></Link>
-      <h1>{title}</h1>
-    </header>
-  )
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** "12:40" and its unit, the way the ring's middle reads */
+function ringText(sec: number): { value: string; unit: string } {
+  const s = Math.max(0, Math.floor(sec))
+  return s < 3600 ? { value: `${Math.floor(s / 60)}:${pad(s % 60)}`, unit: 'นาที' } : { value: `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}`, unit: 'ชม.' }
 }
 
-export function OfflineNote() {
-  return (
-    <div className="note">
-      <span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span>
-      <span>ติดต่อบ่อไม่ได้ สั่งงานไม่ได้ตอนนี้</span>
-    </div>
-  )
-}
+const WORD: Record<PondView['pump']['level'], StatusLevel> = { ok: 'ok', warn: 'warn', bad: 'bad', idle: 'off', off: 'off' }
+const WORD_ICON: Partial<Record<PondView['pump']['level'], IconName>> = { idle: 'pause' }
 
-export function PumpScreen() {
-  const tb = useTb()
+export function PumpScreen({ job }: { job?: JobKind }) {
   const live = usePondLive()
-  const deviceId = live.pondId
-  const actions = usePumpActions(deviceId, live)
-  const wash = useCommand(deviceId)
-  const [washMsg, setWashMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const t = live.snapshot.telemetry
-  const v = live.view
-  const midnight = startOfToday(live.now)
+  const { pondId, view, now, snapshot } = live
+  const t = snapshot.telemetry
+  const navigate = useNavigate()
+  const cmds = usePumpCommands()
+  const phoneOnline = useOnline()
+  const phone = useShopPhone()
+  const day = usePumpDay(pondId, now)
+  const { display } = useDisplay()
+  const running = useJob(jobKey(pondId, job ?? 'start'))
 
-  const hist = useQuery({
-    queryKey: qk.today(deviceId, 'pump', midnight),
-    queryFn: () => tb.history(deviceId, ['relay1_on', 'pump_energy_wh'], midnight - BEFORE_MIDNIGHT_MS, Date.now()),
-    refetchInterval: 60_000,
-  })
-  const trips = useQuery({
-    queryKey: qk.today(deviceId, 'dry', midnight),
-    queryFn: () => tb.alarmCountSince(deviceId, 'rule_65001', midnight),
-    refetchInterval: 60_000,
-  })
+  const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
+  const tile = view.pump
+  const online = view.online
+  const locked = online && view.dryRunLocked
+  const sendOff = !phoneOnline
 
-  const tile = v.pump
-  const tag: { level: TagLevel; icon?: 'clock' | 'lock' } =
-    tile.level === 'ok' ? { level: 'ok' } : tile.level === 'bad' ? { level: 'bad', icon: 'lock' } : tile.level === 'off' ? { level: 'off' } : { level: 'off', icon: 'clock' }
+  // ---- the ring and the words beside it ----
   const phase = phaseOf(t.pump_phase)
-  const left = remainingSec(t.pump_countdown_sec, live.now)
   const cycle = num(t.pump_cycle_sec)
-  const showRing = v.online && (phase === 'on' || phase === 'off') && left !== null && left > 0
-  const frac = showRing && cycle ? Math.min(1, Math.max(0, left! / cycle)) : 0
+  const cycleLeft = remainingSec(t.pump_countdown_sec, now)
+  const resumeLeft = remainingSec(t.pump_resume_sec, now)
+  const timedStop = online && !locked && tile.level === 'idle' && resumeLeft !== null && resumeLeft > 0
+  const inCycle = online && !locked && !timedStop && (phase === 'on' || phase === 'off') && cycleLeft !== null && cycleLeft > 0
+  const left = timedStop ? resumeLeft : inCycle ? cycleLeft : null
+  const frac = left === null ? 0 : timedStop ? Math.min(1, left / STOP_MAX_SEC) : cycle ? Math.min(1, left / cycle) : 1
+  const ring = left === null ? { value: '–', unit: locked ? 'ล็อก' : '' } : ringText(left)
+  const ringTone = locked ? 'bad' : online && tile.level === 'ok' ? 'ok' : 'off'
+  const ringLabel = locked ? 'ปั๊มล็อกอยู่ ไม่มีเวลานับถอยหลัง' : left === null ? 'ไม่มีเวลานับถอยหลัง' : `เวลาที่เหลือของรอบ ${countdownText(left)}`
 
-  const cfg = live.snapshot.client.cfg_pump?.value as Cfg | undefined
+  const since = lockedSince(live.alarms)
+  const lock = heroText(view, now, { trips: num(t.dry_run_trips), since })
+  const stoppedOpen = online && tile.state === 'หยุดอยู่' && tile.action === 'start'
+  const word = locked ? { level: 'bad' as const, text: 'ล็อกอยู่', icon: 'lock' as IconName } : !online ? { level: 'off' as const, text: 'ไม่ทราบ', icon: undefined } : { level: WORD[tile.level], text: tile.state, icon: WORD_ICON[tile.level] }
+  const headText = locked
+    ? 'น้ำไม่ไหลผ่านปั๊ม'
+    : !online
+      ? view.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ค่าล่าสุด ${clockText(view.lastTs)}`
+      : timedStop ? `อีก ${countdownText(resumeLeft)}` : stoppedOpen ? 'หยุดจนกว่าจะสั่งเปิด' : tile.sub
+  const subText = locked
+    ? lock.detail
+    : timedStop ? tile.sub : stoppedOpen ? 'ปลาอาจขาดออกซิเจนถ้าหยุดนาน' : inCycle && phase === 'on' && tile.action === 'stop' ? 'แล้วเปิดใหม่ตามรอบเอง' : ''
+
+  // ---- the cycle in use ----
+  const cfg = snapshot.client.cfg_pump?.value as Cfg | undefined
   const set = num(t.pump_active_set)
   const times = set === 1 || set === 2 ? setTimes(cfg, set) : null
   const float = bool(t.float_high)
+  const cycleNote = online && times && float !== null
+    ? `รอบตอนนี้: เปิด ${durationText(times.on)} แล้วพัก ${durationText(times.off)} วนไปเรื่อยๆ ใช้ชุดเวลา ${set} เพราะลูกลอย${float ? 'ยกขึ้น' : 'อยู่ล่าง'}`
+    : null
 
-  const relay = (hist.data?.relay1_on ?? [])
-  const energy = (hist.data?.pump_energy_wh ?? []).filter((p) => p.ts >= midnight)
-  const wh = energyUsedWh(energy)
-  const events = transitions(relay).filter((e) => e.ts >= midnight).reverse().slice(0, 5)
   const powerW = num(t.pump_power_w)
-
-  const washNow = async () => {
-    setWashMsg(null)
-    const r = await wash.send('pump.control', { system: 'wash', action: 'start' })
-    if (!r) return
-    setWashMsg(r.ok ? { ok: true, text: 'สั่งล้างกรองแล้ว บอร์ดเริ่มล้าง 1 รอบ' } : { ok: false, text: explainError(r.error).text })
+  const unlock = () => {
+    buzz(display)
+    cmds.startJob('unlock')
   }
 
+  const checks = ['น้ำในบ่อท่วมปากท่อดูด', 'ตะกร้ากรองหน้าปั๊มไม่ตัน', 'วาล์วท่อดูดและท่อส่งเปิดอยู่']
+  const trips = num(t.dry_run_trips)
+
   return (
-    <>
-      <DetailBar title="ปั๊มน้ำ" deviceId={deviceId} />
-      <main className="body">
-        {live.loading ? <PondLoading live={live} /> : (<>
-        <section className="card" style={{ gap: 16 }}>
-          <div className="pring">
-            {showRing && (
-              <svg width="112" height="112" viewBox="0 0 112 112" aria-hidden="true">
-                <circle cx="56" cy="56" r="48" style={{ fill: 'none', stroke: 'var(--surface2)', strokeWidth: 10 }} />
-                <circle cx="56" cy="56" r="48" transform="rotate(-90 56 56)"
-                  style={{ fill: 'none', stroke: 'var(--brand)', strokeWidth: 10, strokeLinecap: 'round', strokeDasharray: RING.toFixed(1), strokeDashoffset: (RING * (1 - frac)).toFixed(1) }} />
+    <DetailFrame title="ปั๊มน้ำ" state={frame} onRetry={live.reload}>
+      <div className="pstack">
+        <Card>
+          <div className="prow2">
+            <div className={`prng ${ringTone}`} role="img" aria-label={ringLabel}>
+              <svg viewBox="0 0 112 112" aria-hidden="true" focusable="false">
+                <circle className="rtk" cx="56" cy="56" r="51" />
+                <circle className="rfl" cx="56" cy="56" r="51" style={{ strokeDashoffset: (RING * (1 - frac)).toFixed(1) }} />
               </svg>
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ alignSelf: 'flex-start' }}><Tag level={tag.level} icon={tag.icon}>{tile.state}</Tag></span>
-              {showRing ? (
-                <>
-                  <span className="val" style={{ fontSize: '2.125rem' }}>{countdownText(left!)}</span>
-                  <span className="mname">{phase === 'on' ? 'แล้วพักตามรอบ' : 'แล้วเปิดตามรอบ'}</span>
-                </>
-              ) : (
-                tile.sub && <span className="mname"><Phrases text={tile.sub} /></span>
-              )}
-            </div>
-          </div>
-          {times && float !== null && (
-            <div className="note">
-              <span style={{ color: 'var(--brand)' }}><Icon name="clock" size={22} /></span>
-              <span>{`รอบตอนนี้: เปิด ${durationText(times.on)} แล้วพัก ${durationText(times.off)} วนไปเรื่อยๆ ใช้ชุดเวลา ${set} เพราะลูกลอย${float ? 'ยกขึ้น' : 'อยู่ล่าง'}`}</span>
-            </div>
-          )}
-          {!v.online ? (
-            <OfflineNote />
-          ) : tile.action === 'stop' ? (
-            <Button variant="secondary" onClick={actions.openStop}>หยุดปั๊มน้ำ</Button>
-          ) : tile.action === 'start' ? (
-            <Button variant="primary" onClick={() => actions.startJob('start')}>เปิดปั๊มน้ำ</Button>
-          ) : v.dryRunLocked ? (
-            <Link className="btn red" to={`/pond/${deviceId}`} style={{ textDecoration: 'none' }}>ปั๊มถูกล็อก แก้ที่หน้าบ่อ</Link>
-          ) : null}
-        </section>
-
-        <section className="sec">
-          <SecH title="ล้างกรอง" note="ทำงานแยกจากปั๊มน้ำ" />
-          <div className="card">
-            <div className="phead">
-              <span className="circ c40 bg-s2"><Icon name="filter" size={22} /></span>
-              <h3>{v.wash.state === 'กำลังล้าง' ? 'กำลังล้าง' : v.online ? 'พักอยู่' : 'ไม่ทราบ'}</h3>
-              <span className="when">{v.wash.sub}</span>
-            </div>
-            {washMsg && (
-              <div className={washMsg.ok ? 'note ok' : 'note bad'} role={washMsg.ok ? 'status' : 'alert'}>
-                <Icon name={washMsg.ok ? 'ccheck' : 'alert'} size={22} />
-                <span>{washMsg.text}</span>
+              <div className="rvl" aria-hidden="true">
+                <b className="num">{ring.value}</b>
+                {ring.unit && <small>{ring.unit}</small>}
               </div>
-            )}
-            <Button variant="ghost" busy={wash.busy} disabled={!v.online || bool(t.wash_running) === true} onClick={washNow}>
-              ล้างกรองตอนนี้ 1 รอบ
+            </div>
+            <div className="ptx2">
+              <StatusWord level={word.level} icon={word.icon}>{word.text}</StatusWord>
+              {headText && <b className="phead"><Phrases text={headText} /></b>}
+              {subText && <span className="pcap"><Phrases text={subText} /></span>}
+            </div>
+          </div>
+          {cycleNote && <Note>{cycleNote}</Note>}
+          {!job && online && !locked && tile.action === 'stop' && (
+            <Button variant="secondary" icon="powerbtn" busy={cmds.busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={cmds.openStop}>
+              หยุดปั๊มน้ำ
             </Button>
-          </div>
+          )}
+          {!job && online && !locked && tile.action === 'start' && (
+            <Button variant="primary" icon="play" disabled={sendOff} onClick={() => cmds.startJob('start')}>
+              เปิดปั๊มน้ำ
+            </Button>
+          )}
+          {!job && !online && <Note>{BOARD_OFFLINE_NOTE}</Note>}
+        </Card>
+
+        {job ? (
+          <JobSteps kind={job} job={running} phone={phone} />
+        ) : (
+          locked && (
+            <Card title="ปั๊มถูกล็อก" icon="lock" tone="bad" alarm>
+              <p className="plock">
+                <Phrases
+                  text={`${trips ? `กันเดินแห้งตัดปั๊ม ${trips} ครั้งติด` : 'กันเดินแห้งตัดปั๊มหลายครั้งติด'}เพราะน้ำไม่ไหลผ่านปั๊ม บอร์ดเลยล็อกไว้ไม่ให้ปั๊มพัง ก่อนปลดล็อก ดูให้แน่ใจว่า`}
+                />
+              </p>
+              <ul className="pchk">
+                {checks.map((c) => (
+                  <li key={c}>
+                    <Icon name="ok" size={20} style="duo" tone="guard" />
+                    <span><Phrases text={c} /></span>
+                  </li>
+                ))}
+              </ul>
+              <Button variant="primary" pulse icon="unlock" disabled={sendOff} onClick={unlock}>
+                ปลดล็อกและเปิดปั๊ม
+              </Button>
+              <CallShop phone={phone} />
+            </Card>
+          )
+        )}
+
+        <section aria-label="วันนี้">
+          <SectionHeader title="วันนี้" note="ตั้งแต่เที่ยงคืน" />
+          <List>
+            <KeyValueRow label="เปิดรวม" value={day.onSec === null ? '–' : durationText(day.onSec)} numeric />
+            <KeyValueRow label="ไฟที่ใช้" value={day.kwh === null ? '–' : `${day.kwh.toFixed(1)} kWh`} numeric />
+            <KeyValueRow label="กำลังไฟตอนนี้" value={powerW === null ? '–' : `${Math.round(powerW)} W`} numeric />
+            <KeyValueRow label="กันเดินแห้งตัดปั๊ม" value={day.trips === null ? '–' : `${day.trips} ครั้ง`} numeric />
+          </List>
         </section>
 
-        <section className="sec" aria-label="วันนี้">
-          <SecH title="วันนี้" note="ตั้งแต่เที่ยงคืน" />
-          <div className="card" style={{ gap: 0 }}>
-            <div className="kv"><span>เปิดรวม</span><b>{relay.length ? durationText(onSeconds(relay, midnight, live.now)) : '–'}</b></div>
-            <div className="kv"><span>ไฟที่ใช้</span><b>{wh === null ? '–' : `${(wh / 1000).toFixed(1)} kWh`}</b></div>
-            <div className="kv"><span>กำลังไฟตอนนี้</span><b>{powerW === null ? '–' : `${Math.round(powerW)} W`}</b></div>
-            <div className="kv"><span>กันปั๊มเดินแห้งตัดปั๊ม</span><b>{trips.data === undefined ? '–' : `${trips.data} ครั้ง`}</b></div>
-          </div>
-        </section>
-
-        <section className="sec" aria-label="เหตุการณ์ล่าสุด">
-          <SecH title="เหตุการณ์ล่าสุด" note="วันนี้" />
-          {events.length === 0 ? (
-            <p className="when">วันนี้ยังไม่มีการเปิดหรือหยุด</p>
+        <section aria-label="เหตุการณ์ล่าสุด">
+          <SectionHeader title="เหตุการณ์ล่าสุด" note="วันนี้" />
+          {day.events.length === 0 ? (
+            <p className="pcap pnone"><Phrases text="วันนี้ยังไม่มีการเปิดหรือหยุด" /></p>
           ) : (
-            <ul className="list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-              {events.map((e) => (
+            <ul className="lst jev">
+              {day.events.map((e) => (
                 <li key={e.ts} className="row">
-                  <span className="ri"><Icon name={e.on ? 'fan' : 'clock'} size={22} /></span>
-                  <span className="rt"><b>{e.on ? 'เปิด' : 'หยุด'}</b></span>
-                  <span className="rv">{clockText(e.ts)}</span>
+                  <span className={e.on ? 'rico' : 'rico idle'}>
+                    <Icon name={e.on ? 'pump' : 'pause'} size={22} style={e.on ? 'duo' : 'line'} tone={e.on ? 'pump' : undefined} />
+                  </span>
+                  <span className="rtx"><span className="rt">{e.on ? 'เปิด' : 'หยุด'}</span></span>
+                  <span className="rtail num pcap">{clockText(e.ts)}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
 
-        <Link className="row list" to={`/settings/${deviceId}/pump`} style={{ color: 'inherit', textDecoration: 'none' }}>
-          <span className="ri"><Icon name="gear" size={22} /></span>
-          <span className="rt"><b>ตั้งเวลาปั๊มน้ำ</b><small>เวลาเปิด เวลาพัก และล้างกรอง</small></span>
-          <span style={{ color: 'var(--ink3)' }}><Icon name="chevr" /></span>
-        </Link>
-        </>)}
-      </main>
-      <BottomNav current="pond" />
-      {actions.elements}
-    </>
+        <List>
+          <ListRow
+            icon="timer"
+            tone="pump"
+            title="ตั้งเวลาปั๊ม"
+            detail={times ? `เปิด ${durationText(times.on)} · พัก ${durationText(times.off)}` : 'เวลาเปิดและเวลาพัก'}
+            trailing="chevron"
+            onClick={() => navigate(`/settings/${pondId}/pump`)}
+          />
+          <ListRow
+            icon="guard"
+            tone="guard"
+            title="กันปั๊มเดินแห้ง"
+            detail="ช่างตั้งไว้ · ดูอย่างเดียว"
+            trailing="chevron"
+            onClick={() => navigate(`/settings/${pondId}/guard`)}
+          />
+        </List>
+      </div>
+      <StopSheet
+        open={cmds.stopOpen}
+        onClose={cmds.closeStop}
+        now={now}
+        timed={(num(snapshot.client.contract_version) ?? 0) >= 2}
+        onChoose={(choice) => {
+          cmds.closeStop()
+          void cmds.stop(choice)
+        }}
+      />
+    </DetailFrame>
   )
 }

@@ -20,6 +20,8 @@ export interface Job {
   steps: Array<{ id: StepId; state: StepState }>
   phase: 'sending' | 'waiting_flow' | 'done' | 'failed'
   error: string | null
+  /** the board's error code behind `error` (no_reply, ...), for a screen that answers some of them with more than text */
+  errorCode?: string
   /** set when the job ended well but without water: the board's own timer rested the pump first */
   note?: 'rested_no_flow'
   /** the pump was seen on (relay on or phase ON) after the baseline; a rest only counts after this */
@@ -53,9 +55,9 @@ function setStep(key: string, id: number, step: StepId, state: StepState) {
   patch(key, id, { steps: cur.steps.map((s) => (s.id === step ? { ...s, state } : s)) })
 }
 
-function fail(key: string, id: number, step: StepId, text: string) {
+function fail(key: string, id: number, step: StepId, text: string, errorCode?: string) {
   setStep(key, id, step, 'failed')
-  patch(key, id, { phase: 'failed', error: text })
+  patch(key, id, { phase: 'failed', error: text, errorCode })
 }
 
 /**
@@ -77,25 +79,25 @@ export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: numb
     try {
       if (kind === 'unlock') {
         const st = await rpc('alarms.status')
-        if (!st.ok) return fail(key, id, 'ack', explainError(st.error).text)
+        if (!st.ok) return fail(key, id, 'ack', explainError(st.error).text, st.error)
         const alarm = findDryRunAlarmId(st.reply)
         if (alarm !== null) {
           const ack = await rpc('alarms.ack', { id: alarm })
-          if (!ack.ok) return fail(key, id, 'ack', explainError(ack.error).text)
+          if (!ack.ok) return fail(key, id, 'ack', explainError(ack.error).text, ack.error)
         }
         setStep(key, id, 'ack', 'done')
         setStep(key, id, 'start', 'now')
         step = 'start'
       }
       const r = await rpc('pump.start')
-      if (!r.ok) return fail(key, id, 'start', explainError(r.error).text)
+      if (!r.ok) return fail(key, id, 'start', explainError(r.error).text, r.error)
       setStep(key, id, 'start', 'done')
       setStep(key, id, 'flow', 'now')
       patch(key, id, { phase: 'waiting_flow' })
       setTimeout(() => settleFlow(key, 'timeout', id), flowLimitMs)
     } catch {
       // the session was lost or the request broke: never leave the job "sending"
-      fail(key, id, step, explainError('rpc_failed').text)
+      fail(key, id, step, explainError('rpc_failed').text, 'rpc_failed')
     }
   })()
 }

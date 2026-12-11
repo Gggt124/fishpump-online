@@ -12,7 +12,7 @@ import { BottomNav } from '@/ui/legacy/BottomNav'
 import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
 import { SecH } from '@/ui/legacy/SecH'
-import { DetailBar, OfflineNote } from './PumpScreen'
+import { DetailBar, OfflineNote } from '@/screens/legacy/pond/detailParts'
 import { qk } from '@/app/queryKeys'
 
 type Mode = 'auto' | 'force_off'

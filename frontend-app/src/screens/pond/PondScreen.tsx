@@ -6,7 +6,7 @@ import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { useCustomerBell, useOtherPondDanger } from '@/app/shells/customerChrome'
 import { useOnline } from '@/app/useOnline'
-import { DRY_RUN_ALARM_TYPE, type PondView } from '@/domain/pond'
+import type { PondView } from '@/domain/pond'
 import { num } from '@/domain/values'
 import { usePondLive } from '@/pond/usePondLive'
 import { usePonds } from '@/pond/usePonds'
@@ -16,7 +16,7 @@ import { StatusHero } from '@/ui/StatusHero'
 import { CoolCard, PhCard, PowerCardPond, PumpCard, TempCard, TempChartCard, WashCard } from './PondScreen.parts'
 import { PondDesk } from './PondDesk'
 import { PondPicker } from './PondPicker'
-import { heroText, statusLine } from './pondText'
+import { heroText, lockedSince, statusLine } from './pondText'
 import { StopSheet } from './StopSheet'
 
 /** Why the pump switch cannot be pressed, or null when it can. The card shows it under the switch. */
@@ -44,8 +44,8 @@ export function PondScreen() {
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const open = (page: string) => navigate(`/pond/${pondId}/${page}`)
-  // a lock is dated by its dry-run alarm: dry_run_state comes again every 30 s, so its own time is only the last report
-  const since = live.alarms.find((a) => a.type === DRY_RUN_ALARM_TYPE && a.status !== 'CLEARED')?.startTs ?? null
+  // a lock is dated by its dry-run alarm
+  const since = lockedSince(live.alarms)
   const hero = heroText(view, live.now, { trips: num(live.snapshot.telemetry.dry_run_trips), since })
   // a locked pump's "ดู" goes to the pump page (where the unlock is), even when another alarm is critical too
   const seeAlarm = view.online && view.level === 'bad' && !view.dryRunLocked ? view.dangerAlarm : null

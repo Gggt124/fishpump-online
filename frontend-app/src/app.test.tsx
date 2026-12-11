@@ -207,8 +207,8 @@ test.each(['/pond/d1', '/pond/d1/pump', '/pond/d1/cooling'])('%s opened with no 
   const tb = createFakeTb()
   const spy = vi.spyOn(tb, 'snapshot').mockRejectedValue(new TypeError('Failed to fetch'))
   renderApp(tb, path)
-  // the pond page is in F (doc 3 3.1: โหลดข้อมูลไม่สำเร็จ + ลองใหม่); the pages not moved yet keep their own words
-  const f = path === '/pond/d1'
+  // the pond and pump pages are in F (doc 3 3.1: โหลดข้อมูลไม่สำเร็จ + ลองใหม่); the pages not moved yet keep their own words
+  const f = path !== '/pond/d1/cooling'
   const failed = f ? 'โหลดข้อมูลไม่สำเร็จ' : 'โหลดสถานะบ่อไม่สำเร็จ'
   expect(await screen.findByText(failed)).toBeInTheDocument()
   expect(screen.queryByText('กำลังโหลด…')).toBeNull()
