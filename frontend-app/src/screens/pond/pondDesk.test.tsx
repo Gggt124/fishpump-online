@@ -137,7 +137,7 @@ test.each(['light', 'dark'] as const)('desk: pond overview has no axe violations
 
 test('recent alerts are this pond\'s own: a same-named pond with 30+ newer cleared alarms neither mixes in nor pushes them out', async () => {
   const cleared = (id: string, dev: string, n: number): TbAlarm => ({
-    ...alarm(n), id, deviceId: dev, status: 'CLEARED_ACK', name: `${dev} เรื่อง ${n}`, startTs: NOW - 3_600_000 * n, clearTs: NOW - 3_600_000 * n + 60_000,
+    ...alarm(n), id, deviceId: dev, status: 'CLEARED', name: `${dev} เรื่อง ${n}`, startTs: NOW - 3_600_000 * n, clearTs: NOW - 3_600_000 * n + 60_000,
   })
   const tb = createFakeTb({
     ponds: [POND, { id: 'p2', name: 'fishpump-000002', label: 'บ่อ ก' }],
