@@ -52,23 +52,25 @@ function Curve({ pts, ends, dot, grey }: { pts: Pt[]; ends: { start: number; ful
   const pad = Math.max(1, (t1 - t0) / 2)
   const lo = t0 - pad
   const hi = t1 + pad
-  const x = (t: number) => 30 + Math.min(1, Math.max(0, (t - lo) / (hi - lo))) * 300
+  const x = (t: number) => 40 + Math.min(1, Math.max(0, (t - lo) / (hi - lo))) * 290
   const y = (pct: number) => 130 - pct * 1.2
   const first = y((pts[0].volts / max) * 100)
   const last = y((pts[pts.length - 1].volts / max) * 100)
   const mid = pts.map((p) => `L${x(p.tempC).toFixed(1)},${y((p.volts / max) * 100).toFixed(1)}`).join(' ')
-  const d = `M30,${first.toFixed(1)} ${mid} L330,${last.toFixed(1)}`
+  const d = `M40,${first.toFixed(1)} ${mid} L330,${last.toFixed(1)}`
   const at = (vx: number) => `${Math.min(94, Math.max(6, (vx / 340) * 100)).toFixed(2)}%`
   return (
     <div className="pcw">
-      <svg className={grey ? 'pcrv off' : 'pcrv'} viewBox="0 0 340 140" aria-hidden="true" focusable="false">
-        <line className="pcl" x1="30" y1="130" x2="330" y2="130" />
-        <line className="pcl dash" x1="30" y1="10" x2="330" y2="10" />
-        <path className="pcp" d={d} />
-        {dot && <circle className="pcd" cx={x(dot.temp).toFixed(1)} cy={y(Math.min(100, Math.max(0, dot.duty))).toFixed(1)} r="7" />}
-      </svg>
-      <span className="pcy" style={{ top: `${(10 / 140) * 100}%` }} aria-hidden="true">100%</span>
-      <span className="pcy" style={{ top: `${(130 / 140) * 100}%` }} aria-hidden="true">0%</span>
+      <div className="pcb">
+        <svg className={grey ? 'pcrv off' : 'pcrv'} viewBox="0 0 340 140" aria-hidden="true" focusable="false">
+          <line className="pcl" x1="40" y1="130" x2="330" y2="130" />
+          <line className="pcl dash" x1="40" y1="10" x2="330" y2="10" />
+          <path className="pcp" d={d} />
+          {dot && <circle className="pcd" cx={x(dot.temp).toFixed(1)} cy={y(Math.min(100, Math.max(0, dot.duty))).toFixed(1)} r="7" />}
+        </svg>
+        <span className="pcy" style={{ top: `${(10 / 140) * 100}%` }} aria-hidden="true">100%</span>
+        <span className="pcy" style={{ top: `${(130 / 140) * 100}%` }} aria-hidden="true">0%</span>
+      </div>
       {ends && (
         <div className="pcx" aria-hidden="true">
           <span style={{ left: at(x(ends.start)) }}>{`${ends.start.toFixed(1)}°`}</span>

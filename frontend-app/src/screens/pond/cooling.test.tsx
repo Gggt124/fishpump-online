@@ -5,6 +5,7 @@ import { axe } from 'vitest-axe'
 import type { RpcResult } from '@/tb/client'
 import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
+import { beginWait, finishWait, OUTCOME_MAX_AGE_MS } from '@/pond/coolingWait'
 import { WAIT_MS } from '@/pond/useCoolingMode'
 import { setViewportWidth } from '@/test/setup'
 import { renderApp } from '@/test/renderApp'
@@ -113,6 +114,22 @@ describe('chiller mode', () => {
     await waitFor(() => expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull())
     expect(await screen.findAllByText(phrase('ปิดความเย็นแล้ว'))).toHaveLength(1)
     expect(tb.rpcCalls).toHaveLength(1)
+  })
+
+  test('an outcome nobody showed for over two minutes is dropped, not toasted hours later', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      beginWait('d1', 'force_off')
+      finishWait('d1', 'timeout')
+      vi.setSystemTime(Date.now() + OUTCOME_MAX_AGE_MS + 5000)
+      page(createFakeTb({ snapshots: { d1: withConfig() } }))
+      await screen.findByRole('radio', { name: 'อัตโนมัติ' })
+      expect(screen.queryByText(phrase('บอร์ดยังไม่ยืนยัน ลองดูอีกครั้ง'))).toBeNull()
+      expect(screen.queryByText(phrase('ปิดความเย็นแล้ว'))).toBeNull()
+      expect(modeOf('อัตโนมัติ')).toBeChecked()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('older firmware with no mode key: nothing is checked and both options can be chosen', async () => {
@@ -298,11 +315,22 @@ describe('chiller page content', () => {
       expect([...container.querySelectorAll('.pcx span')].map((e) => e.textContent)).toEqual(['26.0°', '28.0°'])
       expect(container.querySelector('.pcw .pcy')).toHaveTextContent('100%')
       const d = container.querySelector('.pcp')!.getAttribute('d')!
-      expect(d).toMatch(/^M30,130\.0 L30\.0|^M30,130\.0 L\d/)
+      expect(d).toMatch(/^M40,130\.0 L\d/)
       expect(d).toMatch(/L330,10\.0$/)
       const xs = [...d.matchAll(/L([\d.]+),/g)].map((m) => Number(m[1]))
-      expect(xs[0]).toBeGreaterThan(30)
+      expect(xs[0]).toBeGreaterThan(40)
       expect(xs[xs.length - 2]).toBeLessThan(330)
+    })
+    test('the 0% and 100% labels share the same positioned box as the svg; the temperature row is outside it', async () => {
+      const { container } = page(createFakeTb({ snapshots: { d1: withConfig() } }))
+      await screen.findByRole('radio', { name: 'อัตโนมัติ' })
+      const box = container.querySelector('.pcrv')!.parentElement!
+      expect(box).toHaveClass('pcb')
+      const ys = container.querySelectorAll('.pcy')
+      expect(ys).toHaveLength(2)
+      for (const y of ys) expect(y.parentElement).toBe(box)
+      expect(box.querySelector('.pcx')).toBeNull()
+      expect(container.querySelector('.pcx')!.parentElement).toBe(box.parentElement)
     })
     test('two points at one temperature: no curve, the Note still reads', async () => {
       const s = withConfig()

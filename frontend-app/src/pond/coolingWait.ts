@@ -5,7 +5,10 @@ import { useSyncExternalStore } from 'react'
 
 export type CoolMode = 'auto' | 'force_off'
 export interface CoolWait { mode: CoolMode; id: number }
-export interface CoolOutcome { kind: 'done' | 'timeout'; mode: CoolMode }
+export interface CoolOutcome { kind: 'done' | 'timeout'; mode: CoolMode; at: number }
+
+/** an outcome nobody showed for longer than this is dropped: the page just shows the board's current mode */
+export const OUTCOME_MAX_AGE_MS = 120_000
 
 /** how long the board may take to report a mode it said ok to (a status comes every 2 s, or 30 s with the socket down) */
 export const WAIT_MS = 35_000
@@ -36,7 +39,7 @@ export function finishWait(pondId: string, kind: CoolOutcome['kind'], id?: numbe
   const w = waits.get(pondId)
   if (!w || (id !== undefined && w.id !== id)) return
   drop(pondId)
-  outcomes.set(pondId, { kind, mode: w.mode })
+  outcomes.set(pondId, { kind, mode: w.mode, at: Date.now() })
   emit()
 }
 
@@ -51,7 +54,7 @@ export function cancelWait(pondId: string) {
 export function takeOutcome(pondId: string): CoolOutcome | null {
   const o = outcomes.get(pondId) ?? null
   if (o) outcomes.delete(pondId)
-  return o
+  return o && Date.now() - o.at <= OUTCOME_MAX_AGE_MS ? o : null
 }
 
 export function useCoolWait(pondId: string): CoolWait | undefined {
