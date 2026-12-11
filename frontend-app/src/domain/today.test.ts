@@ -1,4 +1,4 @@
-import { energyUsedWh, onSeconds, startOfToday, transitions } from './today'
+import { energyTodayWh, energyUsedWh, onSeconds, startOfToday, transitions } from './today'
 
 const at = (h: number, m = 0) => new Date(2026, 10, 25, h, m).getTime()
 
@@ -40,4 +40,21 @@ test('energyUsedWh is null with fewer than two points', () => {
 test('transitions keeps only changes', () => {
   const pts = [true, true, false, false, true].map((v, i) => ({ ts: i, value: v }))
   expect(transitions(pts)).toEqual([{ ts: 2, on: false }, { ts: 4, on: true }])
+})
+
+test('energyTodayWh measures from the last reading just before midnight', () => {
+  const mid = at(0, 0)
+  const pts = [{ ts: mid - 60_000, value: 1000 }, { ts: mid + 30_000, value: 1100 }, { ts: mid + 90_000, value: 1150 }]
+  expect(energyTodayWh(pts, mid)).toBe(150)
+})
+
+test('energyTodayWh ignores a baseline that is too old to belong to midnight', () => {
+  const mid = at(0, 0)
+  const pts = [{ ts: mid - 3_600_000, value: 1000 }, { ts: mid + 30_000, value: 1100 }, { ts: mid + 90_000, value: 1150 }]
+  expect(energyTodayWh(pts, mid)).toBe(50)
+})
+
+test('energyTodayWh is null with one reading today and no baseline', () => {
+  const mid = at(0, 0)
+  expect(energyTodayWh([{ ts: mid + 1, value: 5 }], mid)).toBeNull()
 })

@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@/app/queryKeys'
 import { costBaht } from '@/domain/history'
-import { energyUsedWh, startOfToday } from '@/domain/today'
-import { num } from '@/domain/values'
+import { powerTotal, readNumber } from '@/domain/power'
+import { energyTodayWh, startOfToday } from '@/domain/today'
 import { useDisplay } from '@/settings/useDisplay'
 import { useTb } from '@/tb/context'
 import { usePondLive } from './usePondLive'
+
+// the reading just before midnight is the baseline of today's first one
+const BEFORE_MIDNIGHT_MS = 6 * 3_600_000
 
 export interface Power {
   /** the sum of the meters that answer; null when none does. Check `partial` before reading it as "the whole". */
@@ -21,7 +24,7 @@ export interface Power {
   todayPartial: boolean
   /** at the unit price; an estimate */
   todayBaht: number | null
-  /** the house voltage the meters read */
+  /** the house voltage the meters read (a broken meter's old voltage does not count) */
   volts: number | null
   unitPrice: number
 }
@@ -36,28 +39,28 @@ export function usePower(pondId: string, now: number): Power {
   const midnight = startOfToday(now)
   const hist = useQuery({
     queryKey: qk.today(pondId, 'energy', midnight),
-    queryFn: () => tb.history(pondId, ['pump_energy_wh', 'chiller_energy_wh'], midnight, Date.now()),
+    queryFn: () => tb.history(pondId, ['pump_energy_wh', 'chiller_energy_wh'], midnight - BEFORE_MIDNIGHT_MS, Date.now()),
     refetchInterval: 60_000,
   })
   const { pump: pumpW, chiller: chillerW } = view.powerW
-  const metered = [pumpW, chillerW].filter((w): w is number => w !== null)
+  const { totalW, partial } = powerTotal(pumpW, chillerW)
 
   const used = [hist.data?.pump_energy_wh, hist.data?.chiller_energy_wh]
-    .map((points) => energyUsedWh((points ?? []).filter((p) => p.ts >= midnight)))
+    .map((points) => energyTodayWh(points ?? [], midnight))
     .filter((wh): wh is number => wh !== null)
   const todayKwh = used.length ? used.reduce((a, b) => a + b, 0) / 1000 : null
 
   const t = snapshot.telemetry
   return {
-    totalW: metered.length ? Math.round(metered.reduce((a, b) => a + b, 0)) : null,
-    partial: metered.length === 1,
+    totalW,
+    partial,
     pumpW,
     chillerW,
     fault: view.powerFault,
     todayKwh,
     todayPartial: used.length === 1,
     todayBaht: todayKwh === null ? null : costBaht(todayKwh, display.unitPrice),
-    volts: num(t.pump_voltage_v) ?? num(t.chiller_voltage_v),
+    volts: readNumber(t.pump_voltage_v, t.pump_meter_fault) ?? readNumber(t.chiller_voltage_v, t.chiller_meter_fault),
     unitPrice: display.unitPrice,
   }
 }

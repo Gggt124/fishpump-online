@@ -5,7 +5,8 @@ import { useDisplay } from '@/settings/useDisplay'
 import { Button } from '@/ui/Button'
 import { Sheet } from '@/ui/Sheet'
 import { Stepper } from '@/ui/Stepper'
-import { useToast } from '@/ui/Toast'
+import { Note } from '@/ui/Note'
+import { Phrases } from '@/ui/Phrases'
 
 const MIN = 1
 const MAX = 15
@@ -13,10 +14,10 @@ const STEP = 0.5
 
 function Body({ onClose }: { onClose: () => void }) {
   const { display, save } = useDisplay()
-  const toast = useToast()
   // follows the saved price (it may still be loading) until the user touches the stepper
   const [touched, setTouched] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+  const [localOnly, setLocalOnly] = useState(false)
   const price = touched ?? display.unitPrice
 
   const press = async () => {
@@ -24,8 +25,8 @@ function Body({ onClose }: { onClose: () => void }) {
     const r = await save({ unitPrice: price })
     setBusy(false)
     if (r === 'ok') onClose()
-    // only this phone has it: the sheet stays so the user can try again, and the page does not call it saved
-    else toast.show(LOCAL_ONLY_TEXT, { level: 'bad' })
+    // this phone already uses the new price (the card behind shows it); the account does not have it yet, so the sheet says so and offers a retry
+    else setLocalOnly(true)
   }
 
   return (
@@ -35,14 +36,17 @@ function Body({ onClose }: { onClose: () => void }) {
         <Stepper
           label="ราคาต่อหน่วย"
           value={price}
-          text={`${price.toFixed(1)} บาท`}
+          text={`${price.toFixed(2)} บาท`}
           min={MIN}
           max={MAX}
           busy={busy}
           onStep={(d) => setTouched(Math.min(MAX, Math.max(MIN, price + d * STEP)))}
         />
       </div>
-      <Button variant="primary" busy={busy} busyText="กำลังบันทึก…" onClick={() => void press()}>บันทึก</Button>
+      <span className="pcap"><Phrases text="ตั้งได้ 1.00–15.00 บาท ทีละ 0.5" /></span>
+      {localOnly && <Note level="warn">{LOCAL_ONLY_TEXT}</Note>}
+      <Button variant="primary" busy={busy} busyText="กำลังบันทึก…" onClick={() => void press()}>{localOnly ? 'ลองบันทึกอีกครั้ง' : 'บันทึก'}</Button>
+      <Button variant="secondary" disabled={busy} onClick={onClose}>ยกเลิก</Button>
     </>
   )
 }

@@ -5,6 +5,7 @@ import { agoText, clockText } from './format'
 import { ageMs, isStale } from './freshness'
 import { coolTile, guardTile, pumpTile, washTile, type TileView } from './tiles'
 import { findRangeRule, rangeOfRule, rulesFrom, type AlarmRule, type RangeKind } from './rules'
+import { readNumber } from './power'
 import { bool, dryRunState, num } from './values'
 
 export type Level = 'ok' | 'warn' | 'bad' | 'off'
@@ -62,6 +63,7 @@ function rangeOf(rules: AlarmRule[], kind: RangeKind): [number, number] | null {
 
 function gauge(
   v: TsValue | undefined,
+  valueFlag: TsValue | undefined,
   unit: GaugeView['unit'],
   range: [number, number] | null,
   fallback: [number, number],
@@ -69,7 +71,7 @@ function gauge(
   now: number,
   faultFlag: boolean,
 ): GaugeView {
-  const value = num(v)
+  const value = readNumber(v, valueFlag)
   const r = range ?? fallback
   const level = value === null ? 'none' : value < r[0] || value > r[1] ? 'warn' : 'ok'
   return { value, ts: v?.ts ?? null, unit, range: r, rangeSet: range !== null, scale, level, stale: isStale(v?.ts, now), fault: value === null && faultFlag }
@@ -99,8 +101,8 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   const rules = rulesFrom(s.client.alarm_rules?.value) ?? []
   const usePt100 = num(t.pt100_temp_c) !== null && bool(t.pt100_fault) !== true
   const tempKey = usePt100 ? 'pt100_temp_c' : 'water_temp_c'
-  const temp = gauge(t[tempKey], '°C', rangeOf(rules, 'temp'), TEMP_DEFAULT, [20, 32], now, bool(t.pt100_fault) === true || bool(t.water_sensor_fault) === true)
-  const ph = gauge(t.water_ph, 'pH', rangeOf(rules, 'ph'), PH_DEFAULT, [6, 9], now, bool(t.water_sensor_fault) === true)
+  const temp = gauge(t[tempKey], tempKey === 'pt100_temp_c' ? t.pt100_fault : t.water_sensor_fault, '°C', rangeOf(rules, 'temp'), TEMP_DEFAULT, [20, 32], now, bool(t.pt100_fault) === true || bool(t.water_sensor_fault) === true)
+  const ph = gauge(t.water_ph, t.water_sensor_fault, 'pH', rangeOf(rules, 'ph'), PH_DEFAULT, [6, 9], now, bool(t.water_sensor_fault) === true)
 
   const tsList = Object.values(t).map((v) => v.ts)
   const lastTs = tsList.length ? Math.max(...tsList) : null
@@ -114,12 +116,14 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   let wash = washTile(t, now)
   let guard = guardTile(t, now)
 
+  const powerPump = readNumber(t.pump_power_w, t.pump_meter_fault)
+  const powerChiller = readNumber(t.chiller_power_w, t.chiller_meter_fault)
   const base = {
     lastTs, stale, online, noData, tempKey, temp, ph,
-    powerW: { pump: num(t.pump_power_w), chiller: num(t.chiller_power_w) },
+    powerW: { pump: powerPump, chiller: powerChiller },
     powerFault: {
-      pump: num(t.pump_power_w) === null && bool(t.pump_meter_fault) === true,
-      chiller: num(t.chiller_power_w) === null && bool(t.chiller_meter_fault) === true,
+      pump: powerPump === null && bool(t.pump_meter_fault) === true,
+      chiller: powerChiller === null && bool(t.chiller_meter_fault) === true,
     },
     dryRunLocked,
     linkLost: opts.linkLost === true,

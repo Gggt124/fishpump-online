@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
+import { powerTotal } from '@/domain/power'
 import { usePondLive } from '@/pond/usePondLive'
 import { usePower } from '@/pond/usePower'
 import { Card } from '@/ui/Card'
@@ -52,9 +53,7 @@ export function PowerScreen() {
   // the same as the other detail pages: a board that is not there says nothing about now
   const pumpW = online ? power.pumpW : null
   const chillerW = online ? power.chillerW : null
-  const measured = [pumpW, chillerW].filter((w): w is number => w !== null)
-  const total = measured.length ? Math.round(measured.reduce((a, b) => a + b, 0)) : null
-  const partial = measured.length === 1
+  const { totalW: total, partial } = powerTotal(pumpW, chillerW)
 
   const volts = online ? power.volts : null
   const voltWord = volts === null ? { level: 'off' as const, text: 'ไม่ทราบ' } : volts >= VOLT_LO && volts <= VOLT_HI ? { level: 'ok' as const, text: 'ปกติ' } : { level: 'warn' as const, text: 'นอกช่วง' }

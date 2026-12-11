@@ -345,3 +345,41 @@ describe('the dry-run alarm after an unlock', () => {
     expect(v.level).toBe('bad')
   })
 })
+
+describe('a sensor the board says is broken (the old value stays on ThingsBoard)', () => {
+  /** the board leaves the key out, so the value keeps its old time and the fault flag is newer */
+  const broken = (flag: string, keys: string[], extra: Record<string, unknown> = {}) => {
+    const s = snap({ [flag]: true, ...extra })
+    for (const k of keys) s.telemetry[k].ts = NOW - 60_000
+    s.telemetry[flag].ts = NOW - 1000
+    return s
+  }
+  test('pump meter: the old watts are not shown, the total is partial, powerFault is on', () => {
+    const v = derivePond(broken('pump_meter_fault', ['pump_power_w']), [], NOW)
+    expect(v.powerW).toEqual({ pump: null, chiller: 620 })
+    expect(v.powerFault).toEqual({ pump: true, chiller: false })
+  })
+  test('chiller meter likewise', () => {
+    const v = derivePond(broken('chiller_meter_fault', ['chiller_power_w']), [], NOW)
+    expect(v.powerW).toEqual({ pump: 180, chiller: null })
+    expect(v.powerFault).toEqual({ pump: false, chiller: true })
+  })
+  test('a fault flag older than the value does not hide it (the meter came back)', () => {
+    const s = snap({ pump_meter_fault: true })
+    s.telemetry.pump_meter_fault.ts = NOW - 60_000
+    expect(derivePond(s, [], NOW).powerW.pump).toBe(180)
+  })
+  test('water sensor: the old pH and water temperature are not shown, the gauge says the sensor is not answering', () => {
+    const s = broken('water_sensor_fault', ['water_ph', 'water_temp_c', 'pt100_temp_c'], { pt100_fault: true })
+    s.telemetry.pt100_fault.ts = NOW - 1000
+    const v = derivePond(s, [], NOW)
+    expect(v.ph).toMatchObject({ value: null, fault: true })
+    expect(v.temp).toMatchObject({ value: null, fault: true })
+  })
+  test('PT100 broken but the water sensor fine: the temperature still comes from the water sensor', () => {
+    const s = snap({ pt100_fault: true })
+    s.telemetry.pt100_temp_c.ts = NOW - 60_000
+    s.telemetry.pt100_fault.ts = NOW - 1000
+    expect(derivePond(s, [], NOW).temp).toMatchObject({ value: 25.9, fault: false })
+  })
+})

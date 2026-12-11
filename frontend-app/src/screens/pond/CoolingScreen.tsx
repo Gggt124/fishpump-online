@@ -147,7 +147,7 @@ export function CoolingScreen() {
   const pts = stored ? [...stored.points].sort((a, b) => a.tempC - b.tempC) : []
   const ends = curveEnds(pts)
   const restMin = stored?.minOffSec != null ? Math.max(1, Math.round(stored.minOffSec / 60)) : null
-  const chillerW = num(t.chiller_power_w)
+  const chillerW = view.powerW.chiller
   const sensorWord: { level: StatusLevel; text: string } = !online ? { level: 'off', text: 'ไม่ทราบ' } : sensor === 'ok' ? { level: 'ok', text: 'ปกติ' } : sensor === 'fault' ? { level: 'bad', text: 'เสีย' } : { level: 'off', text: 'ไม่ทราบ' }
   // grey while this is not the live, working, open chiller
   const grey = !online || sensorDead || mode === 'force_off' || testing || mode === null

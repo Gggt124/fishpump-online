@@ -161,3 +161,35 @@ test('narrow: the account button is in the TopBar; desk has exactly one', async 
   await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
   expect(screen.getAllByRole('button', { name: /สมชาย/ })).toHaveLength(1)
 })
+
+describe('desk power Kpi follows the partial rule', () => {
+  const widget = () => screen.getByRole('button', { name: 'ไฟฟ้าตอนนี้' }).closest('.wg') as HTMLElement
+
+  test('a meter that does not answer: the one that does, said so, level warn', async () => {
+    const s = okSnapshot(NOW, { pump_power_w: 182, pump_meter_fault: true })
+    // real firmware: the power key keeps its old value and the fault key is newer
+    s.telemetry.pump_power_w.ts = NOW - 60_000
+    s.telemetry.pump_meter_fault.ts = NOW - 1000
+    renderApp(createFakeTb({ ponds: [POND], snapshots: { p1: s }, histories: history() }), '/pond/p1', desk)
+    await screen.findByRole('button', { name: 'ไฟฟ้าตอนนี้' })
+    expect(within(widget()).getByText('620')).toBeInTheDocument()
+    expect(within(widget()).getByText(phrase('รวมเฉพาะที่วัดได้'))).toBeInTheDocument()
+    expect(widget().querySelector('.kpi.warn')).not.toBeNull()
+  })
+
+  test('both meters broken: –, level off', async () => {
+    const s = okSnapshot(NOW, { pump_power_w: null, chiller_power_w: null, pump_meter_fault: true, chiller_meter_fault: true })
+    renderApp(createFakeTb({ ponds: [POND], snapshots: { p1: s }, histories: history() }), '/pond/p1', desk)
+    await screen.findByRole('button', { name: 'ไฟฟ้าตอนนี้' })
+    expect(widget().querySelector('.kpi.off')).not.toBeNull()
+    expect(within(widget()).getByText('มิเตอร์ไม่ตอบ')).toBeInTheDocument()
+  })
+
+  test('both answer: the full total, level ok, no partial words', async () => {
+    renderApp(pond(), '/pond/p1', desk)
+    await screen.findByRole('button', { name: 'ไฟฟ้าตอนนี้' })
+    expect(within(widget()).getByText('800')).toBeInTheDocument()
+    expect(widget().querySelector('.kpi.ok')).not.toBeNull()
+    expect(within(widget()).queryByText(/เฉพาะที่วัดได้/)).toBeNull()
+  })
+})

@@ -21,6 +21,14 @@ function tbWith(tel: Record<string, unknown> = {}, histories: Record<string, Ret
   if (settings) tb.settings = settings
   return tb
 }
+/** what the board really sends for a broken meter: the power key is left out, so ThingsBoard keeps the old value and the fault key is newer */
+function brokenMeter(tb: ReturnType<typeof createFakeTb>, meter: 'pump' | 'chiller') {
+  const s = tb.snapshots.d1
+  s.telemetry[`${meter}_power_w`].ts = NOW - 60_000
+  if (s.telemetry[`${meter}_voltage_v`]) s.telemetry[`${meter}_voltage_v`].ts = NOW - 60_000
+  s.telemetry[`${meter}_meter_fault`] = { ts: NOW - 1000, value: true }
+  return tb
+}
 const page = (tb: ReturnType<typeof createFakeTb>, opts: Parameters<typeof renderApp>[2] = {}) => renderApp(tb, '/pond/d1/power', opts)
 const row = (label: string) => screen.getByText(label).closest('.kv') as HTMLElement
 
@@ -50,6 +58,18 @@ describe('the numbers', () => {
     expect(screen.getByText(phrase('รวมเฉพาะที่วัดได้'))).toBeInTheDocument()
   })
 
+  test('real firmware data: the broken meter keeps its old power value on ThingsBoard, the page still shows — and a partial total', async () => {
+    page(brokenMeter(tbWith(), 'pump'))
+    await screen.findByRole('heading', { name: 'ไฟฟ้า' })
+    const pump = row('ปั๊มน้ำ')
+    expect(within(pump).getByText('—')).toBeInTheDocument()
+    expect(within(pump).queryByText('182 W')).toBeNull()
+    expect(pump.querySelector('.sword.off')).toHaveTextContent('มิเตอร์ไม่ตอบ')
+    expect(screen.getByLabelText('รวม 640 วัตต์ เฉพาะที่วัดได้')).toBeInTheDocument()
+    // the old voltage of that meter is not today's voltage either
+    expect(within(row('แรงดันไฟ')).getByText('—')).toBeInTheDocument()
+  })
+
   test('both meters gone: the total is — and nothing claims 0 W', async () => {
     page(tbWith({ pump_power_w: null, chiller_power_w: null, pump_meter_fault: true, chiller_meter_fault: true }))
     await screen.findByRole('heading', { name: 'ไฟฟ้า' })
@@ -71,10 +91,17 @@ describe('the numbers', () => {
     expect(screen.queryByText(/kWh/)).toBeNull()
   })
 
-  test('a meter counter that resets mid-day keeps what energyUsedWh already does: the step down counts nothing', async () => {
+  test('a meter counter that restarts mid-day: the new reading counts as used, only the gap is lost', async () => {
     page(tbWith({}, { pump_energy_wh: series(1000, 3000, 100, 600), chiller_energy_wh: series(0, 500) }))
-    // pump 2000 + 500, chiller 500 = 3.0 kWh
-    await waitFor(() => expect(within(row('วันนี้')).getByText('฿ 15 · 3.0 kWh')).toBeInTheDocument())
+    // pump 2000 + 100 + 500, chiller 500 = 3.1 kWh
+    await waitFor(() => expect(within(row('วันนี้')).getByText('฿ 16 · 3.1 kWh')).toBeInTheDocument())
+  })
+
+  test('the last reading just before midnight is the baseline: the stretch to the first reading of the day counts', async () => {
+    const before = (v: number) => ({ ts: MIDNIGHT - 60_000, value: v })
+    page(tbWith({}, { pump_energy_wh: [before(1000), ...series(1500)], chiller_energy_wh: [before(200), ...series(400)] }))
+    // pump 500 + chiller 200 = 0.7 kWh
+    await waitFor(() => expect(within(row('วันนี้')).getByText('฿ 4 · 0.7 kWh')).toBeInTheDocument())
   })
 
   test('the board is offline: values are — and the note says why', async () => {
@@ -150,7 +177,7 @@ describe('the rows', () => {
     expect(within(sheet).getByRole('button', { name: 'ลดราคาต่อหน่วย' })).toBeEnabled()
   })
 
-  test('a save that does not reach the account: Toast bad, the sheet stays open', async () => {
+  test('a save that does not reach the account: the card behind already has the price, the sheet says so and offers a retry', async () => {
     const tb = tbWith({}, ENERGY, { fishpump: { unitPrice: 5 } })
     page(tb)
     await userEvent.click(await screen.findByRole('button', { name: /ค่าไฟต่อหน่วย/ }))
@@ -160,8 +187,28 @@ describe('the rows', () => {
     vi.spyOn(tb, 'saveUserSettings').mockRejectedValue(new Error('network'))
     await userEvent.click(within(sheet).getByRole('button', { name: 'เพิ่มราคาต่อหน่วย' }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'บันทึก' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/ยังบันทึกลงบัญชีไม่ได้/)
+    expect(await within(sheet).findByText(phrase('ใช้ในเครื่องนี้แล้ว แต่ยังบันทึกลงบัญชีไม่ได้ ลองอีกครั้งภายหลัง'))).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'ลองบันทึกอีกครั้ง' })).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeInTheDocument()
+    // this phone already uses 5.5
+    expect(screen.getByText('฿ 5.5 ต่อหน่วย')).toBeInTheDocument()
+    // a retry that reaches the account closes the sheet
+    vi.mocked(tb.saveUserSettings).mockRestore()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'ลองบันทึกอีกครั้ง' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeNull())
+    expect(tb.savedSettings.at(-1)).toEqual({ fishpump: expect.objectContaining({ unitPrice: 5.5 }) })
+  })
+
+  test('the sheet shows two decimals, the range hint, and ยกเลิก closes it without saving', async () => {
+    const tb = tbWith({}, ENERGY, { fishpump: { unitPrice: 5.25 } })
+    page(tb)
+    await userEvent.click(await screen.findByRole('button', { name: /ค่าไฟต่อหน่วย/ }))
+    const sheet = await screen.findByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })
+    await waitFor(() => expect(within(sheet).getByRole('spinbutton')).toHaveTextContent('5.25 บาท'))
+    expect(within(sheet).getByText(phrase('ตั้งได้ 1.00–15.00 บาท ทีละ 0.5'))).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'ยกเลิก' }))
+    expect(screen.queryByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeNull()
+    expect(tb.savedSettings).toEqual([])
   })
 })
 
@@ -171,10 +218,18 @@ describe('the pond page card', () => {
     expect(await screen.findAllByText('6.2 kWh')).not.toHaveLength(0)
   })
 
-  test('partial today is marked on the card', async () => {
-    renderApp(tbWith({}, { pump_energy_wh: series(1000, 3000) }), '/pond/d1')
+  test('partial today is marked on the card with a warn StatusWord', async () => {
+    const { container } = renderApp(tbWith({}, { pump_energy_wh: series(1000, 3000) }), '/pond/d1')
     expect(await screen.findAllByText('2.0 kWh')).not.toHaveLength(0)
-    expect(screen.getAllByText(/บางส่วน/).length).toBeGreaterThan(0)
+    expect(container.querySelector('.pkh .sword.warn')).toHaveTextContent('บางส่วน')
+  })
+
+  test('real firmware data: the card does not total a broken meter\'s old watts', async () => {
+    renderApp(brokenMeter(tbWith(), 'pump'), '/pond/d1')
+    expect((await screen.findAllByText(phrase('รวมเฉพาะที่วัดได้'))).length).toBeGreaterThan(0)
+    expect(screen.getByText('มิเตอร์ไม่ตอบ')).toBeInTheDocument()
+    expect(screen.queryByText('182 W')).toBeNull()
+    expect(screen.queryByText('822')).toBeNull()
   })
 
   test('a broken meter: the card total says it counts only what is measured', async () => {

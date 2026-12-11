@@ -6,6 +6,7 @@ import { clockText, durationText } from '@/domain/format'
 import type { GaugeView, PondView } from '@/domain/pond'
 import { findRangeRule, rangeOfRule, rulesFrom, type Range } from '@/domain/rules'
 import { pumpFormFrom } from '@/domain/pumpForm'
+import { powerTotal } from '@/domain/power'
 import { num } from '@/domain/values'
 import type { DeviceSnapshot } from '@/tb/live'
 import { Button } from '@/ui/Button'
@@ -63,16 +64,21 @@ function PumpWidget({ view, onOpen, onSchedule }: { view: PondView; onOpen: () =
 function PowerWidget({ view, onOpen }: { view: PondView; onOpen: () => void }) {
   const { pump, chiller } = view.powerW
   const stale = !view.online || view.stale
-  const total = pump === null && chiller === null ? null : Math.round((pump ?? 0) + (chiller ?? 0))
+  const { totalW: total, partial } = powerTotal(pump, chiller)
+  const fault = view.powerFault.pump || view.powerFault.chiller
   const w = (v: number | null) => (v === null ? '–' : `${Math.round(v)} W`)
   const status = total === null
-    ? view.powerFault.pump || view.powerFault.chiller ? 'มิเตอร์ไม่ตอบ' : 'ยังไม่มีค่า'
+    ? fault ? 'มิเตอร์ไม่ตอบ' : 'ยังไม่มีค่า'
     : stale
-      ? `ค่าเมื่อ ${view.lastTs === null ? '–' : clockText(view.lastTs)}`
-      : `ปั๊ม ${w(pump)} · ชิลเลอร์ ${w(chiller)}`
+      ? `ค่าเมื่อ ${view.lastTs === null ? '–' : clockText(view.lastTs)}${partial ? ' · เฉพาะที่วัดได้' : ''}`
+      : partial
+        ? 'รวมเฉพาะที่วัดได้'
+        : `ปั๊ม ${w(pump)} · ชิลเลอร์ ${w(chiller)}`
+  // a meter that does not answer is a warning (warn), none at all or an old value is only unknown (off)
+  const level: StatusLevel = total === null || stale ? 'off' : partial && fault ? 'warn' : 'ok'
   return (
     <Widget title={stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'} icon="power" tone={stale ? 'off' : 'power'} span={3} onOpen={onOpen}>
-      <Kpi value={total === null ? '–' : String(total)} unit={total === null ? undefined : 'W'} level={total === null || stale ? 'off' : 'ok'} status={status} />
+      <Kpi value={total === null ? '–' : String(total)} unit={total === null ? undefined : 'W'} level={level} status={status} />
     </Widget>
   )
 }

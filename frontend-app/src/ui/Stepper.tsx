@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 
 const HOLD_DELAY = 400
 const HOLD_EVERY = 100
+/** the click of a tap comes within this long of its release */
+const TAP_CLICK_MS = 500
 
 /** Doc 2 4.8. A number with − and +. Held down it repeats after 400 ms, then every 100 ms, and stops at the end. */
 export function Stepper({ label, value, text, onStep, min, max, busy }: {
@@ -19,8 +21,10 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
     live.current = { value, min, max, onStep }
   })
   const timers = useRef<{ delay?: ReturnType<typeof setTimeout>; every?: ReturnType<typeof setInterval> }>({})
-  // a press (pointer down) steps at once; the click that follows it must not step again
-  const pressed = useRef(false)
+  // A press (pointer down) steps at once; the click of the same tap must not step again. On a touch screen that click comes
+  // after pointerup and pointerleave, so it is told apart by time: only a click right after the release belongs to the press.
+  // A press that never produced a click (the finger slid off, or the button went disabled at the end) expires.
+  const pressed = useRef<{ released: number | null } | null>(null)
 
   const stop = () => {
     clearTimeout(timers.current.delay)
@@ -39,7 +43,7 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
     if (busy) return
     stop()
     if (!step(dir)) return
-    pressed.current = true
+    pressed.current = { released: null }
     timers.current.delay = setTimeout(() => {
       timers.current.every = setInterval(() => {
         if (!step(dir)) stop()
@@ -50,10 +54,9 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
   }
   const click = (dir: -1 | 1) => {
     if (busy) return
-    if (pressed.current) {
-      pressed.current = false
-      return
-    }
+    const p = pressed.current
+    pressed.current = null
+    if (p && (p.released === null || Date.now() - p.released < TAP_CLICK_MS)) return
     step(dir)
   }
   const onKeyDown = (e: KeyboardEvent) => {
@@ -65,7 +68,7 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
   }
   const release = () => {
     stop()
-    pressed.current = false // no click follows a press that left the button
+    if (pressed.current && pressed.current.released === null) pressed.current.released = Date.now()
   }
   const btn = (dir: -1 | 1) => (
     <button
@@ -77,7 +80,7 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
         if (e.button > 0) return // only the main button (or a finger) presses
         press(dir)
       }}
-      onPointerUp={stop}
+      onPointerUp={release}
       onPointerLeave={release}
       onPointerCancel={release}
       // losing focus ends a hold, but the click of the same tap can still follow, so `pressed` stays

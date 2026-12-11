@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { powerTotal } from '@/domain/power'
 import { Card } from './Card'
 import { Phrases } from './Phrases'
 import { StatusWord } from './StatusWord'
@@ -40,9 +41,8 @@ export function PowerCard({ pumpW, chillerW, stale, fault, since, todayKwh, toda
   /** opens the power graph: the head becomes the card's button */
   onOpen?: () => void
 }) {
-  const total = pumpW === null && chillerW === null ? null : Math.round((pumpW ?? 0) + (chillerW ?? 0))
   // one meter missing: the total is the other one alone, and the card says so
-  const partial = (pumpW === null) !== (chillerW === null)
+  const { totalW: total, partial } = powerTotal(pumpW, chillerW)
   // the number runs from the last total to the new one, never from 0 (spec 7.1)
   const [seen, setSeen] = useState<{ total: number | null; from?: number }>({ total })
   if (seen.total !== total) setSeen({ total, from: seen.total ?? seen.from })
@@ -50,7 +50,7 @@ export function PowerCard({ pumpW, chillerW, stale, fault, since, todayKwh, toda
   const scale = Math.max(1200, pumpW ?? 0, chillerW ?? 0)
   const off = 'var(--tone-off)'
   // today's energy: in the head on the phone, under the total on the computer (CSS shows one)
-  const kwh = todayKwh === undefined ? null : <>วันนี้ <span className="num">{todayKwh.toFixed(1)} kWh</span>{todayPartial && ' บางส่วน'}</>
+  const kwh = todayKwh === undefined ? null : <>วันนี้ <span className="num">{todayKwh.toFixed(1)} kWh</span>{todayPartial && <> <StatusWord level="warn">บางส่วน</StatusWord></>}</>
   return (
     <Card
       title={stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'}

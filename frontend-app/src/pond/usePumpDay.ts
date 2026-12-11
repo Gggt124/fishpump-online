@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@/app/queryKeys'
 import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
-import { energyUsedWh, onSeconds, startOfToday, transitions } from '@/domain/today'
+import { energyTodayWh, onSeconds, startOfToday, transitions } from '@/domain/today'
 import { useTb } from '@/tb/context'
 import type { TsValue } from '@/tb/live'
 
@@ -82,7 +82,7 @@ export function usePumpDay(pondId: string, now: number, lock: { locked: boolean;
   const relay = hist.data?.relay1_on ?? []
   const phases = hist.data?.pump_phase ?? []
   const guards = hist.data?.dry_run_state ?? []
-  const wh = energyUsedWh((hist.data?.pump_energy_wh ?? []).filter((p) => p.ts >= midnight))
+  const wh = energyTodayWh(hist.data?.pump_energy_wh ?? [], midnight)
 
   const quiet = [...relay, ...phases]
   const switches: PumpEvent[] = transitions(relay)

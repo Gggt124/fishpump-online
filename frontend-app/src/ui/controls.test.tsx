@@ -424,6 +424,43 @@ describe('Stepper', () => {
     expect(onStep).toHaveBeenCalledTimes(1)
   })
 
+  it('touch order (down, up, leave, then the click) is one step', () => {
+    const onStep = vi.fn()
+    render(<StepHarness start={2} max={10} onStep={onStep} />)
+    const plus = screen.getByRole('button', { name: 'เพิ่มจำนวน' })
+    fireEvent.pointerDown(plus)
+    fireEvent.pointerUp(plus)
+    fireEvent.pointerLeave(plus)
+    fireEvent.click(plus)
+    expect(onStep).toHaveBeenCalledTimes(1)
+  })
+
+  it('a press that slid off and never clicked does not swallow a later click (keyboard, screen reader)', () => {
+    vi.useFakeTimers()
+    const onStep = vi.fn()
+    render(<StepHarness start={2} max={10} onStep={onStep} />)
+    const plus = screen.getByRole('button', { name: 'เพิ่มจำนวน' })
+    fireEvent.pointerDown(plus)
+    fireEvent.pointerLeave(plus)
+    expect(onStep).toHaveBeenCalledTimes(1)
+    act(() => void vi.advanceTimersByTime(2000))
+    fireEvent.click(plus)
+    expect(onStep).toHaveBeenCalledTimes(2)
+  })
+
+  it('a press that ended at max leaves nothing behind for the next click', () => {
+    vi.useFakeTimers()
+    const onStep = vi.fn()
+    render(<StepHarness start={4} max={5} onStep={onStep} />)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'เพิ่มจำนวน' }))
+    fireEvent.pointerUp(screen.getByRole('button', { name: 'เพิ่มจำนวน' }))
+    expect(onStep).toHaveBeenCalledTimes(1)
+    // the button is disabled now, so no click arrives; the minus button works at once
+    act(() => void vi.advanceTimersByTime(2000))
+    fireEvent.click(screen.getByRole('button', { name: 'ลดจำนวน' }))
+    expect(onStep).toHaveBeenCalledTimes(2)
+  })
+
   it('arrow keys on the spinbutton step', async () => {
     render(<StepHarness />)
     const sb = screen.getByRole('spinbutton', { name: 'จำนวน' })
