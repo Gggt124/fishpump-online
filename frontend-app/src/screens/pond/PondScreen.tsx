@@ -59,8 +59,8 @@ export function PondScreen() {
       description={frame === 'ready' || frame === 'phoneOffline' ? statusLine(view) : undefined}
       onTitle={() => setPicking(true)}
       bell={bell}
-      // the computer's account lives in the menu footer (CustomerF); a second one in the TopBar would be a duplicate
-      account={layout === 'phone' ? { name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') } : undefined}
+      // only the desk menu has a footer with the account (CustomerF); phone and narrow need it here, desk would show two
+      account={layout === 'desk' ? undefined : { name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') }}
       state={frame}
       onRetry={live.reload}
     >

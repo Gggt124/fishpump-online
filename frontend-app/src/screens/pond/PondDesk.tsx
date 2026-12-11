@@ -1,7 +1,7 @@
 // The pond overview on narrow and desk (doc 3 6.1 "คอม"): a bento of widgets under the hero. PondScreen passes what it
 // already worked out; this file only lays it out. Every widget opens its page in the Drawer (DetailHost in PondRoute).
 import { useNavigate } from 'react-router'
-import { useAlerts } from '@/alerts/useAlerts'
+import { usePondAlerts } from '@/alerts/useAlerts'
 import { clockText, durationText } from '@/domain/format'
 import type { GaugeView, PondView } from '@/domain/pond'
 import { findRangeRule, rangeOfRule, rulesFrom, type Range } from '@/domain/rules'
@@ -104,17 +104,15 @@ const LEVEL_WORD = { bad: ['bad', 'อันตราย'], warn: ['warn', 'ต�
 const without = (sub: string, name: string) => (sub.startsWith(`${name} · `) ? sub.slice(name.length + 3) : sub)
 
 function RecentAlerts({ pondId, name }: { pondId: string; name: string }) {
-  const a = useAlerts()
+  const a = usePondAlerts(pondId, name)
   const navigate = useNavigate()
   const mine: AlertRow[] = [
     ...a.active
-      .filter((v) => v.deviceId === pondId)
       .map((v) => ({
         key: v.id, title: v.title, sub: without(v.sub, name), level: LEVEL_WORD[v.level][0], word: LEVEL_WORD[v.level][1],
         when: clockText(v.since), to: `/alerts/${v.id}`,
       })),
     ...a.history
-      .filter((h) => h.pond === name)
       .map((h, i) => ({ key: `h${h.at}-${i}`, title: h.title, sub: without(h.sub, name), level: 'ok' as const, word: 'กลับมาปกติ', when: h.when, to: '/alerts' })),
   ].slice(0, RECENT)
   const columns: Array<DataTableColumn<AlertRow>> = [
@@ -131,7 +129,7 @@ function RecentAlerts({ pondId, name }: { pondId: string; name: string }) {
         rows={mine}
         rowKey={(r) => r.key}
         onRowClick={(r) => navigate(r.to)}
-        loading={a.loading || a.clearedLoading}
+        loading={a.loading}
         empty={<Empty icon="ok" tone="guard" title="ยังไม่มีเรื่องแจ้ง" />}
       />
     </div>

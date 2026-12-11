@@ -1,4 +1,4 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ackAlert } from './ack'
 import { alertView, historyRow, type AlertView } from '@/domain/alerts'
@@ -90,6 +90,27 @@ export function useAlerts() {
     /** pond ids the app knows are not reachable (`active` false) */
     offline: new Set(a.ponds.filter((p) => p.view?.online === false).map((p) => p.id)),
   }
+}
+
+/** One pond's own alerts: its active alarms and what it cleared in the last 30 days. Reads the same cached queries as
+ *  useAlerts but by this pond's id, so another pond (even one with the same name) never mixes in or pushes rows out. */
+export function usePondAlerts(pondId: string, pondName: string) {
+  const tb = useTb()
+  const active = useQuery({ queryKey: qk.alarms(pondId), queryFn: () => tb.activeAlarms(pondId), refetchInterval: REFRESH_MS })
+  const cleared = useQuery({
+    queryKey: qk.alarmsCleared(pondId),
+    queryFn: () => tb.clearedAlarms(pondId, Date.now() - HISTORY_DAYS * 86_400_000),
+    refetchInterval: REFRESH_MS,
+  })
+  const now = Date.now()
+  const rows = (active.data ?? [])
+    .map((a) => ({ view: alertView(a, pondName), startTs: a.startTs }))
+    .sort((a, b) => Number(b.view.level === 'bad') - Number(a.view.level === 'bad') || b.startTs - a.startTs)
+    .map((x) => x.view)
+  const history = (cleared.data ?? [])
+    .map((x) => historyRow(x, pondName, now))
+    .sort((a, b) => b.at - a.at)
+  return { active: rows, history, loading: active.isPending || cleared.isPending }
 }
 
 /** Acknowledge one alarm; busy while waiting, the board's reason (as text) when it fails. */

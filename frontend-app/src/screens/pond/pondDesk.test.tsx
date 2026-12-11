@@ -73,9 +73,13 @@ test('desk: the pump widget goes to /pond/p1/pump, its link to the timer setting
 })
 
 test('desk: a deep link to /pond/p1/cooling opens the overview with the Drawer open', async () => {
-  renderApp(pond(), '/pond/p1/cooling', desk)
+  const { router } = renderApp(pond(), '/pond/p1/cooling', desk)
   expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/pond/p1/cooling')
   expect(screen.getByRole('group', { name: 'อุปกรณ์อื่น' })).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1'))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('phone: a child route still replaces the overview', async () => {
@@ -129,4 +133,31 @@ test.each(['light', 'dark'] as const)('desk: pond overview has no axe violations
   await screen.findByRole('grid', { name: /แจ้งเตือนล่าสุด/ })
   await waitFor(() => expect(container.querySelector('[data-line]')).not.toBeNull())
   expect(await axe(container)).toHaveNoViolations()
+})
+
+test('recent alerts are this pond\'s own: a same-named pond with 30+ newer cleared alarms neither mixes in nor pushes them out', async () => {
+  const cleared = (id: string, dev: string, n: number): TbAlarm => ({
+    ...alarm(n), id, deviceId: dev, status: 'CLEARED_ACK', name: `${dev} เรื่อง ${n}`, startTs: NOW - 3_600_000 * n, clearTs: NOW - 3_600_000 * n + 60_000,
+  })
+  const tb = createFakeTb({
+    ponds: [POND, { id: 'p2', name: 'fishpump-000002', label: 'บ่อ ก' }],
+    snapshots: { p1: okSnapshot(NOW), p2: okSnapshot(NOW) },
+    histories: history(),
+  })
+  tb.clearedAlarmList.p1 = [cleared('c1', 'p1', 50)]
+  tb.clearedAlarmList.p2 = Array.from({ length: 35 }, (_, i) => cleared(`o${i}`, 'p2', i + 1))
+  renderApp(tb, '/pond/p1', desk)
+  const table = await screen.findByRole('grid', { name: /แจ้งเตือนล่าสุด/ })
+  expect(await within(table).findByText(/p1 เรื่อง 50/)).toBeInTheDocument()
+  expect(within(table).queryByText(/p2 เรื่อง/)).toBeNull()
+})
+
+test('narrow: the account button is in the TopBar; desk has exactly one', async () => {
+  const narrow = renderApp(pond(), '/pond/p1', { layout: 'narrow' })
+  await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
+  expect(screen.getAllByRole('button', { name: /สมชาย/ })).toHaveLength(1)
+  narrow.unmount()
+  renderApp(pond(), '/pond/p1', desk)
+  await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
+  expect(screen.getAllByRole('button', { name: /สมชาย/ })).toHaveLength(1)
 })

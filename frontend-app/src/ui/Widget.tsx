@@ -4,7 +4,7 @@ import { Icon, type IconName, type Tone } from './Icon'
 import { StatusWord, type StatusLevel } from './StatusWord'
 import { useNoNestedControl } from './useNoNestedControl'
 
-/** Doc 2 6.5: a card of the computer bento. Put it in a `.bento` grid: 12 columns, 6 at 768-1023px (a bigger span is cut to 6). */
+/** Doc 2 6.5: a card of the computer bento. Put it in a `.bento` grid: 12 columns, 6 at 768-1023px (c4, c8 and c12 become 6 there; c3 and c6 keep their span). */
 export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, span, rows, children }: {
   title: string
   icon: IconName
