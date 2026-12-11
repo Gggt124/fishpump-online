@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
-import { usePondLive } from '@/pond/PondLive'
+import { usePondLive } from '@/pond/usePondLive'
 import { usePonds } from '@/pond/usePonds'
 import { BottomNav } from '@/ui/legacy/BottomNav'
 import { PowerCard } from '@/ui/legacy/PowerCard'

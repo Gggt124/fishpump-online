@@ -26,8 +26,13 @@ test('the pond page sits in the F root, never inside .ph', async () => {
 })
 
 test('graph and settings still render in the old look', async () => {
-  const { container } = renderApp(twoPonds(), '/graph')
+  const { container, router } = renderApp(twoPonds(), '/graph')
   expect(await screen.findByRole('tab', { name: 'คุณภาพน้ำ', selected: true })).toBeInTheDocument()
+  expect(container.querySelector('.ph')).not.toBeNull()
+  expect(container.querySelector('.f')).toBeNull()
+
+  await act(() => router.navigate('/settings'))
+  expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeInTheDocument()
   expect(container.querySelector('.ph')).not.toBeNull()
   expect(container.querySelector('.f')).toBeNull()
 })
@@ -36,6 +41,28 @@ test('an unknown pond goes back to /pond and says ไม่พบหน้าน
   const { router } = renderApp(twoPonds(), '/pond/nope/pump')
   await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1'))
   expect(await screen.findAllByText(phrase('ไม่พบหน้านี้'))).toHaveLength(1)
+})
+
+test('a pond missing from a stale cached list waits for the refetch before saying ไม่พบหน้านี้', async () => {
+  // a pond just added to the account, opened from another tab (an alert link): the cached list does not have it yet
+  const tb = twoPonds()
+  const { router } = renderApp(tb, '/pond/p1')
+  await waitFor(() => expect(lastPond()).toBe('p1'))
+  await act(() => router.navigate('/graph'))
+  expect(await screen.findByRole('tab', { name: 'คุณภาพน้ำ', selected: true })).toBeInTheDocument()
+  tb.ponds = [...tb.ponds, { id: 'p3', name: 'fishpump-000003', label: 'บ่อ ค' }]
+  tb.snapshots.p3 = okSnapshot(NOW)
+  // the cached list is past its 10 s staleTime, so opening the pond page refetches it in the background
+  const realNow = Date.now.bind(Date)
+  const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 11_000)
+  try {
+    await act(() => router.navigate('/pond/p3'))
+    await waitFor(() => expect(lastPond()).toBe('p3'))
+    expect(router.state.location.pathname).toBe('/pond/p3')
+    expect(screen.queryByText(phrase('ไม่พบหน้านี้'))).toBeNull()
+  } finally {
+    later.mockRestore()
+  }
 })
 
 test('water/:kind with a wrong kind goes back to the pond page', async () => {

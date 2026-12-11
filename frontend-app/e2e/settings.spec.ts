@@ -216,7 +216,7 @@ test('S4 theme and text size come from the account: they survive a reload and a 
   await page.goto('/settings/display')
   await page.getByRole('radio', { name: 'มืด' }).click()
   await page.getByRole('radio', { name: 'ใหญ่มาก' }).click()
-  const look = (p: Page) => p.evaluate(() => ({ theme: document.querySelector('.ph')?.getAttribute('data-theme'), size: document.documentElement.style.fontSize }))
+  const look = (p: Page) => p.evaluate(() => ({ theme: document.querySelector('.f, .ph')?.getAttribute('data-theme'), size: document.documentElement.style.fontSize }))
   await expect.poll(() => look(page)).toEqual({ theme: 'dark', size: '130%' })
 
   await page.reload()

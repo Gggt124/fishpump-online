@@ -13,10 +13,11 @@ import { PondScreen } from './PondScreen'
  *  computer); the provider stays mounted either way, so the socket outlives a resize or a step into a child. */
 export function PondRoute() {
   const { pondId = '' } = useParams()
-  const { ponds, loading, error, retry } = usePonds()
+  const { ponds, loading, fetching, error, retry } = usePonds()
   const pond = ponds.find((p) => p.id === pondId)
   if (error) return <PageFrame title="บ่อ" state="loadError" onRetry={retry}>{null}</PageFrame>
-  if (loading) return <PageFrame title="บ่อ" state="loading">{null}</PageFrame>
+  // a cached list may predate a pond just added (opened from an alert link): only a settled read can say it is not ours
+  if (loading || (!pond && fetching)) return <PageFrame title="บ่อ" state="loading">{null}</PageFrame>
   if (!pond) return <NotFound to="/pond" />
   return (
     <PondLiveProvider key={pond.id} pondId={pond.id} name={pondName(pond)}>

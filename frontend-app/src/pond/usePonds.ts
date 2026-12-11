@@ -23,7 +23,16 @@ export function fwOf(raw: unknown): string | null {
 }
 
 /** The ponds this user can see, each with a status read over REST once a minute. */
-export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: boolean; error: boolean; retry: () => void; updatedAt: number | null } {
+export function usePonds(): {
+  ponds: PondItem[]
+  loading: boolean
+  /** the list itself is being read again (a cached list may still lack a pond just added) */
+  fetching: boolean
+  settled: boolean
+  error: boolean
+  retry: () => void
+  updatedAt: number | null
+} {
   const tb = useTb()
   const { user } = useSession()
   const list = useQuery({
@@ -53,6 +62,7 @@ export function usePonds(): { ponds: PondItem[]; loading: boolean; settled: bool
     })),
     updatedAt: details.reduce<number | null>((m, d) => (d.dataUpdatedAt ? Math.max(m ?? 0, d.dataUpdatedAt) : m), null),
     loading: list.isPending && !list.isError,
+    fetching: list.isFetching,
     settled: !list.isPending && details.every((d) => !d.isPending),
     error: list.isError && !list.data,
     retry: () => void list.refetch(),
