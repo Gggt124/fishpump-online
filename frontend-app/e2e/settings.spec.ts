@@ -1,6 +1,6 @@
 // Settings (plan 3b): pump timers, safe ranges, the guard, Wi-Fi, display and the password, against the mock board.
 import { expect, test, type Page } from '@playwright/test'
-import { accounts, callsOf, mock, mockGet, openLogin, resetMock, seedBoard, signIn, signInAny, submitLogin, watchErrors } from './helpers'
+import { accounts, callsOf, mock, mockGet, openLogin, resetMock, seedBoard, signIn, signInAny, submitLogin, tabOf, watchErrors } from './helpers'
 
 const A = 'pond-a'
 const SAVED = 'บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'
@@ -140,7 +140,7 @@ test('S2 a new safe range is saved as the board rule and the pond gauge uses it'
   expect(sent[0].params).toMatchObject({ id: 2, signal: 'pt100_temp_c', condition: 'outside', lo: 24, hi: 28.5, enabled: true })
 
   await page.goto('/pond/pond-a')
-  await expect(page.locator('.glbl', { hasText: 'ปกติ 24–28.5°' })).toBeVisible()
+  await expect(page.getByText('ช่วง 24–28.5°')).toBeVisible()
   await page.goto('/settings')
   await expect(page.getByRole('link', { name: /ช่วงปลอดภัยและการแจ้งเตือน/ })).toContainText('น้ำ 24–28.5°')
 })
@@ -274,7 +274,7 @@ test('S5 changing the password: a wrong current one is refused, then a test pass
   await signIn(page, { email: accounts.customer.email, password: NEW_TEST_PASSWORD })
   expect(await mockGet<Array<{ username: string; ok: boolean }>>(request, 'logins')).toContainEqual({ username: accounts.customer.email, ok: true })
   // the old password no longer works
-  await page.getByRole('link', { name: 'ตั้งค่า', exact: true }).click()
+  await tabOf(page, 'ตั้งค่า').click()
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
   await openLogin(page)
   await submitLogin(page, accounts.customer.email, accounts.customer.password)

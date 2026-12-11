@@ -1,10 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
-import { accounts, callsOf, expectNoSideScroll, mock, resetMock, signIn, signInAny, watchErrors } from './helpers'
+import { accounts, callsOf, expectNoSideScroll, mock, mainOf, resetMock, safeHero, signIn, signInAny, watchErrors } from './helpers'
 
 const A = 'pond-a'
-const DONE = 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ'
+const DONE = 'ปั๊มทำงานแล้ว'
 const FAILED = 'ยังเปิดปั๊มไม่ได้'
-const pumpTile = (page: Page) => page.getByRole('button', { name: /^ปั๊มน้ำ/ })
+const pumpSwitch = (page: Page) => page.getByRole('switch', { name: 'ปั๊มน้ำ' })
+/** the pump card of the phone's pond page */
+const pumpCard = (page: Page) => page.locator('.card', { has: pumpSwitch(page) })
+const done = (page: Page) => page.getByRole('heading', { name: DONE })
+const failed = (page: Page) => page.getByRole('heading', { name: FAILED })
+const backToPond = (page: Page) => page.getByRole('link', { name: 'กลับหน้าบ่อ' })
+/** the hero's "ดู" button while the pump is locked: it opens the pump page */
+const seeLock = (page: Page) => page.getByRole('status').filter({ hasText: 'ปั๊ม' }).getByRole('button', { name: 'ดู' })
 
 let errors: string[]
 test.beforeEach(async ({ page, request }) => {
@@ -32,20 +39,23 @@ async function lockPond(request: Req) {
   await setPump(request, LOCKED)
 }
 
-test('P7 dry-run lock: danger card, unlock sends exactly the right commands, card clears', async ({ page, request }) => {
+test('P7 dry-run lock: the hero leads to the unlock, unlock sends exactly the right commands, the lock clears', async ({ page, request }) => {
   await lockPond(request)
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
   await signInAny(page)
-  const card = page.getByRole('alert').filter({ hasText: 'ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก' })
+  await expect(pumpSwitch(page)).toBeDisabled()
+  await seeLock(page).click()
+  await expect(page).toHaveURL(/\/pump$/)
+  const card = page.getByRole('group', { name: 'ปั๊มถูกล็อก' })
   await expect(card).toBeVisible()
   await expectNoSideScroll(page)
   await card.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }).click()
-  await expect(page.getByText(DONE)).toBeVisible({ timeout: 10_000 })
+  await expect(done(page)).toBeVisible({ timeout: 10_000 })
   // no dry-run alarm in the status reply: status, then start, once each
   expect((await callsOf(request)).map((c) => c.method)).toEqual(['alarms.status', 'pump.start'])
-  await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
+  await backToPond(page).click()
   // the mock still lists the old rule_65001 alarm: the board's own state says it is not locked
-  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible({ timeout: 3000 })
+  await expect(safeHero(page)).toBeVisible({ timeout: 3000 })
   await expect(page.getByText('ต้องแก้ตอนนี้')).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
@@ -55,8 +65,9 @@ test('P7b unlock with a dry-run alarm in the board status acknowledges it before
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
   await mock(request, 'rpc', { id: A, mode: { status: 200, body: { ok: true, active: [{ rule_id: 65001, dry_run: true }] } } })
   await signInAny(page)
+  await seeLock(page).click()
   await page.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }).click()
-  await expect(page.getByText(DONE)).toBeVisible({ timeout: 10_000 })
+  await expect(done(page)).toBeVisible({ timeout: 10_000 })
   const calls = await callsOf(request)
   expect(calls.map((c) => c.method)).toEqual(['alarms.status', 'alarms.ack', 'pump.start'])
   expect(calls[1].params).toEqual({ id: 65001 })
@@ -66,11 +77,13 @@ test('P8 unlock while the board is offline says so in Thai and settles', async (
   await lockPond(request)
   await mock(request, 'rpc', { id: A, mode: 'offline' })
   await signInAny(page)
+  await seeLock(page).click()
   await page.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'ติดต่อบอร์ดไม่ได้ ยังไม่ได้ทำ' })).toBeVisible({ timeout: 5000 })
-  await expect(page.getByText(DONE)).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: FAILED })).toBeVisible()
-  await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
+  await expect(page.getByRole('heading', { name: DONE })).toHaveCount(0)
+  await expect(failed(page)).toBeVisible()
+  await backToPond(page).click()
+  await seeLock(page).click()
   const again = page.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })
   await expect(again).toBeEnabled({ timeout: 2000 })
   await expect(again).not.toHaveAttribute('aria-busy', /.+/)
@@ -80,9 +93,9 @@ test('P9 start: relay and flow on show success; a double tap sends one start', a
   await setPump(request, STOPPED)
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
   await signInAny(page)
-  await expect(pumpTile(page)).toContainText('หยุดอยู่')
-  await pumpTile(page).dblclick()
-  await expect(page.getByText(DONE)).toBeVisible({ timeout: 10_000 })
+  await expect(pumpCard(page)).toContainText('หยุดอยู่')
+  await pumpSwitch(page).dblclick()
+  await expect(done(page)).toBeVisible({ timeout: 10_000 })
   await page.waitForTimeout(500)
   const starts = (await callsOf(request)).filter((c) => c.method === 'pump.start')
   expect(starts).toHaveLength(1)
@@ -92,14 +105,15 @@ test('P10 start with no reply from the board: message, settles, nothing says it 
   await setPump(request, STOPPED)
   await mock(request, 'rpc', { id: A, mode: 'timeout' })
   await signInAny(page)
-  await pumpTile(page).click()
+  await pumpSwitch(page).click()
   await expect(page.getByRole('alert').filter({ hasText: 'บอร์ดยังไม่ตอบ ยังไม่ได้ทำ' })).toBeVisible({ timeout: 6000 })
-  await expect(page.getByRole('heading', { name: FAILED })).toBeVisible()
-  await expect(page.getByText(DONE)).toHaveCount(0)
-  await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
-  await expect(pumpTile(page)).toBeEnabled({ timeout: 2000 })
-  await expect(pumpTile(page)).toContainText('หยุดอยู่')
-  await expect(pumpTile(page)).not.toContainText('ทำงาน')
+  await expect(failed(page)).toBeVisible()
+  await expect(page.getByRole('heading', { name: DONE })).toHaveCount(0)
+  await backToPond(page).click()
+  await expect(pumpSwitch(page)).toBeEnabled({ timeout: 2000 })
+  await expect(pumpSwitch(page)).not.toHaveAttribute('aria-busy', /.+/)
+  await expect(pumpCard(page)).toContainText('หยุดอยู่')
+  await expect(pumpCard(page)).not.toContainText('ทำงาน')
 })
 
 test('P11 start while the request hangs: the app gives up by itself with a message', async ({ page, request }) => {
@@ -107,90 +121,151 @@ test('P11 start while the request hangs: the app gives up by itself with a messa
   await setPump(request, STOPPED)
   await mock(request, 'rpc', { id: A, mode: 'hang' })
   await signInAny(page)
-  await pumpTile(page).click()
+  await pumpSwitch(page).click()
   await expect(page.getByRole('heading', { name: 'กำลังเปิดปั๊มน้ำ' })).toBeVisible()
-  await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible({ timeout: 26_000 })
-  await expect(page.getByRole('heading', { name: FAILED })).toBeVisible()
-  await expect(page.getByText(DONE)).toHaveCount(0)
-  await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
-  await expect(pumpTile(page)).toBeEnabled({ timeout: 2000 })
+  await expect(page.getByRole('alert').filter({ hasText: /\S/ }).first()).toBeVisible({ timeout: 26_000 })
+  await expect(failed(page)).toBeVisible()
+  await expect(page.getByRole('heading', { name: DONE })).toHaveCount(0)
+  await backToPond(page).click()
+  await expect(pumpSwitch(page)).toBeEnabled({ timeout: 2000 })
 })
 
 test('P12 stop sheet: every choice sends one stop with its params; cancel sends nothing', async ({ page, request }) => {
   await signInAny(page)
-  await expect(pumpTile(page)).toContainText('ทำงาน')
+  await expect(pumpCard(page)).toContainText('ทำงาน')
   const expected: Array<[string, string, Record<string, unknown>]> = [
     ['15 นาที', 'pump.control', { system: 'water', action: 'stop', resume_after_min: 15 }],
     ['30 นาที', 'pump.control', { system: 'water', action: 'stop', resume_after_min: 30 }],
     ['1 ชั่วโมง', 'pump.control', { system: 'water', action: 'stop', resume_after_min: 60 }],
-    ['หยุดจนกว่าจะเปิดเอง', 'pump.stop', {}],
+    ['จนกว่าจะสั่งเปิด', 'pump.stop', {}],
   ]
   let n = 0
   for (const [label, method, params] of expected) {
-    await pumpTile(page).click()
-    const sheet = page.getByRole('dialog')
-    await expect(sheet.getByText('หยุดปั๊มน้ำไหม?')).toBeVisible()
+    await pumpSwitch(page).click()
+    const sheet = page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
+    await expect(sheet).toBeVisible()
     await expectNoSideScroll(page)
-    await sheet.getByRole('radio', { name: label }).click()
-    await sheet.getByRole('button', { name: /^หยุดปั๊ม/ }).click()
+    // one tap on a row sends it
+    await sheet.getByRole('radio', { name: new RegExp(`^${label}`) }).click()
     await expect(sheet).toHaveCount(0, { timeout: 5000 })
     n += 1
+    await expect.poll(async () => (await callsOf(request)).length).toBe(n)
     const calls = await callsOf(request)
-    expect(calls).toHaveLength(n)
     expect(calls[n - 1].method).toBe(method)
     expect(calls[n - 1].params).toEqual(params)
-    await expect(page.getByRole('status').filter({ hasText: 'หยุดปั๊มน้ำแล้ว' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'หยุดปั๊มน้ำแล้ว' }).last()).toBeVisible()
   }
   // cancel
-  await pumpTile(page).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'ไม่หยุด' }).click()
+  await pumpSwitch(page).click()
+  await expect(page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(await callsOf(request)).toHaveLength(n)
 })
 
-test('P13 cooling page shows the board values and the back link returns to the pond', async ({ page }) => {
+test('P13 cooling page shows the board values and the back arrow returns to the pond', async ({ page }) => {
   await signIn(page)
   const pondUrl = page.url()
-  await page.getByRole('button', { name: /^ความเย็น/ }).click()
+  await page.getByRole('button', { name: 'ชิลเลอร์', exact: true }).click()
   await expect(page).toHaveURL(/\/cooling$/)
-  await expect(page.getByRole('heading', { name: 'กำลังทำความเย็น' })).toBeVisible()
-  await expect(page.getByText('แรง 60% · น้ำ 26.4°')).toBeVisible()
-  await expect(page.getByText('620 W')).toBeVisible()
-  await expect(page.getByText('ปกติ', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'ชิลเลอร์' })).toBeVisible()
+  const top = page.locator('.ptx2')
+  await expect(top).toContainText('ทำงาน')
+  await expect(top).toContainText('กำลังทำความเย็น')
+  await expect(top).toContainText('แรง 60% · น้ำ 26.4°')
+  const kv = page.getByRole('region', { name: 'ตอนนี้' })
+  await expect(kv).toContainText('620 W')
+  await expect(kv).toContainText('ปกติ')
   await expectNoSideScroll(page)
-  await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
+  await page.getByRole('button', { name: 'กลับ' }).click()
   await expect(page).toHaveURL(pondUrl)
-  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible()
+  await expect(safeHero(page)).toBeVisible()
 })
 
-test('P14 no side scroll at 375 px on pond, pump, cooling, working and offline screens', async ({ page, request }) => {
+test('P14 no side scroll at 375 px on pond, water, pump, cooling, wash, power, working and offline screens', async ({ page, request }) => {
   await signIn(page)
   await expectNoSideScroll(page)
   const base = new URL(page.url()).pathname
-  for (const sub of ['/pump', '/cooling']) {
+  for (const sub of ['/water/temp', '/water/ph', '/pump', '/cooling', '/wash', '/power']) {
     await page.goto(base + sub)
-    await expect(page.locator('main.body h2').first()).toBeVisible()
+    await expect(page.locator('main .card, main section').first()).toBeVisible()
     await expectNoSideScroll(page)
   }
   await page.goto(`${base}/working/start`)
   await expectNoSideScroll(page)
   await mock(request, 'device', { id: A, active: false })
   await page.goto(base)
-  await expect(page.getByRole('heading', { name: 'ติดต่อบ่อไม่ได้' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'บอร์ดไม่ตอบ' })).toBeVisible()
   await expectNoSideScroll(page)
+  for (const sub of ['/pump', '/wash', '/power']) {
+    await page.goto(base + sub)
+    await expect(mainOf(page)).toBeVisible()
+    await expectNoSideScroll(page)
+  }
 })
 
 test('P16 after a stop, the pond switcher is not under the stop toast: every pond link is clickable and nothing starts the pump', async ({ page, request }) => {
   await signInAny(page, accounts.customer)
-  await expect(pumpTile(page)).toContainText('ทำงาน')
-  await pumpTile(page).click()
-  const sheet = page.getByRole('dialog')
-  await sheet.getByRole('button', { name: /^หยุดปั๊ม/ }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'หยุดปั๊มน้ำแล้ว' })).toBeVisible()
-  await page.getByRole('button', { name: /แตะเพื่อเลือกบ่อ/ }).click()
-  const links = page.getByRole('dialog').getByRole('link')
+  await expect(pumpCard(page)).toContainText('ทำงาน')
+  await pumpSwitch(page).click()
+  await page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' }).getByRole('radio', { name: /^15 นาที/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'หยุดปั๊มน้ำแล้ว' }).last()).toBeVisible()
+  await page.locator('button.atbtn').click()
+  const links = page.getByRole('dialog', { name: 'เลือกบ่อ' }).getByRole('radio')
   await expect(links).toHaveCount(2)
   for (let i = 0; i < 2; i++) await links.nth(i).click({ trial: true, timeout: 3000 })
   const calls = await callsOf(request)
   expect(calls.map((c) => c.method)).not.toContain('pump.start')
 })
+
+// ---- F phase 1: the three window sizes ------------------------------------------------------------------------------
+const SIZES = [['390', 390, 844], ['768', 768, 900], ['1440', 1440, 900]] as const
+
+/** The pump's own page: the switch on the phone, the widget's Drawer on narrow and desk. Returns the area to look in. */
+async function openPumpPage(page: Page, width: number) {
+  if (width < 768) return page
+  await page.getByRole('button', { name: 'ปั๊มน้ำ', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: 'ปั๊มน้ำ' })
+  await expect(drawer).toBeVisible()
+  return drawer
+}
+
+for (const [name, width, height] of SIZES) {
+  test(`P18 ${name} px: login → pond → start the pump → success`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height })
+    await setPump(request, STOPPED)
+    await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
+    await signInAny(page)
+    if (width < 768) await pumpSwitch(page).click()
+    else {
+      const area = await openPumpPage(page, width)
+      await area.getByRole('button', { name: 'เปิดปั๊มน้ำ' }).click()
+    }
+    await expect(done(page)).toBeVisible({ timeout: 10_000 })
+    expect((await callsOf(request)).filter((c) => c.method === 'pump.start')).toHaveLength(1)
+  })
+
+  test(`P19 ${name} px: wash stop then start sends the two commands`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height })
+    // the board is waiting for its next wash round
+    await setPump(request, { wash_running: true, wash_phase: 'OFF', wash_countdown_sec: 6300 })
+    await signInAny(page)
+    await page.getByRole('button', { name: width < 768 ? 'ล้างกรอง' : 'ดูล้างกรอง', exact: true }).click()
+    await expect(page).toHaveURL(/\/wash$/)
+    const area = width < 768 ? page : page.getByRole('dialog', { name: 'ล้างกรอง' })
+    await area.getByRole('button', { name: 'หยุดรอบล้างกรอง' }).click()
+    // busy until the board reports what was asked
+    await expect(area.getByRole('button', { name: /กำลังส่งไปที่บอร์ด/ })).toBeVisible()
+    await setPump(request, { wash_running: false, wash_phase: 'IDLE', wash_countdown_sec: 0 })
+    await expect(page.getByRole('status').filter({ hasText: 'หยุดรอบล้างกรองแล้ว' }).last()).toBeVisible({ timeout: 10_000 })
+    await area.getByRole('button', { name: 'เริ่มรอบล้างกรอง' }).click()
+    await expect(area.getByRole('button', { name: /กำลังส่งไปที่บอร์ด/ })).toBeVisible()
+    await setPump(request, { wash_running: true, wash_phase: 'ON', wash_countdown_sec: 180 })
+    await expect(page.getByRole('status').filter({ hasText: 'เริ่มรอบล้างกรองแล้ว' }).last()).toBeVisible({ timeout: 10_000 })
+    const washes = (await callsOf(request)).filter((c) => c.method === 'pump.control')
+    expect(washes.map((c) => c.params)).toEqual([
+      { system: 'wash', action: 'stop' },
+      { system: 'wash', action: 'start' },
+    ])
+  })
+}

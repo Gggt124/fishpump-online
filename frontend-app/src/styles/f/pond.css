@@ -20,7 +20,7 @@
 .f .pdash { display: grid; place-items: center; min-height: 4rem; font-size: 2.25rem; color: var(--ink3); }
 
 /* the link under the chart: the whole row is the press area */
-.f .plink { align-self: flex-end; }
+.f .plink { align-self: flex-end; max-width: 100%; height: auto; white-space: normal; text-align: end; }
 
 /* the stop sheet's caption sits right under the title */
 .f .sheet .shcap.top { margin: 0 .625rem .5rem; }
@@ -37,7 +37,7 @@
 
 /* the pump page (doc 3 6.3): the ring with the time left, the state beside it, the lock card and its three checks */
 .f a.btn { text-decoration: none; }
-.f .prow2 { display: flex; align-items: center; gap: 1rem; }
+.f .prow2 { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
 .f .prng { position: relative; flex: none; width: 7rem; height: 7rem; }
 .f .prng svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
 .f .prng .rtk { fill: none; stroke: var(--track); stroke-width: 10; }
@@ -51,7 +51,7 @@
 .f .prng .rvl b { font-size: var(--fs-value); font-weight: 500; line-height: 1.1; }
 .f .prng.bad .rvl b { color: var(--bad); }
 .f .prng .rvl small { font-size: var(--fs-caption); color: var(--ink3); }
-.f .ptx2 { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
+.f .ptx2 { flex: 1 1 9rem; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
 .f .phead { font-size: var(--fs-title-s); font-weight: 600; line-height: 1.4; }
 .f .pstack { display: flex; flex-direction: column; gap: .75rem; }
 .f .plock { margin: 0; line-height: 1.5; color: var(--ink2); }

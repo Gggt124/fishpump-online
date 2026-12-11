@@ -86,7 +86,7 @@ test('N2 the dry-run lock opens its own page, and unlocking goes to the waiting 
   await expect(page.getByRole('heading', { name: 'ปั๊มน้ำถูกล็อก' }).first()).toBeVisible()
   await page.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }).click()
   await expect(page).toHaveURL(/\/pond\/pond-a\/working\/unlock$/)
-  await expect(page.getByRole('heading', { name: 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ', exact: true })).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeVisible({ timeout: 10_000 })
   expect((await callsOf(request)).map((c) => c.method)).toEqual(['alarms.status', 'pump.start'])
 })
 

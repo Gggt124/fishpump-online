@@ -35,13 +35,22 @@ export async function openLogin(page: Page) {
   await loginButton(page).click()
 }
 
+/** The page's main area: F pages are `main.shmain`, the pages not in F yet `main.body`. */
+export const mainOf = (page: Page) => page.locator('main.shmain, main.body').first()
+
+/** A tab of the phone's bottom menu: F pages have `nav.nav`, the pages not in F yet `nav.tabs`. */
+export const tabOf = (page: Page, name: string) => page.locator('nav.nav .tab, nav.tabs .tab').filter({ hasText: new RegExp(`^${name}\\s*\\d*$`) })
+
+/** The pond page's hero (a status line, not a heading) saying all is well. */
+export const safeHero = (page: Page) => page.getByRole('status').filter({ hasText: 'ปลาปลอดภัย' })
+
 /** Sign in as a good account and wait for the pond page. */
 // the shop's own accounts start at /shop (plan 3c): a pond page is what a customer sees, so the default account is the customer
 export async function signIn(page: Page, account: Account = accounts.customer) {
   await openLogin(page)
   await submitLogin(page, account.email, account.password)
   await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
-  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible()
+  await expect(safeHero(page)).toBeVisible()
 }
 
 /** Collects uncaught page errors; a spec asserts the list is empty at its end. */
@@ -65,7 +74,7 @@ export async function signInAny(page: Page, account: Account = accounts.customer
   await openLogin(page)
   await submitLogin(page, account.email, account.password)
   await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
-  await expect(page.locator('main.body')).toBeVisible()
+  await expect(mainOf(page)).toBeVisible()
 }
 
 export const MOCK_DEVICE = 'pond-a'
@@ -74,10 +83,10 @@ export const MOCK_DEVICE = 'pond-a'
 export const callsOf = (request: APIRequestContext) =>
   mockGet<Array<{ id: string; method: string; params: Record<string, unknown> }>>(request, 'calls')
 
-/** The page never scrolls sideways at phone width. */
+/** The page never scrolls sideways, at any window width. */
 export async function expectNoSideScroll(page: Page) {
-  const w = await page.evaluate(() => document.documentElement.scrollWidth)
-  expect(w, 'horizontal scroll width').toBeLessThanOrEqual(375)
+  const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
+  expect(m.sw, 'horizontal scroll width').toBeLessThanOrEqual(m.cw)
 }
 
 // what the bench board sends: no sensors, no meters, pump stopped, the guard watching

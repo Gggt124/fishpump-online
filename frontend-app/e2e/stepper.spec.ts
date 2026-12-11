@@ -1,7 +1,7 @@
 // A tap on a touch screen is one step of the Stepper (the unit price sheet on the power page).
 // Chrome's touch order is pointerdown, pointerup, pointerleave, then the click: the click must not step a second time.
 import { expect, test } from '@playwright/test'
-import { accounts, openLogin, resetMock, submitLogin, watchErrors } from './helpers'
+import { resetMock, signIn, watchErrors } from './helpers'
 
 test.use({ hasTouch: true })
 
@@ -15,9 +15,7 @@ test.afterEach(() => {
 })
 
 test('S1 one tap on + is one step of 0.5, and one tap on − is one step back', async ({ page }) => {
-  await openLogin(page)
-  await submitLogin(page, accounts.customer.email, accounts.customer.password)
-  await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
+  await signIn(page)
   await page.goto('/pond/pond-a/power')
   await page.getByRole('button', { name: /ค่าไฟต่อหน่วย/ }).click()
   const sheet = page.getByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })

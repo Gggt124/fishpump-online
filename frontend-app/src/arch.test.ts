@@ -202,3 +202,24 @@ test('query keys are only built in app/queryKeys.ts', () => {
     .filter((p) => /queryKey:\s*\[/.test(readFileSync(p, 'utf8'))).map(rel)
   expect(offenders).toEqual([])
 })
+
+// F phase 1 (Task 13). The F pond screens use only F parts; the old look stays for the screens that still use it.
+test('F screens import no old look', () => {
+  const OLD = /^@\/(ui\/legacy|screens\/legacy)(\/|$)|^@\/app\/theme$/
+  const bad = (code: string, file: string) => importsOfText(code, file).filter((i) => OLD.test(i))
+  const probe = join(SRC, 'screens', 'pond', 'X.tsx')
+  // the scanner can fire: alias and relative paths
+  expect(bad("import { Splash } from '@/app/theme'", probe)).toEqual(['@/app/theme'])
+  expect(bad("import { A } from '../legacy/pond/parts'", probe)).toEqual(['@/screens/legacy/pond/parts'])
+  expect(bad("import { B } from '../../ui/legacy/Icon'", probe)).toEqual(['@/ui/legacy/Icon'])
+  expect(bad("import { Icon } from '@/ui/Icon'", probe)).toEqual([])
+  const offenders = app
+    .filter((p) => rel(p).startsWith('screens/pond/'))
+    .flatMap((p) => bad(readFileSync(p, 'utf8'), p).map((i) => `${rel(p)} -> ${i}`))
+  expect(offenders).toEqual([])
+})
+
+test('no stand-in "moving" page is left in src', () => {
+  // `app` skips tests, so this file's own text is never scanned
+  expect(app.filter((p) => readFileSync(p, 'utf8').includes('กำลังย้ายหน้านี้')).map(rel)).toEqual([])
+})

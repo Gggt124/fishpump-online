@@ -79,7 +79,7 @@
 .f .psince { flex-basis: 100%; margin-top: .25rem; font-size: var(--fs-small); color: var(--ink3); }
 .f .prows { flex: 1 1 10rem; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
 .f .prow { display: flex; flex-direction: column; gap: .25rem; }
-.f .prl { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: var(--fs-caption); color: var(--ink3); white-space: nowrap; }
+.f .prl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .125rem .5rem; font-size: var(--fs-caption); color: var(--ink3); white-space: nowrap; }
 .f .prl .num { color: var(--ink2); }
 .f .prow .bar { display: block; height: .375rem; border-radius: .1875rem; background: var(--track); overflow: hidden; }
 .f .prow .bar i { display: block; height: 100%; border-radius: .1875rem; transition: width calc(var(--m) * .6s); }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  accounts, expectSettled, loginButton, mock, mockGet, openLogin, resetMock, signIn, submitLogin, watchErrors,
+  accounts, expectSettled, loginButton, mock, mockGet, openLogin, resetMock, safeHero, signIn, tabOf, submitLogin, watchErrors,
 } from './helpers'
 
 const BAD = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
@@ -135,20 +135,20 @@ test('L10 reload while signed in stays signed in without showing the login page'
     }).observe(document, { childList: true, subtree: true })
   })
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible()
+  await expect(safeHero(page)).toBeVisible()
   await expect(page).toHaveURL(/\/pond\/pond-/)
   expect(sawLogin).toEqual([])
 })
 
 test('L11 sign out from settings shows the welcome page, and back does not return in', async ({ page }) => {
   await signIn(page)
-  await page.getByRole('link', { name: 'ตั้งค่า' }).click()
+  await tabOf(page, 'ตั้งค่า').click()
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
   await expect(loginButton(page)).toBeVisible()
   await expect(page.getByText('ดูแลบ่อปลาคาร์ปของคุณ')).toBeVisible()
   await page.goBack()
   await expect(loginButton(page)).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toHaveCount(0)
+  await expect(safeHero(page)).toHaveCount(0)
 })
 
 // The app renews a JWT that is about to expire when the live socket asks for one (under 60 s left),
@@ -164,7 +164,7 @@ test('L12 a short-lived token is renewed silently and the pond page stays', asyn
   await expect.poll(() => renewals.length, { timeout: 60_000 }).toBeGreaterThanOrEqual(2)
   await page.waitForTimeout(2000)
   await expect(page).toHaveURL(/\/pond\/pond-/)
-  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible()
+  await expect(safeHero(page)).toBeVisible()
   await expect(loginButton(page)).toHaveCount(0)
 })
 
@@ -194,7 +194,7 @@ test('L14 startup with the server down and a stored session shows retry, not log
   // 'up' (not reset) so the stored session stays valid
   await mock(request, 'scenario', { name: 'up' })
   await page.getByRole('button', { name: 'ลองอีกครั้ง' }).click()
-  await expect(page.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeVisible({ timeout: 25_000 })
+  await expect(safeHero(page)).toBeVisible({ timeout: 25_000 })
   await expect(page).toHaveURL(/\/pond\/pond-/)
 })
 

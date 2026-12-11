@@ -1,10 +1,10 @@
 // The owner's remaining manual bench steps (docs/bench-test-frontend-3a-manual.md), simulated against the mock:
 // phone offline, phone asleep, board unplugged, email links and so on. These read what the owner reads (text, roles).
 // Timings seen are printed as "[B1] ..." lines.
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test'
 import policy from '../../thingsboard/rpc_policy.json' with { type: 'json' }
 import {
-  accounts, allCalls, BARE_BOARD, callsOf, loginButton, mock, resetMock, seedBoard, seedShop, signInAny, signInShop, submitLogin, openLogin, watchErrors,
+  accounts, allCalls, mainOf, safeHero, tabOf, BARE_BOARD, callsOf, loginButton, mock, resetMock, seedBoard, seedShop, signInAny, signInShop, submitLogin, openLogin, watchErrors,
   type Account,
 } from './helpers'
 
@@ -12,14 +12,19 @@ const A = 'pond-a'
 const SAFE = 'ปลาปลอดภัย'
 const WATCH = 'ต้องดู'
 const OLD = 'ค่าเก่า ยังไม่รู้สถานะตอนนี้'
-const GONE = 'ติดต่อบ่อไม่ได้'
-const DONE = 'ปั๊มน้ำทำงานแล้ว น้ำไหลปกติ'
+const GONE = 'บอร์ดไม่ตอบ'
+const DONE = 'ปั๊มทำงานแล้ว'
 const FAILED = 'ยังเปิดปั๊มไม่ได้'
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
-const pumpTile = (page: Page) => page.getByRole('button', { name: /^ปั๊มน้ำ/ })
+/** the pond hero is a status line (F), not a heading */
+const hero = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text })
+const pumpSwitch = (page: Page) => page.getByRole('switch', { name: 'ปั๊มน้ำ' })
+const pumpCard = (page: Page) => page.locator('.card', { has: pumpSwitch(page) })
+const backToPond = (page: Page) => page.getByRole('link', { name: 'กลับหน้าบ่อ' })
+/** the hero's "ดู" while the pump is locked: it opens the pump page, where the unlock is */
+const seeLock = (page: Page) => page.getByRole('status').getByRole('button', { name: 'ดู' })
 const gauge = (page: Page, name: string) => page.getByRole('img', { name: new RegExp(name) })
-const chip = (page: Page) => page.locator('.pond .chip')
 const say = (id: string, text: string) => console.log(`[${id}] ${text}`)
 const secs = (t0: number) => `${((Date.now() - t0) / 1000).toFixed(1)} s`
 
@@ -32,7 +37,7 @@ const push = (request: Req, telemetry: Record<string, unknown>, extra: Record<st
 async function openPondA(page: Page, account: Account = accounts.customer) {
   await signInAny(page, account)
   await page.goto(`/pond/${A}`)
-  await expect(page.locator('main.body')).toBeVisible()
+  await expect(mainOf(page)).toBeVisible()
 }
 
 /**
@@ -79,18 +84,18 @@ test('B1 the phone loses its internet: old values, never safe; back online it re
   const net = await phoneNetwork(page)
   await mock(request, 'device', { id: A, telemetry: BARE_BOARD })
   await openPondA(page)
-  await expect(heading(page, WATCH)).toBeVisible()
+  await expect(hero(page, WATCH)).toBeVisible()
   const t0 = Date.now()
   await net.off()
-  await expect(heading(page, OLD)).toBeVisible({ timeout: 15_000 })
+  await expect(hero(page, OLD)).toBeVisible({ timeout: 15_000 })
   say('B1', `heading "${OLD}" after ${secs(t0)} offline`)
-  await expect(chip(page)).toContainText('มือถือหลุดเน็ต')
+  await expect(page.locator('.strip.off')).toContainText('มือถือไม่มีอินเทอร์เน็ต')
   await expect(page.getByText(SAFE)).toHaveCount(0)
-  await expect(heading(page, WATCH)).toHaveCount(0)
+  await expect(hero(page, WATCH)).toHaveCount(0)
 
   const t1 = Date.now()
   await net.on()
-  await expect(heading(page, WATCH)).toBeVisible({ timeout: 30_000 })
+  await expect(hero(page, WATCH)).toBeVisible({ timeout: 30_000 })
   say('B1', `heading "${WATCH}" back after ${secs(t1)} online`)
   await expect(loginButton(page)).toHaveCount(0)
   await expect(page).toHaveURL(/\/pond\/pond-a$/)
@@ -110,7 +115,7 @@ test('B2 the phone sleeps with an expiring token: on waking, fresh values and no
     if (r.url().includes('/api/auth/token')) renewals.push({ at: Date.now(), status: r.status() })
   })
   await openPondA(page)
-  await expect(heading(page, WATCH)).toBeVisible()
+  await expect(hero(page, WATCH)).toBeVisible()
 
   const setVisible = (visible: boolean) =>
     page.evaluate((v) => {
@@ -146,19 +151,19 @@ test('B3 the phone is "online" but the app host is unreachable (4G switch): old 
   test.setTimeout(90_000)
   await mock(request, 'device', { id: A, telemetry: BARE_BOARD })
   await openPondA(page)
-  await expect(heading(page, WATCH)).toBeVisible()
+  await expect(hero(page, WATCH)).toBeVisible()
   await mock(request, 'scenario', { name: 'down' })
   const t0 = Date.now()
   expect(await page.evaluate(() => navigator.onLine), 'the phone thinks it is online').toBe(true)
-  await expect(heading(page, OLD)).toBeVisible({ timeout: 25_000 })
+  await expect(hero(page, OLD)).toBeVisible({ timeout: 25_000 })
   say('B3', `heading "${OLD}" after ${secs(t0)} with the host down`)
   await expect(page.getByText(SAFE)).toHaveCount(0)
-  await expect(heading(page, WATCH)).toHaveCount(0)
+  await expect(hero(page, WATCH)).toHaveCount(0)
   await expect(loginButton(page)).toHaveCount(0)
   await expect(page).toHaveURL(/\/pond\/pond-a$/)
   await mock(request, 'scenario', { name: 'up' })
   const t1 = Date.now()
-  await expect(heading(page, WATCH)).toBeVisible({ timeout: 45_000 })
+  await expect(hero(page, WATCH)).toBeVisible({ timeout: 45_000 })
   say('B3', `heading "${WATCH}" back after ${secs(t1)} with the host up`)
   await expect(loginButton(page)).toHaveCount(0)
   await push(request, { pt100_temp_c: 25.5, pt100_fault: false })
@@ -185,7 +190,7 @@ test('B4 the network is lost right after the login answered: an error with retry
   await context.setOffline(false)
   await retry.click()
   await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 15_000 })
-  await expect(page.getByRole('heading', { name: SAFE })).toBeVisible()
+  await expect(safeHero(page)).toBeVisible()
 })
 
 test('B5 two devices: signing out on one leaves the other on its pond page', async ({ browser }) => {
@@ -198,19 +203,19 @@ test('B5 two devices: signing out on one leaves the other on its pond page', asy
     const b = await ctxB.newPage()
     await signInAny(a, accounts.customer)
     await signInAny(b, accounts.customer)
-    await expect(b.getByRole('heading', { name: SAFE })).toBeVisible()
+    await expect(safeHero(b)).toBeVisible()
 
-    await a.getByRole('link', { name: 'ตั้งค่า' }).click()
+    await tabOf(a, 'ตั้งค่า').click()
     await a.getByRole('button', { name: 'ออกจากระบบ' }).click()
     await expect(loginButton(a)).toBeVisible()
 
     // B: another tab and back, then a REST refresh
-    await b.getByRole('link', { name: 'ตั้งค่า' }).click()
+    await tabOf(b, 'ตั้งค่า').click()
     await expect(b.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible()
-    await b.getByRole('link', { name: 'บ่อ', exact: true }).click()
-    await expect(b.getByRole('heading', { name: SAFE })).toBeVisible()
+    await tabOf(b, 'บ่อ').click()
+    await expect(safeHero(b)).toBeVisible()
     await b.reload()
-    await expect(b.getByRole('heading', { name: SAFE })).toBeVisible()
+    await expect(safeHero(b)).toBeVisible()
     await expect(b).toHaveURL(/\/pond\/pond-/)
     await expect(loginButton(b)).toHaveCount(0)
     await expect(loginButton(a)).toBeVisible()
@@ -226,15 +231,15 @@ test.describe('B6 the board is unplugged, the whole sequence', () => {
     test.setTimeout(120_000)
     await push(request, BARE_BOARD)
     await openPondA(page)
-    await expect(heading(page, WATCH)).toBeVisible()
-    await expect(pumpTile(page)).toContainText('หยุดอยู่')
+    await expect(hero(page, WATCH)).toBeVisible()
+    await expect(pumpCard(page)).toContainText('หยุดอยู่')
 
     // 1. the board goes quiet: its values are 2 minutes old, ThingsBoard still says active
     await mock(request, 'device', { id: A, ageSec: 120 })
     await page.reload()
-    await expect(heading(page, OLD)).toBeVisible({ timeout: 10_000 })
-    await expect(pumpTile(page)).toContainText('ค่าเก่า ·')
-    await expect(pumpTile(page)).toBeEnabled()
+    await expect(hero(page, OLD)).toBeVisible({ timeout: 10_000 })
+    await expect(pumpCard(page)).toContainText('ค่าเก่า ·')
+    await expect(pumpSwitch(page)).toBeEnabled()
     await expect(page.getByText(SAFE)).toHaveCount(0)
 
     // 2. a start while stale: ThingsBoard answers 409, 408 or 504 (which one is unconfirmed on the real one)
@@ -246,42 +251,47 @@ test.describe('B6 the board is unplugged, the whole sequence', () => {
     for (const [label, mode, copy] of modes) {
       await mock(request, 'rpc', { id: A, mode })
       const before = (await callsOf(request)).filter((c) => c.method === 'pump.start').length
-      await pumpTile(page).click()
+      let fromPage = 0
+      const count = (r: Request) => {
+        if (r.method() === 'POST' && r.url().includes('/api/plugins/rpc/') && r.postData()?.includes('pump.start')) fromPage += 1
+      }
+      page.on('request', count)
+      await pumpSwitch(page).click()
       const t0 = Date.now()
       await expect(page.getByRole('alert').filter({ hasText: copy })).toBeVisible({ timeout: 8000 })
       say('B6', `${label}: "${copy}" after ${secs(t0)}`)
       await expect(heading(page, FAILED)).toBeVisible()
       await expect(heading(page, 'กำลังเปิดปั๊มน้ำ')).toHaveCount(0)
-      await expect(page.locator('.ck .now')).toHaveCount(0) // no spinner left
+      await expect(page.locator('.jstep[data-state="now"]')).toHaveCount(0) // no spinner left
       await expect(page.getByText(DONE)).toHaveCount(0)
-      // one tap, one start from the app. On a 408 that arrives over a reused keep-alive connection Chromium itself sends
-      // the POST once more (seen 2026-12-01: two starts 1.0 s apart, the message after 2.0 s); pump.start is idempotent
-      // on the board (device-api.md), so that browser resend is allowed, but never more
+      // one tap, one start from the app: the page itself asks once. On a 408 that arrives over a reused keep-alive connection
+      // Chromium resends the POST on its own (seen 2026-12-01 and again 2026-12-12: up to 3 on the server, none visible to
+      // the page); pump.start is idempotent on the board (device-api.md), so the server may count more, the page never
       const sent = (await callsOf(request)).filter((c) => c.method === 'pump.start').length - before
-      expect(sent, `${label}: starts sent for one tap`).toBeGreaterThanOrEqual(1)
-      expect(sent, `${label}: starts sent for one tap`).toBeLessThanOrEqual(mode === 'timeout' ? 2 : 1)
-      await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
-      await expect(pumpTile(page)).toBeEnabled({ timeout: 2000 })
-      await expect(pumpTile(page)).toContainText('หยุดอยู่')
-      await expect(pumpTile(page)).not.toContainText('ทำงาน')
-      await expect(pumpTile(page)).not.toHaveAttribute('aria-busy', /.+/)
+      expect(sent, `${label}: starts that reached the server`).toBeGreaterThanOrEqual(1)
+      expect(sent, `${label}: starts that reached the server`).toBeLessThanOrEqual(mode === 'timeout' ? 3 : 1)
+      expect(fromPage, `${label}: starts the page sent for one tap`).toBe(1)
+      page.off('request', count)
+      await backToPond(page).click()
+      await expect(pumpSwitch(page)).toBeEnabled({ timeout: 2000 })
+      await expect(pumpCard(page)).toContainText('หยุดอยู่')
+      await expect(pumpCard(page)).not.toContainText('ทำงาน')
+      await expect(pumpSwitch(page)).not.toHaveAttribute('aria-busy', /.+/)
     }
 
     // 3. ThingsBoard marks the board inactive
     await mock(request, 'push', { id: A, telemetry: {}, active: false })
-    await expect(heading(page, GONE)).toBeVisible({ timeout: 5000 })
-    await expect(page.locator('.pond.off')).toBeVisible()
-    await expect(page.getByRole('button', { name: /^(ปั๊มน้ำ|ความเย็น|ล้างกรอง|กันปั๊มเดินแห้ง)/ })).toHaveCount(0)
+    await expect(hero(page, GONE)).toBeVisible({ timeout: 5000 })
+    await expect(pumpSwitch(page)).toBeDisabled() // an offline board cannot be commanded
     await expect(page.getByText(SAFE)).toHaveCount(0)
 
     // 4. plugged back in
     await mock(request, 'rpc', { id: A, mode: 'ok' })
     await mock(request, 'push', { id: A, telemetry: BARE_BOARD, active: true })
-    await expect(heading(page, WATCH)).toBeVisible({ timeout: 5000 })
-    await expect(page.locator('.pond.off')).toHaveCount(0)
-    await expect(pumpTile(page)).toBeEnabled()
-    await expect(pumpTile(page)).not.toContainText('ค่าเก่า')
-    await expect(page.getByRole('button', { name: /^ความเย็น/ })).toBeEnabled()
+    await expect(hero(page, WATCH)).toBeVisible({ timeout: 5000 })
+    await expect(pumpSwitch(page)).toBeEnabled()
+    await expect(pumpCard(page)).not.toContainText('ค่าเก่า')
+    await expect(page.getByRole('button', { name: 'ชิลเลอร์', exact: true })).toBeEnabled()
   })
 })
 
@@ -291,30 +301,31 @@ test('B7 pump start with water on the bench config: working page, then the tile 
   await push(request, BARE_BOARD)
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING_FLOW })
   await openPondA(page)
-  await expect(pumpTile(page)).toContainText('หยุดอยู่')
-  await pumpTile(page).click()
-  await expect(heading(page, 'กำลังเปิดปั๊มน้ำ')).toBeVisible()
+  await expect(pumpCard(page)).toContainText('หยุดอยู่')
+  await pumpSwitch(page).click()
+  // the mock answers at once, so the steps may already be done: the working page is the sign
+  await expect(page).toHaveURL(/\/working\/start$/)
   await expect(heading(page, DONE)).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
-  await expect(pumpTile(page)).toContainText('ทำงาน')
+  await backToPond(page).click()
+  await expect(pumpCard(page)).toContainText('ทำงาน')
 })
 
 test('B7b pump start with no water, then the schedule rests it: "opened but no flow", tile says rest and offers stop', async ({ page, request }) => {
   await push(request, BARE_BOARD)
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: { relay1_on: true, pump_is_running: true, pump_phase: 'ON', flow_on: false } })
   await openPondA(page)
-  await pumpTile(page).click()
+  await pumpSwitch(page).click()
   await expect(heading(page, 'กำลังเปิดปั๊มน้ำ')).toBeVisible()
   await page.waitForTimeout(1500) // the job sees the relay on
   await push(request, { relay1_on: false, pump_phase: 'OFF', pump_is_running: true, dry_run_state: 'monitor' })
   await expect(heading(page, 'ปั๊มเปิดแล้ว แต่ยังไม่เห็นน้ำไหล')).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
-  const tile = pumpTile(page)
-  await expect(tile).toContainText('พัก')
-  await expect(tile).toHaveAccessibleName(/แตะเพื่อหยุด/)
+  await backToPond(page).click()
+  await expect(pumpCard(page)).toContainText('พัก')
+  // resting between rounds still means "on": the switch offers the stop
+  await expect(pumpSwitch(page)).toBeChecked()
   const callsBefore = (await callsOf(request)).length
-  await tile.click()
-  await expect(page.getByRole('dialog').getByText('หยุดปั๊มน้ำไหม?')).toBeVisible()
+  await pumpSwitch(page).click()
+  await expect(page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })).toBeVisible()
   await expect(page).toHaveURL(/\/pond\/pond-a$/)
   expect(await callsOf(request)).toHaveLength(callsBefore) // opening the sheet sends nothing
 })
@@ -339,6 +350,7 @@ test('B8 reduced motion: the login page and the locked pond page have nothing mo
   await push(request, { dry_run_state: 'locked', dry_run_trips: 3, flow_on: false, relay1_on: false })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openPondA(page)
+  await seeLock(page).click()
   const unlock = page.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })
   await expect(unlock).toBeVisible()
   await expect(unlock, 'control: the unlock button pulses').toHaveClass(/\bpulse\b/)
@@ -347,18 +359,15 @@ test('B8 reduced motion: the login page and the locked pond page have nothing mo
   await page.reload()
   await expect(unlock).toBeVisible()
   await expect(unlock).not.toHaveClass(/\bpulse\b/)
-  await expect(page.locator('.pulse, .beam, .rp')).toHaveCount(0)
-  expect(await running(page), 'pond locked: running animations').toEqual([])
+  await expect(page.locator('.pulse')).toHaveCount(0)
+  expect(await running(page), 'pump page locked: running animations').toEqual([])
 
-  // a running pump has a ripple on its tile with motion allowed, and none when reduced
+  // a running pump: nothing moves when reduced (the F pond page has no ripple to compare)
   await push(request, { dry_run_state: 'monitor', flow_on: true, relay1_on: true, pump_is_running: true, pump_phase: 'ON', pump_countdown_sec: 700 })
   await mock(request, 'device', { id: A, alarms: [] })
-  await page.reload()
-  await expect(pumpTile(page)).toContainText('ทำงาน')
-  await expect(page.locator('.rp')).toHaveCount(0)
+  await page.goto(`/pond/${A}`)
+  await expect(pumpCard(page)).toContainText('ทำงาน')
   expect(await running(page), 'pond running: running animations').toEqual([])
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await expect(page.locator('.rp'), 'control: ripple with motion allowed').toHaveCount(1)
 })
 
 test('B8b the wordmark letters rise on the first open when motion is allowed (also in dev, where StrictMode renders twice)', async ({ page }) => {
@@ -382,7 +391,7 @@ test.describe('B9 links from the emails', () => {
     await expect(page.getByRole('heading', { name: 'ตั้งรหัสผ่านของบัญชี' })).toBeVisible()
     await fillNew(page)
     await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
-    await expect(page.getByRole('heading', { name: SAFE })).toBeVisible()
+    await expect(safeHero(page)).toBeVisible()
   })
 
   test('B9 the reset link sets a new password and lands on the pond page', async ({ page }) => {
@@ -390,7 +399,7 @@ test.describe('B9 links from the emails', () => {
     await expect(page.getByRole('heading', { name: 'ตั้งรหัสผ่านใหม่' })).toBeVisible()
     await fillNew(page)
     await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 10_000 })
-    await expect(page.getByRole('heading', { name: SAFE })).toBeVisible()
+    await expect(safeHero(page)).toBeVisible()
   })
 
   for (const [kind, url] of [
@@ -405,7 +414,7 @@ test.describe('B9 links from the emails', () => {
       await expect(page.getByRole('button', { name: 'ตั้งรหัสผ่านและเข้าสู่ระบบ' })).toBeEnabled()
       await page.goto('/pond')
       await expect(loginButton(page)).toBeVisible()
-      await expect(page.getByRole('heading', { name: SAFE })).toHaveCount(0)
+      await expect(safeHero(page)).toHaveCount(0)
     })
   }
 })
@@ -425,37 +434,41 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
   await page.goto(`/pond/${A}`)
 
   // unlock from the locked state
+  await seeLock(page).click()
   await page.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }).click()
   await expect(heading(page, DONE)).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('link', { name: 'กลับไปหน้าบ่อ' }).click()
+  await backToPond(page).click()
 
-  // stop with each choice
-  for (const label of ['15 นาที', '30 นาที', '1 ชั่วโมง', 'หยุดจนกว่าจะเปิดเอง']) {
-    await expect(pumpTile(page)).toContainText('ทำงาน')
-    await pumpTile(page).click()
-    const sheet = page.getByRole('dialog')
-    await sheet.getByRole('radio', { name: label }).click()
-    await sheet.getByRole('button', { name: /^หยุดปั๊ม/ }).click()
+  // stop with each choice (one tap on a row sends it)
+  for (const label of ['15 นาที', '30 นาที', '1 ชั่วโมง', 'จนกว่าจะสั่งเปิด']) {
+    await expect(pumpCard(page)).toContainText('ทำงาน')
+    await pumpSwitch(page).click()
+    const sheet = page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
+    await sheet.getByRole('radio', { name: new RegExp(`^${label}`) }).click()
     await expect(sheet).toHaveCount(0, { timeout: 5000 })
     await push(request, { ...RUNNING_FLOW, dry_run_state: 'monitor' }) // the mock does not stop the pump by itself
   }
 
   // pump page, then stop it and start it again from the tile
   await page.goto(`/pond/${A}/pump`)
-  await expect(page.locator('main.body h2').first()).toBeVisible()
+  await expect(page.locator('main .card, main section').first()).toBeVisible()
   await push(request, { relay1_on: false, pump_is_running: false, pump_phase: 'IDLE', flow_on: false })
   await page.goto(`/pond/${A}`)
-  await expect(pumpTile(page)).toContainText('หยุดอยู่')
-  await pumpTile(page).click()
+  await expect(pumpCard(page)).toContainText('หยุดอยู่')
+  await pumpSwitch(page).click()
   await expect(heading(page, DONE)).toBeVisible({ timeout: 10_000 })
 
   // cooling page: switch between the two modes
   await page.goto(`/pond/${A}/cooling`)
-  await expect(page.getByRole('heading', { name: /ทำความเย็น|ความเย็น|พัก/ }).first()).toBeVisible()
-  for (const mode of ['ปิดไว้', 'อัตโนมัติ']) {
-    await page.getByRole('radio', { name: mode }).click()
-    await expect.poll(async () => (await callsOf(request)).filter((c) => c.method === 'cooling.mode.set').length).toBeGreaterThan(0)
-  }
+  await expect(page.getByRole('heading', { name: 'ชิลเลอร์' })).toBeVisible()
+  // closing the chiller asks first; the page stays on the old mode until the board reports the new one
+  await page.getByRole('radio', { name: 'ปิดไว้' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ปิดความเย็น' }).click()
+  await expect.poll(async () => (await callsOf(request)).filter((c) => c.method === 'cooling.mode.set').length).toBe(1)
+  await push(request, { cooling_mode_name: 'force_off' })
+  await expect(page.getByRole('radio', { name: 'อัตโนมัติ' })).toBeEnabled({ timeout: 10_000 })
+  await page.getByRole('radio', { name: 'อัตโนมัติ' }).click()
+  await expect.poll(async () => (await callsOf(request)).filter((c) => c.method === 'cooling.mode.set').length).toBe(2)
 
   // settings: pump timer, safe range, Wi-Fi (forget, scan, switch) and an alert acknowledged
   await page.goto('/settings/pond-a/pump')

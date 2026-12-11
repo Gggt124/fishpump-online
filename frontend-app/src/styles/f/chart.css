@@ -3,6 +3,8 @@
 
 /* ---------- Gauge ---------- */
 .f .gauge { display: flex; flex-direction: column; min-width: 0; }
+/* two gauge cards in a row: the dials start at the same height even when one title wraps (the heads differ) */
+.f .card > .gauge { margin-top: auto; }
 .f .gauge .gd { position: relative; width: 100%; max-width: 8.75rem; margin: .375rem auto 0; }
 .f .gauge .gd svg { display: block; width: 100%; height: auto; overflow: visible; }
 .f .gauge .gt, .f .gauge .gf { fill: none; stroke-width: 12; stroke-dasharray: 2.4 3.8032; }

@@ -10,8 +10,12 @@ const A = 'pond-a'
 // `shows` is text only that screen has with the seeded board: a route that fell back to an error card fails on it
 const ROUTES: Array<{ route: string; shows: string }> = [
   { route: `/pond/${A}`, shows: 'อุณหภูมิน้ำ' },
-  { route: `/pond/${A}/pump`, shows: 'รอบตอนนี้' },
-  { route: `/pond/${A}/cooling`, shows: 'ความเย็น' },
+  { route: `/pond/${A}/water/temp`, shows: '24 ชม. ที่ผ่านมา' },
+  { route: `/pond/${A}/water/ph`, shows: '24 ชม. ที่ผ่านมา' },
+  { route: `/pond/${A}/pump`, shows: 'ตั้งเวลาปั๊ม' },
+  { route: `/pond/${A}/cooling`, shows: 'เย็นแรงแค่ไหน' },
+  { route: `/pond/${A}/wash`, shows: 'รอบล้าง' },
+  { route: `/pond/${A}/power`, shows: 'ค่าไฟโดยประมาณ' },
   { route: '/graph', shows: 'ช่วงที่ออกนอกช่วงปกติ' },
   { route: '/graph/power', shows: 'ค่าไฟประมาณ' },
   { route: '/alerts', shows: 'ต้องจัดการ' },
@@ -55,7 +59,7 @@ async function open(page: Page, route: string, fontSize: string | null, shows?: 
     await expect(page.getByText('ไม่สำเร็จ'), `${route} shows no load error`).toHaveCount(0)
     await expect(page.getByText('ยังไม่ได้ค่าจากบอร์ด'), `${route} has every board value`).toHaveCount(0)
   }
-  await expect(page.locator('main.body .card, main.body .tile, main.body .list').first()).toBeVisible()
+  await expect(page.locator('main .card, main .tile, main .list, main .wg').first()).toBeVisible()
   await expect(page.getByText('กำลังโหลด…')).toHaveCount(0)
   if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f }, fontSize)
   await page.evaluate(() => document.fonts.ready)
@@ -113,26 +117,25 @@ for (const [name, fontSize] of [['default text', null], ['text at 200%', '200%']
   test(`L2 ${name}: the gauge names${fontSize ? '' : ' and the meter words'} stay on one line`, async ({ page }) => {
     await signInAny(page, accounts.customer)
     await open(page, `/pond/${A}`, fontSize)
-    await expectOneLine(page, '.mname', 'อุณหภูมิน้ำ')
-    await expectOneLine(page, '.mname', 'ค่า pH')
-    if (!fontSize) await expectOneLine(page, '.pfault', 'มิเตอร์ไม่ตอบ')
+    await expectOneLine(page, '.ctitle', 'อุณหภูมิน้ำ')
+    await expectOneLine(page, '.ctitle', 'ค่า pH')
+    if (!fontSize) await expectOneLine(page, '.prow .sword', 'มิเตอร์ไม่ตอบ')
   })
 }
 
 test('L3 the two gauges of a row start their arcs at the same height even when their heads differ (360 px, default text)', async ({ page, request }) => {
-  // temperature fine (chip "ปกติ" fits beside the title), pH with no value and no fault (chip "ไม่มีข้อมูล" wraps under the title)
-  await mock(request, 'device', { id: A, telemetry: { pt100_temp_c: 26.4, pt100_fault: false, water_sensor_fault: false, water_ph: null } })
+  await mock(request, 'device', { id: A, telemetry: { pt100_temp_c: 26.4, pt100_fault: false, water_sensor_fault: false, water_ph: 7.6 } })
   await signInAny(page, accounts.customer)
   await open(page, `/pond/${A}`, null)
-  // both heads fit on one line at 360 px with this data, so give the first one a second line the way a wrapped chip would
-  await page.locator('.gcard .mtop').first().evaluate((h) => {
+  // both heads fit on one line at 360 px with this data, so give the first one a second line the way a wrapped title would
+  await page.locator('.card:has(.gd) .chead').first().evaluate((h) => {
     const extra = document.createElement('div')
     extra.style.cssText = 'flex-basis:100%;height:30px'
     h.appendChild(extra)
   })
-  const m = await page.locator('.gcard').evaluateAll((els) => els.map((e) => ({
-    arc: e.querySelector('.rg svg')!.getBoundingClientRect().top,
-    head: e.querySelector('.mtop')!.getBoundingClientRect().height,
+  const m = await page.locator('.card:has(.gd)').evaluateAll((els) => els.map((e) => ({
+    arc: e.querySelector('.gd svg')!.getBoundingClientRect().top,
+    head: e.querySelector('.chead')!.getBoundingClientRect().height,
   })))
   expect(m).toHaveLength(2)
   expect(Math.abs(m[0].head - m[1].head), `the heads must differ for this check to mean anything: ${JSON.stringify(m)}`).toBeGreaterThan(4)
@@ -142,9 +145,9 @@ test('L3 the two gauges of a row start their arcs at the same height even when t
 test('L4 the power card head is one row at default text: icon, title and value share a centre line', async ({ page }) => {
   await signInAny(page, accounts.customer)
   await open(page, `/pond/${A}`, null)
-  const head = page.locator('.pwrc .phead')
-  const centres = await head.evaluate((h) => [...h.children].map((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2 }))
-  expect(centres).toHaveLength(3)
+  const head = page.locator('.card:has(.pbody) .chead')
+  const centres = await head.evaluate((h) => [...h.children].filter((c) => c.getBoundingClientRect().width > 0).map((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2 }))
+  expect(centres.length, `children of the head: ${centres}`).toBeGreaterThanOrEqual(3)
   expect(Math.max(...centres) - Math.min(...centres), `centres ${centres}`).toBeLessThanOrEqual(4)
 })
 
@@ -153,15 +156,27 @@ test('L5 at 200% the tab labels stay on one line and the last section can be scr
   await signInAny(page, accounts.customer)
   for (const { route, shows } of ROUTES) {
     await open(page, route, '200%', shows)
-    const labels = await page.locator('.tab').evaluateAll((els) => els.map((e) => {
+    const bar = page.locator('nav.nav, nav.tabs').first()
+    // a detail page has no tab bar
+    if ((await bar.count()) === 0) continue
+    const labels = await bar.locator('.tab').evaluateAll((els) => els.map((e) => {
       const cs = getComputedStyle(e)
-      return { text: e.textContent, h: e.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight), pill: e.querySelector('.pill')!.getBoundingClientRect().height }
+      const pill = e.querySelector('.pill') ?? e.closest('nav')!.querySelector('.pill')
+      // F: the label (.btw) is the text; the old bar's tab is the label plus the pill
+      const label = e.querySelector('.btw') as HTMLElement | null
+      const h = label ? label.getBoundingClientRect().height : e.getBoundingClientRect().height - pill!.getBoundingClientRect().height - 4
+      return { text: e.textContent, h, lh: parseFloat(label ? getComputedStyle(label).lineHeight : cs.lineHeight) }
     }))
-    for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.pill + 4 + l.lh * 1.5)
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.lh * 1.5)
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+      // F's page may scroll in its own main area
+      const m = document.querySelector('main.shmain')
+      if (m) m.scrollTop = m.scrollHeight
+    })
     const m = await page.evaluate(() => {
-      const last = document.querySelector('main.body')!.lastElementChild!
-      return { last: last.getBoundingClientRect().bottom, bar: document.querySelector('nav.tabs')!.getBoundingClientRect().top }
+      const main = document.querySelector('main.shmain') ?? document.querySelector('main.body')!
+      return { last: main.lastElementChild!.getBoundingClientRect().bottom, bar: document.querySelector('nav.nav, nav.tabs')!.getBoundingClientRect().top }
     })
     expect(m.last, `last section bottom vs tab bar top on ${route}`).toBeLessThanOrEqual(m.bar + 1)
   }

@@ -2,7 +2,7 @@
 // through the shop path, customers and invites, adding a pond, firmware, shop settings, and a customer kept out.
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import {
-  accounts, allCalls, mock, mockGet, openLogin, requestsOf, resetMock, seedShop, signInAny, signInShop, submitLogin, watchErrors,
+  accounts, allCalls, mainOf, mock, mockGet, openLogin, requestsOf, resetMock, seedShop, signInAny, signInShop, submitLogin, watchErrors,
 } from './helpers'
 
 test.use({ viewport: { width: 1280, height: 900 } })
@@ -302,7 +302,7 @@ test('O8 a customer cannot open the shop screens and the server never sees them 
   for (const route of ['/shop', `/shop/pond/${A}`, '/shop/settings']) {
     await page.goto(route)
     await expect(page, route).toHaveURL(/\/pond(\/|$)/, { timeout: 10_000 })
-    await expect(page.locator('main.body')).toBeVisible()
+    await expect(mainOf(page)).toBeVisible()
   }
   const asked = (await requestsOf(request))
     .filter((r) => r.authority === 'CUSTOMER_USER')

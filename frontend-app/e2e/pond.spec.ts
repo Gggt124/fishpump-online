@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test'
 import {
-  accounts, expectNoSideScroll, mock, resetMock, signIn, signInAny, watchErrors,
+  accounts, expectNoSideScroll, mock, resetMock, safeHero, signIn, signInAny, watchErrors,
 } from './helpers'
 
 const SAFE = 'ปลาปลอดภัย'
-const safeHeading = (page: import('@playwright/test').Page) => page.getByRole('heading', { name: SAFE })
+const safeHeading = safeHero
+// the pond name on the AppBar is the pond switcher (phone)
+const switcher = (page: import('@playwright/test').Page) => page.locator('button.atbtn')
 const gauge = (page: import('@playwright/test').Page, name: string) => page.getByRole('img', { name: new RegExp(name) })
 
 let errors: string[]
@@ -22,7 +24,7 @@ test('P1 healthy pond shows the values and a pushed temperature appears without 
   await expect(gauge(page, 'อุณหภูมิน้ำ 26.4')).toBeVisible()
   await expect(gauge(page, 'ค่า pH 7.6')).toBeVisible()
   await expect(safeHeading(page)).toBeVisible()
-  await mock(request, 'push', { id: 'pond-a', telemetry: { pt100_temp_c: 27.3 } })
+  await mock(request, 'push', { id: 'pond-a', telemetry: { pt100_temp_c: 27.3, pt100_fault: false } })
   await expect(gauge(page, 'อุณหภูมิน้ำ 27.3')).toBeVisible({ timeout: 3000 })
   await expect(safeHeading(page)).toBeVisible()
 })
@@ -31,7 +33,7 @@ test('P2 stale values say so and never say the fish are safe', async ({ page, re
   await mock(request, 'device', { id: 'pond-a', ageSec: 200 })
   await mock(request, 'device', { id: 'pond-b', ageSec: 200 })
   await signInAny(page)
-  await expect(page.getByRole('heading', { name: 'ค่าเก่า ยังไม่รู้สถานะตอนนี้' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'ค่าเก่า ยังไม่รู้สถานะตอนนี้' })).toBeVisible()
   await expect(page.getByText(SAFE)).toHaveCount(0)
 })
 
@@ -39,30 +41,36 @@ test('P3 a board that is offline shows the offline card', async ({ page, request
   await mock(request, 'device', { id: 'pond-a', active: false })
   await mock(request, 'device', { id: 'pond-b', active: false })
   await signInAny(page)
-  await expect(page.getByRole('heading', { name: 'บอร์ดยังทำงานตามที่ตั้งไว้' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'ติดต่อบ่อไม่ได้' })).toBeVisible()
+  const hero = page.getByRole('status').filter({ hasText: 'บอร์ดไม่ตอบ' })
+  await expect(hero).toBeVisible()
+  await expect(hero).toContainText('บอร์ดยังคุมปั๊มเองตามรอบ')
   await expect(page.getByText(SAFE)).toHaveCount(0)
 })
 
 test('P4 a customer sees both of its ponds, can switch, and the choice survives a reload', async ({ page }) => {
   await signIn(page, accounts.customer)
   const first = new URL(page.url()).pathname
-  await page.getByRole('button', { name: /แตะเพื่อเลือกบ่อ/ }).click()
-  const sheet = page.getByRole('dialog')
-  await expect(sheet.getByText('บ่อหน้าบ้าน')).toBeVisible()
-  await expect(sheet.getByText('บ่อหลังบ้าน')).toBeVisible()
+  const pick = async (name: string) => {
+    await switcher(page).click()
+    const sheet = page.getByRole('dialog', { name: 'เลือกบ่อ' })
+    await sheet.getByRole('radio', { name: new RegExp(name) }).click()
+  }
+  await switcher(page).click()
+  const sheet = page.getByRole('dialog', { name: 'เลือกบ่อ' })
+  await expect(sheet.getByRole('radio', { name: /บ่อหน้าบ้าน/ })).toBeVisible()
+  await expect(sheet.getByRole('radio', { name: /บ่อหลังบ้าน/ })).toBeVisible()
+  await page.keyboard.press('Escape')
   const other = first.endsWith('pond-a') ? 'pond-b' : 'pond-a'
   const otherName = other === 'pond-a' ? 'บ่อหน้าบ้าน' : 'บ่อหลังบ้าน'
-  await sheet.getByRole('link', { name: new RegExp(otherName) }).click()
+  const firstName = other === 'pond-a' ? 'บ่อหลังบ้าน' : 'บ่อหน้าบ้าน'
+  await pick(otherName)
   await expect(page).toHaveURL(new RegExp(`/pond/${other}$`))
-  await expect(page.getByRole('button', { name: new RegExp(`^${otherName}`) })).toBeVisible()
+  await expect(switcher(page)).toContainText(otherName)
   // and back again
-  await page.getByRole('button', { name: /แตะเพื่อเลือกบ่อ/ }).click()
-  await page.getByRole('dialog').getByRole('link', { name: new RegExp(first.endsWith('pond-a') ? 'บ่อหน้าบ้าน' : 'บ่อหลังบ้าน') }).click()
+  await pick(firstName)
   await expect(page).toHaveURL(new RegExp(`/pond/${first.split('/').pop()}$`))
-  // remembered: open the pond list again after choosing the other one
-  await page.getByRole('button', { name: /แตะเพื่อเลือกบ่อ/ }).click()
-  await page.getByRole('dialog').getByRole('link', { name: new RegExp(otherName) }).click()
+  // remembered: choose the other one, then open the pond list again
+  await pick(otherName)
   await expect(page).toHaveURL(new RegExp(`/pond/${other}$`))
   await page.goto('/pond')
   await expect(page).toHaveURL(new RegExp(`/pond/${other}$`))
@@ -95,7 +103,7 @@ test('P6 the server drops while watching: the page stops claiming it is live, th
   await expect(page.getByText(SAFE)).toHaveCount(0, { timeout: 15_000 })
   await expect(page.getByText(/เชื่อมต่อไม่ได้|ค่าเก่า|ต่อไม่ได้/).first()).toBeVisible()
   await mock(request, 'scenario', { name: 'up' })
-  await mock(request, 'push', { id: 'pond-a', telemetry: { pt100_temp_c: 25.5 } })
+  await mock(request, 'push', { id: 'pond-a', telemetry: { pt100_temp_c: 25.5, pt100_fault: false } })
   await expect(gauge(page, 'อุณหภูมิน้ำ 25.5')).toBeVisible({ timeout: 45_000 })
   await expect(safeHeading(page)).toBeVisible()
 })
@@ -112,3 +120,27 @@ test('P15 start-up with a stored session while the server hangs shows retry with
   await expect(page).toHaveURL(/\/pond\/pond-/, { timeout: 15_000 })
   await expect(safeHeading(page)).toBeVisible()
 })
+
+// ---- F phase 1: the desk and the narrow window --------------------------------------------------------------------
+for (const [name, width, height] of [['390', 390, 844], ['768', 768, 900], ['1440', 1440, 900]] as const) {
+  test(`P17 ${name} px desk: a widget opens the Drawer, Back closes it`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await signIn(page)
+    const pondUrl = page.url()
+    if (width < 768) {
+      // the phone: the card opens a page of its own, not a Drawer
+      await page.getByRole('button', { name: 'อุณหภูมิน้ำ', exact: true }).click()
+      await expect(page).toHaveURL(/\/water\/temp$/)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    } else {
+      await page.getByRole('button', { name: 'อุณหภูมิน้ำ', exact: true }).click()
+      const drawer = page.getByRole('dialog', { name: 'อุณหภูมิน้ำ' })
+      await expect(drawer).toBeVisible()
+      await expect(page).toHaveURL(/\/water\/temp$/)
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(pondUrl)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(safeHeading(page)).toBeVisible()
+  })
+}
