@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
 import { clockText } from '@/domain/format'
-import { telOf } from '@/app/shells/customerChrome'
 import { coolingStored } from '@/domain/shopForms'
 import { bool, num, str } from '@/domain/values'
 import { useCoolingMode, type CoolMode } from '@/pond/useCoolingMode'
@@ -16,6 +15,7 @@ import { Dialog } from '@/ui/Dialog'
 import { KeyValueRow, List, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
+import { CallShop } from './CallShop'
 import { Segmented } from '@/ui/Segmented'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
 
@@ -39,29 +39,43 @@ function curveEnds(pts: Array<{ tempC: number; volts: number }>): { start: numbe
 
 type Pt = { tempC: number; volts: number }
 
-/** Doc 3 6.5 / the board's curve: strength (0 to 100 %) over temperature, with a dot where the water is now.
- *  Grey while nothing here is vouched for (board offline, sensor dead, chiller closed by the customer). */
-function Curve({ pts, temp, duty, grey }: { pts: Pt[]; temp: number | null; duty: number | null; grey: boolean }) {
-  const max = Math.max(...pts.map((p) => p.volts), 1)
+/** Doc 3 6.5 / the board's curve: strength (0 to 100 %) over temperature, flat before the first and after the last
+ *  point, with a dot where the water is now. The words (0 %, 100 %, the start and full temperatures) are HTML on top
+ *  of the drawing, so they keep their size and follow the large-text setting. Grey while nothing here is vouched for.
+ *  `dot` is given only when both the temperature and the strength are really known. */
+function Curve({ pts, ends, dot, grey }: { pts: Pt[]; ends: { start: number; full: number } | null; dot: { temp: number; duty: number } | null; grey: boolean }) {
   const t0 = pts[0].tempC
   const t1 = pts[pts.length - 1].tempC
-  const x = (t: number) => 30 + Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) * 300
+  // two points at one temperature have no curve to draw
+  if (!(t1 > t0)) return null
+  const max = Math.max(...pts.map((p) => p.volts), 1)
+  const pad = Math.max(1, (t1 - t0) / 2)
+  const lo = t0 - pad
+  const hi = t1 + pad
+  const x = (t: number) => 30 + Math.min(1, Math.max(0, (t - lo) / (hi - lo))) * 300
   const y = (pct: number) => 130 - pct * 1.2
-  const line = pts.map((p) => `${x(p.tempC).toFixed(1)},${y((p.volts / max) * 100).toFixed(1)}`).join(' L')
-  const ticks = Array.from({ length: 4 }, (_, i) => t0 + ((t1 - t0) * i) / 3)
-  const dot = temp !== null ? { cx: x(temp), cy: y(Math.min(100, Math.max(0, duty ?? 0))) } : null
+  const first = y((pts[0].volts / max) * 100)
+  const last = y((pts[pts.length - 1].volts / max) * 100)
+  const mid = pts.map((p) => `L${x(p.tempC).toFixed(1)},${y((p.volts / max) * 100).toFixed(1)}`).join(' ')
+  const d = `M30,${first.toFixed(1)} ${mid} L330,${last.toFixed(1)}`
+  const at = (vx: number) => `${Math.min(94, Math.max(6, (vx / 340) * 100)).toFixed(2)}%`
   return (
-    <svg className={grey ? 'pcrv off' : 'pcrv'} viewBox="0 0 340 160" aria-hidden="true" focusable="false">
-      <line className="pcl" x1="30" y1="130" x2="330" y2="130" />
-      <line className="pcl dash" x1="30" y1="10" x2="330" y2="10" />
-      <path className="pcp" d={`M${line}`} />
-      {dot && <circle className="pcd" cx={dot.cx.toFixed(1)} cy={dot.cy.toFixed(1)} r="7" />}
-      <text x="0" y="14">100%</text>
-      <text x="8" y="134">0%</text>
-      {ticks.map((t, i) => (
-        <text key={i} x={Math.min(312, Math.max(30, x(t) - 8)).toFixed(1)} y="152">{`${Math.round(t * 10) / 10}°`}</text>
-      ))}
-    </svg>
+    <div className="pcw">
+      <svg className={grey ? 'pcrv off' : 'pcrv'} viewBox="0 0 340 140" aria-hidden="true" focusable="false">
+        <line className="pcl" x1="30" y1="130" x2="330" y2="130" />
+        <line className="pcl dash" x1="30" y1="10" x2="330" y2="10" />
+        <path className="pcp" d={d} />
+        {dot && <circle className="pcd" cx={x(dot.temp).toFixed(1)} cy={y(Math.min(100, Math.max(0, dot.duty))).toFixed(1)} r="7" />}
+      </svg>
+      <span className="pcy" style={{ top: `${(10 / 140) * 100}%` }} aria-hidden="true">100%</span>
+      <span className="pcy" style={{ top: `${(130 / 140) * 100}%` }} aria-hidden="true">0%</span>
+      {ends && (
+        <div className="pcx" aria-hidden="true">
+          <span style={{ left: at(x(ends.start)) }}>{`${ends.start.toFixed(1)}°`}</span>
+          <span style={{ left: at(x(ends.full)) }}>{`${ends.full.toFixed(1)}°`}</span>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -128,13 +142,13 @@ export function CoolingScreen() {
   const ringLabel = showDuty ? `แรงทำความเย็น ${Math.round(duty)} เปอร์เซ็นต์` : 'ไม่มีค่าแรงทำความเย็น'
 
   const stored = coolingStored(snapshot.client.cfg_cooling?.value)
-  const ends = stored ? curveEnds(stored.points) : null
+  const pts = stored ? [...stored.points].sort((a, b) => a.tempC - b.tempC) : []
+  const ends = curveEnds(pts)
   const restMin = stored?.minOffSec != null ? Math.max(1, Math.round(stored.minOffSec / 60)) : null
   const chillerW = num(t.chiller_power_w)
   const sensorWord: { level: StatusLevel; text: string } = !online ? { level: 'off', text: 'ไม่ทราบ' } : sensor === 'ok' ? { level: 'ok', text: 'ปกติ' } : sensor === 'fault' ? { level: 'bad', text: 'เสีย' } : { level: 'off', text: 'ไม่ทราบ' }
-  const tel = phone ? telOf(phone) : ''
   // grey while this is not the live, working, open chiller
-  const grey = !online || sensorDead || mode === 'force_off'
+  const grey = !online || sensorDead || mode === 'force_off' || testing || mode === null
 
   return (
     <DetailFrame title="ชิลเลอร์" state={frame} onRetry={live.reload}>
@@ -174,18 +188,18 @@ export function CoolingScreen() {
           {online && !testing && mode === 'force_off' && <Note level="warn">ปิดความเย็นไว้อยู่ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ</Note>}
           {stopped && (
             <Note level="bad">
-              <Phrases text="เซนเซอร์อุณหภูมิไม่ส่งค่า ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา" />{' '}
-              {tel ? <a className="underline" href={`tel:${tel}`}>โทรหาช่าง</a> : 'โทรหาช่าง'}
+              <Phrases text={`เซนเซอร์อุณหภูมิไม่ส่งค่า ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา${phone ? '' : ' โทรหาช่าง'}`} />
             </Note>
           )}
+          {stopped && <CallShop phone={phone} />}
           {!online && <Note>{OFFLINE_NOTE}</Note>}
         </Card>
 
         <section aria-label="เย็นแรงแค่ไหน">
           <SectionHeader title="เย็นแรงแค่ไหน" note="ช่างตั้งไว้" />
           <Card>
-            {stored && stored.points.length >= 2 && (
-              <Curve pts={stored.points} temp={online && !sensorDead ? temp : null} duty={showDuty ? duty : null} grey={grey} />
+            {pts.length >= 2 && (
+              <Curve pts={pts} ends={ends} dot={showDuty && temp !== null ? { temp, duty } : null} grey={grey} />
             )}
             {ends ? (
               <Note>{`เริ่มเย็นที่ ${ends.start.toFixed(1)}° และเย็นแรงสุดที่ ${ends.full.toFixed(1)}° ถ้าอยากเปลี่ยน ติดต่อช่างประจำบ่อ`}</Note>

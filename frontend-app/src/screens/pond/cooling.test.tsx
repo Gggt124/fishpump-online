@@ -6,6 +6,7 @@ import type { RpcResult } from '@/tb/client'
 import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { WAIT_MS } from '@/pond/useCoolingMode'
+import { setViewportWidth } from '@/test/setup'
 import { renderApp } from '@/test/renderApp'
 import { offlineSnapshot, okSnapshot } from '@/test/snapshots'
 
@@ -95,6 +96,23 @@ describe('chiller mode', () => {
     await waitFor(() => expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull())
     expect(screen.queryByText(phrase('ปิดความเย็นแล้ว'))).toBeNull()
     expect(modeOf('อัตโนมัติ')).toBeChecked()
+  })
+
+  test('desk to phone mid-wait: still busy, one second command is not allowed, and exactly one done Toast follows the report', async () => {
+    const tb = createFakeTb({ snapshots: { d1: withConfig() } })
+    page(tb, { layout: 'desk' })
+    await userEvent.click(await screen.findByRole('radio', { name: 'ปิดไว้' }))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'ปิดความเย็น?' })).getByRole('button', { name: 'ปิดความเย็น' }))
+    await screen.findByText('กำลังส่งไปที่บอร์ด…')
+    await act(async () => setViewportWidth(390))
+    await screen.findByRole('button', { name: 'กลับ' })
+    expect(screen.getByText('กำลังส่งไปที่บอร์ด…')).toBeInTheDocument()
+    for (const r of screen.getAllByRole('radio')) expect(r).toBeDisabled()
+    expect(tb.rpcCalls).toHaveLength(1)
+    act(() => tb.push('d1', makeSnapshot({ telemetry: { cooling_mode_name: 'force_off', cooling_on: false } }, NOW + 1000)))
+    await waitFor(() => expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull())
+    expect(await screen.findAllByText(phrase('ปิดความเย็นแล้ว'))).toHaveLength(1)
+    expect(tb.rpcCalls).toHaveLength(1)
   })
 
   test('older firmware with no mode key: nothing is checked and both options can be chosen', async () => {
@@ -257,11 +275,48 @@ describe('chiller page content', () => {
       expect(container.querySelector('.pcrv')).toHaveClass('off')
       expect(dot(container)).toBeNull()
     })
+    test.each([
+      ['technician testing', { cooling_mode_name: 'test' }],
+      ['mode unknown', { cooling_mode_name: undefined }],
+      ['auto with no strength', { cooling_duty_pct: undefined }],
+    ])('%s: grey and no dot (a guessed 0 %% is never drawn)', async (_n, extra) => {
+      const s = withConfig()
+      for (const [k, v] of Object.entries(extra)) {
+        if (v === undefined) delete s.telemetry[k]
+        else s.telemetry[k] = { ts: NOW, value: v }
+      }
+      const { container } = page(createFakeTb({ snapshots: { d1: s } }))
+      await screen.findByRole('radio', { name: 'อัตโนมัติ' })
+      expect(container.querySelector('.pcrv')).not.toBeNull()
+      expect(dot(container)).toBeNull()
+      if (!('cooling_duty_pct' in extra)) expect(container.querySelector('.pcrv')).toHaveClass('off')
+    })
+    test('the labels are HTML text at the start and full points, not svg text; the curve is flat at both ends', async () => {
+      const { container } = page(createFakeTb({ snapshots: { d1: withConfig() } }))
+      await screen.findByRole('radio', { name: 'อัตโนมัติ' })
+      expect(container.querySelector('.pcrv text')).toBeNull()
+      expect([...container.querySelectorAll('.pcx span')].map((e) => e.textContent)).toEqual(['26.0°', '28.0°'])
+      expect(container.querySelector('.pcw .pcy')).toHaveTextContent('100%')
+      const d = container.querySelector('.pcp')!.getAttribute('d')!
+      expect(d).toMatch(/^M30,130\.0 L30\.0|^M30,130\.0 L\d/)
+      expect(d).toMatch(/L330,10\.0$/)
+      const xs = [...d.matchAll(/L([\d.]+),/g)].map((m) => Number(m[1]))
+      expect(xs[0]).toBeGreaterThan(30)
+      expect(xs[xs.length - 2]).toBeLessThan(330)
+    })
+    test('two points at one temperature: no curve, the Note still reads', async () => {
+      const s = withConfig()
+      s.client.cfg_cooling = { ts: NOW, value: { points: [{ temp_c: 26, output_mv: 0 }, { temp_c: 26, output_mv: 10000 }], min_off_sec: 180 } }
+      const { container } = page(createFakeTb({ snapshots: { d1: s } }))
+      await screen.findByRole('radio', { name: 'อัตโนมัติ' })
+      expect(container.querySelector('.pcrv')).toBeNull()
+      expect(screen.getByText(phrase(/^เริ่มเย็นที่ .*° และเย็นแรงสุดที่ .*° /))).toBeInTheDocument()
+    })
     test('closed by the customer: grey', async () => {
       const { container } = page(createFakeTb({ snapshots: { d1: withConfig({ cooling_mode_name: 'force_off', cooling_on: false }) } }))
       await screen.findByText('ปิดไว้', { selector: '[class*="sw"] *, [class*="sw"]' })
       expect(container.querySelector('.pcrv')).toHaveClass('off')
-      expect(container.querySelector('.pcrv .pcd')?.closest('.pcrv')).toHaveClass('off')
+      expect(dot(container)).toBeNull()
     })
   })
 

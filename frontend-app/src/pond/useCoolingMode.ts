@@ -1,16 +1,17 @@
 // The chiller's mode (doc 3 3.4, 6.5): one command at a time; the mode shown is only ever what the board reports.
-// After an ok reply the page stays busy until the board reports the new mode (or gives up after WAIT_MS).
-import { useEffect, useState } from 'react'
+// After an ok reply the page stays busy until the board reports the new mode (coolingWait.ts holds that wait).
+import { useEffect } from 'react'
 import { explainError } from '@/domain/errors'
 import { coolingMode } from '@/domain/values'
 import { useToast } from '@/ui/Toast'
 import { useCommand } from './commands'
+import { beginWait, cancelWait, finishWait, takeOutcome, useCoolWait, type CoolMode } from './coolingWait'
 import { usePondLive } from './usePondLive'
 
-export type CoolMode = 'auto' | 'force_off'
+export type { CoolMode }
+export { WAIT_MS } from './coolingWait'
 
-/** how long the board may take to report a mode it said ok to (a status comes every 2 s, or 30 s with the socket down) */
-export const WAIT_MS = 35_000
+const DONE = { force_off: 'ปิดความเย็นแล้ว', auto: 'เปิดความเย็นอัตโนมัติแล้ว' } as const
 
 export function useCoolingMode(pondId: string): { mode: CoolMode | null; testing: boolean; busy: boolean; set: (m: CoolMode) => Promise<void> } {
   const live = usePondLive()
@@ -19,32 +20,27 @@ export function useCoolingMode(pondId: string): { mode: CoolMode | null; testing
   const online = live.view.online
   const reported = coolingMode(live.snapshot.telemetry.cooling_mode_name)
   const mode = reported === 'auto' || reported === 'force_off' ? reported : null
-  // the mode the board said ok to and has not reported yet
-  const [pending, setPending] = useState<{ mode: CoolMode; id: number } | null>(null)
-  const [done, setDone] = useState<{ mode: CoolMode; id: number } | null>(null)
+  const wait = useCoolWait(pondId)
+  const waitMode = wait?.mode
+  const waiting = !!wait
 
-  // derived from props, so set during render: offline drops the wait, a report of the mode ends it
-  if (pending && !online) setPending(null)
-  else if (pending && mode === pending.mode) {
-    setPending(null)
-    setDone(pending)
-  }
-  const waiting = pending !== null
-
+  // the board went away, or reported the mode: the wait ends
   useEffect(() => {
-    if (done) toast.show(done.mode === 'force_off' ? 'ปิดความเย็นแล้ว' : 'เปิดความเย็นอัตโนมัติแล้ว', { level: 'done' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one toast per answered command
-  }, [done])
+    if (!waitMode) return
+    if (!online) cancelWait(pondId)
+    else if (mode === waitMode) finishWait(pondId, 'done')
+  }, [pondId, waitMode, online, mode])
 
+  // the outcome of a wait is shown once, by whichever screen is mounted
   useEffect(() => {
-    if (!pending) return
-    const timer = setTimeout(() => {
-      setPending(null)
-      toast.show('บอร์ดยังไม่ยืนยัน ลองดูอีกครั้ง', { level: 'bad' })
-    }, WAIT_MS)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the timer belongs to one pending command
-  }, [pending])
+    if (waiting) return
+    const o = takeOutcome(pondId)
+    if (!o) return
+    // a timeout that ran out while no page was open proves nothing if the board has reported the mode since
+    if (o.kind === 'done' || mode === o.mode) toast.show(DONE[o.mode], { level: 'done' })
+    else toast.show('บอร์ดยังไม่ยืนยัน ลองดูอีกครั้ง', { level: 'bad' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- shown when a wait ends, not on every mode change
+  }, [pondId, waiting])
 
   const set = async (m: CoolMode) => {
     if (m === mode || waiting) return
@@ -52,7 +48,7 @@ export function useCoolingMode(pondId: string): { mode: CoolMode | null; testing
     // null: a command was already out, so this tap sent nothing
     if (!r) return
     if (r.ok) {
-      setPending({ mode: m, id: Date.now() })
+      beginWait(pondId, m)
       return
     }
     toast.show(r.error === 'no_reply' ? 'บอร์ดไม่ตอบคำสั่ง ลองอีกครั้ง' : explainError(r.error).text, { level: 'bad' })
