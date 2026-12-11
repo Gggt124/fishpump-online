@@ -239,7 +239,11 @@
 .f.fd .wg.c12 { grid-column: span 12; }
 .f.fd .wg.r2 { grid-row: span 2; }
 .f[data-layout="narrow"] .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.f[data-layout="narrow"] .wg.c8, .f[data-layout="narrow"] .wg.c12 { grid-column: span 6; }
+.f[data-layout="narrow"] .wg.c4, .f[data-layout="narrow"] .wg.c8, .f[data-layout="narrow"] .wg.c12 { grid-column: span 6; }
+/* a table (not a Widget) in the bento: a wrapper carries the span */
+.f .bsp { min-width: 0; }
+.f.fd .bsp.c8 { grid-column: span 8; }
+.f[data-layout="narrow"] .bsp.c8 { grid-column: span 6; }
 
 .f .kpi { display: flex; flex-direction: column; }
 .f .kn { display: flex; align-items: flex-start; gap: .125rem; line-height: 1; }

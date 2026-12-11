@@ -84,8 +84,10 @@ function StateBody({ state, onRetry, children }: { state: FrameState; onRetry?: 
 type StateProps = { state?: FrameState; onRetry?: () => void }
 
 /** A tab's main page. Phone: AppBar + content + BottomNav. Computer: TopBar + PageHeader (title and actions) + content. */
-export function PageFrame({ title, actions, state = 'ready', onRetry, children, ...chrome }: StateProps & Chrome & {
+export function PageFrame({ title, description, actions, state = 'ready', onRetry, children, ...chrome }: StateProps & Chrome & {
   title: string
+  /** computer: the line under the title in the PageHeader (a pond's status) */
+  description?: string
   actions?: ReactNode
   children: ReactNode
 }) {
@@ -94,7 +96,7 @@ export function PageFrame({ title, actions, state = 'ready', onRetry, children, 
   return (
     <AppShell {...shell} {...chrome} title={title}>
       <Area>
-        {phone ? actions && <div className="flex gap-2">{actions}</div> : <PageHeader title={title} actions={actions} />}
+        {phone ? actions && <div className="flex gap-2">{actions}</div> : <PageHeader title={title} description={description} actions={actions} />}
         <StateBody state={state} onRetry={onRetry}>{children}</StateBody>
       </Area>
     </AppShell>

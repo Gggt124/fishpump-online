@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { Navigate, useOutlet, useParams } from 'react-router'
-import { DetailFrame, PageFrame } from '@/app/frames'
+import { Navigate, useParams } from 'react-router'
+import { DetailFrame, DetailHost, PageFrame } from '@/app/frames'
 import { PondLiveProvider } from '@/pond/PondLive'
 import { rememberPond, usePonds } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
@@ -9,8 +9,8 @@ import { useToast } from '@/ui/Toast'
 import { PondScreen } from './PondScreen'
 
 /** The element of /pond/:pondId (doc 5 sections 4, 5, 9). It holds the pond's one live link for the page and its child
- *  pages. A matched child shows in place of the page on every layout for now (Task 7 puts it in a Drawer on the
- *  computer); the provider stays mounted either way, so the socket outlives a resize or a step into a child. */
+ *  pages. A matched child shows in place of the page on the phone and in a Drawer over it on narrow and desk (DetailHost);
+ *  the provider stays mounted either way, so the socket outlives a resize or a step into a child. */
 export function PondRoute() {
   const { pondId = '' } = useParams()
   const { ponds, loading, fetching, error, retry } = usePonds()
@@ -27,9 +27,12 @@ export function PondRoute() {
 }
 
 function PondOpen({ pondId }: { pondId: string }) {
-  const outlet = useOutlet()
   useEffect(() => rememberPond(pondId), [pondId])
-  return outlet ?? <PondScreen />
+  return (
+    <DetailHost>
+      <PondScreen />
+    </DetailHost>
+  )
 }
 
 /** Doc 3 3.1 "ไม่พบ": back to the tab's main page with one Toast (StrictMode runs the effect twice; the ref keeps it to one). */

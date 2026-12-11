@@ -1,0 +1,132 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
+import { axe } from 'vitest-axe'
+import type { TbAlarm } from '@/tb/client'
+import { createFakeTb } from '@/test/fakeTb'
+import { phrase } from '@/test/phrase'
+import { renderApp } from '@/test/renderApp'
+import { lockedSnapshot, okSnapshot } from '@/test/snapshots'
+
+const NOW = Date.now()
+const POND = { id: 'p1', name: 'fishpump-000001', label: 'บ่อ ก' }
+
+function history() {
+  const points = Array.from({ length: 720 }, (_, i) => ({ ts: NOW - (719 - i) * 2 * 60_000, value: 26 + Math.sin(i / 60) / 2 }))
+  return { p1: { pt100_temp_c: points } }
+}
+
+function alarm(n: number): TbAlarm {
+  return {
+    id: `a${n}`, type: `rule_${n}`, severity: 'MAJOR', acknowledged: false, startTs: NOW - n * 60_000, name: `เรื่องที่ ${n}`,
+    ruleId: n, deviceId: 'p1', signal: 'pt100_temp_c', value: 29, status: 'ACTIVE', clearTs: null,
+  }
+}
+
+function pond(alarms: TbAlarm[] = []) {
+  return createFakeTb({ ponds: [POND], snapshots: { p1: okSnapshot(NOW) }, histories: history(), alarms: { p1: alarms } })
+}
+
+const desk = { layout: 'desk' as const }
+
+test('desk: the four Kpi widgets, the chart, other devices, recent alerts and settings in use', async () => {
+  renderApp(pond(), '/pond/p1', desk)
+  expect(await screen.findByRole('button', { name: 'อุณหภูมิน้ำ' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ค่า pH' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ไฟฟ้าตอนนี้' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ปั๊มน้ำ' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ตั้งเวลา' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'อุณหภูมิน้ำ 24 ชม.' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /เปิดหน้ากราฟ อ่านค่าทีละช่วง/ })).toBeInTheDocument()
+  const others = screen.getByRole('group', { name: 'อุปกรณ์อื่น' })
+  for (const t of ['ชิลเลอร์', 'ล้างกรอง', 'กันเดินแห้ง']) expect(within(others).getByText(t)).toBeInTheDocument()
+  expect(screen.getByText('บอร์ดคุมเอง', { exact: false })).toBeInTheDocument()
+  expect(screen.getByRole('grid', { name: /แจ้งเตือนล่าสุด/ })).toBeInTheDocument()
+  const used = screen.getByRole('group', { name: 'ค่าที่บ่อนี้ใช้อยู่' })
+  for (const t of ['ช่วงอุณหภูมิ', 'ช่วง pH', 'รอบปั๊ม', 'ล้างกรอง', 'กันเดินแห้ง']) expect(within(used).getByText(t)).toBeInTheDocument()
+  expect(within(used).getByText('24–28 °C')).toBeInTheDocument()
+  expect(within(used).getByRole('button', { name: 'ตั้งค่า' })).toBeInTheDocument()
+})
+
+test('desk: a widget opens its page in a Drawer over the overview; closing goes back to /pond/p1', async () => {
+  const { router } = renderApp(pond(), '/pond/p1', desk)
+  await userEvent.click(await screen.findByRole('button', { name: 'ไฟฟ้าตอนนี้' }))
+  const drawer = await screen.findByRole('dialog', { name: 'ไฟฟ้า' })
+  expect(drawer).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/pond/p1/power')
+  // the overview is still there behind the Drawer
+  expect(screen.getByRole('group', { name: 'อุปกรณ์อื่น' })).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('desk: the pump widget goes to /pond/p1/pump, its link to the timer settings', async () => {
+  const { router } = renderApp(pond(), '/pond/p1', desk)
+  await userEvent.click(await screen.findByRole('button', { name: 'ปั๊มน้ำ' }))
+  expect(router.state.location.pathname).toBe('/pond/p1/pump')
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1'))
+  await userEvent.click(screen.getByRole('button', { name: 'ตั้งเวลา' }))
+  expect(router.state.location.pathname).toBe('/settings/p1/pump')
+})
+
+test('desk: a deep link to /pond/p1/cooling opens the overview with the Drawer open', async () => {
+  renderApp(pond(), '/pond/p1/cooling', desk)
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'อุปกรณ์อื่น' })).toBeInTheDocument()
+})
+
+test('phone: a child route still replaces the overview', async () => {
+  renderApp(pond(), '/pond/p1/power')
+  expect(await screen.findByText('กำลังย้ายหน้านี้')).toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'อุปกรณ์อื่น' })).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('narrow: Kpi two per row (6 columns); desk has 12', async () => {
+  const narrow = renderApp(pond(), '/pond/p1', { layout: 'narrow' })
+  await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
+  expect(narrow.container.querySelector('.bento')).toHaveAttribute('data-cols', '6')
+  narrow.unmount()
+  const wide = renderApp(pond(), '/pond/p1', desk)
+  await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
+  expect(wide.container.querySelector('.bento')).toHaveAttribute('data-cols', '12')
+})
+
+test('desk: recent alerts shows at most 5 rows and ดูทั้งหมด goes to /alerts', async () => {
+  const { router } = renderApp(pond([1, 2, 3, 4, 5, 6, 7].map(alarm)), '/pond/p1', desk)
+  const table = await screen.findByRole('grid', { name: /แจ้งเตือนล่าสุด/ })
+  await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(6)) // header + 5
+  expect(within(table).queryByText('เรื่องที่ 6')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /ดูทั้งหมด/ }))
+  expect(router.state.location.pathname).toBe('/alerts')
+})
+
+test('desk: the bad hero keeps its ดู button on the danger look (no primary hover, no surface fill)', async () => {
+  const tb = createFakeTb({ ponds: [POND], snapshots: { p1: okSnapshot(NOW, { pt100_temp_c: 31.2 }) }, histories: history(), alarms: { p1: [{ ...alarm(9), severity: 'CRITICAL', name: 'น้ำร้อนเกิน' }] } })
+  renderApp(tb, '/pond/p1', desk)
+  expect(await screen.findByText(phrase('ต้องแก้ตอนนี้: น้ำร้อนเกิน'))).toBeInTheDocument()
+  const css = readFileSync('src/styles/f/status.css', 'utf8')
+  // a hero's button is a small primary: on a computer `.f.fd .btnsm.btnp` (4 classes) and `.f .btnp:hover` would win
+  // over a 3-class `.f .status .go`, so the hero rules carry the button's own classes too
+  expect(css).toMatch(/\.f \.status\.bad \.go\.btnp\b/)
+  expect(css).toMatch(/\.f \.status\.bad \.go\.btnp:hover/)
+  expect(css).toMatch(/\.f \.status\.warn \.go\.btnp\b/)
+  expect(css).not.toMatch(/!important/)
+})
+
+test('desk: a locked pump shows the warn-free danger hero and the page has one primary', async () => {
+  const tb = createFakeTb({ ponds: [POND], snapshots: { p1: lockedSnapshot(NOW) }, histories: history() })
+  const { container } = renderApp(tb, '/pond/p1', desk)
+  expect(await screen.findByRole('button', { name: 'ดู' })).toBeInTheDocument()
+  expect(container.querySelectorAll('.btnp')).toHaveLength(1)
+})
+
+test.each(['light', 'dark'] as const)('desk: pond overview has no axe violations (%s)', async (theme) => {
+  const { container } = renderApp(pond([1, 2, 3].map(alarm)), '/pond/p1', { layout: 'desk', theme })
+  await screen.findByRole('grid', { name: /แจ้งเตือนล่าสุด/ })
+  await waitFor(() => expect(container.querySelector('[data-line]')).not.toBeNull())
+  expect(await axe(container)).toHaveNoViolations()
+})

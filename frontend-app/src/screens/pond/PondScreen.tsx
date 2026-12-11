@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { PageFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { useCustomerBell, useOtherPondDanger } from '@/app/shells/customerChrome'
 import { useOnline } from '@/app/useOnline'
@@ -13,6 +14,7 @@ import { usePumpCommands } from '@/pond/usePumpCommands'
 import { AlertStrip } from '@/ui/AlertStrip'
 import { StatusHero } from '@/ui/StatusHero'
 import { CoolCard, PhCard, PowerCardPond, PumpCard, TempCard, TempChartCard, WashCard } from './PondScreen.parts'
+import { PondDesk } from './PondDesk'
 import { PondPicker } from './PondPicker'
 import { heroText, statusLine } from './pondText'
 import { StopSheet } from './StopSheet'
@@ -32,6 +34,7 @@ export function PondScreen() {
   const { pondId, name, view } = live
   const { ponds } = usePonds()
   const navigate = useNavigate()
+  const layout = useLayout()
   const phoneOnline = useOnline()
   const { user } = useSession()
   const { bell, popover } = useCustomerBell()
@@ -53,13 +56,15 @@ export function PondScreen() {
     <PageFrame
       title={name}
       subtitle={frame === 'ready' || frame === 'phoneOffline' ? statusLine(view) : undefined}
+      description={frame === 'ready' || frame === 'phoneOffline' ? statusLine(view) : undefined}
       onTitle={() => setPicking(true)}
       bell={bell}
-      account={{ name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') }}
+      // the computer's account lives in the menu footer (CustomerF); a second one in the TopBar would be a duplicate
+      account={layout === 'phone' ? { name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') } : undefined}
       state={frame}
       onRetry={live.reload}
     >
-      <div className="flex flex-col gap-3">
+      <div className={layout === 'phone' ? 'flex flex-col gap-3' : 'flex flex-col gap-4'}>
         {other && (
           <AlertStrip
             level="bad"
@@ -81,25 +86,31 @@ export function PondScreen() {
                 : undefined
           }
         />
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex"><TempCard view={view} onOpen={open} /></div>
-          <div className="flex"><PhCard view={view} onOpen={open} /></div>
-          <div className="col-span-2 flex">
-            <PumpCard
-              view={view}
-              checked={view.pump.action === 'stop'}
-              busy={cmds.busy}
-              off={hereOff !== null}
-              why={why}
-              onSwitch={() => (view.pump.action === 'stop' ? cmds.openStop() : cmds.startJob('start'))}
-              onOpen={() => open('pump')}
-            />
-          </div>
-          <div className="flex"><CoolCard view={view} snapshot={live.snapshot} onOpen={() => open('cooling')} /></div>
-          <div className="flex"><WashCard view={view} onOpen={() => open('wash')} /></div>
-          <div className="col-span-2 flex"><PowerCardPond view={view} onOpen={() => open('power')} /></div>
-        </div>
-        <TempChartCard pondId={pondId} view={view} now={live.now} />
+        {layout === 'phone' ? (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex"><TempCard view={view} onOpen={open} /></div>
+              <div className="flex"><PhCard view={view} onOpen={open} /></div>
+              <div className="col-span-2 flex">
+                <PumpCard
+                  view={view}
+                  checked={view.pump.action === 'stop'}
+                  busy={cmds.busy}
+                  off={hereOff !== null}
+                  why={why}
+                  onSwitch={() => (view.pump.action === 'stop' ? cmds.openStop() : cmds.startJob('start'))}
+                  onOpen={() => open('pump')}
+                />
+              </div>
+              <div className="flex"><CoolCard view={view} snapshot={live.snapshot} onOpen={() => open('cooling')} /></div>
+              <div className="flex"><WashCard view={view} onOpen={() => open('wash')} /></div>
+              <div className="col-span-2 flex"><PowerCardPond view={view} onOpen={() => open('power')} /></div>
+            </div>
+            <TempChartCard pondId={pondId} view={view} now={live.now} />
+          </>
+        ) : (
+          <PondDesk pondId={pondId} name={name} view={view} snapshot={live.snapshot} now={live.now} cols={layout === 'desk' ? 12 : 6} open={open} />
+        )}
       </div>
       {popover}
       <PondPicker open={picking} onClose={() => setPicking(false)} ponds={ponds} current={pondId} />

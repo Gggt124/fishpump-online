@@ -1,0 +1,188 @@
+// The pond overview on narrow and desk (doc 3 6.1 "คอม"): a bento of widgets under the hero. PondScreen passes what it
+// already worked out; this file only lays it out. Every widget opens its page in the Drawer (DetailHost in PondRoute).
+import { useNavigate } from 'react-router'
+import { useAlerts } from '@/alerts/useAlerts'
+import { clockText, durationText } from '@/domain/format'
+import type { GaugeView, PondView } from '@/domain/pond'
+import { findRangeRule, rangeOfRule, rulesFrom, type Range } from '@/domain/rules'
+import { pumpFormFrom } from '@/domain/pumpForm'
+import { num } from '@/domain/values'
+import type { DeviceSnapshot } from '@/tb/live'
+import { Button } from '@/ui/Button'
+import { DataTable, type DataTableColumn } from '@/ui/DataTable'
+import { Empty } from '@/ui/Feedback'
+import { KeyValueRow } from '@/ui/List'
+import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
+import { DeviceRow, Kpi, Widget } from '@/ui/Widget'
+import { TempChart } from './PondScreen.parts'
+import { lastSeen } from './pondText'
+
+const RECENT = 5
+const TILE: Record<PondView['pump']['level'], StatusLevel> = { ok: 'ok', idle: 'off', warn: 'warn', bad: 'bad', off: 'off' }
+
+const range = (r: Range) => `${r[0]}–${r[1]}`
+
+/** The Kpi of a gauge: out of range the number turns bad; an old, missing or broken value is `off` and says so. */
+function gaugeKpi(g: GaugeView, online: boolean) {
+  const unit = g.unit === '°C' ? '°C' : undefined
+  if (g.value === null) return { value: '–', unit, level: 'off' as const, status: g.fault ? 'เซนเซอร์ไม่ส่งค่า' : 'ยังไม่มีค่า' }
+  const value = g.value.toFixed(1)
+  if (!online || g.stale) return { value, unit, level: 'off' as const, status: 'ค่าเก่า' }
+  if (g.level === 'warn') {
+    return { value, unit, level: 'bad' as const, status: `${g.value > g.range[1] ? 'สูงกว่า' : 'ต่ำกว่า'}ช่วงปกติ ${range(g.range)}` }
+  }
+  return { value, unit, level: 'ok' as const, status: `ปกติ · ช่วง ${range(g.range)}${g.unit === '°C' ? '°' : ''}` }
+}
+
+function GaugeWidget({ title, icon, tone, g, view, onOpen }: {
+  title: string
+  icon: 'temp' | 'ph'
+  tone: 'temp' | 'ph'
+  g: GaugeView
+  view: PondView
+  onOpen: () => void
+}) {
+  const k = gaugeKpi(g, view.online)
+  return (
+    <Widget title={title} icon={icon} tone={k.level === 'off' ? 'off' : tone} span={3} note={lastSeen(view)} alarm={k.level === 'bad'} onOpen={onOpen}>
+      <Kpi {...k} />
+    </Widget>
+  )
+}
+
+function PumpWidget({ view, onOpen, onSchedule }: { view: PondView; onOpen: () => void; onSchedule: () => void }) {
+  const t = view.pump
+  const lit = view.online && t.level === 'ok'
+  return (
+    <Widget title="ปั๊มน้ำ" icon="pump" tone={lit ? 'pump' : 'off'} span={3} alarm={view.dryRunLocked} note={lastSeen(view)} link={{ label: 'ตั้งเวลา', onClick: onSchedule }} onOpen={onOpen}>
+      <Kpi value={view.dryRunLocked ? 'ล็อกอยู่' : t.state} level={TILE[t.level]} status={t.sub} />
+    </Widget>
+  )
+}
+
+function PowerWidget({ view, onOpen }: { view: PondView; onOpen: () => void }) {
+  const { pump, chiller } = view.powerW
+  const stale = !view.online || view.stale
+  const total = pump === null && chiller === null ? null : Math.round((pump ?? 0) + (chiller ?? 0))
+  const w = (v: number | null) => (v === null ? '–' : `${Math.round(v)} W`)
+  const status = total === null
+    ? view.powerFault.pump || view.powerFault.chiller ? 'มิเตอร์ไม่ตอบ' : 'ยังไม่มีค่า'
+    : stale
+      ? `ค่าเมื่อ ${view.lastTs === null ? '–' : clockText(view.lastTs)}`
+      : `ปั๊ม ${w(pump)} · ชิลเลอร์ ${w(chiller)}`
+  return (
+    <Widget title={stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'} icon="power" tone={stale ? 'off' : 'power'} span={3} onOpen={onOpen}>
+      <Kpi value={total === null ? '–' : String(total)} unit={total === null ? undefined : 'W'} level={total === null || stale ? 'off' : 'ok'} status={status} />
+    </Widget>
+  )
+}
+
+function OtherDevices({ view, snapshot, open }: { view: PondView; snapshot: DeviceSnapshot; open: (page: string) => void }) {
+  const duty = num(snapshot.telemetry.cooling_duty_pct)
+  const on = view.online
+  const see = (what: string, page: string) => (
+    <Button variant="quiet" size="sm" aria-label={`ดู${what}`} onClick={() => open(page)}>ดู</Button>
+  )
+  return (
+    <Widget title="อุปกรณ์อื่น" icon="cool" tone="cool" span={4} note="· บอร์ดคุมเอง">
+      <DeviceRow
+        icon="cool" tone="cool" on={on && view.cool.level === 'ok'} title="ชิลเลอร์"
+        detail={`${view.cool.state}${duty !== null && on ? ` · ${Math.round(duty)}%` : ''}`}
+        control={see('ชิลเลอร์', 'cooling')}
+      />
+      <DeviceRow icon="wash" tone="wash" on={on && view.wash.level === 'ok'} title="ล้างกรอง" detail={view.wash.state} control={see('ล้างกรอง', 'wash')} />
+      <DeviceRow icon="guard" tone="guard" on={on} title="กันเดินแห้ง" detail={view.guard.state} control={see('กันเดินแห้ง', 'pump')} />
+    </Widget>
+  )
+}
+
+type AlertRow = { key: string; title: string; sub: string; level: StatusLevel; word: string; when: string; to: string }
+
+const LEVEL_WORD = { bad: ['bad', 'อันตราย'], warn: ['warn', 'ต้องดู'], info: ['off', 'แจ้งให้ทราบ'] } as const
+
+/** "บ่อ ก · 29.0° · ตั้งแต่ 10:00 น." under a pond's own table: the pond name is the page's, so it is dropped. */
+const without = (sub: string, name: string) => (sub.startsWith(`${name} · `) ? sub.slice(name.length + 3) : sub)
+
+function RecentAlerts({ pondId, name }: { pondId: string; name: string }) {
+  const a = useAlerts()
+  const navigate = useNavigate()
+  const mine: AlertRow[] = [
+    ...a.active
+      .filter((v) => v.deviceId === pondId)
+      .map((v) => ({
+        key: v.id, title: v.title, sub: without(v.sub, name), level: LEVEL_WORD[v.level][0], word: LEVEL_WORD[v.level][1],
+        when: clockText(v.since), to: `/alerts/${v.id}`,
+      })),
+    ...a.history
+      .filter((h) => h.pond === name)
+      .map((h, i) => ({ key: `h${h.at}-${i}`, title: h.title, sub: without(h.sub, name), level: 'ok' as const, word: 'กลับมาปกติ', when: h.when, to: '/alerts' })),
+  ].slice(0, RECENT)
+  const columns: Array<DataTableColumn<AlertRow>> = [
+    { key: 't', header: 'เรื่อง', width: 'minmax(0,1fr)', render: (r) => <span className="rtx"><span className="rt">{r.title}</span><span className="rd">{r.sub}</span></span> },
+    { key: 'l', header: 'ระดับ', width: '8.5rem', render: (r) => <StatusWord level={r.level}>{r.word}</StatusWord> },
+    { key: 'w', header: 'เวลา', width: '6.5rem', hideNarrow: true, render: (r) => <span className="rd num">{r.when}</span> },
+  ]
+  return (
+    <div className="bsp c8">
+      <DataTable
+        title="แจ้งเตือนล่าสุด · บ่อนี้"
+        tools={<Button variant="link" onClick={() => navigate('/alerts')}>ดูทั้งหมด</Button>}
+        columns={columns}
+        rows={mine}
+        rowKey={(r) => r.key}
+        onRowClick={(r) => navigate(r.to)}
+        loading={a.loading || a.clearedLoading}
+        empty={<Empty icon="ok" tone="guard" title="ยังไม่มีเรื่องแจ้ง" />}
+      />
+    </div>
+  )
+}
+
+/** What the pond uses now, read from the board's own attributes; "—" for what it has not sent. */
+function SettingsInUse({ snapshot, onMore }: { snapshot: DeviceSnapshot; onMore: () => void }) {
+  const rules = rulesFrom(snapshot.client.alarm_rules?.value) ?? []
+  const t = rangeOfRule(findRangeRule(rules, 'temp'))
+  const ph = rangeOfRule(findRangeRule(rules, 'ph'))
+  const f = pumpFormFrom(snapshot.client.cfg_pump?.value)
+  const prot = snapshot.client.cfg_protection?.value as { pump?: { enabled?: unknown; dry_trip_sec?: unknown } } | undefined
+  const guard = prot?.pump
+  const trip = typeof guard?.dry_trip_sec === 'number' ? guard.dry_trip_sec : null
+  return (
+    <Widget title="ค่าที่บ่อนี้ใช้อยู่" icon="tune" tone="blue" span={4} link={{ label: 'ตั้งค่า', onClick: onMore }}>
+      <KeyValueRow label="ช่วงอุณหภูมิ" value={t ? `${range(t)} °C` : '—'} numeric />
+      <KeyValueRow label="ช่วง pH" value={ph ? range(ph) : '—'} numeric />
+      <KeyValueRow label="รอบปั๊ม" value={f ? `เปิด ${durationText(f.set1On)} · พัก ${durationText(f.set1Off)}` : '—'} />
+      <KeyValueRow label="ล้างกรอง" value={f?.washOn != null && f.washOff != null ? `ล้าง ${durationText(f.washOn)} · พัก ${durationText(f.washOff)}` : '—'} />
+      <KeyValueRow label="กันเดินแห้ง" value={guard?.enabled === false ? 'ปิดอยู่' : trip !== null ? `ตัดที่ ${durationText(trip)}` : guard ? 'เปิดอยู่' : '—'} />
+    </Widget>
+  )
+}
+
+export function PondDesk({ pondId, name, view, snapshot, now, cols, open }: {
+  pondId: string
+  name: string
+  view: PondView
+  snapshot: DeviceSnapshot
+  now: number
+  cols: 6 | 12
+  open: (page: string) => void
+}) {
+  const navigate = useNavigate()
+  return (
+    <div className="bento" data-cols={cols}>
+      <GaugeWidget title="อุณหภูมิน้ำ" icon="temp" tone="temp" g={view.temp} view={view} onOpen={() => open('water/temp')} />
+      <GaugeWidget title="ค่า pH" icon="ph" tone="ph" g={view.ph} view={view} onOpen={() => open('water/ph')} />
+      <PowerWidget view={view} onOpen={() => open('power')} />
+      <PumpWidget view={view} onOpen={() => open('pump')} onSchedule={() => navigate(`/settings/${pondId}/pump`)} />
+      <Widget
+        title="อุณหภูมิน้ำ 24 ชม." icon="temp" tone={view.online ? 'temp' : 'off'} span={8}
+        link={{ label: 'เปิดหน้ากราฟ อ่านค่าทีละช่วง', onClick: () => navigate('/graph') }}
+      >
+        <TempChart pondId={pondId} view={view} now={now} />
+      </Widget>
+      <OtherDevices view={view} snapshot={snapshot} open={open} />
+      <RecentAlerts pondId={pondId} name={name} />
+      <SettingsInUse snapshot={snapshot} onMore={() => navigate('/settings')} />
+    </div>
+  )
+}

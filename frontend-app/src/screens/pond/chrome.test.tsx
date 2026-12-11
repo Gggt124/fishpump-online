@@ -88,7 +88,7 @@ test('desk menu lists my ponds with their state; a click opens that pond', async
 })
 
 test('desk footer: the shop box with a โทร link and the account', async () => {
-  renderApp(twoPonds({ shop: { name: 'ร้านปลาสวย', phone: '021234567' } }), '/pond/p1/wash', { layout: 'desk' })
+  renderApp(twoPonds({ shop: { name: 'ร้านปลาสวย', phone: '021234567' } }), '/pond/p1', { layout: 'desk' })
   expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:021234567')
   expect(screen.getByRole('button', { name: /สมชาย/ })).toBeInTheDocument()

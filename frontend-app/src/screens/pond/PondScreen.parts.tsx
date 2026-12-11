@@ -138,8 +138,8 @@ export function PowerCardPond({ view, onOpen }: { view: PondView; onOpen: () => 
   )
 }
 
-/** 24 hours of water temperature with the normal band, and a link to the graph page. */
-export function TempChartCard({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
+/** The 24-hour temperature line with the normal band (the phone card and the computer widget both wrap it). */
+export function TempChart({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
   const tb = useTb()
   const key = view.tempKey
   const q = useQuery({
@@ -154,9 +154,14 @@ export function TempChartCard({ pondId, view, now }: { pondId: string; view: Pon
   const last = view.temp.value
   const [lo, hi] = view.temp.range
   const label = `กราฟอุณหภูมิน้ำ 24 ชั่วโมง${last !== null ? ` ล่าสุด ${last.toFixed(1)} องศา` : ''} ช่วงปกติ ${lo} ถึง ${hi}`
+  return <MiniChart points={points} range={view.temp.range} gapMs={GAP_MS} start={now - DAY_MS} end={now} label={label} unit="°" />
+}
+
+/** 24 hours of water temperature with the normal band, and a link to the graph page. */
+export function TempChartCard({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
   return (
     <Card title="อุณหภูมิน้ำ 24 ชม." icon="temp" tone={view.online ? 'temp' : 'off'}>
-      <MiniChart points={points} range={view.temp.range} gapMs={GAP_MS} start={now - DAY_MS} end={now} label={label} unit="°" />
+      <TempChart pondId={pondId} view={view} now={now} />
       <Link className="btn lnk btnsm plink" to="/graph">
         ดูกราฟ
         <Icon name="right" size={16} />
