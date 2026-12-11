@@ -5,7 +5,7 @@ import { Phrases } from './Phrases'
 
 /** Doc 2 5.4. Danger is always the `danger` fill: `bad` turns light in the dark theme and white text would fail on it. */
 export function StatusHero({ level, title, detail, action, inline }: {
-  level: 'ok' | 'bad' | 'off' | 'loading'
+  level: 'ok' | 'warn' | 'bad' | 'off' | 'loading'
   title: string
   detail: string
   /** one line: the title bold, then " · detail" (the board's inspector hero) */
@@ -22,7 +22,7 @@ export function StatusHero({ level, title, detail, action, inline }: {
   }
   return (
     <div className={`status ${level}${inline ? ' inl' : ''}`} role="status" aria-live={level === 'bad' ? 'assertive' : undefined}>
-      <Icon name={level === 'ok' ? 'ok' : level === 'bad' ? 'bad' : 'cloudx'} size={20} style={level === 'off' ? 'line' : 'duo'} />
+      <Icon name={level === 'ok' ? 'ok' : level === 'bad' ? 'bad' : level === 'warn' ? 'warn' : 'cloudx'} size={20} style={level === 'off' ? 'line' : 'duo'} />
       <span className="sx">
         <b>{inline ? title : <Phrases text={title} />}</b>
         <span>{inline ? ` · ${detail}` : <Phrases text={detail} />}</span>

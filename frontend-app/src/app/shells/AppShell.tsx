@@ -16,7 +16,7 @@ const MAIN_ID = 'main-content'
 /** The tab the path belongs to: the longest `to` that is the path or one of its parents, so /shop is not current on /shop/customers. */
 function currentTab(tabs: NavTab[], pathname: string): NavTab | undefined {
   return tabs
-    .filter((t) => pathname === t.to || pathname.startsWith(`${t.to}/`))
+    .filter((t) => [t.to, ...(t.also ?? [])].some((to) => pathname === to || pathname.startsWith(`${to}/`)))
     .sort((a, b) => b.to.length - a.to.length)[0]
 }
 

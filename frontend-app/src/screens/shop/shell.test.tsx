@@ -71,7 +71,6 @@ test('wide screens get the side menu and narrow ones the bottom tabs', async () 
 
 // bench 2026-12-04 on a real phone: tapping แจ้งเตือน swapped the shop tabs for the customer's, and the display
 // settings were only reachable through that customer bar.
-// /pond/d1 is not here any more: the pond pages are the customer's own F pages (staff reach a pond through /shop/pond/:id)
 for (const [route, current] of [['/alerts', 'แจ้งเตือน'], ['/settings', 'ตั้งค่า'], ['/settings/display', 'ตั้งค่า']] as const) {
   test(`shop staff keep the shop tabs on ${route}`, async () => {
     width(false)
@@ -100,3 +99,13 @@ test('the shop menu has no axe violations', async () => {
   }
 })
 
+
+// a pond opened from the shop (ShopPondScreen's "ดูหน้าบ่อแบบที่ลูกค้าเห็น") is an F page: it keeps the staff's tabs
+test('shop staff keep the shop tabs on the F pond page, with บ่อ current', async () => {
+  width(false)
+  renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/pond/d1')
+  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  const nav = screen.getByRole('navigation', { name: 'เมนู' })
+  expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(STAFF_TABS)
+  expect(within(nav).getByRole('button', { name: 'บ่อ' })).toHaveAttribute('aria-current', 'page')
+})

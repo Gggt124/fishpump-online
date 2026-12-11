@@ -5,6 +5,7 @@ import type { RpcResult, TbAlarm } from '@/tb/client'
 import { createFakeTb, makeSnapshot, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
+import { setReducedMotion } from '@/test/setup'
 import { lockedSnapshot, noDataSnapshot, offlineSnapshot, okSnapshot } from '@/test/snapshots'
 
 const NOW = Date.now()
@@ -49,6 +50,7 @@ test('healthy: green hero ปลาปลอดภัย · ทุกค่า�
   expect(container.querySelector('.card.alarm')).toBeNull()
   expect(await screen.findByRole('img', { name: /กราฟอุณหภูมิน้ำ 24 ชั่วโมง/ })).toBeInTheDocument()
   await waitFor(() => expect(container.querySelector('[data-line]')).not.toBeNull())
+  expect(container.querySelector('[data-gap]')).toBeNull()
   expect(screen.getByRole('link', { name: 'ดูกราฟ' })).toHaveAttribute('href', '/graph')
   // the guard sits in the pump card, under the switch
   expect(within(card('ปั๊มน้ำ')).getByText('กันเดินแห้ง')).toBeInTheDocument()
@@ -171,10 +173,12 @@ test('switch on a running pump opens หยุดปั๊มนานเท่�
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(pumpSwitch()).toHaveAttribute('aria-busy', 'true')
   expect(pumpSwitch()).toBeChecked()
+  expect(screen.getByText(phrase('กำลังส่งไปที่บอร์ด…'))).toBeInTheDocument()
   expect(screen.queryByText(/หยุดปั๊มน้ำแล้ว/)).toBeNull()
   await act(async () => d.resolve({ ok: true, reply: { ok: true } }))
   expect(await screen.findByText(phrase(/^หยุดปั๊มน้ำแล้ว จะเปิดเองเวลา \d\d:\d\d น\.$/))).toBeInTheDocument()
   expect(pumpSwitch()).not.toHaveAttribute('aria-busy')
+  expect(screen.queryByText(phrase('กำลังส่งไปที่บอร์ด…'))).toBeNull()
   // the command went through but the board has not said so yet
   expect(pumpSwitch()).toBeChecked()
   act(() => tb.push('p1', makeSnapshot({ telemetry: { relay1_on: false, pump_phase: 'IDLE', pump_resume_sec: 1800, flow_on: false } }, NOW + 1000)))
@@ -241,11 +245,14 @@ test('a pond with no data says so and offers no switch to press', async () => {
   expect(text).not.toContain('NaN')
   expect(text).not.toMatch(/(^|[^0-9.])0(\.0)?°/)
   expect(pumpSwitch()).toBeDisabled()
+  expect(screen.getAllByText('ยังไม่มีข้อมูล').length).toBeGreaterThanOrEqual(2)
 })
 
 test('old values while the board is still active keep the switch enabled and say they are old', async () => {
   renderApp(pond(makeSnapshot({ ...okParts() }, NOW - 120_000)), '/pond/p1')
   expect((await screen.findAllByText('ค่าเก่า')).length).toBeGreaterThanOrEqual(2)
+  expect(screen.getByText(phrase(/^ค่าเมื่อ \d\d:\d\d น\.$/))).toBeInTheDocument()
+  expect(document.querySelector('.status.warn')).not.toBeNull()
   expect(pumpSwitch()).toBeEnabled()
 })
 
@@ -292,4 +299,69 @@ test('pond page has no axe violations with the stop sheet open and when in dange
   await userEvent.click(pumpSwitch())
   await screen.findByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
   expect(await axe(document.body)).toHaveNoViolations()
+})
+
+test('numbers tick from the old value, not from 0, and a pushed value does not remount the total', async () => {
+  setReducedMotion(false)
+  const tb = pond()
+  const { container } = renderApp(tb, '/pond/p1')
+  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  const big = () => container.querySelector('.pbig')!
+  await waitFor(() => expect(big().textContent).toBe('800'))
+  const el = big()
+  act(() => tb.push('p1', makeSnapshot({ telemetry: { pump_power_w: 400 } }, NOW)))
+  const seen = big().textContent
+  expect(Number(seen)).toBeGreaterThanOrEqual(800)
+  expect(seen).not.toBe('0')
+  expect(big()).toBe(el)
+})
+
+describe('a locked pump', () => {
+  const lockAlarm = alarm({ id: 'dr', type: 'rule_65001', severity: 'CRITICAL', name: 'ปั๊มน้ำเดินแห้ง', ruleId: 65001, signal: null, value: null, startTs: new Date(2026, 10, 30, 19, 28).getTime() })
+
+  // bench 2026-12-02: dry_run_state is resent every 30 s, so its timestamp is the last report, not the lock
+  test('is dated by its dry-run alarm, never by the last report of dry_run_state; ดู opens the pump page', async () => {
+    const { router } = renderApp(pond(lockedSnapshot(NOW), { alarms: { p1: [lockAlarm] } }), '/pond/p1')
+    expect(await screen.findByText(phrase('กันเดินแห้งตัดปั๊ม 3 ครั้งติด ตั้งแต่ 19:28 น.'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'ดู' }))
+    expect(router.state.location.pathname).toBe('/pond/p1/pump')
+  })
+
+  test('without a dry-run alarm the hero gives no time', async () => {
+    renderApp(pond(lockedSnapshot(NOW)), '/pond/p1')
+    expect(await screen.findByText(phrase('กันเดินแห้งตัดปั๊ม 3 ครั้งติด'))).toBeInTheDocument()
+  })
+
+  test('and an unrelated critical alarm: ดู still opens the pump page, not that alarm', async () => {
+    const other = alarm({ id: 'other', type: 'rule_6', ruleId: 6, name: 'ปั๊มน้ำไม่ทำงานตามคำสั่ง', signal: null, value: null })
+    const { router } = renderApp(pond(lockedSnapshot(NOW), { alarms: { p1: [other, lockAlarm] } }), '/pond/p1')
+    await userEvent.click(await screen.findByRole('button', { name: 'ดู' }))
+    expect(router.state.location.pathname).toBe('/pond/p1/pump')
+  })
+
+  test('has no axe violations', async () => {
+    const { container } = renderApp(pond(lockedSnapshot(NOW), { alarms: { p1: [lockAlarm] } }), '/pond/p1')
+    await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+    expect(await axe(container)).toHaveNoViolations()
+  })
+})
+
+test('another pond in danger and this pond in danger: only one primary button, so the dev guard stays quiet', async () => {
+  const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const tb = createFakeTb({
+      ponds: [POND, { id: 'p2', name: 'fishpump-000002', label: 'บ่อ ข' }],
+      snapshots: { p1: okSnapshot(NOW, { pt100_temp_c: 31.2 }), p2: lockedSnapshot(NOW) },
+      alarms: { p1: [alarm({})] },
+    })
+    const { container } = renderApp(tb, '/pond/p1')
+    await screen.findByText(phrase('บ่อ ข มีเรื่องอันตราย'))
+    await screen.findByText(phrase('ต้องแก้ตอนนี้: น้ำร้อนเกิน'))
+    expect(screen.getAllByRole('button', { name: 'ดู' })).toHaveLength(2)
+    expect(container.querySelectorAll('.btnp')).toHaveLength(1)
+    await act(async () => {})
+    expect(err.mock.calls.filter((c) => String(c[0]).includes('only one primary'))).toEqual([])
+  } finally {
+    err.mockRestore()
+  }
 })

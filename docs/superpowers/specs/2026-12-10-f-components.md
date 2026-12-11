@@ -302,12 +302,13 @@ FilterTile { level: 'bad' | 'warn' | 'off' | 'ok'; count: number; text: string; 
 ### 5.4 StatusHero · แก้ของเดิม (canvas `.status` / คอม `.hero`)
 
 ```ts
-{ level: 'ok' | 'bad' | 'off' | 'loading'; title: string; detail: string; action?: { label: string; onClick } }
+{ level: 'ok' | 'warn' | 'bad' | 'off' | 'loading'; title: string; detail: string; action?: { label: string; onClick } }
 ```
 
 | level | พื้น | ตัวหนังสือ | ไอคอน |
 |---|---|---|---|
 | `ok` | `ok-hero` | หัว `ok` / รอง `ink3` | `ok` duo |
+| `warn` | `warn-bg` | หัว `warn` / รอง `ink2` | `warn` duo และปุ่ม "ดู" พื้น `warn` (หน้าบ่อใช้เมื่อค่าเก่า เซนเซอร์เสีย หรือค่าออกนอกช่วงแต่ยังไม่ถึงขั้นอันตราย) |
 | `bad` | `danger` ทึบ | ขาว | `bad` และปุ่ม "ดู" พื้นขาวโปร่ง .22 |
 | `off` | ไม่มีพื้น ขอบ `off-line` | `ink2` / `ink3` | `cloudx` เส้น สี `off` |
 | `loading` | กล่องรอโหลดสูงเท่ากัน | — | — |

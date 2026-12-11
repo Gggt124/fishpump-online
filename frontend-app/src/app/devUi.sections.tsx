@@ -698,6 +698,7 @@ function Heroes() {
       <div className="flex flex-col gap-3">
         <StatusHero level="ok" title="ปลาปลอดภัย · ทุกค่าปกติ" detail="อัปเดตเมื่อ 8 วินาทีที่แล้ว" />
         <StatusHero level="bad" title="น้ำร้อน 31.2° · ต้องแก้ตอนนี้" detail="เกินช่วงปกติมา 10 นาที" action={{ label: 'ดู', onClick: noop }} />
+        <StatusHero level="warn" title="ต้องดู · เซนเซอร์อุณหภูมิไม่ตอบ" detail="ติดต่อช่างเพื่อตรวจสายเซนเซอร์" action={{ label: 'ดู', onClick: noop }} />
         <StatusHero level="off" title="ติดต่อบอร์ดไม่ได้" detail="บอร์ดยังคุมปั๊มเองตามปกติ · ค่าล่าสุด 21:54" />
         <StatusHero level="loading" title="กำลังโหลด" detail="" />
       </div>

@@ -192,6 +192,15 @@ describe('StatusHero', () => {
     }
   })
 
+  it('warn: its own background, the warn icon, title and detail, and a button in the warn colour', () => {
+    const { container } = render(<StatusHero level="warn" title="ต้องดู" detail="เซนเซอร์ไม่ตอบ" action={{ label: 'ดู', onClick: () => {} }} />)
+    expect(container.firstElementChild).toHaveClass('status', 'warn')
+    expect(container.querySelector('svg')).not.toBeNull()
+    expect(container).toHaveTextContent('ต้องดูเซนเซอร์ไม่ตอบ')
+    expect(rule('.f .status.warn')).toMatch(/background:\s*var\(--warn-bg\)/)
+    expect(rule('.f .status.warn .go')).toMatch(/background:\s*var\(--warn\)/)
+  })
+
   it('the action is a real button and presses', async () => {
     const onClick = vi.fn()
     render(<StatusHero level="bad" title="น้ำร้อน" detail="x" action={{ label: 'ดู', onClick }} />)

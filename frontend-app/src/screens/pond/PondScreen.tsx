@@ -5,7 +5,7 @@ import { PageFrame, type FrameState } from '@/app/frames'
 import { useSession } from '@/app/session'
 import { useCustomerBell, useOtherPondDanger } from '@/app/shells/customerChrome'
 import { useOnline } from '@/app/useOnline'
-import type { PondView } from '@/domain/pond'
+import { DRY_RUN_ALARM_TYPE, type PondView } from '@/domain/pond'
 import { num } from '@/domain/values'
 import { usePondLive } from '@/pond/usePondLive'
 import { usePonds } from '@/pond/usePonds'
@@ -41,9 +41,13 @@ export function PondScreen() {
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const open = (page: string) => navigate(`/pond/${pondId}/${page}`)
-  const hero = heroText(view, live.now)
-  const danger = view.level === 'bad' && view.online && view.dangerAlarm
-  const why = whyOff(view, phoneOnline)
+  // a lock is dated by its dry-run alarm: dry_run_state comes again every 30 s, so its own time is only the last report
+  const since = live.alarms.find((a) => a.type === DRY_RUN_ALARM_TYPE && a.status !== 'CLEARED')?.startTs ?? null
+  const hero = heroText(view, live.now, { trips: num(live.snapshot.telemetry.dry_run_trips), since })
+  // a locked pump's "ดู" goes to the pump page (where the unlock is), even when another alarm is critical too
+  const seeAlarm = view.online && view.level === 'bad' && !view.dryRunLocked ? view.dangerAlarm : null
+  const hereOff = whyOff(view, phoneOnline)
+  const why = cmds.busy ? 'กำลังส่งไปที่บอร์ด…' : hereOff
 
   return (
     <PageFrame
@@ -66,10 +70,16 @@ export function PondScreen() {
           />
         )}
         <StatusHero
-          level={!view.online ? 'off' : view.level === 'bad' ? 'bad' : view.level === 'ok' ? 'ok' : 'off'}
+          level={!view.online ? 'off' : view.level === 'bad' ? 'bad' : view.level === 'ok' ? 'ok' : view.level === 'warn' ? 'warn' : 'off'}
           title={hero.title}
           detail={hero.detail}
-          action={danger ? { label: 'ดู', onClick: () => navigate(`/alerts/${danger.id}`) } : undefined}
+          action={
+            view.online && view.dryRunLocked
+              ? { label: 'ดู', onClick: () => open('pump') }
+              : seeAlarm
+                ? { label: 'ดู', onClick: () => navigate(`/alerts/${seeAlarm.id}`) }
+                : undefined
+          }
         />
         <div className="grid grid-cols-2 gap-3">
           <div className="flex"><TempCard view={view} onOpen={open} /></div>
@@ -79,7 +89,7 @@ export function PondScreen() {
               view={view}
               checked={view.pump.action === 'stop'}
               busy={cmds.busy}
-              off={why !== null}
+              off={hereOff !== null}
               why={why}
               onSwitch={() => (view.pump.action === 'stop' ? cmds.openStop() : cmds.startJob('start'))}
               onOpen={() => open('pump')}

@@ -140,6 +140,10 @@
 .f .status.ok .sx > span { color: var(--ink3); }
 /* white text sits on danger, never on bad: bad turns light in the dark theme */
 .f .status.bad { background: var(--danger); color: var(--on-primary); }
+.f .status.warn { background: var(--warn-bg); color: var(--warn); }
+.f .status.warn .sx > span { color: var(--ink2); }
+.f .status.warn .go { background: var(--warn); color: var(--on-primary); }
+.f[data-theme="dark"] .status.warn .go { color: var(--page); }
 .f .status.off { box-shadow: inset 0 0 0 1px var(--off-line); color: var(--ink2); }
 .f .status.off > svg { color: var(--off); }
 .f .status.off .sx > span { color: var(--ink3); }

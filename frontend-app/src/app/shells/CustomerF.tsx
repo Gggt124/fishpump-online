@@ -5,7 +5,7 @@ import { useResolvedTheme } from '@/app/theme'
 import type { ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
 import { useCustomerChrome } from './customerChrome'
-import { CUSTOMER_TABS } from './nav'
+import { CUSTOMER_TABS, STAFF_TABS } from './nav'
 import { ShellProvider } from './ShellContext'
 
 /** The customer's F branch (doc 5 section 5): the F root and the customer shell around every page that has moved,
@@ -15,9 +15,10 @@ export function CustomerF({ theme }: { theme?: ThemeChoice }) {
   const { display } = useDisplay()
   const { role } = useSession()
   const chrome = useCustomerChrome()
+  const staff = role === 'owner' || role === 'technician'
   return (
     <FRoot theme={useResolvedTheme(theme ?? display.theme)} motion={display.motion}>
-      <ShellProvider kind="customer" tabs={CUSTOMER_TABS} role={role ?? undefined} {...chrome}>
+      <ShellProvider kind={staff ? 'shop' : 'customer'} tabs={staff ? STAFF_TABS : CUSTOMER_TABS} role={role ?? undefined} {...chrome}>
         <Outlet />
       </ShellProvider>
     </FRoot>

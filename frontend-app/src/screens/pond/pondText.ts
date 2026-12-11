@@ -15,12 +15,21 @@ export function statusLine(view: PondView): string {
 }
 
 /** What the hero says. The view's own wording for a problem; the board's "ปลาปลอดภัย · ทุกค่าปกติ" for all well. */
-export function heroText(view: PondView, now: number): { title: string; detail: string } {
+export function heroText(
+  view: PondView,
+  now: number,
+  lock?: { trips: number | null; since: number | null },
+): { title: string; detail: string } {
   if (!view.online) {
     return {
       title: 'บอร์ดไม่ตอบ',
       detail: view.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ค่าล่าสุด ${clockText(view.lastTs)} · บอร์ดยังคุมปั๊มเองตามรอบ`,
     }
+  }
+  if (view.dryRunLocked && lock) {
+    // dated by the dry-run alarm, never by dry_run_state's own time: the board resends it every 30 s (bench 2026-12-02)
+    const tried = lock.trips ? `กันเดินแห้งตัดปั๊ม ${lock.trips} ครั้งติด` : 'กันเดินแห้งล็อกปั๊มไว้'
+    return { title: view.title, detail: lock.since === null ? tried : `${tried} ตั้งแต่ ${clockText(lock.since)}` }
   }
   if (view.level === 'ok') {
     return { title: 'ปลาปลอดภัย · ทุกค่าปกติ', detail: view.lastTs === null ? '' : `อัปเดตเมื่อ ${agoText(ageMs(view.lastTs, now))}` }
