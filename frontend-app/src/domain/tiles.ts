@@ -1,6 +1,7 @@
 // The four device tiles on the pond page (board ข1–ข3).
 import type { TsValue } from '@/tb/live'
 import { clockText, countdownText } from './format'
+import { washView } from './wash'
 import { bool, coolingMode, dryRunState, num, phaseOf, remainingSec, str } from './values'
 
 export interface TileView {
@@ -73,12 +74,17 @@ export function coolTile(t: Tel): TileView {
 }
 
 export function washTile(t: Tel, now: number): TileView {
-  const left = remainingSec(t.wash_countdown_sec, now)
-  if (bool(t.wash_running) === true) {
-    return { level: 'ok', state: 'กำลังล้าง', sub: left !== null ? `เสร็จในอีก ${countdownText(left)}` : 'กำลังล้างกรอง', action: 'open' }
+  const w = washView(t, undefined, now)
+  switch (w.state) {
+    case 'washing':
+      return { level: 'ok', state: 'กำลังล้าง', sub: w.leftSec !== null ? `เสร็จในอีก ${countdownText(w.leftSec)}` : 'กำลังล้างกรอง', action: 'open' }
+    case 'waiting':
+      return { level: 'idle', state: 'รอรอบถัดไป', sub: w.leftSec !== null ? `รอบถัดไปในอีก ${countdownText(w.leftSec)}` : 'ยังไม่มีเวลานับถอยหลัง', action: 'open' }
+    case 'stopped':
+      return { level: 'idle', state: 'หยุด', sub: 'แตะเพื่อเริ่มรอบ', action: 'open' }
+    default:
+      return { level: 'idle', state: 'ไม่ทราบ', sub: 'ยังไม่มีข้อมูล', action: 'open' }
   }
-  const sub = phaseOf(t.wash_phase) === 'off' && left !== null && left > 0 ? `รอบถัดไปในอีก ${countdownText(left)}` : 'รอรอบถัดไป'
-  return { level: 'idle', state: 'พัก', sub, action: 'open' }
 }
 
 export function guardTile(t: Tel, now: number): TileView {

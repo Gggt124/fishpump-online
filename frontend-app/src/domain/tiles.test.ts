@@ -169,23 +169,26 @@ describe('cooling tile', () => {
 })
 
 describe('wash tile', () => {
-  test('running', () => {
-    expect(washTile(T({ wash_running: true, wash_countdown_sec: 120 }), NOW)).toEqual({
+  test('washing now: running with phase ON', () => {
+    expect(washTile(T({ wash_running: true, wash_phase: 'ON', wash_countdown_sec: 120 }), NOW)).toEqual({
       level: 'ok', state: 'กำลังล้าง', sub: 'เสร็จในอีก 2:00 นาที', action: 'open',
     })
   })
-  test('resting', () => {
-    expect(washTile(T({ wash_running: false, wash_phase: 'OFF', wash_countdown_sec: 6300 }), NOW)).toEqual({
-      level: 'idle', state: 'พัก', sub: 'รอบถัดไปในอีก 1 ชม. 45 นาที', action: 'open',
+  test('running with phase OFF is waiting for the next round, not washing', () => {
+    expect(washTile(T({ wash_running: true, wash_phase: 'OFF', wash_countdown_sec: 6300 }), NOW)).toEqual({
+      level: 'idle', state: 'รอรอบถัดไป', sub: 'รอบถัดไปในอีก 1 ชม. 45 นาที', action: 'open',
     })
   })
-  test('idle with 0 seconds left is not a countdown', () => {
+  test('waiting with 0 seconds left is not a countdown', () => {
+    expect(washTile(T({ wash_running: true, wash_phase: 'OFF', wash_countdown_sec: 0 }), NOW).sub).toBe('ยังไม่มีเวลานับถอยหลัง')
+  })
+  test('washTile stopped says หยุด · แตะเพื่อเริ่มรอบ', () => {
     expect(washTile(T({ wash_running: false, wash_phase: 'IDLE', wash_countdown_sec: 0 }), NOW)).toEqual({
-      level: 'idle', state: 'พัก', sub: 'รอรอบถัดไป', action: 'open',
+      level: 'idle', state: 'หยุด', sub: 'แตะเพื่อเริ่มรอบ', action: 'open',
     })
   })
-  test('off with 0 seconds left is not a countdown', () => {
-    expect(washTile(T({ wash_running: false, wash_phase: 'OFF', wash_countdown_sec: 0 }), NOW).sub).toBe('รอรอบถัดไป')
+  test('no wash keys: ไม่ทราบ, never a state it was not told', () => {
+    expect(washTile(T({}), NOW)).toEqual({ level: 'idle', state: 'ไม่ทราบ', sub: 'ยังไม่มีข้อมูล', action: 'open' })
   })
 })
 

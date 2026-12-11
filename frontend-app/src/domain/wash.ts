@@ -1,0 +1,87 @@
+// The filter wash cycle as the board reports it (doc 3 6.6; firmware pump_control.c): `wash_running` is the cycle
+// being on, `wash_phase` on is washing now and off is waiting for the next round. Nothing here is guessed: a key the
+// board did not send makes the state unknown.
+import type { TsValue } from '@/tb/live'
+import { transitions } from './today'
+import { bool, phaseOf, remainingSec } from './values'
+
+export type WashState = 'washing' | 'waiting' | 'stopped' | 'unknown'
+type Tel = Record<string, TsValue>
+
+export interface WashView {
+  state: WashState
+  /** seconds to the end of this wash or rest; null when stopped, unknown or not sent */
+  leftSec: number | null
+  onSec: number | null
+  offSec: number | null
+  startPhase: 'on' | 'off' | null
+  autoStart: boolean | null
+}
+
+const cfgSec = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
+
+export function washView(t: Tel, cfg: unknown, now: number): WashView {
+  const c: Record<string, unknown> = cfg && typeof cfg === 'object' && !Array.isArray(cfg) ? (cfg as Record<string, unknown>) : {}
+  const start = typeof c.wash_start_phase === 'string' ? c.wash_start_phase.toLowerCase() : ''
+  const rest = {
+    onSec: cfgSec(c.wash_on ?? c.wash_on_sec),
+    offSec: cfgSec(c.wash_off ?? c.wash_off_sec),
+    startPhase: start === 'on' || start === 'off' ? start : null,
+    autoStart: typeof c.wash_auto_start === 'boolean' ? c.wash_auto_start : null,
+  } as const
+  const running = bool(t.wash_running)
+  if (running === null) return { state: 'unknown', leftSec: null, ...rest }
+  if (!running) return { state: 'stopped', leftSec: null, ...rest }
+  const phase = phaseOf(t.wash_phase)
+  if (phase !== 'on' && phase !== 'off') return { state: 'unknown', leftSec: null, ...rest }
+  const left = remainingSec(t.wash_countdown_sec, now)
+  return { state: phase === 'on' ? 'washing' : 'waiting', leftSec: left !== null && left > 0 ? left : null, ...rest }
+}
+
+/** 180 -> "3 นาที", 14400 -> "4 ชั่วโมง", 5400 -> "1 ชั่วโมง 30 นาที": the wash words spell the hour out (durationText says ชม.) */
+export function washDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec))
+  if (s < 60) return `${s} วินาที`
+  if (s < 3600) return `${Math.floor(s / 60)} นาที${s % 60 ? ` ${s % 60} วินาที` : ''}`
+  const m = Math.floor((s % 3600) / 60)
+  return `${Math.floor(s / 3600)} ชั่วโมง${m ? ` ${m} นาที` : ''}`
+}
+
+/** "ล้างครั้งละ 3 นาที ทุก 4 ชั่วโมง" */
+export function washCycleText(onSec: number, offSec: number): string {
+  return `ล้างครั้งละ ${washDuration(onSec)} ทุก ${washDuration(offSec)}`
+}
+
+/** What pressing "เริ่มรอบล้างกรอง" does first, by wash_start_phase. */
+export function washStartText(startPhase: 'on' | 'off', onSec: number, offSec: number): string {
+  return startPhase === 'on'
+    ? `เริ่มด้วยการล้างทันที ${washDuration(onSec)} แล้วเว้น ${washDuration(offSec)}`
+    : `เริ่มด้วยการเว้น ${washDuration(offSec)} แล้วค่อยล้าง`
+}
+
+export interface WashEvent {
+  ts: number
+  kind: 'start' | 'stop' | 'wash'
+  what: string
+  /** null when the board's history does not prove why (never a guess) */
+  why: string | null
+}
+
+/** What the cycle did since midnight, newest first (at most 5). A cycle start or stop says what and when: from the app,
+ *  a reboot or the power coming back all look the same in the history. A wash is "ตามรอบ" only when the phase before it
+ *  was a rest and the cycle never switched off in between. */
+export function washEvents(series: { wash_running?: TsValue[]; wash_phase?: TsValue[] }, midnight: number): WashEvent[] {
+  const running = [...(series.wash_running ?? [])].sort((a, b) => a.ts - b.ts)
+  const phases = [...(series.wash_phase ?? [])].sort((a, b) => a.ts - b.ts)
+  const out: WashEvent[] = transitions(running)
+    .filter((e) => e.ts >= midnight)
+    .map((e): WashEvent => (e.on ? { ts: e.ts, kind: 'start', what: 'เริ่มรอบล้างกรอง', why: null } : { ts: e.ts, kind: 'stop', what: 'หยุดรอบล้างกรอง', why: null }))
+  phases.forEach((p, i) => {
+    const prev = phases[i - 1]
+    if (!prev || p.ts < midnight || phaseOf(p) !== 'on' || phaseOf(prev) !== 'off') return
+    // the cycle was switched off between the two samples: this is not the next round
+    if (running.some((r) => r.ts > prev.ts && r.ts <= p.ts && r.value === false)) return
+    out.push({ ts: p.ts, kind: 'wash', what: 'ล้างกรอง', why: 'ตามรอบ' })
+  })
+  return out.sort((a, b) => b.ts - a.ts).slice(0, 5)
+}

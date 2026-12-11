@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterEach, expect } from 'vitest'
 import * as axeMatchers from 'vitest-axe/matchers'
-import { resetCoolWaits } from '@/pond/coolingWait'
+import { resetCommandWaits } from '@/pond/commandWait'
 import { resetJobs } from '@/pond/jobs'
 
 expect.extend(axeMatchers)
@@ -75,5 +75,5 @@ afterEach(() => {
   viewportWidth = 0
   lists.clear()
   resetJobs()
-  resetCoolWaits()
+  resetCommandWaits()
 })

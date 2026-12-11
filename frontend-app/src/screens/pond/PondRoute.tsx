@@ -60,7 +60,7 @@ export function WaterRoute() {
   return <WaterScreen kind={kind as WaterKind} />
 }
 
-/** Stand-in until Tasks 8, 11 and 12 build these pages (Task 13 checks none is left). */
+/** Stand-in until Tasks 8 and 12 build these pages (Task 13 checks none is left). */
 export function MovingStandIn({ title }: { title: string }) {
   return (
     <DetailFrame title={title}>
