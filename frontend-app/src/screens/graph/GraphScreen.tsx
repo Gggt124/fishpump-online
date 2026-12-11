@@ -10,7 +10,7 @@ import { BottomNav } from '@/ui/legacy/BottomNav'
 import { Button } from '@/ui/legacy/Button'
 import { Icon } from '@/ui/legacy/Icon'
 import { Phrases } from '@/ui/Phrases'
-import { PondSwitch } from '@/screens/pond/PondSwitch'
+import { PondSwitch } from '@/screens/legacy/pond/PondSwitch'
 import { PowerGraph } from './PowerGraph'
 import { WaterGraph } from './WaterGraph'
 

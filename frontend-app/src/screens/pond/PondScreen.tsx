@@ -1,23 +1,20 @@
 // Board ข1–ข4: the pond page.
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
 import { usePond } from '@/pond/usePond'
 import { usePonds, type PondItem } from '@/pond/usePonds'
-import { useSession } from '@/app/session'
-import { useTb } from '@/tb/context'
 import { pondName } from '@/tb/queries'
 import { Splash } from '@/app/theme'
 import { BottomNav } from '@/ui/legacy/BottomNav'
 import { PowerCard } from '@/ui/legacy/PowerCard'
 import { StatusHero } from '@/ui/legacy/StatusHero'
 import { PondHeader } from './PondHeader'
-import { PondLoading } from './PondLoading'
-import { PondSwitch } from './PondSwitch'
-import { usePumpActions } from './pumpActions'
+import { PondLoading } from '@/screens/legacy/pond/PondLoading'
+import { PondSwitch } from '@/screens/legacy/pond/PondSwitch'
+import { usePumpActions } from '@/screens/legacy/pond/pumpActions'
+import { useShopPhone } from '@/pond/useShopPhone'
 import { DangerCard, DevicesSection, OfflineCard, PondPhoto, TempChartCard, WaterSection } from './sections'
-import { qk } from '@/app/queryKeys'
 
 export function PondScreen() {
   const { deviceId = '' } = useParams()
@@ -27,15 +24,6 @@ export function PondScreen() {
   if (!loading && !pond) return <Navigate to="/pond" replace />
   if (!pond) return <Splash />
   return <PondPage key={pond.id} deviceId={pond.id} name={pondName(pond)} ponds={ponds} />
-}
-
-/** The shop's phone for "โทรหาช่าง", from the customer's attributes (plan 3c writes it). */
-export function useShopPhone(): string | null {
-  const tb = useTb()
-  const { user } = useSession()
-  const cid = user?.customerId ?? null
-  const q = useQuery({ queryKey: qk.shopContact(cid), queryFn: () => tb.shopContact(cid!), enabled: !!cid, staleTime: 10 * 60_000 })
-  return q.data?.phone ?? null
 }
 
 function PondPage({ deviceId, name, ponds }: { deviceId: string; name: string; ponds: PondItem[] }) {

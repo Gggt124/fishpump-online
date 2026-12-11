@@ -7,7 +7,7 @@ import {
 } from '@/domain/rules'
 import { usePond } from '@/pond/usePond'
 import { useBoardSave } from '@/settings/useBoardSave'
-import { PondLoading } from '@/screens/pond/PondLoading'
+import { PondLoading } from '@/screens/legacy/pond/PondLoading'
 import { PondSettings } from './PondSettings'
 import { Button } from '@/ui/legacy/Button'
 import { Icon } from '@/ui/legacy/Icon'
