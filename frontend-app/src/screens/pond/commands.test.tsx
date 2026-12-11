@@ -552,7 +552,7 @@ test('the start button waits while a start is out, even when the page did not ch
   await act(async () => d.resolve({ ok: true, reply: { ok: true } }))
 })
 
-test('a timeout after a gap in the watching names no step', async () => {
+test('a timeout after a gap in the watching names no step and ends ไม่ทราบผล', async () => {
   const tb = createFakeTb({ snapshots: { d1: stopped() } })
   renderApp(tb, '/pond/d1/pump')
   await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
@@ -563,9 +563,11 @@ test('a timeout after a gap in the watching names no step', async () => {
   act(() => tb.push('d1', makeSnapshot({ server: { active: true } }, NOW + 2000)))
   await waitFor(() => expect(screen.queryByText(phrase('บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'))).toBeNull())
   act(() => settleFlow(jobKey('d1', 'start'), 'timeout'))
-  expect(await screen.findByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeInTheDocument()
+  // a limit passed over a gap proves nothing: neutral, not a failure
+  expect(await screen.findByRole('heading', { name: 'ไม่ทราบผล' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeNull()
   expect(screen.queryByText(/ขั้นที่พลาด/)).toBeNull()
-  expect(screen.getByText(phrase('ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ'))).toBeInTheDocument()
+  expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'todo')
 })
 
 test('a start whose page was left still ends done while the pond is open', async () => {
@@ -612,7 +614,7 @@ test('a board or ThingsBoard answer that is not an answer fails บอร์ด�
   expect(step('ส่งคำสั่ง')).toHaveAttribute('data-state', 'done')
 })
 
-test('a timeout after the pump was seen on, with the board silent in between, names no step', async () => {
+test('a timeout after the pump was seen on, with the board silent in between, names no step and ends ไม่ทราบผล', async () => {
   const tb = createFakeTb({ snapshots: { d1: stopped() } })
   renderApp(tb, '/pond/d1/pump')
   await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
@@ -622,13 +624,17 @@ test('a timeout after the pump was seen on, with the board silent in between, na
   act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, NOW + 2000)))
   await screen.findByText(phrase('บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'))
   act(() => settleFlow(jobKey('d1', 'start'), 'timeout'))
-  expect(await screen.findByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'ไม่ทราบผล' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeNull()
   expect(screen.queryByText(/ขั้นที่พลาด/)).toBeNull()
+  // what was proven stays: the pump was seen on; the rest stays to do
+  expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'done')
+  expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'todo')
 })
 
 describe('a start nobody is watching', () => {
-  // the start page is left for /alerts (outside the pond) and the limit passes
-  async function startAndLeave() {
+  // the start page is left for /alerts (outside the pond) and, by default, the limit (15 + 10 + 60 s) passes
+  async function startAndLeave(awayMs = 200_000) {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const tb = createFakeTb({ snapshots: { d1: stopped() } })
     const { router } = renderApp(tb, '/pond/d1/pump')
@@ -636,10 +642,21 @@ describe('a start nobody is watching', () => {
     await user.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
     await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
     await act(async () => { await router.navigate('/alerts') })
-    await act(async () => { vi.advanceTimersByTime(200_000) })
+    await act(async () => { vi.advanceTimersByTime(awayMs) })
     return { tb, router }
   }
   const back = (router: { navigate: (to: string) => Promise<void> }) => act(async () => { await router.navigate('/pond/d1/working/start') })
+  /** what ThingsBoard stored while nobody watched: [ms after NOW, values] */
+  const stored = (tb: FakeTb, rows: Array<[number, Record<string, unknown>]>) => {
+    const h: Record<string, Array<{ ts: number; value: unknown }>> = {}
+    for (const [at, values] of rows) for (const [k, value] of Object.entries(values)) (h[k] ??= []).push({ ts: NOW + at, value })
+    tb.histories.d1 = h
+  }
+  const noFailureShown = () => {
+    expect(screen.queryByText(/ขั้นที่พลาด/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeNull()
+    expect(screen.queryByText(phrase('ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ'))).toBeNull()
+  }
   afterEach(() => vi.useRealTimers())
 
   test('does not time out into a failure; flow seen on return ends done', async () => {
@@ -649,21 +666,96 @@ describe('a start nobody is watching', () => {
     expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
   })
 
-  test('the guard back in wait on return fails at รอน้ำขึ้น', async () => {
+  test('the guard back in wait on return, with no flow before it, fails at รอน้ำขึ้น', async () => {
     const { tb, router } = await startAndLeave()
     act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'wait', flow_on: false } }, Date.now())))
     await back(router)
     expect(await screen.findByText(phrase('ขั้นที่พลาด · รอน้ำขึ้น'))).toBeInTheDocument()
   })
 
-  test('no change on return waits a fresh limit, then fails with no step named', async () => {
+  test('back during the rest: the pump ran and water flowed while away, so the start is done', async () => {
+    const { tb, router } = await startAndLeave()
+    stored(tb, [
+      [1_000, { relay1_on: true, pump_phase: 'ON', dry_run_state: 'monitor', flow_on: false }],
+      [20_000, { flow_on: true }],
+      [60_000, { relay1_on: false, pump_phase: 'OFF', flow_on: false }],
+    ])
+    act(() => tb.push('d1', makeSnapshot({ telemetry: rested }, Date.now())))
+    await back(router)
+    expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
+    expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'done')
+    expect(step('น้ำไหลผ่าน')).toHaveAttribute('data-state', 'done')
+    noFailureShown()
+  })
+
+  test('water flowed, then much later the guard tripped: the start is done, not failed at รอน้ำขึ้น', async () => {
+    const { tb, router } = await startAndLeave()
+    stored(tb, [
+      [1_000, { relay1_on: true, pump_phase: 'ON', dry_run_state: 'monitor' }],
+      [15_000, { flow_on: true }],
+      [150_000, { flow_on: false, dry_run_state: 'wait', relay1_on: false }],
+    ])
+    act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'wait', relay1_on: false, flow_on: false } }, Date.now())))
+    await back(router)
+    expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
+    noFailureShown()
+  })
+
+  test('the pump ran with no water and the guard stopped it while away: fails at รอน้ำขึ้น', async () => {
+    const { tb, router } = await startAndLeave()
+    stored(tb, [
+      [1_000, { relay1_on: true, pump_phase: 'ON', dry_run_state: 'monitor', flow_on: false }],
+      [26_000, { dry_run_state: 'wait', relay1_on: false }],
+    ])
+    await back(router)
+    expect(await screen.findByText(phrase('ขั้นที่พลาด · รอน้ำขึ้น'))).toBeInTheDocument()
+    expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'done')
+    expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'failed')
+  })
+
+  test('nothing stored after the start and back past the limit: ไม่ทราบผล, nothing failed, no fresh wait', async () => {
     const { router } = await startAndLeave()
     await back(router)
-    expect(await screen.findByRole('heading', { name: 'กำลังเปิดปั๊มน้ำ' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeNull()
-    await act(async () => { vi.advanceTimersByTime(100_000) })
-    expect(await screen.findByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeInTheDocument()
-    expect(screen.queryByText(/ขั้นที่พลาด/)).toBeNull()
+    const result = await screen.findByRole('heading', { name: 'ไม่ทราบผล' })
+    expect(result.closest('.jres')).toHaveTextContent('แอปไม่ได้เฝ้าดูตอนบอร์ดทำงาน ดูสถานะปั๊มที่หน้าบ่อ')
+    expect(screen.getByRole('link', { name: 'กลับหน้าบ่อ' })).toHaveAttribute('href', '/pond/d1')
+    noFailureShown()
+    expect(screen.queryByRole('heading', { name: 'กำลังเปิดปั๊มน้ำ' })).toBeNull()
+    for (const s of ['บอร์ดรับ', 'เปิดปั๊ม', 'รอน้ำขึ้น', 'น้ำไหลผ่าน']) expect(step(s)).not.toHaveAttribute('data-state', 'failed')
+    expect(step('บอร์ดรับ')).toHaveAttribute('data-state', 'done')
+    expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'todo')
+    expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'todo')
+  })
+
+  test('the history read fails on return: ไม่ทราบผล', async () => {
+    const { tb, router } = await startAndLeave()
+    tb.history = async () => { throw new Error('ThingsBoard is down') }
+    await back(router)
+    expect(await screen.findByRole('heading', { name: 'ไม่ทราบผล' })).toBeInTheDocument()
+    noFailureShown()
+  })
+
+  test('a short absence is read from history: the wait goes on to the limit counted from the tap, and ends ไม่ทราบผล, not a failed step', async () => {
+    const { tb, router } = await startAndLeave(20_000)
+    stored(tb, [[1_000, { relay1_on: true, pump_phase: 'ON', dry_run_state: 'monitor', flow_on: false }]])
+    await back(router)
+    await waitFor(() => expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'now'))
+    expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'done')
+    // 20 s away + 50 s: the 85 s limit has not passed
+    await act(async () => { vi.advanceTimersByTime(50_000) })
+    expect(screen.getByRole('heading', { name: 'กำลังเปิดปั๊มน้ำ' })).toBeInTheDocument()
+    await act(async () => { vi.advanceTimersByTime(20_000) })
+    expect(await screen.findByRole('heading', { name: 'ไม่ทราบผล' })).toBeInTheDocument()
+    noFailureShown()
+    expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'done')
+  })
+
+  test('a short absence, then water seen live: done', async () => {
+    const { tb, router } = await startAndLeave(20_000)
+    await back(router)
+    await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
+    act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON', flow_on: true } }, Date.now())))
+    expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
   })
 })
 

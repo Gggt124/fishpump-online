@@ -1,5 +1,5 @@
 import { makeSnapshot } from '@/test/fakeTb'
-import { baselineOf, findDryRunAlarmId, sawPumpOn, stopRequest, unlockProgress } from './commands'
+import { baselineOf, findDryRunAlarmId, replayFlow, sawPumpOn, stopRequest, unlockProgress } from './commands'
 
 test('stopRequest uses pump.control with resume_after_min on contract 2', () => {
   expect(stopRequest(30, 2)).toEqual({ method: 'pump.control', params: { system: 'water', action: 'stop', resume_after_min: 30 } })
@@ -152,5 +152,40 @@ describe('a rest only counts after the pump was seen on', () => {
   test('a board with protection off also rests without flow', () => {
     const s = sample({ relay1_on: [300, false], pump_phase: [300, 'OFF'], dry_run_state: [300, 'disabled'] })
     expect(unlockProgress(s, 200, true)).toBe('rested_no_flow')
+  })
+})
+
+describe('replayFlow judges a start from stored history, in time order, as a watched page would have', () => {
+  const B = 1_000
+  const at = (ts: number, value: unknown) => ({ ts, value })
+  test('ON, flow, then a rest: flowing', () => {
+    expect(replayFlow({
+      relay1_on: [at(500, false), at(2_000, true), at(9_000, false)],
+      pump_phase: [at(500, 'IDLE'), at(2_000, 'ON'), at(9_000, 'OFF')],
+      dry_run_state: [at(500, 'monitor')],
+      flow_on: [at(500, false), at(5_000, true), at(9_000, false)],
+    }, B)).toEqual({ outcome: 'flowing', sawOn: true })
+  })
+  test('flow, then a trip much later: flowing', () => {
+    expect(replayFlow({ relay1_on: [at(2_000, true)], flow_on: [at(3_000, true), at(90_000, false)], dry_run_state: [at(90_000, 'wait')] }, B).outcome).toBe('flowing')
+  })
+  test('ON with no flow, then a trip: stopped_again', () => {
+    expect(replayFlow({ relay1_on: [at(2_000, true), at(30_000, false)], flow_on: [at(2_000, false)], dry_run_state: [at(500, 'monitor'), at(30_000, 'wait')] }, B))
+      .toEqual({ outcome: 'stopped_again', sawOn: true })
+  })
+  test('ON, then a rest with no flow and no trip: rested_no_flow (the guard word from before the start counts)', () => {
+    expect(replayFlow({
+      relay1_on: [at(2_000, true), at(9_000, false)], pump_phase: [at(2_000, 'ON'), at(9_000, 'OFF')],
+      dry_run_state: [at(500, 'monitor')], flow_on: [at(2_000, false)],
+    }, B).outcome).toBe('rested_no_flow')
+  })
+  test('values from before the baseline alone decide nothing', () => {
+    expect(replayFlow({ relay1_on: [at(500, true)], flow_on: [at(500, true)], dry_run_state: [at(500, 'wait')] }, B)).toEqual({ outcome: 'waiting', sawOn: false })
+  })
+  test('ON alone after the baseline is waiting, seen on', () => {
+    expect(replayFlow({ relay1_on: [at(2_000, true)] }, B)).toEqual({ outcome: 'waiting', sawOn: true })
+  })
+  test('points out of order are put in time order first', () => {
+    expect(replayFlow({ flow_on: [at(90_000, true)], dry_run_state: [at(30_000, 'wait')], relay1_on: [at(2_000, true)] }, B).outcome).toBe('stopped_again')
   })
 })

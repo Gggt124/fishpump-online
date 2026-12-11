@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { startOfToday } from '@/domain/today'
+import { getJob, jobKey, markGap, settleFlow } from '@/pond/jobs'
 import type { RpcResult, TbAlarm } from '@/tb/client'
 import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
@@ -335,6 +336,20 @@ test.each(['light', 'dark'] as const)('start steps page has no axe violations wh
   await act(async () => d.resolve({ ok: true, reply: { ok: true } }))
   act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, flow_on: true } }, NOW + 1000)))
   await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })
+  expect(await axe(container)).toHaveNoViolations()
+})
+
+test.each(['light', 'dark'] as const)('a start that ends ไม่ทราบผล has no axe violations (%s)', async (theme) => {
+  const tb = createFakeTb({ snapshots: { d1: withConfig({ relay1_on: false, pump_phase: 'IDLE', flow_on: false }) } })
+  const { container } = renderApp(tb, '/pond/d1/pump', { theme })
+  await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+  const key = jobKey('d1', 'start')
+  await waitFor(() => expect(getJob(key)?.phase).toBe('waiting_flow'))
+  act(() => {
+    markGap(key, getJob(key)!.id)
+    settleFlow(key, 'timeout')
+  })
+  await screen.findByRole('heading', { name: 'ไม่ทราบผล' })
   expect(await axe(container)).toHaveNoViolations()
 })
 

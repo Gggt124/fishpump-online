@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import { explainError } from '@/domain/errors'
 import type { RpcResult } from '@/tb/client'
-import { findDryRunAlarmId } from './commands'
+import { findDryRunAlarmId, type FlowSeen } from './commands'
 
 export type JobKind = 'start' | 'unlock'
 export type StepId = 'ack' | 'start' | 'flow'
@@ -18,7 +18,8 @@ export interface Job {
   deviceId: string
   kind: JobKind
   steps: Array<{ id: StepId; state: StepState }>
-  phase: 'sending' | 'waiting_flow' | 'done' | 'failed'
+  /** unknown: the wait was not watched whole and the board's history did not settle it, so the app cannot say how it ended */
+  phase: 'sending' | 'waiting_flow' | 'done' | 'failed' | 'unknown'
   error: string | null
   /** the board's error code behind `error` (no_reply, ...), for a screen that answers some of them with more than text */
   errorCode?: string
@@ -26,11 +27,15 @@ export interface Job {
   note?: 'rested_no_flow'
   /** the pump was seen on (relay on or phase ON) after the baseline; a rest only counts after this */
   sawOn?: boolean
-  /** the wait was not watched whole: the board went quiet, or no pond page was open for a while (a timeout then proves nothing about which step failed) */
+  /** the wait was not watched whole: the board went quiet, or no pond page was open for a while (a timeout then proves nothing, so it ends unknown) */
   gap?: boolean
-  /** how long the flow wait lasts, and which timer may end it (a fresh one replaces the old when someone starts watching again) */
+  /** how long the flow wait lasts, and which timer may end it (a page opening on an unwatched wait stops the old one) */
   limitMs?: number
+  /** the phone's clock when the board accepted the command: the limit counts from here */
+  waitingSince?: number
   timerToken?: number
+  /** the stretch nobody watched is being read from the board's history; live judging waits for it */
+  checking?: boolean
   /** newest flow / dry-run value time before the job (see baselineOf) */
   baseline: number
 }
@@ -52,7 +57,7 @@ const watchers = new Map<string, number>()
 let nextTimer = 1
 
 /** The wait for water ends in a timeout only while a page of the pond is open to judge it. With nobody watching,
- *  the job stays waiting (with a gap), and whoever watches next judges it from the live state and starts a fresh limit. */
+ *  the job stays waiting (with a gap), and whoever watches next judges it from the board's history (beginGapCheck). */
 function armTimeout(key: string, id: number, ms: number) {
   const token = nextTimer++
   patch(key, id, { timerToken: token })
@@ -79,10 +84,29 @@ export function watchJob(key: string): () => void {
   }
 }
 
-/** Someone is watching again: give a job that is still waiting a fresh limit counted from now. */
-export function rearmJob(key: string) {
+/** A page of the pond opens on a job that waited unwatched: stop its old timer while the board's history is read. */
+export function beginGapCheck(key: string, id: number) {
   const cur = jobs.get(key)
-  if (cur?.phase === 'waiting_flow' && cur.limitMs !== undefined) armTimeout(key, cur.id, cur.limitMs)
+  if (!cur || cur.id !== id || cur.phase !== 'waiting_flow') return
+  patch(key, id, { gap: true, checking: true, timerToken: undefined })
+}
+
+/**
+ * What the board's history showed for the stretch nobody watched (null: it could not be read).
+ * An end it shows settles the job. Without one, a job past its limit (counted from the board's accept) is unknown;
+ * one still inside it waits, watched again, for the rest of its limit. The gap stays: a board that was offline left no
+ * history, so the read cannot prove the wait was seen whole, and a timeout still ends unknown.
+ */
+export function endGapCheck(key: string, id: number, seen: FlowSeen | null) {
+  const cur = jobs.get(key)
+  if (!cur || cur.id !== id || cur.phase !== 'waiting_flow' || !cur.checking) return
+  if (!seen) return settleFlow(key, 'unknown', id)
+  if (seen.sawOn) markSawOn(key, id)
+  if (seen.outcome !== 'waiting') return settleFlow(key, seen.outcome, id)
+  const left = (cur.waitingSince ?? 0) + (cur.limitMs ?? DEFAULT_FLOW_LIMIT_MS) - Date.now()
+  if (left <= 0) return settleFlow(key, 'unknown', id)
+  patch(key, id, { checking: false })
+  armTimeout(key, id, left)
 }
 
 export const jobKey = (deviceId: string, kind: JobKind) => `${deviceId}/${kind}`
@@ -138,8 +162,7 @@ export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: numb
       if (!r.ok) return fail(key, id, 'start', explainError(r.error).text, r.error)
       setStep(key, id, 'start', 'done')
       setStep(key, id, 'flow', 'now')
-      patch(key, id, { phase: 'waiting_flow' })
-      patch(key, id, { limitMs: flowLimitMs })
+      patch(key, id, { phase: 'waiting_flow', limitMs: flowLimitMs, waitingSince: Date.now() })
       armTimeout(key, id, flowLimitMs)
     } catch {
       // the session was lost or the request broke: never leave the job "sending"
@@ -148,11 +171,15 @@ export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: numb
   })()
 }
 
-/** The flow check saw a result. `id` limits it to one job (the store's own timer passes it). */
-export function settleFlow(key: string, outcome: 'flowing' | 'stopped_again' | 'rested_no_flow' | 'timeout', id?: number) {
+/** The flow check saw a result. `id` limits it to one job (the store's own timer passes it).
+ *  A timeout over a wait that was not watched whole proves nothing, so it ends unknown, not failed. */
+export function settleFlow(key: string, outcome: 'flowing' | 'stopped_again' | 'rested_no_flow' | 'timeout' | 'unknown', id?: number) {
   const cur = jobs.get(key)
   if (!cur || cur.phase !== 'waiting_flow' || (id !== undefined && cur.id !== id)) return
-  if (outcome === 'flowing') {
+  if (outcome === 'unknown' || (outcome === 'timeout' && cur.gap)) {
+    setStep(key, cur.id, 'flow', 'todo')
+    patch(key, cur.id, { phase: 'unknown', checking: false })
+  } else if (outcome === 'flowing') {
     setStep(key, cur.id, 'flow', 'done')
     patch(key, cur.id, { phase: 'done' })
   } else if (outcome === 'rested_no_flow') {

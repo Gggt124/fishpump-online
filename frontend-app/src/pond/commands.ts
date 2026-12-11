@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { dryRunState, num, phaseOf } from '@/domain/values'
 import type { RpcResult } from '@/tb/client'
 import { useTb } from '@/tb/context'
-import type { DeviceSnapshot } from '@/tb/live'
+import type { DeviceSnapshot, TsValue } from '@/tb/live'
 
 export type StopChoice = 15 | 30 | 60 | 'until_started'
 
@@ -71,6 +71,32 @@ export function unlockProgress(s: DeviceSnapshot, baseline: number, sawOn = fals
     (state === 'monitor' || state === 'disabled')
   ) return 'rested_no_flow'
   return 'waiting'
+}
+
+/** The board values a start is judged by. */
+export const FLOW_KEYS = ['flow_on', 'relay1_on', 'pump_phase', 'dry_run_state'] as const
+
+export type FlowSeen = { outcome: ReturnType<typeof unlockProgress>; sawOn: boolean }
+
+/**
+ * Judge a start from stored history (a stretch nobody watched): replay the values in time order, a moment at a time,
+ * through the same checks a watched page makes, and stop at the first end. So water that flowed and a trip hours later
+ * is "flowing", as a watched page would have said. Values from before the baseline only set where the replay begins.
+ */
+export function replayFlow(series: Partial<Record<string, TsValue[]>>, baseline: number): FlowSeen {
+  const points = FLOW_KEYS.flatMap((k) => (series[k] ?? []).map((p) => ({ k, p }))).sort((a, b) => a.p.ts - b.p.ts)
+  const telemetry: Record<string, TsValue> = {}
+  const snap: DeviceSnapshot = { telemetry, client: {}, server: {} }
+  let sawOn = false
+  for (let i = 0; i < points.length; ) {
+    // the board sends its values in one message with one time: apply them together
+    const ts = points[i].p.ts
+    for (; i < points.length && points[i].p.ts === ts; i++) telemetry[points[i].k] = points[i].p
+    sawOn ||= sawPumpOn(snap, baseline)
+    const outcome = unlockProgress(snap, baseline, sawOn)
+    if (outcome !== 'waiting') return { outcome, sawOn }
+  }
+  return { outcome: 'waiting', sawOn }
 }
 
 /** Send one command at a time; a second tap while one is out is ignored (spec 7.2: never send twice). */

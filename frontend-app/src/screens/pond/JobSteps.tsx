@@ -32,6 +32,8 @@ function stepsOf(kind: JobKind, job: Job, sawOn: boolean): Array<{ key: StepKey;
   const flow = st('flow')
   const waiting = job.phase === 'waiting_flow'
   const settled = job.phase === 'done'
+  // an unknown end proves only the steps before it: เปิดปั๊ม only if the pump was seen on
+  const unknown = job.phase === 'unknown'
   const flowFailed = flow === 'failed'
   // a failed command that never reached the board (no network, the request broke) fails ส่งคำสั่ง; one the board answered with an error fails บอร์ดรับ
   const lost = start === 'failed' && (job.errorCode === REQUEST_BROKE || job.errorCode === 'network')
@@ -43,7 +45,7 @@ function stepsOf(kind: JobKind, job: Job, sawOn: boolean): Array<{ key: StepKey;
   out.push({ key: 'send', state: lost ? 'failed' : start !== 'todo' ? 'done' : 'todo' })
   out.push({ key: 'accept', state: lost ? 'todo' : start })
   const ran = start === 'done'
-  out.push({ key: 'open', state: !ran ? 'todo' : openFailed ? 'failed' : flowFailed && !riseFailed ? 'todo' : waiting && !sawOn ? 'now' : 'done' })
+  out.push({ key: 'open', state: !ran ? 'todo' : openFailed ? 'failed' : (flowFailed && !riseFailed) || (unknown && !sawOn) ? 'todo' : waiting && !sawOn ? 'now' : 'done' })
   out.push({ key: 'rise', state: !ran ? 'todo' : riseFailed ? 'failed' : waiting && sawOn ? 'now' : settled && job.note !== 'rested_no_flow' ? 'done' : 'todo' })
   out.push({ key: 'flow', state: settled && job.note !== 'rested_no_flow' ? 'done' : 'todo' })
   return out
@@ -95,8 +97,11 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
   const rested = job.phase === 'done' && job.note === 'rested_no_flow'
   const ok = job.phase === 'done' && !rested
   const failed = job.phase === 'failed'
+  const unknown = job.phase === 'unknown'
   const limit = flowLimitSec(live.snapshot)
-  const head = ok || rested ? 'เสร็จแล้ว' : failed ? 'ไม่สำเร็จ' : kind === 'unlock' ? 'กำลังปลดล็อกปั๊ม' : 'กำลังเปิดปั๊มน้ำ'
+  // an unknown end names only what was asked (the result card says it is unknown)
+  const head = ok || rested ? 'เสร็จแล้ว' : failed ? 'ไม่สำเร็จ' : unknown ? (kind === 'unlock' ? 'ปลดล็อกปั๊ม' : 'เปิดปั๊มน้ำ')
+    : kind === 'unlock' ? 'กำลังปลดล็อกปั๊ม' : 'กำลังเปิดปั๊มน้ำ'
   const sub = ok ? 'บอร์ดยืนยันครบทุกขั้น' : running && online ? 'บอร์ดทำทีละขั้น หน้านี้แสดงเฉพาะที่บอร์ดตอบมาแล้ว' : name
   // the pump counts as seen on only from a live board: an offline board's last values prove nothing
   const sawOn = job.sawOn === true || (online && job.phase === 'waiting_flow' && sawPumpOn(live.snapshot, job.baseline))
@@ -163,6 +168,16 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
             <CallShop phone={phone} />
             <Link className={backClass(false)} to={back}>กลับหน้าบ่อ</Link>
           </div>
+        </>
+      )}
+
+      {unknown && (
+        <>
+          <div className="jres off" role="status">
+            <h3 className="jrt"><Icon name="info" size={22} tone="off" />ไม่ทราบผล</h3>
+            <p><Phrases text="แอปไม่ได้เฝ้าดูตอนบอร์ดทำงาน ดูสถานะปั๊มที่หน้าบ่อ" /></p>
+          </div>
+          <Link className={backClass(true)} to={back}>กลับหน้าบ่อ</Link>
         </>
       )}
 

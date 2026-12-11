@@ -1,6 +1,6 @@
 import type { RpcResult } from '@/tb/client'
 import { AuthLostError } from '@/tb/http'
-import { getJob, jobKey, rearmJob, resetJobs, runJob, settleFlow, watchJob } from './jobs'
+import { beginGapCheck, endGapCheck, getJob, jobKey, resetJobs, runJob, settleFlow, watchJob } from './jobs'
 
 const OK: RpcResult = { ok: true, reply: { ok: true } }
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -70,7 +70,7 @@ test('the give-up timer fails a start only while a page of the pond watches', as
   }
 })
 
-test('with nobody watching the timer leaves the job waiting, with a gap, and a fresh limit starts when watching resumes', async () => {
+test('with nobody watching the timer leaves the job waiting, with a gap; a gap job that times out while watched ends unknown', async () => {
   vi.useFakeTimers()
   try {
     const { rpc } = rpcLog()
@@ -79,15 +79,58 @@ test('with nobody watching the timer leaves the job waiting, with a gap, and a f
     await vi.advanceTimersByTimeAsync(60_000)
     expect(getJob(key)).toMatchObject({ phase: 'waiting_flow', gap: true })
     const stop = watchJob(key)
-    rearmJob(key)
-    await vi.advanceTimersByTimeAsync(59_000)
-    expect(getJob(key)?.phase).toBe('waiting_flow')
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(getJob(key)?.phase).toBe('failed')
+    settleFlow(key, 'timeout')
+    const j = getJob(key)
+    expect(j).toMatchObject({ phase: 'unknown', error: null })
+    expect(j?.steps.some((s) => s.state === 'failed')).toBe(false)
+    expect(j?.steps.find((s) => s.id === 'flow')?.state).toBe('todo')
     stop()
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('a gap check that saw nothing ends unknown past the limit, and within it waits for the rest of the limit counted from the tap', async () => {
+  vi.useFakeTimers()
+  try {
+    const { rpc } = rpcLog()
+    const key = jobKey('d1', 'start')
+    runJob(rpc, 'd1', 'start', 0, 60_000)
+    await vi.advanceTimersByTimeAsync(20_000)
+    const stop = watchJob(key)
+    beginGapCheck(key, getJob(key)!.id)
+    // the old timer is gone while the check runs
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(getJob(key)).toMatchObject({ phase: 'waiting_flow', checking: true })
+    endGapCheck(key, getJob(key)!.id, { outcome: 'waiting', sawOn: true })
+    expect(getJob(key)).toMatchObject({ phase: 'unknown', sawOn: true })
+    stop()
+
+    runJob(rpc, 'd1', 'start', 0, 60_000)
+    await vi.advanceTimersByTimeAsync(20_000)
+    const again = watchJob(key)
+    beginGapCheck(key, getJob(key)!.id)
+    endGapCheck(key, getJob(key)!.id, { outcome: 'waiting', sawOn: false })
+    // watched again, it waits for the rest of the limit counted from the tap; the gap stays, so the end is unknown
+    expect(getJob(key)).toMatchObject({ phase: 'waiting_flow', gap: true, checking: false })
+    await vi.advanceTimersByTimeAsync(39_000)
+    expect(getJob(key)?.phase).toBe('waiting_flow')
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(getJob(key)).toMatchObject({ phase: 'unknown', error: null })
+    again()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a gap check that found an end settles the job with it', async () => {
+  const { rpc } = rpcLog()
+  const key = jobKey('d1', 'start')
+  runJob(rpc, 'd1', 'start', 0)
+  await flush()
+  beginGapCheck(key, getJob(key)!.id)
+  endGapCheck(key, getJob(key)!.id, { outcome: 'flowing', sawOn: true })
+  expect(getJob(key)).toMatchObject({ phase: 'done', sawOn: true })
 })
 
 test('an old job timer does not settle a newer job', async () => {
