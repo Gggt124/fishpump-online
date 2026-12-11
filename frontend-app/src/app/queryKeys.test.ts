@@ -15,6 +15,7 @@ test('every other key keeps its old array', () => {
   expect(qk.alarmsCleared('d1')).toEqual(['alarms-cleared', 'd1'])
   expect(qk.today('d1', 'pump', 5)).toEqual(['today', 'd1', 'pump', 5])
   expect(qk.history('d1', 'k')).toEqual(['history', 'd1', 'k', 'day'])
+  expect(qk.waterDay('d1', 'k')).toEqual(['history', 'd1', 'k', 'water-day'])
   expect(qk.alarmCount('d1', 'dry', 7)).toEqual(['alarmCount', 'd1', 'dry', 7])
   expect(qk.shopContact('c1')).toEqual(['shop', 'c1'])
   expect(qk.pondHistory('d1', 9)).toEqual(['pond-history', 'd1', 9])

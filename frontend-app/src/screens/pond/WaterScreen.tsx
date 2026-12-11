@@ -1,9 +1,11 @@
 // Doc 3 6.2: one water value (temperature or pH) in full: now, the last 24 hours, and the way to its range.
 import { Link, useNavigate } from 'react-router'
-import { DetailFrame } from '@/app/frames'
+import { DetailFrame, type FrameState } from '@/app/frames'
+import { useOnline } from '@/app/useOnline'
 import { agoText, clockText } from '@/domain/format'
 import { ageMs } from '@/domain/freshness'
 import { gaugeReason, type GaugeView } from '@/domain/pond'
+import { findRangeRule, rulesFrom } from '@/domain/rules'
 import { useWaterDay } from '@/pond/useWaterDay'
 import { usePondLive } from '@/pond/usePondLive'
 import { Button } from '@/ui/Button'
@@ -22,9 +24,9 @@ const GAP_MS = 10 * 60_000
 const TITLE: Record<WaterKind, string> = { temp: 'อุณหภูมิน้ำ', ph: 'ค่า pH' }
 
 /** the status word of a gauge, worded as the pond page's dial words it */
-function wordOf(g: GaugeView): { level: StatusLevel; text: string } {
+function wordOf(g: GaugeView, old: boolean): { level: StatusLevel; text: string } {
   if (g.value === null) return { level: 'off', text: g.fault ? 'เซนเซอร์ไม่ส่งค่า' : 'ไม่มีข้อมูล' }
-  if (g.stale) return { level: 'off', text: 'ค่าเก่า' }
+  if (old) return { level: 'off', text: 'ค่าเก่า' }
   if (g.level === 'warn') return { level: 'bad', text: g.value > g.range[1] ? 'สูงเกิน' : 'ต่ำเกิน' }
   return { level: 'ok', text: 'ปกติ' }
 }
@@ -36,22 +38,28 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
   const temp = kind === 'temp'
   const g = temp ? view.temp : view.ph
   const key = temp ? view.tempKey : 'water_ph'
-  const day = useWaterDay(pondId, key)
-  const word = wordOf(g)
-  const old = g.value === null || g.stale
+  const phoneOnline = useOnline()
+  const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
+  const day = useWaterDay(pondId, key, !live.loading && !live.loadFailed)
+  // a value the board is not vouching for now: offline, the socket lost, or old
+  const dated = !view.online || view.linkLost || g.stale
+  const word = wordOf(g, dated)
+  const old = g.value === null || dated
+  const rule = findRangeRule(rulesFrom(live.snapshot.client.alarm_rules?.value) ?? [], kind)
+  const delayMin = rule?.delay_sec ? Math.round(rule.delay_sec / 60) : 0
   const reason = old ? null : gaugeReason(g, kind)
   const unit = temp ? '°C' : 'pH'
   const fmt = (n: number) => n.toFixed(1)
   const [lo, hi] = g.range
   const rangeText = temp ? `${lo}–${hi}°` : `${lo.toFixed(1)}–${hi.toFixed(1)}`
-  const upd = g.ts === null ? undefined : old ? `ล่าสุด ${clockText(g.ts)}` : `อัปเดต ${agoText(ageMs(g.ts, now))}`
+  const upd = g.ts === null ? undefined : old ? `ค่าล่าสุด ${clockText(g.ts)}` : `อัปเดต ${agoText(ageMs(g.ts, now))}`
   const last = g.value
   const chartLabel = `กราฟ${TITLE[kind]} 24 ชั่วโมง${last !== null ? ` ล่าสุด ${fmt(last)}${temp ? ' องศา' : ''}` : ''} ช่วงปกติ ${rangeText}`
 
   return (
-    <DetailFrame title={TITLE[kind]}>
+    <DetailFrame title={TITLE[kind]} state={frame} onRetry={live.reload}>
       <div className="flex flex-col gap-3">
-        <Card title="ตอนนี้" icon={temp ? 'temp' : 'ph'} tone={old ? 'off' : temp ? 'temp' : 'ph'} aside={upd}>
+        <Card title="ตอนนี้" icon={temp ? 'temp' : 'ph'} tone={old ? 'off' : temp ? 'temp' : 'ph'} aside={upd} alarm={g.level === 'warn' && !old}>
           <div className="wbig">
             <span className={`pbigv num${g.value === null ? ' dash' : ''}`}>{g.value === null ? '—' : fmt(g.value)}</span>
             {g.value !== null && <span className="wunit">{unit}</span>}
@@ -95,7 +103,7 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
             icon="bell"
             tone="blue"
             title="ช่วงปกติและการแจ้งเตือน"
-            detail={`${rangeText} · แจ้งเมื่อออกนอกช่วง`}
+            detail={`${rangeText} · แจ้งเมื่อออกนอกช่วง${delayMin > 0 ? `นาน ${delayMin} นาที` : ''}`}
             trailing="chevron"
             onClick={() => navigate(`/settings/${pondId}/safe`)}
           />

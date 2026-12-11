@@ -5,7 +5,7 @@ import type { Bucket } from '@/tb/client'
 import { createFakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
-import { okSnapshot } from '@/test/snapshots'
+import { offlineSnapshot, okSnapshot } from '@/test/snapshots'
 
 const NOW = Date.now()
 const POND = { id: 'p1', name: 'fishpump-000001', label: 'บ่อ ก' }
@@ -44,7 +44,7 @@ test('ph out of range: the Note says why', async () => {
   const now = await screen.findByRole('group', { name: 'ตอนนี้' })
   expect(within(now).getByText('8.6')).toBeInTheDocument()
   expect(within(now).getByText(phrase(/^ค่า pH สูงกว่าปกติ · 8\.6 · ช่วงปกติ 7\.0–8\.2$/))).toBeInTheDocument()
-  })
+})
 
 test('broken sensor: — and เซนเซอร์ไม่ส่งค่า', async () => {
   renderApp(pond({ water_ph: null, water_sensor_fault: true }, {}), '/pond/p1/water/ph')
@@ -82,6 +82,44 @@ test('history fails: the chart card says โหลดข้อมูลไม่
   await userEvent.click(within(day).getByRole('button', { name: 'ลองใหม่' }))
   await waitFor(() => expect(within(day).queryByText('โหลดข้อมูลไม่สำเร็จ')).toBeNull())
   expect(await within(day).findByText('ต่ำสุด')).toBeInTheDocument()
+})
+
+describe('live link states on the phone', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'onLine')
+  })
+
+  test('phone offline: the strip says so and the page still shows', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    renderApp(pond(), '/pond/p1/water/temp', { layout: 'phone' })
+    await screen.findByRole('group', { name: 'ตอนนี้' })
+    expect(document.querySelector('.strip.off')).toHaveTextContent('มือถือไม่มีอินเทอร์เน็ต')
+  })
+
+  test('the first read fails: โหลดข้อมูลไม่สำเร็จ with ลองใหม่, no false "ไม่มีข้อมูล"', async () => {
+    const tb = createFakeTb({ ponds: [POND] })
+    tb.snapshot = async () => { throw new Error('boom') }
+    renderApp(tb, '/pond/p1/water/ph', { layout: 'phone' })
+    expect(await screen.findByText('โหลดข้อมูลไม่สำเร็จ')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument()
+    expect(screen.queryByText('ไม่มีข้อมูล')).toBeNull()
+  })
+})
+
+test('the rule row names the delay from the rule', async () => {
+  const tb = pond()
+  tb.snapshots.p1.client.alarm_rules = { ts: NOW, value: [{ id: 1, name: 'pH', signal: 'water_ph', condition: 'outside', lo: 7, hi: 8.2, enabled: true, severity: 'MAJOR', delay_sec: 300 }] }
+  renderApp(tb, '/pond/p1/water/ph')
+  expect(await screen.findByText(/แจ้งเมื่อออกนอกช่วงนาน 5 นาที/)).toBeInTheDocument()
+})
+
+test('a board that went away: ค่าเก่า and ค่าล่าสุด', async () => {
+  const tb = createFakeTb({ ponds: [POND], snapshots: { p1: offlineSnapshot(NOW) } })
+  tb.buckets = { p1: {} } as typeof tb.buckets
+  renderApp(tb, '/pond/p1/water/temp')
+  const now = await screen.findByRole('group', { name: 'ตอนนี้' })
+  expect(within(now).getByText('ค่าเก่า')).toBeInTheDocument()
+  expect(within(now).getByText(/^ค่าล่าสุด \d\d:\d\d น\.$/)).toBeInTheDocument()
 })
 
 test('phone: a page of its own with a back arrow', async () => {
