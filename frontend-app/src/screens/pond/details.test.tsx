@@ -67,7 +67,7 @@ describe('pump page', () => {
     pumpPage(createFakeTb({ snapshots: { d1: withConfig({ relay1_on: false, pump_phase: 'IDLE', pump_resume_sec: 1500 }) } }))
     expect(await screen.findByText('หยุดชั่วคราว')).toBeInTheDocument()
     expect(screen.getByText(phrase(/^อีก 24:\d\d นาที$/))).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /^เวลาที่เหลือของรอบ 24:\d\d นาที$/ })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^เวลาหยุดที่เหลือ 24:\d\d นาที$/ })).toBeInTheDocument()
     expect(screen.getByText(phrase(/^เปิดเองเวลา \d\d:\d\d น\.$/))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'เปิดปั๊มน้ำ' })).toBeInTheDocument()
   })
@@ -149,6 +149,44 @@ describe('pump page', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  test('the events say why where the history does, and show a trip row from the alarms', async () => {
+    const t0 = startOfToday(NOW)
+    const tb = createFakeTb({
+      snapshots: { d1: withConfig() },
+      histories: {
+        d1: {
+          relay1_on: [
+            { ts: t0 + 10_000, value: true }, { ts: t0 + 20_000, value: false }, { ts: t0 + 30_000, value: true },
+            { ts: t0 + 40_000, value: false }, { ts: t0 + 50_000, value: true }, { ts: t0 + 60_000, value: false },
+          ],
+          pump_phase: [
+            { ts: t0 + 10_000, value: 'ON' }, { ts: t0 + 20_000, value: 'OFF' }, { ts: t0 + 30_000, value: 'ON' },
+            { ts: t0 + 40_000, value: 'IDLE' }, { ts: t0 + 50_000, value: 'ON' },
+          ],
+          dry_run_state: [{ ts: t0 + 60_000, value: 'wait' }],
+        },
+      },
+    })
+    const trip = dryAlarm(t0 + 70_000)
+    trip.status = 'CLEARED'
+    tb.clearedAlarmList.d1 = [trip]
+    pumpPage(tb)
+    const events = await screen.findByRole('region', { name: 'เหตุการณ์ล่าสุด' })
+    await waitFor(() => expect(within(events).getAllByRole('listitem')).toHaveLength(5))
+    expect(within(events).getAllByRole('listitem').map((li) => li.textContent?.replace(/\d\d:\d\d น\./, ''))).toEqual([
+      'ตัดปั๊มน้ำไม่ไหลผ่านปั๊ม',
+      'หยุดกันเดินแห้งตัดปั๊ม',
+      'เปิดตามรอบ',
+      'หยุดสั่งหยุด',
+      'เปิดตามรอบ',
+    ])
+  })
+
+  test('the settings row names the active set', async () => {
+    pumpPage(createFakeTb({ snapshots: { d1: withConfig() } }))
+    expect(await screen.findByRole('button', { name: /ตั้งเวลาปั๊ม/ })).toHaveTextContent('ชุดเวลา 1 · เปิด 30 นาที · พัก 30 นาที')
   })
 
   test('with no relay history the run time is a dash, not 0', async () => {

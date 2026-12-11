@@ -64,6 +64,7 @@
 .f .jmark { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; }
 .f .jwait { width: 1.125rem; height: 1.125rem; border-radius: 50%; box-shadow: inset 0 0 0 .125rem var(--off-line); }
 .f .jstep[data-state="todo"] .rt, .f .jstep[data-state="paused"] .rt { color: var(--ink3); }
+.f .jstep[data-state="paused"] .rd { color: var(--ink2); font-weight: 600; }
 .f .jstep[data-state="now"] .rt { font-weight: 600; }
 .f .jstep[data-state="failed"] .rt { color: var(--bad); font-weight: 600; }
 .f .jres { display: flex; flex-direction: column; gap: .375rem; box-sizing: border-box; padding: 1rem; border-radius: var(--r-card-phone); }

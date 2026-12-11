@@ -1,5 +1,6 @@
 // Doc 3 6.3: the water pump in detail. On the phone a page of its own; on narrow and desk the Drawer over the overview.
 // With `job` (the route working/:job on narrow and desk) the steps of that start take the place of the buttons (6.4).
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
@@ -25,7 +26,7 @@ import { BOARD_OFFLINE_NOTE, heroText, lockedSince } from './pondText'
 import { StopSheet } from './StopSheet'
 
 const RING = 320.4 // the circumference of the ring (r 51)
-const STOP_MAX_SEC = 3600 // the longest timed stop the sheet offers
+const STOP_LENGTHS_SEC = [900, 1800, 3600] // the timed stops the sheet offers
 
 type Cfg = Record<string, unknown>
 
@@ -44,6 +45,8 @@ function ringText(sec: number): { value: string; unit: string } {
   return s < 3600 ? { value: `${Math.floor(s / 60)}:${pad(s % 60)}`, unit: 'นาที' } : { value: `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}`, unit: 'ชม.' }
 }
 
+const EVENT_ICON: Record<'on' | 'off' | 'trip' | 'lock', IconName> = { on: 'pump', off: 'pause', trip: 'bad', lock: 'lock' }
+
 const WORD: Record<PondView['pump']['level'], StatusLevel> = { ok: 'ok', warn: 'warn', bad: 'bad', idle: 'off', off: 'off' }
 const WORD_ICON: Partial<Record<PondView['pump']['level'], IconName>> = { idle: 'pause' }
 
@@ -55,9 +58,12 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const cmds = usePumpCommands()
   const phoneOnline = useOnline()
   const phone = useShopPhone()
-  const day = usePumpDay(pondId, now)
+  const day = usePumpDay(pondId, now, num(t.dry_run_trips))
   const { display } = useDisplay()
   const running = useJob(jobKey(pondId, job ?? 'start'))
+  // a start already on its way: its button waits, wherever the page is now (a second tap sends nothing)
+  const starting = useJob(jobKey(pondId, 'start'))?.phase === 'sending'
+  const [peak, setPeak] = useState(0)
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const tile = view.pump
@@ -71,12 +77,16 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const cycleLeft = remainingSec(t.pump_countdown_sec, now)
   const resumeLeft = remainingSec(t.pump_resume_sec, now)
   const timedStop = online && !locked && tile.level === 'idle' && resumeLeft !== null && resumeLeft > 0
+  // the stop's length is not sent back: it is the offered length that holds the most time left seen since it began
+  if (timedStop && resumeLeft > peak) setPeak(resumeLeft)
+  else if (!timedStop && peak !== 0) setPeak(0)
+  const stopTotal = STOP_LENGTHS_SEC.find((n) => n >= peak) ?? STOP_LENGTHS_SEC[STOP_LENGTHS_SEC.length - 1]
   const inCycle = online && !locked && !timedStop && (phase === 'on' || phase === 'off') && cycleLeft !== null && cycleLeft > 0
   const left = timedStop ? resumeLeft : inCycle ? cycleLeft : null
-  const frac = left === null ? 0 : timedStop ? Math.min(1, left / STOP_MAX_SEC) : cycle ? Math.min(1, left / cycle) : 1
+  const frac = left === null ? 0 : timedStop ? Math.min(1, left / stopTotal) : cycle ? Math.min(1, left / cycle) : 1
   const ring = left === null ? { value: '–', unit: locked ? 'ล็อก' : '' } : ringText(left)
   const ringTone = locked ? 'bad' : online && tile.level === 'ok' ? 'ok' : 'off'
-  const ringLabel = locked ? 'ปั๊มล็อกอยู่ ไม่มีเวลานับถอยหลัง' : left === null ? 'ไม่มีเวลานับถอยหลัง' : `เวลาที่เหลือของรอบ ${countdownText(left)}`
+  const ringLabel = locked ? 'ปั๊มล็อกอยู่ ไม่มีเวลานับถอยหลัง' : left === null ? 'ไม่มีเวลานับถอยหลัง' : `${timedStop ? 'เวลาหยุดที่เหลือ' : 'เวลาที่เหลือของรอบ'} ${countdownText(left)}`
 
   const since = lockedSince(live.alarms)
   const lock = heroText(view, now, { trips: num(t.dry_run_trips), since })
@@ -137,7 +147,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
             </Button>
           )}
           {!job && online && !locked && tile.action === 'start' && (
-            <Button variant="primary" icon="play" disabled={sendOff} onClick={() => cmds.startJob('start')}>
+            <Button variant="primary" icon="play" busy={starting} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={() => !starting && cmds.startJob('start')}>
               เปิดปั๊มน้ำ
             </Button>
           )}
@@ -187,11 +197,14 @@ export function PumpScreen({ job }: { job?: JobKind }) {
           ) : (
             <ul className="lst jev">
               {day.events.map((e) => (
-                <li key={e.ts} className="row">
-                  <span className={e.on ? 'rico' : 'rico idle'}>
-                    <Icon name={e.on ? 'pump' : 'pause'} size={22} style={e.on ? 'duo' : 'line'} tone={e.on ? 'pump' : undefined} />
+                <li key={`${e.kind}${e.ts}`} className="row">
+                  <span className={e.kind === 'off' ? 'rico idle' : 'rico'}>
+                    <Icon name={EVENT_ICON[e.kind]} size={22} style={e.kind === 'off' ? 'line' : 'duo'} tone={e.kind === 'on' ? 'pump' : e.kind === 'off' ? undefined : 'bad'} />
                   </span>
-                  <span className="rtx"><span className="rt">{e.on ? 'เปิด' : 'หยุด'}</span></span>
+                  <span className="rtx">
+                    <span className="rt">{e.what}</span>
+                    {e.why && <span className="rd">{e.why}</span>}
+                  </span>
                   <span className="rtail num pcap">{clockText(e.ts)}</span>
                 </li>
               ))}
@@ -204,7 +217,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
             icon="timer"
             tone="pump"
             title="ตั้งเวลาปั๊ม"
-            detail={times ? `เปิด ${durationText(times.on)} · พัก ${durationText(times.off)}` : 'เวลาเปิดและเวลาพัก'}
+            detail={times ? `ชุดเวลา ${set} · เปิด ${durationText(times.on)} · พัก ${durationText(times.off)}` : 'เวลาเปิดและเวลาพัก'}
             trailing="chevron"
             onClick={() => navigate(`/settings/${pondId}/pump`)}
           />

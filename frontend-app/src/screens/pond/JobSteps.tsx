@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { useLayout } from '@/app/layout'
 import { flowLimitSec, sawPumpOn, unlockProgress } from '@/pond/commands'
-import { jobKey, markSawOn, settleFlow, type Job, type JobKind, type StepId } from '@/pond/jobs'
+import { markSawOn, settleFlow, jobKey, type Job, type JobKind, type StepState } from '@/pond/jobs'
 import { usePondLive } from '@/pond/usePondLive'
 import { Card } from '@/ui/Card'
 import { Icon } from '@/ui/Icon'
@@ -15,16 +15,34 @@ import { useToast } from '@/ui/Toast'
 import { CallShop } from './CallShop'
 import { BOARD_OFFLINE_NOTE } from './pondText'
 
-const LABEL: Record<JobKind, Partial<Record<StepId, string>>> = {
-  start: { start: 'ส่งคำสั่งเปิดปั๊มถึงบอร์ดแล้ว', flow: 'เช็กว่าน้ำไหลผ่านปั๊ม' },
-  unlock: { ack: 'ส่งคำสั่งปลดล็อกถึงบอร์ดแล้ว', start: 'บอร์ดเปิดปั๊ม รอน้ำไหลเต็มท่อ', flow: 'เช็กว่าน้ำไหลผ่านปั๊ม' },
-}
+type StepKey = 'ack' | 'send' | 'accept' | 'open' | 'rise' | 'flow'
+const NAME: Record<StepKey, string> = { ack: 'ปลดล็อก', send: 'ส่งคำสั่ง', accept: 'บอร์ดรับ', open: 'เปิดปั๊ม', rise: 'รอน้ำขึ้น', flow: 'น้ำไหลผ่าน' }
 
 const STATE_WORD = { todo: 'รอ', now: 'กำลังทำ', done: 'เสร็จแล้ว', failed: 'ไม่สำเร็จ', paused: 'หยุดรอ' } as const
 type Shown = keyof typeof STATE_WORD
 
 // a job's "no reply" Toast shows once, even when the page around it is mounted again (a window crossing 768 px)
 const toldJobs = new Set<number>()
+
+/** The five steps of doc 3 6.4 (and ปลดล็อก in front of an unlock), told from what the job and the board have shown:
+ *  the reply of the command, the pump seen on after it, and the flow check's end. */
+function stepsOf(kind: JobKind, job: Job, sawOn: boolean): Array<{ key: StepKey; state: StepState }> {
+  const st = (id: Job['steps'][number]['id']): StepState => job.steps.find((x) => x.id === id)?.state ?? 'todo'
+  const start = st('start')
+  const flow = st('flow')
+  const waiting = job.phase === 'waiting_flow'
+  const settled = job.phase === 'done'
+  const flowFailed = flow === 'failed'
+  const sent = start !== 'todo'
+  const out: Array<{ key: StepKey; state: StepState }> = []
+  if (kind === 'unlock') out.push({ key: 'ack', state: st('ack') })
+  out.push({ key: 'send', state: sent ? 'done' : 'todo' })
+  out.push({ key: 'accept', state: start })
+  out.push({ key: 'open', state: start !== 'done' ? 'todo' : flowFailed && !sawOn ? 'failed' : waiting && !sawOn ? 'now' : 'done' })
+  out.push({ key: 'rise', state: start !== 'done' ? 'todo' : flowFailed && sawOn ? 'failed' : waiting && sawOn ? 'now' : settled ? 'done' : 'todo' })
+  out.push({ key: 'flow', state: settled && job.note !== 'rested_no_flow' ? 'done' : 'todo' })
+  return out
+}
 
 function Mark({ state }: { state: Shown }) {
   if (state === 'done') return <Icon name="ok" size={22} style="duo" tone="guard" />
@@ -85,10 +103,14 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
   const failed = job.phase === 'failed'
   const limit = flowLimitSec(live.snapshot)
   const head = ok || rested ? 'เสร็จแล้ว' : failed ? 'ไม่สำเร็จ' : kind === 'unlock' ? 'กำลังปลดล็อกปั๊ม' : 'กำลังเปิดปั๊มน้ำ'
-  const sub = [name, running && online && limit !== null ? `ใช้เวลาไม่เกิน ${limit} วินาที` : null].filter(Boolean).join(' · ')
+  const sub = ok ? 'บอร์ดยืนยันครบทุกขั้น' : running && online ? 'บอร์ดทำทีละขั้น หน้านี้แสดงเฉพาะที่บอร์ดตอบมาแล้ว' : name
+  // the pump counts as seen on only from a live board: an offline board's last values prove nothing
+  const sawOn = job.sawOn === true || (online && job.phase === 'waiting_flow' && sawPumpOn(live.snapshot, job.baseline))
   // the board stopped answering: the steps wait, they do not move on or claim anything
-  const shown = (s: Job['steps'][number]): Shown => (s.state === 'now' && !online ? 'paused' : s.state)
-  const failedLabel = LABEL[kind][job.steps.find((s) => s.state === 'failed')?.id ?? 'flow']
+  const steps = stepsOf(kind, job, sawOn).map((s) => ({ ...s, state: (s.state === 'now' && !online ? 'paused' : s.state) as Shown }))
+  const failedName = NAME[steps.find((s) => s.state === 'failed')?.key ?? 'flow']
+  const subOf = (key: StepKey, state: Shown): string | null =>
+    state === 'paused' ? 'หยุดรอ · บอร์ดไม่ตอบ' : key === 'rise' && limit !== null ? `ไม่เกิน ${limit} วินาที` : key === 'flow' ? 'กันเดินแห้งเฝ้าดูอยู่' : null
 
   return (
     <div className="pstack" aria-live="polite">
@@ -103,13 +125,16 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
       </Card>
 
       <ol className="lst jsteps" aria-label="ขั้นตอน">
-        {job.steps.map((s) => {
-          const state = shown(s)
+        {steps.map((s) => {
+          const more = subOf(s.key, s.state)
           return (
-            <li key={s.id} className="row jstep" data-state={state}>
-              <span className="jmark"><Mark state={state} /></span>
-              <span className="rtx"><span className="rt"><Phrases text={LABEL[kind][s.id] ?? ''} /></span></span>
-              <span className="sr-only">{STATE_WORD[state]}</span>
+            <li key={s.key} className="row jstep" data-state={s.state}>
+              <span className="jmark"><Mark state={s.state} /></span>
+              <span className="rtx">
+                <span className="rt"><Phrases text={NAME[s.key]} /></span>
+                {more && <span className="rd"><Phrases text={more} /></span>}
+              </span>
+              <span className="sr-only">{STATE_WORD[s.state]}</span>
             </li>
           )
         })}
@@ -137,7 +162,7 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
         <>
           <div className="jres bad" role="alert">
             <h3 className="jrt"><Icon name="bad" size={22} style="duo" tone="bad" />ยังเปิดปั๊มไม่ได้</h3>
-            {failedLabel && <p><Phrases text={`ขั้นที่พลาด · ${failedLabel}`} /></p>}
+            <p><Phrases text={`ขั้นที่พลาด · ${failedName}`} /></p>
             {job.error && <p><Phrases text={job.error} /></p>}
           </div>
           <div className="jbtns">
