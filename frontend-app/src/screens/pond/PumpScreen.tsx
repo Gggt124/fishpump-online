@@ -1,6 +1,5 @@
 // Doc 3 6.3: the water pump in detail. On the phone a page of its own; on narrow and desk the Drawer over the overview.
 // With `job` (the route working/:job on narrow and desk) the steps of that start take the place of the buttons (6.4).
-import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
@@ -26,7 +25,6 @@ import { BOARD_OFFLINE_NOTE, heroText, lockedSince } from './pondText'
 import { StopSheet } from './StopSheet'
 
 const RING = 320.4 // the circumference of the ring (r 51)
-const STOP_LENGTHS_SEC = [900, 1800, 3600] // the timed stops the sheet offers
 
 type Cfg = Record<string, unknown>
 
@@ -58,12 +56,11 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const cmds = usePumpCommands()
   const phoneOnline = useOnline()
   const phone = useShopPhone()
-  const day = usePumpDay(pondId, now, num(t.dry_run_trips))
+  const day = usePumpDay(pondId, now, { locked: view.online && view.dryRunLocked, trips: num(t.dry_run_trips) })
   const { display } = useDisplay()
   const running = useJob(jobKey(pondId, job ?? 'start'))
   // a start already on its way: its button waits, wherever the page is now (a second tap sends nothing)
   const starting = useJob(jobKey(pondId, 'start'))?.phase === 'sending'
-  const [peak, setPeak] = useState(0)
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const tile = view.pump
@@ -77,13 +74,10 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const cycleLeft = remainingSec(t.pump_countdown_sec, now)
   const resumeLeft = remainingSec(t.pump_resume_sec, now)
   const timedStop = online && !locked && tile.level === 'idle' && resumeLeft !== null && resumeLeft > 0
-  // the stop's length is not sent back: it is the offered length that holds the most time left seen since it began
-  if (timedStop && resumeLeft > peak) setPeak(resumeLeft)
-  else if (!timedStop && peak !== 0) setPeak(0)
-  const stopTotal = STOP_LENGTHS_SEC.find((n) => n >= peak) ?? STOP_LENGTHS_SEC[STOP_LENGTHS_SEC.length - 1]
   const inCycle = online && !locked && !timedStop && (phase === 'on' || phase === 'off') && cycleLeft !== null && cycleLeft > 0
   const left = timedStop ? resumeLeft : inCycle ? cycleLeft : null
-  const frac = left === null ? 0 : timedStop ? Math.min(1, left / stopTotal) : cycle ? Math.min(1, left / cycle) : 1
+  // a timed stop sends only the time left, never its length: its ring is full and neutral, with the time in the middle
+  const frac = left === null ? 0 : timedStop ? 1 : cycle ? Math.min(1, left / cycle) : 1
   const ring = left === null ? { value: '–', unit: locked ? 'ล็อก' : '' } : ringText(left)
   const ringTone = locked ? 'bad' : online && tile.level === 'ok' ? 'ok' : 'off'
   const ringLabel = locked ? 'ปั๊มล็อกอยู่ ไม่มีเวลานับถอยหลัง' : left === null ? 'ไม่มีเวลานับถอยหลัง' : `${timedStop ? 'เวลาหยุดที่เหลือ' : 'เวลาที่เหลือของรอบ'} ${countdownText(left)}`

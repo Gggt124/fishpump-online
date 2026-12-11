@@ -379,8 +379,10 @@ test('a failed start names the step that failed and offers the shop when its pho
   await waitFor(() => expect(methods(tb)).toContain('pump.start'))
   act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'wait', flow_on: false } }, NOW)))
   const card = (await screen.findByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).closest('.jres') as HTMLElement
-  expect(within(card).getByText(phrase('ขั้นที่พลาด · เปิดปั๊ม'))).toBeInTheDocument()
-  expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'failed')
+  expect(within(card).getByText(phrase('ขั้นที่พลาด · รอน้ำขึ้น'))).toBeInTheDocument()
+  // a guard trip proves the pump ran, so it is the water that did not come
+  expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'done')
+  expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'failed')
   expect(await screen.findByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:021234567')
 })
 
@@ -548,6 +550,57 @@ test('the start button waits while a start is out, even when the page did not ch
   expect(methods(tb)).toEqual(['pump.start'])
   expect(router.state.location.pathname).toBe('/pond/d1/pump')
   await act(async () => d.resolve({ ok: true, reply: { ok: true } }))
+})
+
+test('a timeout after a gap in the watching names no step', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  renderApp(tb, '/pond/d1/pump')
+  await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+  await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
+  // the board goes quiet for a while and comes back: whether the pump opened in between is unknown
+  act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, NOW + 1000)))
+  await screen.findByText(phrase('บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'))
+  act(() => tb.push('d1', makeSnapshot({ server: { active: true } }, NOW + 2000)))
+  await waitFor(() => expect(screen.queryByText(phrase('บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'))).toBeNull())
+  act(() => settleFlow(jobKey('d1', 'start'), 'timeout'))
+  expect(await screen.findByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeInTheDocument()
+  expect(screen.queryByText(/ขั้นที่พลาด/)).toBeNull()
+  expect(screen.getByText(phrase('ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ'))).toBeInTheDocument()
+})
+
+test('a start whose page was left still ends done while the pond is open', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  const { router } = renderApp(tb, '/pond/d1/pump')
+  await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+  await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
+  await act(async () => { await router.navigate('/pond/d1') })
+  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON', flow_on: true } }, NOW + 1000)))
+  await act(async () => { await router.navigate('/pond/d1/working/start') })
+  expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
+})
+
+test('a rested start does not tick รอน้ำขึ้น or น้ำไหลผ่าน', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  renderApp(tb, '/pond/d1/pump')
+  await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+  await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
+  act(() => tb.push('d1', makeSnapshot({ telemetry: running }, NOW + 1_000)))
+  act(() => tb.push('d1', makeSnapshot({ telemetry: rested }, NOW + 20_000)))
+  await screen.findByRole('heading', { name: 'ปั๊มเปิดแล้ว แต่ยังไม่เห็นน้ำไหล' })
+  expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'done')
+  expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'todo')
+  expect(step('น้ำไหลผ่าน')).toHaveAttribute('data-state', 'todo')
+})
+
+test('a command that never left the phone fails ส่งคำสั่ง, not บอร์ดรับ', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  tb.onRpc('pump.start', { ok: false, error: 'rpc_failed', reply: null })
+  renderApp(tb, '/pond/d1/pump')
+  await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+  expect(await screen.findByText(phrase('ขั้นที่พลาด · ส่งคำสั่ง'))).toBeInTheDocument()
+  expect(step('ส่งคำสั่ง')).toHaveAttribute('data-state', 'failed')
+  expect(step('บอร์ดรับ')).toHaveAttribute('data-state', 'todo')
 })
 
 describe('vibration', () => {

@@ -67,7 +67,9 @@ describe('pump page', () => {
     pumpPage(createFakeTb({ snapshots: { d1: withConfig({ relay1_on: false, pump_phase: 'IDLE', pump_resume_sec: 1500 }) } }))
     expect(await screen.findByText('หยุดชั่วคราว')).toBeInTheDocument()
     expect(screen.getByText(phrase(/^อีก 24:\d\d นาที$/))).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /^เวลาหยุดที่เหลือ 24:\d\d นาที$/ })).toBeInTheDocument()
+    const ring = screen.getByRole('img', { name: /^เวลาหยุดที่เหลือ 24:\d\d นาที$/ })
+    // the board sends only the time left, so the ring claims no share: it is full
+    expect(ring.querySelector('.rfl')).toHaveStyle({ strokeDashoffset: '0.0' })
     expect(screen.getByText(phrase(/^เปิดเองเวลา \d\d:\d\d น\.$/))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'เปิดปั๊มน้ำ' })).toBeInTheDocument()
   })
@@ -151,25 +153,27 @@ describe('pump page', () => {
     }
   })
 
-  test('the events say why where the history does, and show a trip row from the alarms', async () => {
+  test('the events give a reason only where the history proves it, and a guard stop is one row', async () => {
     const t0 = startOfToday(NOW)
+    const sec = (n: number) => t0 + n * 1000
     const tb = createFakeTb({
       snapshots: { d1: withConfig() },
       histories: {
         d1: {
           relay1_on: [
-            { ts: t0 + 10_000, value: true }, { ts: t0 + 20_000, value: false }, { ts: t0 + 30_000, value: true },
-            { ts: t0 + 40_000, value: false }, { ts: t0 + 50_000, value: true }, { ts: t0 + 60_000, value: false },
+            { ts: sec(10), value: true }, { ts: sec(20), value: false }, { ts: sec(30), value: true },
+            { ts: sec(40), value: false }, { ts: sec(50), value: true }, { ts: sec(60), value: false },
           ],
+          // 10 s ON first, then a rest that ends (ตามรอบ); a stop after a heartbeat (สั่งหยุด); an ON after IDLE (no reason)
           pump_phase: [
-            { ts: t0 + 10_000, value: 'ON' }, { ts: t0 + 20_000, value: 'OFF' }, { ts: t0 + 30_000, value: 'ON' },
-            { ts: t0 + 40_000, value: 'IDLE' }, { ts: t0 + 50_000, value: 'ON' },
+            { ts: sec(5), value: 'OFF' }, { ts: sec(10), value: 'ON' }, { ts: sec(20), value: 'OFF' }, { ts: sec(30), value: 'ON' },
+            { ts: sec(35), value: 'ON' }, { ts: sec(40), value: 'IDLE' }, { ts: sec(50), value: 'ON' },
           ],
-          dry_run_state: [{ ts: t0 + 60_000, value: 'wait' }],
+          dry_run_state: [{ ts: sec(60), value: 'wait' }],
         },
       },
     })
-    const trip = dryAlarm(t0 + 70_000)
+    const trip = dryAlarm(sec(61))
     trip.status = 'CLEARED'
     tb.clearedAlarmList.d1 = [trip]
     pumpPage(tb)
@@ -177,11 +181,53 @@ describe('pump page', () => {
     await waitFor(() => expect(within(events).getAllByRole('listitem')).toHaveLength(5))
     expect(within(events).getAllByRole('listitem').map((li) => li.textContent?.replace(/\d\d:\d\d น\./, ''))).toEqual([
       'ตัดปั๊มน้ำไม่ไหลผ่านปั๊ม',
-      'หยุดกันเดินแห้งตัดปั๊ม',
-      'เปิดตามรอบ',
+      'เปิด',
       'หยุดสั่งหยุด',
       'เปิดตามรอบ',
+      'หยุดพักตามรอบ',
     ])
+  })
+
+  test('a stop to IDLE with no heartbeat before it gives no reason', async () => {
+    const t0 = startOfToday(NOW)
+    const tb = createFakeTb({
+      snapshots: { d1: withConfig() },
+      histories: { d1: {
+        relay1_on: [{ ts: t0 + 10_000, value: true }, { ts: t0 + 600_000, value: false }],
+        pump_phase: [{ ts: t0 + 10_000, value: 'ON' }, { ts: t0 + 600_000, value: 'IDLE' }],
+      } },
+    })
+    pumpPage(tb)
+    const events = await screen.findByRole('region', { name: 'เหตุการณ์ล่าสุด' })
+    await waitFor(() => expect(within(events).getAllByRole('listitem')).toHaveLength(1))
+    expect(within(events).getAllByRole('listitem')[0].textContent).toMatch(/^หยุด\d\d:\d\d น\.$/)
+  })
+
+  test('a lock row shows only while the board says locked, at the time it switched to locked', async () => {
+    const t0 = startOfToday(NOW)
+    const guards = [{ ts: t0 + 20_000, value: 'wait' }, { ts: t0 + 40_000, value: 'locked' }, { ts: t0 + 70_000, value: 'locked' }]
+    const locked = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) }, histories: { d1: { dry_run_state: guards } } })
+    locked.alarms.d1 = [dryAlarm(t0 + 15_000)]
+    pumpPage(locked)
+    const events = await screen.findByRole('region', { name: 'เหตุการณ์ล่าสุด' })
+    await waitFor(() => expect(within(events).getAllByRole('listitem')).toHaveLength(2))
+    const [first, second] = within(events).getAllByRole('listitem')
+    expect(first.textContent).toContain('ล็อกปั๊ม')
+    expect(first.textContent).toContain('ตัดครบ 3 ครั้ง')
+    expect(second.textContent).toContain('ตัดปั๊ม')
+  })
+
+  test('during a dry-run wait there is no lock row', async () => {
+    const t0 = startOfToday(NOW)
+    const tb = createFakeTb({
+      snapshots: { d1: withConfig({ relay1_on: false, pump_phase: 'IDLE', dry_run_state: 'wait', dry_run_wait_sec: 120, dry_run_trips: 1 }) },
+      histories: { d1: { dry_run_state: [{ ts: t0 + 20_000, value: 'wait' }] } },
+    })
+    tb.alarms.d1 = [dryAlarm(t0 + 15_000)]
+    pumpPage(tb)
+    const events = await screen.findByRole('region', { name: 'เหตุการณ์ล่าสุด' })
+    await waitFor(() => expect(within(events).getAllByRole('listitem')).toHaveLength(1))
+    expect(events.textContent).not.toContain('ล็อกปั๊ม')
   })
 
   test('the settings row names the active set', async () => {

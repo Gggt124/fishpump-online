@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Navigate, useParams } from 'react-router'
 import { DetailFrame, DetailHost, PageFrame } from '@/app/frames'
 import { PondLiveProvider } from '@/pond/PondLive'
+import { usePumpJobSettle } from '@/pond/usePumpJobSettle'
 import { rememberPond, usePonds } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
 import { Empty } from '@/ui/Feedback'
@@ -29,6 +30,7 @@ export function PondRoute() {
 
 function PondOpen({ pondId }: { pondId: string }) {
   useEffect(() => rememberPond(pondId), [pondId])
+  usePumpJobSettle()
   return (
     <DetailHost>
       <PondScreen />

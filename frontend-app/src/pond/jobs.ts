@@ -26,6 +26,8 @@ export interface Job {
   note?: 'rested_no_flow'
   /** the pump was seen on (relay on or phase ON) after the baseline; a rest only counts after this */
   sawOn?: boolean
+  /** the wait was not watched whole: the board went quiet, or no pond page was open for a while (a timeout then proves nothing about which step failed) */
+  gap?: boolean
   /** newest flow / dry-run value time before the job (see baselineOf) */
   baseline: number
 }
@@ -113,9 +115,9 @@ export function settleFlow(key: string, outcome: 'flowing' | 'stopped_again' | '
     setStep(key, cur.id, 'flow', 'done')
     patch(key, cur.id, { phase: 'done', note: 'rested_no_flow' })
   } else if (outcome === 'stopped_again') {
-    fail(key, cur.id, 'flow', 'น้ำยังไม่ไหล บอร์ดหยุดปั๊มเองแล้ว ตรวจท่อและกรองอีกครั้ง')
+    fail(key, cur.id, 'flow', 'น้ำยังไม่ไหล บอร์ดหยุดปั๊มเองแล้ว ตรวจท่อและกรองอีกครั้ง', 'stopped_again')
   } else {
-    fail(key, cur.id, 'flow', 'ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ')
+    fail(key, cur.id, 'flow', 'ยังไม่เห็นผลจากบอร์ด ดูสถานะปั๊มที่หน้าบ่อ', 'timeout')
   }
 }
 
@@ -124,6 +126,13 @@ export function markSawOn(key: string, id: number) {
   const cur = jobs.get(key)
   if (!cur || cur.id !== id || cur.sawOn) return
   patch(key, id, { sawOn: true })
+}
+
+/** The flow wait was not watched whole (see Job.gap). */
+export function markGap(key: string, id: number) {
+  const cur = jobs.get(key)
+  if (!cur || cur.id !== id || cur.gap) return
+  patch(key, id, { gap: true })
 }
 
 export function getJob(key: string): Job | undefined {

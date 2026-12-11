@@ -3,8 +3,8 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { useLayout } from '@/app/layout'
-import { flowLimitSec, sawPumpOn, unlockProgress } from '@/pond/commands'
-import { markSawOn, settleFlow, jobKey, type Job, type JobKind, type StepState } from '@/pond/jobs'
+import { flowLimitSec, sawPumpOn } from '@/pond/commands'
+import type { Job, JobKind, StepState } from '@/pond/jobs'
 import { usePondLive } from '@/pond/usePondLive'
 import { Card } from '@/ui/Card'
 import { Icon } from '@/ui/Icon'
@@ -33,13 +33,18 @@ function stepsOf(kind: JobKind, job: Job, sawOn: boolean): Array<{ key: StepKey;
   const waiting = job.phase === 'waiting_flow'
   const settled = job.phase === 'done'
   const flowFailed = flow === 'failed'
-  const sent = start !== 'todo'
+  // a failed command that never left the phone fails ส่งคำสั่ง; one the board answered with an error fails บอร์ดรับ
+  const lost = start === 'failed' && job.errorCode === 'rpc_failed'
+  // a guard trip always means the pump ran; a timeout names a step only when the wait was watched whole (open) or the pump was seen on (rise)
+  const riseFailed = flowFailed && (job.errorCode === 'stopped_again' || sawOn)
+  const openFailed = flowFailed && !riseFailed && !job.gap
   const out: Array<{ key: StepKey; state: StepState }> = []
   if (kind === 'unlock') out.push({ key: 'ack', state: st('ack') })
-  out.push({ key: 'send', state: sent ? 'done' : 'todo' })
-  out.push({ key: 'accept', state: start })
-  out.push({ key: 'open', state: start !== 'done' ? 'todo' : flowFailed && !sawOn ? 'failed' : waiting && !sawOn ? 'now' : 'done' })
-  out.push({ key: 'rise', state: start !== 'done' ? 'todo' : flowFailed && sawOn ? 'failed' : waiting && sawOn ? 'now' : settled ? 'done' : 'todo' })
+  out.push({ key: 'send', state: lost ? 'failed' : start !== 'todo' ? 'done' : 'todo' })
+  out.push({ key: 'accept', state: lost ? 'todo' : start })
+  const ran = start === 'done'
+  out.push({ key: 'open', state: !ran ? 'todo' : openFailed ? 'failed' : flowFailed && !riseFailed ? 'todo' : waiting && !sawOn ? 'now' : 'done' })
+  out.push({ key: 'rise', state: !ran ? 'todo' : riseFailed ? 'failed' : waiting && sawOn ? 'now' : settled && job.note !== 'rested_no_flow' ? 'done' : 'todo' })
   out.push({ key: 'flow', state: settled && job.note !== 'rested_no_flow' ? 'done' : 'todo' })
   return out
 }
@@ -57,18 +62,7 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
   const toast = useToast()
   const fullWidth = useLayout() === 'phone'
   const { pondId, name, view } = live
-  const key = jobKey(pondId, kind)
   const online = view.online
-
-  // The flow check lives here, not in a page: whichever page shows the steps, the job is judged by the same code.
-  useEffect(() => {
-    if (!job || job.phase !== 'waiting_flow' || !online) return
-    // a rest only counts once the pump was seen on after the command (the ack alone can flip locked to monitor)
-    const sawOn = job.sawOn === true || sawPumpOn(live.snapshot, job.baseline)
-    if (sawOn && !job.sawOn) markSawOn(key, job.id)
-    const p = unlockProgress(live.snapshot, job.baseline, sawOn)
-    if (p !== 'waiting') settleFlow(key, p)
-  }, [job, live.snapshot, key, online])
 
   const jobId = job?.id
   const noReply = job?.phase === 'failed' && job.errorCode === 'no_reply'
@@ -108,7 +102,7 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
   const sawOn = job.sawOn === true || (online && job.phase === 'waiting_flow' && sawPumpOn(live.snapshot, job.baseline))
   // the board stopped answering: the steps wait, they do not move on or claim anything
   const steps = stepsOf(kind, job, sawOn).map((s) => ({ ...s, state: (s.state === 'now' && !online ? 'paused' : s.state) as Shown }))
-  const failedName = NAME[steps.find((s) => s.state === 'failed')?.key ?? 'flow']
+  const failedKey = steps.find((s) => s.state === 'failed')?.key
   const subOf = (key: StepKey, state: Shown): string | null =>
     state === 'paused' ? 'หยุดรอ · บอร์ดไม่ตอบ' : key === 'rise' && limit !== null ? `ไม่เกิน ${limit} วินาที` : key === 'flow' ? 'กันเดินแห้งเฝ้าดูอยู่' : null
 
@@ -162,7 +156,7 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
         <>
           <div className="jres bad" role="alert">
             <h3 className="jrt"><Icon name="bad" size={22} style="duo" tone="bad" />ยังเปิดปั๊มไม่ได้</h3>
-            <p><Phrases text={`ขั้นที่พลาด · ${failedName}`} /></p>
+            {failedKey && <p><Phrases text={`ขั้นที่พลาด · ${NAME[failedKey]}`} /></p>}
             {job.error && <p><Phrases text={job.error} /></p>}
           </div>
           <div className="jbtns">

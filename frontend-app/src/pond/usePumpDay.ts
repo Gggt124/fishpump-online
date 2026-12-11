@@ -18,17 +18,42 @@ export interface PumpEvent {
   why: string | null
 }
 
-/** the text value of a series at (or just before) `ts` */
-function at(points: TsValue[], ts: number): string | null {
-  let best: TsValue | null = null
-  for (const p of points) if (p.ts <= ts + SAME_MOMENT_MS && (best === null || p.ts >= best.ts)) best = p
-  return best === null || best.value === null || best.value === undefined ? null : String(best.value).toLowerCase()
+const text = (p: TsValue): string | null => (p.value === null || p.value === undefined ? null : String(p.value).toLowerCase())
+const byTime = (points: TsValue[]): TsValue[] => [...points].sort((a, b) => a.ts - b.ts)
+// the board reports about every 30 s: a quiet stretch longer than this means we did not see what happened
+const HEARTBEAT_MS = 35_000
+// a trip alarm this close to a pump switch is the same trip
+const SAME_TRIP_MS = 60_000
+
+/** the newest sample at (or just before) `ts`, and the one before it */
+function around(points: TsValue[], ts: number): { at: string | null; before: string | null; atTs: number | null } {
+  const sorted = byTime(points)
+  let i = -1
+  sorted.forEach((p, n) => {
+    if (p.ts <= ts + SAME_MOMENT_MS) i = n
+  })
+  return {
+    at: i >= 0 ? text(sorted[i]) : null,
+    before: i > 0 ? text(sorted[i - 1]) : null,
+    atTs: i >= 0 ? sorted[i].ts : null,
+  }
+}
+
+/** When the guard last switched to locked (the start of the run of locked reports), or null when the history has none. */
+function lockedSince(points: TsValue[]): number | null {
+  let since: number | null = null
+  for (const p of byTime(points)) {
+    if (text(p) === 'locked') since ??= p.ts
+    else since = null
+  }
+  return since
 }
 
 /** What the water pump did since midnight (doc 3 6.3): run time, energy in kWh, dry-run trips and the last switches
  *  with the reason where the history gives it. `now` is the page's clock, so a test with fake timers fixes it.
- *  `lockTrips` is the live count behind an open lock. Each number is null until it can be known. */
-export function usePumpDay(pondId: string, now: number, lockTrips: number | null = null): {
+ *  `lock` is the live guard: a lock row shows only while the board says locked, at the time it switched to locked.
+ *  A reason is shown only when the history proves it. Each number is null until it can be known. */
+export function usePumpDay(pondId: string, now: number, lock: { locked: boolean; trips: number | null } = { locked: false, trips: null }): {
   onSec: number | null
   kwh: number | null
   trips: number | null
@@ -59,25 +84,31 @@ export function usePumpDay(pondId: string, now: number, lockTrips: number | null
   const guards = hist.data?.dry_run_state ?? []
   const wh = energyUsedWh((hist.data?.pump_energy_wh ?? []).filter((p) => p.ts >= midnight))
 
+  const quiet = [...relay, ...phases]
   const switches: PumpEvent[] = transitions(relay)
     .filter((e) => e.ts >= midnight)
-    .map((e) => {
-      const phase = at(phases, e.ts)
-      const guard = at(guards, e.ts)
-      if (e.on) return { ts: e.ts, kind: 'on', what: 'เปิด', why: phase === 'on' ? 'ตามรอบ' : null }
-      const why = guard === 'wait' || guard === 'locked' ? 'กันเดินแห้งตัดปั๊ม' : phase === 'off' ? 'พักตามรอบ' : phase === 'idle' ? 'สั่งหยุด' : null
-      return { ts: e.ts, kind: 'off', what: 'หยุด', why }
+    .map((e): PumpEvent => {
+      const phase = around(phases, e.ts)
+      const guard = around(guards, e.ts).at
+      // ON also follows an app start, a resume, an unlock and a guard retry: only a rest that ended is "by the cycle"
+      if (e.on) return { ts: e.ts, kind: 'on', what: 'เปิด', why: phase.at === 'on' && phase.before === 'off' ? 'ตามรอบ' : null }
+      // a guard stop is one row with its trip, not two
+      if (guard === 'wait' || guard === 'locked') return { ts: e.ts, kind: 'trip', what: 'ตัดปั๊ม', why: 'น้ำไม่ไหลผ่านปั๊ม' }
+      if (phase.at === 'off') return { ts: e.ts, kind: 'off', what: 'หยุด', why: 'พักตามรอบ' }
+      // IDLE after a running pump is a stop from the app only if we watched it happen (a test end or a reboot ends in IDLE too)
+      const watched = quiet.some((p) => p.ts >= e.ts - HEARTBEAT_MS && p.ts < e.ts - 1_000)
+      const ran = phase.before === 'on' || phase.before === 'off'
+      return { ts: e.ts, kind: 'off', what: 'หยุด', why: phase.at === 'idle' && ran && watched ? 'สั่งหยุด' : null }
     })
-  const lockOpen = (dry.data ?? []).filter((a) => a.status !== 'CLEARED')
-  const tripRows: PumpEvent[] = (dry.data ?? []).map((a) =>
-    lockOpen.includes(a) && lockTrips
-      ? { ts: a.startTs, kind: 'lock', what: 'ล็อกปั๊ม', why: `ตัดครบ ${lockTrips} ครั้ง` }
-      : { ts: a.startTs, kind: 'trip', what: 'ตัดปั๊ม', why: 'น้ำไม่ไหลผ่านปั๊ม' },
-  )
+  const tripRows: PumpEvent[] = (dry.data ?? [])
+    .filter((a) => !switches.some((e) => e.kind === 'trip' && Math.abs(e.ts - a.startTs) <= SAME_TRIP_MS))
+    .map((a) => ({ ts: a.startTs, kind: 'trip', what: 'ตัดปั๊ม', why: 'น้ำไม่ไหลผ่านปั๊ม' }))
+  const since = lock.locked ? lockedSince(guards) : null
+  const lockRows: PumpEvent[] = since === null ? [] : [{ ts: since, kind: 'lock', what: 'ล็อกปั๊ม', why: lock.trips ? `ตัดครบ ${lock.trips} ครั้ง` : null }]
   return {
     onSec: relay.length ? onSeconds(relay, midnight, now) : null,
     kwh: wh === null ? null : wh / 1000,
     trips: trips.data ?? null,
-    events: [...switches, ...tripRows].sort((a, b) => b.ts - a.ts).slice(0, 5),
+    events: [...switches, ...tripRows, ...lockRows].sort((a, b) => b.ts - a.ts).slice(0, 5),
   }
 }
