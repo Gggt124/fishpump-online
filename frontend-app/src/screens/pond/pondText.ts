@@ -9,6 +9,14 @@ export function lastSeen(view: PondView): string | undefined {
   return !view.online && view.lastTs !== null ? `ล่าสุด ${clockText(view.lastTs)}` : undefined
 }
 
+/** Doc 3: a live value the board is not vouching for now. ThingsBoard says active, but the latest value is over 90 s old,
+ *  the socket was lost, or the phone has no internet. Gives the line to show under ค่าเก่า, or null when the values are
+ *  current (an offline board has its own words). `also`: the page knows one more reason (a wash countdown gone past zero). */
+export function oldLine(view: PondView, phoneOnline: boolean, also = false): string | null {
+  if (!view.online || !(view.stale || view.linkLost || !phoneOnline || also)) return null
+  return view.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ข้อมูลล่าสุดเมื่อ ${clockText(view.lastTs)}`
+}
+
 /** The status line under the pond name on the AppBar. */
 export function statusLine(view: PondView): string {
   if (!view.online) return 'ออฟไลน์'

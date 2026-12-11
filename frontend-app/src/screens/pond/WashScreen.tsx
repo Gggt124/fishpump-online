@@ -5,6 +5,7 @@ import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
 import { clockText, countdownText } from '@/domain/format'
 import { washCycleText, washDuration, washStartText } from '@/domain/wash'
+import { num } from '@/domain/values'
 import { usePondLive } from '@/pond/usePondLive'
 import { useWash } from '@/pond/useWash'
 import { useWashDay } from '@/pond/useWashDay'
@@ -16,6 +17,7 @@ import { KeyValueRow, List, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
+import { oldLine } from './pondText'
 
 const RING = 320.4 // the circumference of the ring (r 51)
 
@@ -42,6 +44,9 @@ export function WashScreen() {
   // offline, the last report says nothing about now
   const state = online ? view.state : 'unknown'
   const { leftSec, onSec, offSec } = view
+  // a wash or rest whose countdown ran out with no new report since: the board has moved on, we do not know to what
+  const ranOut = online && (state === 'washing' || state === 'waiting') && leftSec === null && num(live.snapshot.telemetry.wash_countdown_sec) !== null
+  const aged = oldLine(pond, phoneOnline, ranOut)
   const left = online ? leftSec : null
 
   let word: { level: StatusLevel; text: string; icon?: 'pause' }
@@ -49,6 +54,9 @@ export function WashScreen() {
   if (!online) {
     word = { level: 'off', text: 'ไม่ทราบ' }
     head = pond.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ค่าล่าสุด ${clockText(pond.lastTs)}`
+  } else if (aged && state !== 'unknown') {
+    word = { level: 'off', text: 'ค่าเก่า' }
+    head = aged
   } else if (state === 'washing') {
     word = { level: 'ok', text: 'กำลังล้าง' }
     head = onSec !== null && offSec !== null ? `หยุดเองเมื่อครบ ${washDuration(onSec)} แล้วเว้น ${washDuration(offSec)}` : 'กำลังล้างกรอง'
@@ -67,11 +75,11 @@ export function WashScreen() {
   const total = state === 'washing' ? onSec : state === 'waiting' ? offSec : null
   const frac = left === null ? 0 : total !== null ? Math.min(1, left / total) : 1
   const ring = left === null ? { value: '–', unit: '' } : ringText(left)
-  const ringTone = left !== null && total !== null ? 'wash' : 'off'
+  const ringTone = !aged && left !== null && total !== null ? 'wash' : 'off'
   const ringLabel =
     left === null
       ? state === 'stopped' ? 'ไม่ได้ล้างตามรอบ ไม่มีเวลานับถอยหลัง' : 'ไม่มีเวลานับถอยหลัง'
-      : `${state === 'washing' ? 'เวลาล้างที่เหลือ' : 'เวลาถึงรอบถัดไป'} ${countdownText(left)}`
+      : `${aged ? 'ค่าเก่า ' : ''}${state === 'washing' ? 'เวลาล้างที่เหลือ' : 'เวลาถึงรอบถัดไป'} ${countdownText(left)}`
 
   const sendOff = !phoneOnline
   const press = (go: () => Promise<void>) => () => {

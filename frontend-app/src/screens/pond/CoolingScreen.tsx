@@ -16,6 +16,7 @@ import { KeyValueRow, List, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { CallShop } from './CallShop'
+import { oldLine } from './pondText'
 import { Segmented } from '@/ui/Segmented'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
 
@@ -109,7 +110,9 @@ export function CoolingScreen() {
   const sensor = str(t.cooling_sensor_state)
   // in auto mode the board switches the chiller off while it cannot read the temperature
   const sensorDead = sensor === 'fault' || ['read_failed', 'out_of_range'].includes(str(t.cooling_fault_code) ?? '')
-  const stopped = online && mode === 'auto' && sensorDead
+  // active but not current (over 90 s old, link lost, phone offline): the words below are the last known, never "now"
+  const aged = oldLine(view, phoneOnline)
+  const stopped = online && !aged && mode === 'auto' && sensorDead
   const tile = view.cool
 
   let word: { level: StatusLevel; text: string }
@@ -118,6 +121,9 @@ export function CoolingScreen() {
   if (!online) {
     word = { level: 'off', text: 'ไม่ทราบ' }
     head = view.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ค่าล่าสุด ${clockText(view.lastTs)}`
+  } else if (aged) {
+    word = { level: 'off', text: 'ค่าเก่า' }
+    head = aged
   } else if (testing) {
     word = { level: 'warn', text: 'ช่างกำลังทดสอบ' }
     head = 'ความเย็นอยู่ในโหมดทดสอบ'
@@ -140,17 +146,17 @@ export function CoolingScreen() {
   // the ring shows the strength only while the board is cooling by itself
   const showDuty = online && mode === 'auto' && !stopped && duty !== null
   const frac = showDuty ? Math.min(1, Math.max(0, duty / 100)) : 0
-  const ringTone = online && word.level === 'ok' ? 'cool' : 'off'
-  const ringLabel = showDuty ? `แรงทำความเย็น ${Math.round(duty)} เปอร์เซ็นต์` : 'ไม่มีค่าแรงทำความเย็น'
+  const ringTone = online && !aged && word.level === 'ok' ? 'cool' : 'off'
+  const ringLabel = showDuty ? `${aged ? 'ค่าเก่า ' : ''}แรงทำความเย็น ${Math.round(duty)} เปอร์เซ็นต์` : 'ไม่มีค่าแรงทำความเย็น'
 
   const stored = coolingStored(snapshot.client.cfg_cooling?.value)
   const pts = stored ? [...stored.points].sort((a, b) => a.tempC - b.tempC) : []
   const ends = curveEnds(pts)
   const restMin = stored?.minOffSec != null ? Math.max(1, Math.round(stored.minOffSec / 60)) : null
   const chillerW = view.powerW.chiller
-  const sensorWord: { level: StatusLevel; text: string } = !online ? { level: 'off', text: 'ไม่ทราบ' } : sensor === 'ok' ? { level: 'ok', text: 'ปกติ' } : sensor === 'fault' ? { level: 'bad', text: 'เสีย' } : { level: 'off', text: 'ไม่ทราบ' }
+  const sensorWord: { level: StatusLevel; text: string } = !online ? { level: 'off', text: 'ไม่ทราบ' } : aged ? { level: 'off', text: 'ค่าเก่า' } : sensor === 'ok' ? { level: 'ok', text: 'ปกติ' } : sensor === 'fault' ? { level: 'bad', text: 'เสีย' } : { level: 'off', text: 'ไม่ทราบ' }
   // grey while this is not the live, working, open chiller
-  const grey = !online || sensorDead || mode === 'force_off' || testing || mode === null
+  const grey = !online || !!aged || sensorDead || mode === 'force_off' || testing || mode === null
 
   return (
     <DetailFrame title="ชิลเลอร์" state={frame} onRetry={live.reload}>
@@ -187,7 +193,7 @@ export function CoolingScreen() {
             <span className="pcap"><Phrases text="อัตโนมัติ: เย็นแรงขึ้นเมื่อน้ำอุ่นขึ้น · ปิดไว้: ไม่ทำความเย็นเลยจนกว่าจะเปลี่ยนกลับ" sep=" · " /></span>
           )}
           {testing && online && <Note level="warn">ช่างกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้</Note>}
-          {online && !testing && mode === 'force_off' && <Note level="warn">ปิดความเย็นไว้อยู่ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ</Note>}
+          {online && !aged && !testing && mode === 'force_off' && <Note level="warn">ปิดความเย็นไว้อยู่ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ</Note>}
           {stopped && (
             <Note level="bad">
               <Phrases text={`เซนเซอร์อุณหภูมิไม่ส่งค่า ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา${phone ? '' : ' โทรหาช่าง'}`} />
@@ -215,7 +221,7 @@ export function CoolingScreen() {
         </section>
 
         <section aria-label="ตอนนี้">
-          <SectionHeader title="ตอนนี้" />
+          <SectionHeader title="ตอนนี้" note={aged ? (view.lastTs === null ? 'ค่าเก่า' : `ค่าเก่า · ${clockText(view.lastTs)}`) : undefined} />
           <List>
             <KeyValueRow label="เซนเซอร์" value={<StatusWord level={sensorWord.level}>{sensorWord.text}</StatusWord>} />
             <KeyValueRow label="อุณหภูมิน้ำ" value={online && temp !== null ? `${temp.toFixed(1)}°` : '–'} numeric />

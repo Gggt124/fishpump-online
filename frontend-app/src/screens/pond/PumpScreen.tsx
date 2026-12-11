@@ -21,7 +21,7 @@ import { Phrases } from '@/ui/Phrases'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
 import { CallShop } from './CallShop'
 import { JobSteps } from './JobSteps'
-import { BOARD_OFFLINE_NOTE, heroText, lockedSince } from './pondText'
+import { BOARD_OFFLINE_NOTE, heroText, lockedSince, oldLine } from './pondText'
 import { StopSheet } from './StopSheet'
 
 const RING = 320.4 // the circumference of the ring (r 51)
@@ -67,6 +67,8 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const online = view.online
   const locked = online && view.dryRunLocked
   const sendOff = !phoneOnline
+  // active but not current: the state words below are the last known, never "now"
+  const aged = oldLine(view, phoneOnline)
 
   // ---- the ring and the words beside it ----
   const phase = phaseOf(t.pump_phase)
@@ -79,19 +81,19 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   // a timed stop sends only the time left, never its length: its ring is full and neutral, with the time in the middle
   const frac = left === null ? 0 : timedStop ? 1 : cycle ? Math.min(1, left / cycle) : 1
   const ring = left === null ? { value: '–', unit: locked ? 'ล็อก' : '' } : ringText(left)
-  const ringTone = locked ? 'bad' : online && tile.level === 'ok' ? 'ok' : 'off'
-  const ringLabel = locked ? 'ปั๊มล็อกอยู่ ไม่มีเวลานับถอยหลัง' : left === null ? 'ไม่มีเวลานับถอยหลัง' : `${timedStop ? 'เวลาหยุดที่เหลือ' : 'เวลาที่เหลือของรอบ'} ${countdownText(left)}`
+  const ringTone = aged ? 'off' : locked ? 'bad' : online && tile.level === 'ok' ? 'ok' : 'off'
+  const ringLabel = aged ? `ค่าเก่า ${left === null ? 'ไม่มีเวลานับถอยหลัง' : countdownText(left)}` : locked ? 'ปั๊มล็อกอยู่ ไม่มีเวลานับถอยหลัง' : left === null ? 'ไม่มีเวลานับถอยหลัง' : `${timedStop ? 'เวลาหยุดที่เหลือ' : 'เวลาที่เหลือของรอบ'} ${countdownText(left)}`
 
   const since = lockedSince(live.alarms)
   const lock = heroText(view, now, { trips: num(t.dry_run_trips), since })
   const stoppedOpen = online && tile.state === 'หยุดอยู่' && tile.action === 'start'
   const word = locked ? { level: 'bad' as const, text: 'ล็อกอยู่', icon: 'lock' as IconName } : !online ? { level: 'off' as const, text: 'ไม่ทราบ', icon: undefined } : { level: WORD[tile.level], text: tile.state, icon: WORD_ICON[tile.level] }
-  const headText = locked
+  const headText = aged ? aged : locked
     ? 'น้ำไม่ไหลผ่านปั๊ม'
     : !online
       ? view.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ค่าล่าสุด ${clockText(view.lastTs)}`
       : timedStop ? `อีก ${countdownText(resumeLeft)}` : stoppedOpen ? 'หยุดจนกว่าจะสั่งเปิด' : tile.sub
-  const subText = locked
+  const subText = aged ? '' : locked
     ? lock.detail
     : timedStop ? tile.sub : stoppedOpen ? 'ปลาอาจขาดออกซิเจนถ้าหยุดนาน' : inCycle && phase === 'on' && tile.action === 'stop' ? 'แล้วเปิดใหม่ตามรอบเอง' : ''
 
@@ -100,7 +102,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const set = num(t.pump_active_set)
   const times = set === 1 || set === 2 ? setTimes(cfg, set) : null
   const float = bool(t.float_high)
-  const cycleNote = online && times && float !== null
+  const cycleNote = online && !aged && times && float !== null
     ? `รอบตอนนี้: เปิด ${durationText(times.on)} แล้วพัก ${durationText(times.off)} วนไปเรื่อยๆ ใช้ชุดเวลา ${set} เพราะลูกลอย${float ? 'ยกขึ้น' : 'อยู่ล่าง'}`
     : null
 
@@ -132,7 +134,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
               </div>
             </div>
             <div className="ptx2">
-              <StatusWord level={word.level} icon={word.icon}>{word.text}</StatusWord>
+              <StatusWord level={aged ? 'off' : word.level} icon={aged ? 'clock' : word.icon}>{aged ? 'ค่าเก่า' : word.text}</StatusWord>
               {headText && <b className="phead"><Phrases text={headText} /></b>}
               {subText && <span className="pcap"><Phrases text={subText} /></span>}
             </div>
@@ -182,7 +184,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
           <List>
             <KeyValueRow label="เปิดรวม" value={day.onSec === null ? '–' : durationText(day.onSec)} numeric />
             <KeyValueRow label="ไฟที่ใช้" value={day.kwh === null ? '–' : `${day.kwh.toFixed(1)} kWh`} numeric />
-            <KeyValueRow label="กำลังไฟตอนนี้" value={meterBroken ? <StatusWord level="off">มิเตอร์ไม่ตอบ</StatusWord> : powerText} numeric />
+            <KeyValueRow label={aged ? 'กำลังไฟล่าสุด' : 'กำลังไฟตอนนี้'} value={meterBroken ? <StatusWord level="off">มิเตอร์ไม่ตอบ</StatusWord> : powerText} numeric />
             <KeyValueRow label="กันเดินแห้งตัดปั๊ม" value={day.trips === null ? '–' : `${day.trips} ครั้ง`} numeric />
           </List>
         </section>
