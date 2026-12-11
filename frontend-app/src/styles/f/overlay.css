@@ -51,6 +51,8 @@
 }
 .f .shd { margin: 0 .5rem .375rem; font-size: 1.125rem; font-weight: 600; color: var(--ink); }
 .f .shf { margin-top: .75rem; }
+/* a caption at the end of a sheet's body (board เลือกบ่อ: how a pond gets added) */
+.f .shcap { margin: .5rem .625rem 0; font-size: var(--fs-small); color: var(--ink3); }
 
 /* narrow or wide: the same box is a window in the middle, no handle (doc 2 8.1) */
 .f.fd .sheet {
@@ -186,6 +188,14 @@
   .f.fd .aitem:hover, .f.fd .popft:hover { background: var(--hover); }
 }
 .f.fd .aitem, .f.fd .popft { min-height: 2.25rem; }
+/* an item's severity word, in its colour (board: อันตราย / เตือน / ข้อมูล) */
+.f .aitem .sev { font-weight: 600; }
+.f .aitem .sev.bad { color: var(--bad); }
+.f .aitem .sev.warn { color: var(--warn); }
+.f .aitem .sev.info { color: var(--primary-ink); }
+/* the footer: "อีก N รายการ" on the left, "ดูทั้งหมด" on the right */
+.f .popft .popmore { color: var(--ink2); }
+.f .popft .popall { display: flex; align-items: center; gap: .125rem; margin-left: auto; font-weight: 600; }
 
 /* ---------- Drawer (8.4): from the right, 480 wide ---------- */
 .f .drw {

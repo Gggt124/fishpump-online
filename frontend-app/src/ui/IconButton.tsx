@@ -1,7 +1,8 @@
+import type { Ref } from 'react'
 import { Icon, type IconName, type Tone } from './Icon'
 
 /** Doc 2 4.2. The label is the accessible name, so it is required. */
-export function IconButton({ icon, label, tone, lit, dot, count, onClick, expanded, disabled, busy }: {
+export function IconButton({ icon, label, tone, lit, dot, count, onClick, expanded, disabled, busy, ref }: {
   icon: IconName
   label: string
   tone?: Tone
@@ -15,11 +16,14 @@ export function IconButton({ icon, label, tone, lit, dot, count, onClick, expand
   expanded?: boolean
   disabled?: boolean
   busy?: boolean
+  /** the button itself, e.g. the anchor of the Popover it opens */
+  ref?: Ref<HTMLButtonElement>
 }) {
   // doc 1 section 9: no duo icon in the "off" tone
   const duo = !!lit && tone !== 'off'
   return (
     <button
+      ref={ref}
       type="button"
       className={icon === 'close' ? 'abtn xb' : 'abtn'}
       aria-label={count ? `${label}, ${count}` : label}

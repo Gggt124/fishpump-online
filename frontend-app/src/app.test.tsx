@@ -3,6 +3,7 @@ import { focusManager, onlineManager } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import type { TbAlarm } from '@/tb/client'
 import { createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
+import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { setReducedMotion } from '@/test/setup'
 
@@ -38,7 +39,7 @@ test('expired session shows login', async () => {
 
 test('no ponds shows empty state', async () => {
   renderApp(createFakeTb({ ponds: [] }), '/')
-  expect(await screen.findByText('ยังไม่มีบ่อในบัญชีนี้ ติดต่อผู้ติดตั้ง')).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ยังไม่มีบ่อในบัญชีนี้'))).toBeInTheDocument()
 })
 
 test('opens the pond in danger first', async () => {
@@ -158,10 +159,10 @@ test('a failed pond list shows an error with a retry, not "no ponds"', async () 
   const tb = createFakeTb({ snapshots: { d1: healthy() } })
   const spy = vi.spyOn(tb, 'listPonds').mockRejectedValueOnce(new Error('502')).mockRejectedValueOnce(new Error('502'))
   renderApp(tb, '/')
-  expect(await screen.findByText('โหลดรายการบ่อไม่สำเร็จ')).toBeInTheDocument()
-  expect(screen.queryByText('ยังไม่มีบ่อในบัญชีนี้ ติดต่อผู้ติดตั้ง')).toBeNull()
+  expect(await screen.findByText(phrase('โหลดข้อมูลไม่สำเร็จ'))).toBeInTheDocument()
+  expect(screen.queryByText(phrase('ยังไม่มีบ่อในบัญชีนี้'))).toBeNull()
   spy.mockRestore()
-  await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
+  await userEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }))
   expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
 })
 
@@ -171,11 +172,11 @@ test('an offline phone gets the pond list error with a retry, not an endless loa
   onlineManager.setOnline(false)
   try {
     renderApp(tb, '/pond')
-    expect(await screen.findByText('โหลดรายการบ่อไม่สำเร็จ', {}, { timeout: 8000 })).toBeInTheDocument()
+    expect(await screen.findByText(phrase('โหลดข้อมูลไม่สำเร็จ'), {}, { timeout: 8000 })).toBeInTheDocument()
     expect(screen.queryByText('กำลังโหลด…')).toBeNull()
     spy.mockRestore()
     onlineManager.setOnline(true)
-    await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
+    await userEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }))
     expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
   } finally {
     onlineManager.setOnline(true)

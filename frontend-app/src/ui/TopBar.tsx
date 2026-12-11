@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentProps } from 'react'
+import { useEffect, useRef, type ComponentProps, type RefObject } from 'react'
 import { Avatar } from './Avatar'
 import { IconButton } from './IconButton'
 import { SearchField } from './TextField'
@@ -8,7 +8,7 @@ import { SearchField } from './TextField'
 export function TopBar({ crumbs, search, bell, account }: {
   crumbs: Array<{ text: string; onClick?: () => void }>
   search?: ComponentProps<typeof SearchField>
-  bell?: { count: number; onClick: () => void; expanded: boolean }
+  bell?: { count: number; onClick: () => void; expanded: boolean; anchor?: RefObject<HTMLButtonElement | null> }
   account?: { name: string; onClick: () => void }
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -59,6 +59,7 @@ export function TopBar({ crumbs, search, bell, account }: {
           dot={bell.count > 0}
           expanded={bell.expanded}
           onClick={bell.onClick}
+          ref={bell.anchor}
         />
       )}
       {account && (

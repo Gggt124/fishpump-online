@@ -1,0 +1,157 @@
+// The customer's chrome around every F page (doc 3 3.5, 4.3): the computer menu's ponds, shop box and account,
+// the narrow rail's ponds, and the bell with its box.
+import { useRef, useState, type ReactNode } from 'react'
+import { Link, useMatch, useNavigate } from 'react-router'
+import { useActiveAlerts } from '@/alerts/useAlerts'
+import { useSession } from '@/app/session'
+import type { AlertView } from '@/domain/alerts'
+import { agoText, clockText } from '@/domain/format'
+import { lastPond, rememberPond, sortedPonds, usePonds, type PondItem } from '@/pond/usePonds'
+import { useShopContact } from '@/pond/useShopPhone'
+import { pondName } from '@/tb/queries'
+import { Empty } from '@/ui/Feedback'
+import { Icon, type IconName, type Tone } from '@/ui/Icon'
+import { Popover } from '@/ui/Popover'
+import { SideFooter, type NavItemProps, type RailPond } from '@/ui/SideNav'
+import type { ShellProps } from './AppShell'
+import type { ShellValue } from './ShellContext'
+
+const LOOK: Record<RailPond['level'], { icon: IconName; tone: Tone }> = {
+  ok: { icon: 'ok', tone: 'guard' },
+  warn: { icon: 'warn', tone: 'warn' },
+  bad: { icon: 'bad', tone: 'bad' },
+  off: { icon: 'off', tone: 'off' },
+}
+
+/** One line for a pond in a list (board เลือกบ่อ): its state word, then what matters most. */
+function pondLine(p: PondItem): string {
+  const v = p.view
+  if (!v) return p.failed ? 'อ่านสถานะไม่ได้' : 'กำลังอ่านสถานะ…'
+  if (v.level === 'bad') return `ต้องแก้ · ${v.title.replace(/^ต้องแก้ตอนนี้: /, '')}`
+  if (v.level === 'off') return v.lastTs === null ? 'ติดต่อไม่ได้' : `ติดต่อไม่ได้ · ค่าล่าสุด ${clockText(v.lastTs)}`
+  if (v.level === 'warn') return v.title === 'ต้องดู' ? `ต้องดู · ${v.detail}` : v.title
+  return v.temp.value === null ? 'ปกติ' : `ปกติ · ${v.temp.value.toFixed(1)}°`
+}
+
+/** The level, icon, colour and line of a pond; a pond not read yet (or unreadable) is `off`. */
+export function pondLook(p: PondItem): { level: RailPond['level']; icon: IconName; tone: Tone; line: string } {
+  const level = p.view?.level ?? 'off'
+  return { level, ...LOOK[level], line: pondLine(p) }
+}
+
+/** The pond the customer is on: the one in the address, else the one last chosen (every tab uses the same pond). */
+function useCurrentPondId(): string | null {
+  return useMatch('/pond/:pondId/*')?.params.pondId ?? lastPond()
+}
+
+/** Called once in CustomerF: the parts of the computer menu that every customer F page shares. */
+export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter' | 'railPonds'> {
+  const { ponds } = usePonds()
+  const { user } = useSession()
+  const shop = useShopContact()
+  const navigate = useNavigate()
+  const current = useCurrentPondId()
+  const open = (id: string) => {
+    rememberPond(id)
+    navigate(`/pond/${id}`)
+  }
+  const sorted = sortedPonds(ponds)
+  const items: NavItemProps[] = sorted.map((p) => {
+    const look = pondLook(p)
+    return { icon: look.icon, tone: look.tone, text: pondName(p), detail: look.line, current: p.id === current, onClick: () => open(p.id) }
+  })
+  const railPonds: RailPond[] = sorted.map((p) => ({ name: pondName(p), level: pondLook(p).level, onClick: () => open(p.id) }))
+  const name = user?.firstName || user?.email || ''
+  const navFooter = user ? (
+    <SideFooter
+      shop={
+        shop.name || shop.phone
+          ? {
+              name: shop.name ?? 'ร้านที่ดูแล',
+              detail: shop.phone ? `ช่างดูแล · ${shop.phone}` : 'ช่างดูแล',
+              tel: shop.phone ? telOf(shop.phone) : undefined,
+            }
+          : undefined
+      }
+      account={{ name, detail: `เจ้าของบ่อ · ${user.email}`, onClick: () => navigate('/settings') }}
+    />
+  ) : undefined
+  return {
+    navSections: items.length ? [{ title: 'บ่อของฉัน', count: items.length, items }] : undefined,
+    navFooter,
+    railPonds,
+  }
+}
+
+/** A phone number as a tel: address wants it: digits and a leading +. */
+export function telOf(phone: string): string {
+  return phone.replace(/[^\d+]/g, '')
+}
+
+/** CRITICAL > MAJOR > MINOR > WARNING (then newest first). */
+const RANK: Record<string, number> = { CRITICAL: 0, MAJOR: 1, MINOR: 2, WARNING: 3 }
+
+const ITEM: Record<AlertView['level'], { icon: IconName; box: string; word: string }> = {
+  bad: { icon: 'bad', box: 'aico ai-bad t-bad', word: 'อันตราย' },
+  warn: { icon: 'warn', box: 'aico ai-warn t-warn', word: 'เตือน' },
+  info: { icon: 'info', box: 'aico ai-blue t-blue', word: 'ข้อมูล' },
+}
+
+/** The bell of a customer page (doc 2 8.3): the count of unacknowledged alerts of every pond, and its box with the
+ *  three most severe and a link to all of them. The page passes `bell` to its frame and renders `popover`. */
+export function useCustomerBell(): { bell: ShellProps['bell']; popover: ReactNode } {
+  const { active, raw, unacked } = useActiveAlerts()
+  const [open, setOpen] = useState(false)
+  // the times in the box are as of opening it
+  const [openedAt, setOpenedAt] = useState(0)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const close = () => setOpen(false)
+  const rank = (v: AlertView) => RANK[raw[v.id]?.severity ?? ''] ?? 4
+  const worst = active.filter((v) => !v.acked).sort((a, b) => rank(a) - rank(b) || b.since - a.since)
+  const top = worst.slice(0, 3)
+  const more = worst.length - top.length
+  const popover = (
+    <Popover
+      open={open}
+      onClose={close}
+      anchor={anchor}
+      title="แจ้งเตือน"
+      footer={
+        <Link className="popft" to="/alerts" onClick={close}>
+          {more > 0 && <span className="popmore">อีก <span className="num">{more}</span> รายการ</span>}
+          <span className="popall">ดูทั้งหมด<Icon name="right" size={16} /></span>
+        </Link>
+      }
+    >
+      {top.length === 0 ? (
+        <Empty icon="ok" tone="guard" title="ไม่มีแจ้งเตือนใหม่" />
+      ) : (
+        top.map((v) => (
+          <Link key={v.id} className="aitem" to={`/alerts/${v.id}`} onClick={close}>
+            <span className={ITEM[v.level].box}>
+              <Icon name={ITEM[v.level].icon} size={22} style="duo" />
+            </span>
+            <span className="rtx">
+              <span className="rt">{v.title}</span>
+              <span className="rd">
+                <b className={`sev ${v.level}`}>{ITEM[v.level].word}</b> · {v.pondName} · {agoText(openedAt - v.since)}
+              </span>
+            </span>
+          </Link>
+        ))
+      )}
+    </Popover>
+  )
+  const toggle = () => {
+    setOpenedAt(Date.now())
+    setOpen((o) => !o)
+  }
+  return { bell: { count: unacked, onClick: toggle, expanded: open, anchor }, popover }
+}
+
+/** For the pond page's strip (doc 3 3.5): the first other pond in danger, in the order of the pond list. */
+export function useOtherPondDanger(currentId: string): { name: string; id: string } | null {
+  const { ponds } = usePonds()
+  const p = sortedPonds(ponds).find((x) => x.id !== currentId && x.view?.level === 'bad')
+  return p ? { name: pondName(p), id: p.id } : null
+}

@@ -110,6 +110,63 @@ describe('AppShell layouts', () => {
     expect(within(top).getByRole('searchbox', { name: 'ค้นหา' })).toBeInTheDocument()
   })
 
+  it('narrow: railPonds become pond buttons on the SideRail (doc 2 7.5)', async () => {
+    const picked: string[] = []
+    const router = createMemoryRouter(
+      [{ path: '*', element: (
+        <FRoot theme="light" motion forceLayout="narrow">
+          <ShellProvider kind="customer" tabs={CUSTOMER_TABS}>
+            <AppShell
+              kind="customer"
+              tabs={CUSTOMER_TABS}
+              title="บ่อหลังบ้าน"
+              railPonds={[
+                { name: 'บ่อหลังบ้าน', level: 'bad', onClick: () => picked.push('back') },
+                { name: 'บ่อหน้าบ้าน', level: 'ok', onClick: () => picked.push('front') },
+              ]}
+            >
+              <p>เนื้อหา</p>
+            </AppShell>
+          </ShellProvider>
+        </FRoot>
+      ) }],
+      { initialEntries: ['/pond'] },
+    )
+    const { container } = render(<RouterProvider router={router} />)
+    expect(container.querySelectorAll('.rail .rpd .ri')).toHaveLength(2)
+    await userEvent.click(screen.getByRole('button', { name: 'บ่อหน้าบ้าน' }))
+    expect(picked).toEqual(['front'])
+  })
+
+  it('the frames pass the shell value on: sections, footer and rail ponds set once in ShellProvider', () => {
+    function Page() {
+      const shell = useShell()
+      return <AppShell {...shell} title="บ่อ"><p>เนื้อหา</p></AppShell>
+    }
+    const value = {
+      navSections: [{ title: 'บ่อของฉัน', items: [{ icon: 'ok' as const, tone: 'guard' as const, text: 'บ่อหน้าบ้าน', detail: 'ปกติ', onClick: () => {} }] }],
+      navFooter: <button>ร้านปลาสวย</button>,
+      railPonds: [{ name: 'บ่อหน้าบ้าน', level: 'ok' as const, onClick: () => {} }],
+    }
+    const make = (layout: Layout) =>
+      createMemoryRouter(
+        [{ path: '*', element: (
+          <FRoot theme="light" motion forceLayout={layout}>
+            <ShellProvider kind="customer" tabs={CUSTOMER_TABS} {...value}>
+              <Page />
+            </ShellProvider>
+          </FRoot>
+        ) }],
+        { initialEntries: ['/pond'] },
+      )
+    const desk = render(<RouterProvider router={make('desk')} />)
+    expect(screen.getByText('บ่อของฉัน')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ร้านปลาสวย' })).toBeInTheDocument()
+    desk.unmount()
+    const narrow = render(<RouterProvider router={make('narrow')} />)
+    expect(narrow.container.querySelectorAll('.rail .rpd .ri')).toHaveLength(1)
+  })
+
   it('form hides BottomNav on phone', () => {
     setup({ layout: 'phone', form: true })
     expect(screen.queryByRole('navigation', { name: 'เมนู' })).toBeNull()

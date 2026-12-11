@@ -1,9 +1,20 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Role } from '@/domain/permissions'
+import type { RailPond } from '@/ui/SideNav'
 import { ToastHost } from '@/ui/Toast'
+import type { ShellProps } from './AppShell'
 import type { NavTab } from './nav'
 
-export type ShellValue = { kind: 'customer' | 'shop'; tabs: NavTab[]; role?: Role }
+/** `navSections`, `navFooter` and `railPonds` are the computer menu's own parts (the customer's ponds, shop box and
+ *  account): the route-level shell sets them once, and every frame under it passes them on to AppShell. */
+export type ShellValue = {
+  kind: 'customer' | 'shop'
+  tabs: NavTab[]
+  role?: Role
+  navSections?: ShellProps['navSections']
+  navFooter?: ShellProps['navFooter']
+  railPonds?: RailPond[]
+}
 
 const ShellContext = createContext<ShellValue | null>(null)
 
@@ -11,9 +22,9 @@ const ShellContext = createContext<ShellValue | null>(null)
  *  so a screen never passes `kind` or `tabs` itself (ruling R2). It also holds the one ToastHost: it stays mounted
  *  while the pages under it change, so a toast shown just before `navigate('..')` is still seen, and a screen hook
  *  (above its frame) or a child in DetailHost's Drawer can call `useToast()`. */
-export function ShellProvider({ kind, tabs, role, children }: ShellValue & { children: ReactNode }) {
+export function ShellProvider({ children, ...value }: ShellValue & { children: ReactNode }) {
   return (
-    <ShellContext.Provider value={{ kind, tabs, role }}>
+    <ShellContext.Provider value={value}>
       <ToastHost>{children}</ToastHost>
     </ShellContext.Provider>
   )
