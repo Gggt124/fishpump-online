@@ -126,25 +126,45 @@ const PASS_KEYS = new Set(['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'Meta'])
  *  either, so a focused field or button keeps focus (a disabled fieldset drops it to <body>). It says so with
  *  aria-disabled + aria-busy, and swallows presses, edit keys and text input in the capture phase. */
 function BusyFields({ busy, style, children }: { busy: boolean; style: CSSProperties; children: ReactNode }) {
+  const ref = useRef<HTMLFieldSetElement>(null)
+  // a React portal (a Dialog opened from inside the form) bubbles synthetic events through the tree, not the DOM:
+  // only what is really inside the fieldset is cut off
   const stop = (e: SyntheticEvent) => {
-    if (!busy) return
+    if (!busy || !ref.current?.contains(e.target as Node)) return
     e.preventDefault()
     e.stopPropagation()
   }
+  // Stopping an input event in the capture phase also stops React from seeing it, so React never snaps a controlled
+  // field back by itself: remember the values when the save starts and put the text back ourselves.
+  const frozen = useRef(new Map<Element, string>())
+  useLayoutEffect(() => {
+    frozen.current.clear()
+    if (!busy) return
+    ref.current?.querySelectorAll('input, textarea').forEach((el) => frozen.current.set(el, (el as HTMLInputElement).value))
+  }, [busy])
+  const stopInput = (e: SyntheticEvent) => {
+    stop(e)
+    const t = e.target as HTMLInputElement
+    if (busy && frozen.current.has(t)) t.value = frozen.current.get(t)!
+  }
   return (
     <fieldset
+      ref={ref}
       style={style}
       aria-disabled={busy ? 'true' : undefined}
       aria-busy={busy ? 'true' : undefined}
       onClickCapture={stop}
       // a press may still focus a field (to read or select it); only the part's own handlers are cut off
-      onPointerDownCapture={(e) => busy && e.stopPropagation()}
+      onPointerDownCapture={(e) => busy && ref.current?.contains(e.target as Node) && e.stopPropagation()}
       onBeforeInputCapture={stop}
+      onInputCapture={stopInput}
+      onChangeCapture={stopInput}
       onPasteCapture={stop}
       onCutCapture={stop}
       onDropCapture={stop}
       onKeyDownCapture={(e) => {
-        if (busy && !PASS_KEYS.has(e.key) && !e.ctrlKey && !e.metaKey) stop(e)
+        const undo = (e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'y' || e.key === 'Z' || e.key === 'Y' || (e.ctrlKey && e.key === 'Backspace'))
+        if (!PASS_KEYS.has(e.key) && (undo || (!e.ctrlKey && !e.metaKey))) stop(e)
       }}
     >
       {children}

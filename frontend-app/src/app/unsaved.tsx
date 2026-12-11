@@ -26,6 +26,9 @@ export function useFormDraft<T extends object>(saved: T | null, same: (a: T, b: 
   return { draft, set, dirty, reset, savedChanged }
 }
 
+/** How many guards are mounted now; more than one is a dev error. */
+let guards = 0
+
 /** What the guard gives the page: the Dialog to render, and `leave` for the page's own way out after a save. */
 export interface UnsavedGuard {
   dialog: ReactNode
@@ -46,14 +49,29 @@ export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolea
     dirtyNow.current = dirty
   }, [dirty])
   // a new location means the leave is done (or the page stayed mounted on a new address): guard again
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useLayoutEffect(() => {
     leaving.current = false
+    clearTimeout(leaveTimer.current)
   }, [key])
+  // leave(-1) with no page before never changes the location, so the bypass also ends by time
+  useEffect(() => () => clearTimeout(leaveTimer.current), [])
+  useEffect(() => {
+    guards += 1
+    if (import.meta.env.DEV && guards > 1) {
+      console.error('useUnsavedGuard: only one form per router may guard leaving (doc 5 7), but a second one is mounted.')
+    }
+    return () => {
+      guards -= 1
+    }
+  }, [])
   // a function blocker reads the refs when a navigation starts, so `leave` can skip it in the same tick
   const shouldBlock = useCallback(() => dirtyNow.current && !leaving.current, [])
   const blocker = useBlocker(shouldBlock)
   const leave = useCallback((to: To | number) => {
     leaving.current = true
+    clearTimeout(leaveTimer.current)
+    leaveTimer.current = setTimeout(() => { leaving.current = false }, 500)
     if (typeof to === 'number') void navigate(to)
     else void navigate(to)
   }, [navigate])
@@ -90,8 +108,8 @@ export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolea
       title="บันทึกที่แก้ไหม?"
       detail="ที่แก้ไว้ยังไม่ได้ส่งไปที่บอร์ด"
       confirm={{ label: 'บันทึก', variant: 'primary', onClick: onSave, busy }}
-      extra={{ label: 'ทิ้งที่แก้', onClick: () => { if (!busy) blocker.proceed?.() } }}
-      cancel={{ label: 'แก้ต่อ', onClick: () => { if (!busy) blocker.reset?.() } }}
+      extra={{ label: 'ทิ้งที่แก้', onClick: () => { if (!busy) blocker.proceed?.() }, disabled: busy }}
+      cancel={{ label: 'แก้ต่อ', onClick: () => { if (!busy) blocker.reset?.() }, disabled: busy }}
     />
   )
   return { dialog, leave }

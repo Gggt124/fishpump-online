@@ -1,10 +1,12 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useLocation, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
+import { Dialog } from '@/ui/Dialog'
 import { Inspector } from '@/ui/Inspector'
+import { TextField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 import { setViewportWidth } from '@/test/setup'
 import { DetailFrame, DetailHost, FormFrame, PageFrame, SettingsFrame } from './frames'
@@ -184,6 +186,37 @@ describe('FormFrame', () => {
     act(() => setBusy(false))
     await userEvent.type(field, '5')
     expect(field).toHaveValue('5')
+  })
+
+  it('busy form: typing through IME input or undo cannot change a field', () => {
+    const onChange = vi.fn()
+    solo(500, (
+      <FormFrame title="ตั้งเวลา" save={{ onSave() {}, busy: true, error: null }}>
+        <TextField label="ชื่อ" value="เดิม" onChange={onChange} />
+      </FormFrame>
+    ))
+    const input = screen.getByLabelText('ชื่อ')
+    fireEvent.input(input, { target: { value: 'x' } })
+    fireEvent.keyDown(input, { key: 'z', ctrlKey: true })
+    fireEvent.keyDown(input, { key: 'Backspace', ctrlKey: true })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveValue('เดิม')
+  })
+
+  it('busy form: a Dialog opened from inside the form still takes clicks', async () => {
+    const onPress = vi.fn()
+    solo(500, (
+      <FormFrame title="ตั้งเวลา" save={{ onSave() {}, busy: true, error: null }}>
+        <Dialog
+          open
+          title="ถามจริง"
+          confirm={{ label: 'ตกลง', variant: 'primary', onClick: onPress }}
+          cancel={{ onClick() {} }}
+        />
+      </FormFrame>
+    ))
+    await userEvent.click(screen.getByRole('button', { name: 'ตกลง' }))
+    expect(onPress).toHaveBeenCalledTimes(1)
   })
 
   it('shows save.error above the button and keeps the label option', () => {

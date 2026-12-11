@@ -14,21 +14,26 @@ export function Dialog({ open, title, detail, tone, confirm, extra, cancel }: {
   title: string
   detail?: string
   tone?: 'bad' | 'info'
-  confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean; icon?: IconName }
-  extra?: { label: string; onClick: () => void }
-  cancel: { label?: string; onClick: () => void }
+  confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean; icon?: IconName; disabled?: boolean }
+  extra?: { label: string; onClick: () => void; disabled?: boolean }
+  cancel: { label?: string; onClick: () => void; disabled?: boolean }
 }) {
   if (!open) return null
   return <DialogBody title={title} detail={detail} tone={tone} confirm={confirm} extra={extra} cancel={cancel} />
+}
+
+/** A disabled action says so with aria-disabled (never `disabled`, which would drop focus) and ignores presses. */
+function press(a: { onClick: () => void; disabled?: boolean }) {
+  return a.disabled ? { 'aria-disabled': true as const, onClick: () => {} } : { onClick: a.onClick }
 }
 
 function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   title: string
   detail?: string
   tone?: 'bad' | 'info'
-  confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean; icon?: IconName }
-  extra?: { label: string; onClick: () => void }
-  cancel: { label?: string; onClick: () => void }
+  confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean; icon?: IconName; disabled?: boolean }
+  extra?: { label: string; onClick: () => void; disabled?: boolean }
+  cancel: { label?: string; onClick: () => void; disabled?: boolean }
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -36,9 +41,9 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   useScrollLock(true)
   const look = tone ?? (confirm.variant === 'danger' ? 'bad' : 'info')
   const phone = useLayout() === 'phone'
-  const yes = <Button key="yes" variant={confirm.variant} icon={confirm.icon} busy={confirm.busy} onClick={confirm.onClick}>{confirm.label}</Button>
-  const other = extra && <Button key="extra" variant="secondary" onClick={extra.onClick}>{extra.label}</Button>
-  const no = <Button key="no" variant="secondary" data-autofocus="" onClick={cancel.onClick}>{cancel.label ?? 'ยกเลิก'}</Button>
+  const yes = <Button key="yes" variant={confirm.variant} icon={confirm.icon} busy={confirm.busy} {...press(confirm)}>{confirm.label}</Button>
+  const other = extra && <Button key="extra" variant="secondary" {...press(extra)}>{extra.label}</Button>
+  const no = <Button key="no" variant="secondary" data-autofocus="" {...press(cancel)}>{cancel.label ?? 'ยกเลิก'}</Button>
   return (
     <OverlayPortal>
       <div className="modalbg" aria-hidden="true" />

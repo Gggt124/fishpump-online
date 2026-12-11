@@ -183,6 +183,52 @@ describe('useUnsavedGuard', () => {
     expect(await screen.findByRole('dialog', { name: 'บันทึกที่แก้ไหม?' })).toBeInTheDocument()
   })
 
+  it('leave(-1) with no page before: the next unsaved leave still asks', async () => {
+    let doLeave!: (to: number) => void
+    function P() {
+      const { dialog, leave } = useUnsavedGuard(true, async () => ({ ok: true }))
+      doLeave = leave
+      return <div><Link to="/other">ไปหน้าอื่น</Link>{dialog}</div>
+    }
+    const router = createMemoryRouter(
+      [{ path: '/form', element: <P /> }, { path: '/other', element: <p>หน้าอื่น</p> }],
+      { initialEntries: ['/form'] },
+    )
+    render(<RouterProvider router={router} />)
+    act(() => doLeave(-1))
+    // the location never changes, so the bypass ends by time (500 ms)
+    await act(async () => { await new Promise((r) => setTimeout(r, 650)) })
+    await userEvent.setup().click(screen.getByText('ไปหน้าอื่น'))
+    expect(await screen.findByRole('dialog', { name: 'บันทึกที่แก้ไหม?' })).toBeInTheDocument()
+  })
+
+  it('two forms guarding at once is a dev error', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    function G() {
+      useUnsavedGuard(true, async () => ({ ok: true }))
+      return null
+    }
+    const router = createMemoryRouter([{ path: '/', element: <><G /><G /></> }])
+    render(<RouterProvider router={router} />)
+    expect(err.mock.calls.some((c) => String(c[0]).includes('one form per router'))).toBe(true)
+    err.mockRestore()
+  })
+
+  it('while saving, แก้ต่อ and ทิ้งที่แก้ say they are unavailable', async () => {
+    const save = vi.fn(() => new Promise<{ ok: boolean }>(() => {}))
+    setup(true, save)
+    const user = userEvent.setup()
+    await user.click(screen.getByText('ไปหน้าอื่น'))
+    await user.click(await screen.findByRole('button', { name: 'บันทึก' }))
+    for (const n of ['แก้ต่อ', 'ทิ้งที่แก้']) {
+      const b = screen.getByRole('button', { name: n })
+      expect(b).toHaveAttribute('aria-disabled', 'true')
+      expect(b).not.toBeDisabled()
+      await user.click(b)
+    }
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
   it('beforeunload is set only while dirty', () => {
     const fire = () => {
       const e = new Event('beforeunload', { cancelable: true })
