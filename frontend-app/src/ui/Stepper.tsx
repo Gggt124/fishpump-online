@@ -73,7 +73,10 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
       tabIndex={-1}
       aria-label={`${dir < 0 ? 'ลด' : 'เพิ่ม'}${label}`}
       disabled={busy || (dir < 0 ? value <= min : value >= max)}
-      onPointerDown={() => press(dir)}
+      onPointerDown={(e) => {
+        if (e.button > 0) return // only the main button (or a finger) presses
+        press(dir)
+      }}
       onPointerUp={stop}
       onPointerLeave={release}
       onPointerCancel={release}

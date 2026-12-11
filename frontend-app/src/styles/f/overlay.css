@@ -1,8 +1,8 @@
 /* Doc 2 section 8: Sheet, Dialog, Popover, Drawer, Inspector. Classes follow the F-System board
    (.sheetbg .sheet .grab .shd .modalbg .modal .pop .aitem .aico .drwbg .drw .ih .ib2 .insp); sizes in rem; every rule
    starts with .f. .f.fd is the computer (narrow or wide): the root class, never a media query (doc 2 2.3).
-   Layers, low to high: popover 20, drawer 30/31, sheet 40/41, dialog 50/51 (a Dialog opened from a Drawer or Sheet
-   sits on top; toasts are 60). Every duration is --m times, so none runs when motion is off. */
+   Layers: every overlay root and scrim has the same z-index (--z-overlay), so the one opened last, which is last in
+   the .flayer, is on top (a Dialog opened from a Drawer, a Popover opened inside one); toasts are --z-toast. Every duration is --m times, so none runs when motion is off. */
 
 @keyframes f-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes f-up { from { transform: translateY(100%); } to { transform: none; } }
@@ -17,9 +17,9 @@
   background: var(--scrim);
   animation: f-fade var(--t-base) both;
 }
-.f .sheetbg { z-index: 40; }
-.f .drwbg { z-index: 30; }
-.f .modalbg { z-index: 50; }
+.f .sheetbg { z-index: var(--z-overlay); }
+.f .drwbg { z-index: var(--z-overlay); }
+.f .modalbg { z-index: var(--z-overlay); }
 
 /* ---------- Sheet (8.1): the bottom sheet on the phone ---------- */
 .f .sheet {
@@ -27,7 +27,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 41;
+  z-index: var(--z-overlay);
   box-sizing: border-box;
   max-height: 86%;
   /* the one allowed inner scroll (doc 2 8.1): the sheet is over the page, and the page behind does not scroll */
@@ -75,7 +75,7 @@
   right: 1rem;
   top: 0;
   bottom: 0;
-  z-index: 51;
+  z-index: var(--z-overlay);
   box-sizing: border-box;
   height: fit-content;
   max-height: calc(100% - 2rem);
@@ -112,10 +112,10 @@
 .f.fd .mbtns { flex-direction: row; justify-content: flex-end; }
 
 /* ---------- Popover (8.3): the bell box ---------- */
-.f .popbg { position: fixed; inset: 0; z-index: 20; background: transparent; }
+.f .popbg { position: fixed; inset: 0; z-index: var(--z-overlay); background: transparent; }
 .f .pop {
   position: fixed;
-  z-index: 21;
+  z-index: var(--z-overlay);
   box-sizing: border-box;
   width: min(19.75rem, calc(100vw - 1rem));
   max-height: calc(100% - 1rem);
@@ -193,7 +193,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 31;
+  z-index: var(--z-overlay);
   box-sizing: border-box;
   width: min(30rem, 100vw);
   /* a layer over the page: its own body scrolls, the page behind does not (it is locked) */

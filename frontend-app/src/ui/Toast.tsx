@@ -67,21 +67,30 @@ export function ToastHost({ children }: { children?: ReactNode }) {
   const show = useCallback<Show>((msg, opts) => {
     const id = nextId.current++
     const level = opts?.level ?? 'info'
-    // each toast owns its timer, so a newer one never takes an older one away early or late
-    if (level !== 'bad') timers.current.set(id, setTimeout(() => close(id), LEAVE_MS))
-    setToasts((l) => {
-      const all = [...l, { id, msg, level, action: opts?.action }]
-      for (const gone of all.slice(0, Math.max(0, all.length - maxRef.current))) {
-        clearTimeout(timers.current.get(gone.id))
-        timers.current.delete(gone.id)
-      }
-      return all.slice(-maxRef.current)
-    })
-  }, [close])
+    // the updater stays pure (StrictMode runs it twice); the timers are started by the effect below
+    setToasts((l) => [...l, { id, msg, level, action: opts?.action }].slice(-maxRef.current))
+  }, [])
   const api = useMemo(() => ({ show }), [show])
+  // each toast owns its timer, keyed by its id: a newer one never takes an older one away early or late, and one
+  // that was dropped (or closed) loses its timer here
   useEffect(() => {
     const t = timers.current
-    return () => t.forEach(clearTimeout)
+    for (const toast of toasts) {
+      if (toast.level !== 'bad' && !t.has(toast.id)) t.set(toast.id, setTimeout(() => close(toast.id), LEAVE_MS))
+    }
+    for (const [id, timer] of t) {
+      if (!toasts.some((x) => x.id === id)) {
+        clearTimeout(timer)
+        t.delete(id)
+      }
+    }
+  }, [toasts, close])
+  useEffect(() => {
+    const t = timers.current
+    return () => {
+      t.forEach(clearTimeout)
+      t.clear()
+    }
   }, [])
 
   return (
@@ -91,7 +100,7 @@ export function ToastHost({ children }: { children?: ReactNode }) {
           polite for info and done; a bad toast is its own role=alert inside it. In FRoot's overlay layer. */}
       <OverlayPortal>
         <div className="toasts" aria-live="polite">
-          {toasts.slice(-max).map((toast) => (
+          {toasts.map((toast) => (
             <Toast
               key={toast.id}
               level={toast.level}

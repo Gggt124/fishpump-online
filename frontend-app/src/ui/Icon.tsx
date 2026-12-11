@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { ICONS } from './icons.gen'
 
 // Doc 2 3.1. The short names map to Solar icons through scripts/gen-icons.mjs (icons.gen.ts is generated).
@@ -17,7 +18,9 @@ export function Icon({ name, size = 22, style = 'line', tone }: {
   style?: 'duo' | 'line'
   tone?: Tone
 }) {
-  const body = ICONS[name][style === 'duo' && !NEUTRAL_ICONS.has(name) ? 'duo' : 'line']
+  const uid = useId().replace(/[^A-Za-z0-9]/g, '')
+  // a body with masks names them (SVG...): give each Icon its own names, so two of the same icon never share a mask id
+  const body = ICONS[name][style === 'duo' && !NEUTRAL_ICONS.has(name) ? 'duo' : 'line'].replace(/SVG(\w+)/g, `SVG${uid}$1`)
   return (
     <svg
       aria-hidden="true"

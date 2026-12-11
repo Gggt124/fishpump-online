@@ -14,6 +14,7 @@ function arc(f: number): string {
 }
 
 function frac(v: number, [a, b]: [number, number]): number {
+  if (b === a) return 0.5 // a scale with no width: the needle sits in the middle
   return Math.min(1, Math.max(0, (v - a) / (b - a)))
 }
 

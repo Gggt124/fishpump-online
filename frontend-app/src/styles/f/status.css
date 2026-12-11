@@ -230,7 +230,7 @@
 /* ---------- Toast (5.8) ---------- */
 .f .toasts {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-toast);
   top: 4.5rem;
   left: 1rem;
   right: 1rem;

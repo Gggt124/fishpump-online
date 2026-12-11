@@ -1,7 +1,7 @@
 /* Doc 2 section 7: the shell parts. Classes follow the F-System board (.abar .sbar .sb .ni .rail .tip .crumb .setl ...).
    Names are the canvas ones (.top .nav .ri .phd .logo .tab .cnt .pill .acts): the old CSS is wrapped in :where(.ph, .lg), so it never reaches .f.
    Every rule starts with .f; the computer is the root class .f.fd, never a width query.
-   Bars are opaque and every z-index here stays below the popover (20): bars 4-6, the rail 7. */
+   Bars are opaque and every z-index here stays below the overlays (--z-overlay, 30): bars 4-6, the rail 7. */
 
 /* ---------- AppShell (7.4): the one scroll area is .shmain ---------- */
 .f .shell {

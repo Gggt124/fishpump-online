@@ -19,9 +19,9 @@
   font: inherit;
   text-align: start;
 }
-.f .card { border-radius: var(--r-card-phone); }
+.f .card { --rc: var(--r-card-phone); border-radius: var(--rc); }
 .f .card.headed { padding: .875rem; }
-.f.fd .card { border-radius: var(--r-card-desk); }
+.f.fd .card { --rc: var(--r-card-desk); border-radius: var(--rc); }
 .f .card.open, .f .wg.open { cursor: pointer; transition: box-shadow var(--t-fast); }
 /* alarm: a 1.5px bad ring and a faint red shadow */
 .f .card.alarm, .f .wg.alarm {
@@ -50,9 +50,10 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
+  /* the card's own curve (--rc), so the focus ring on ::after follows the card on the phone and the computer */
+  border-radius: var(--rc);
 }
-.f .ocover::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card-phone); }
-.f.fd .ocover::after { border-radius: var(--r-card-desk); }
+.f .ocover::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .f .ocover:focus-visible { outline: none; }
 .f .ocover:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .f .wh .ocover { flex: 0 1 auto; min-width: 0; font-weight: 600; }
@@ -205,7 +206,7 @@
 .f.fd .av { border-radius: .75rem; }
 
 /* ---------- Widget, Kpi, DeviceRow (6.5) ---------- */
-.f .wg { padding: 1rem 1.125rem; gap: .5rem; border-radius: var(--r-card-desk); }
+.f .wg { --rc: var(--r-card-desk); padding: 1rem 1.125rem; gap: .5rem; border-radius: var(--rc); }
 .f .wh { font-size: .875rem; font-weight: 600; color: var(--ink); }
 .f .wt { min-width: 0; }
 .f .wh .mut { font-size: var(--fs-small); font-weight: 400; color: var(--ink3); }

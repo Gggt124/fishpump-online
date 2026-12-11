@@ -431,6 +431,26 @@ describe('Stepper', () => {
     fireEvent.pointerUp(plus)
   })
 
+  it('Stepper stops repeating at the end and ignores the right button', () => {
+    vi.useFakeTimers()
+    const onStep = vi.fn()
+    render(<Stepper label="จำนวน" value={5} text="5" min={0} max={5} onStep={onStep} />)
+    const plus = screen.getByRole('button', { name: 'เพิ่มจำนวน' })
+    fireEvent.pointerDown(plus)
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(onStep).not.toHaveBeenCalled()
+    fireEvent.pointerUp(plus)
+    // one step left, the parent does not follow (value stays 4): the hold must not run past max
+    const again = vi.fn()
+    const { unmount } = render(<Stepper label="อีกอัน" value={4} text="4" min={0} max={5} onStep={again} />)
+    const plus2 = screen.getByRole('button', { name: 'เพิ่มอีกอัน' })
+    fireEvent.pointerDown(plus2, { button: 2 })
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(again).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+    unmount()
+  })
+
   it('stops when the press is released', () => {
     vi.useFakeTimers()
     const onStep = vi.fn()

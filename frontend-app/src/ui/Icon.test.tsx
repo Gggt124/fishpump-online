@@ -13,6 +13,17 @@ describe('Icon', () => {
     }
   })
 
+  it('two duotone icons never share a mask id', () => {
+    const { container } = render(<><Icon name="palette" style="line" /><Icon name="palette" style="line" /><Icon name="palette" style="duo" /></>)
+    const ids = [...container.querySelectorAll('mask')].map((m) => m.id)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const el of container.querySelectorAll('[mask]')) {
+      const ref = el.getAttribute('mask')!.match(/#(.+)\)/)![1]
+      expect(ids).toContain(ref)
+    }
+  })
+
   it('icons are hidden from screen readers', () => {
     const { container } = render(<Icon name="pump" />)
     const svg = container.querySelector('svg')!

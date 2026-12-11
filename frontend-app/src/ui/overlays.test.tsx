@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
-import { useRef, useState, type ReactNode } from 'react'
+import { StrictMode, useRef, useState, type ReactNode } from 'react'
 import { axe } from 'vitest-axe'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FRoot } from '@/app/FRoot'
@@ -509,6 +509,69 @@ describe('Inspector', () => {
     setViewportWidth(1200)
     const { container } = render(<div className="f fd"><Inspector title="น้ำร้อน" onClose={() => {}}><p>x</p></Inspector></div>)
     expect(await axe(container)).toHaveNoViolations()
+  })
+})
+
+describe('stacking and toasts', () => {
+  it('a Popover opened inside an open Drawer is above it', async () => {
+    function Page() {
+      const anchor = useRef<HTMLButtonElement>(null)
+      const [pop, setPop] = useState(false)
+      return (
+        <Drawer open onClose={() => {}} title="ลิ้นชัก">
+          <button ref={anchor} onClick={() => setPop(true)}>bell</button>
+          <Popover open={pop} onClose={() => setPop(false)} anchor={anchor} title="กล่อง"><p>x</p></Popover>
+        </Drawer>
+      )
+    }
+    const { container } = render(<FRoot theme="light" motion={false}><Page /></FRoot>)
+    await userEvent.click(screen.getByRole('button', { name: 'bell' }))
+    const kids = [...container.querySelector('.f > .flayer')!.children]
+    const drw = kids.findIndex((k) => k.classList.contains('drw'))
+    const pop = kids.findIndex((k) => k.classList.contains('pop'))
+    expect(drw).toBeGreaterThanOrEqual(0)
+    expect(pop).toBeGreaterThan(drw)
+    const css = readFileSync('src/styles/f/overlay.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const zOf = (sel: string) =>
+      [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].split(',').some((x) => x.trim() === `.f .${sel}`)).map((m) => m[2]).join('')
+    for (const sel of ['sheetbg', 'drwbg', 'modalbg', 'popbg', 'sheet', 'modal', 'pop', 'drw'])
+      expect(zOf(sel), sel).toMatch(/z-index:\s*var\(--z-overlay\)/)
+    const status = readFileSync('src/styles/f/status.css', 'utf8')
+    expect(status.match(/\.f \.toasts \{([^}]*)\}/)![1]).toMatch(/z-index:\s*var\(--z-toast\)/)
+  })
+
+  function Shower() {
+    const t = useToast()
+    return <button onClick={() => t.show('ครั้งเดียว')}>go</button>
+  }
+
+  it('a toast survives the window going from computer to phone', async () => {
+    const tree = (l: 'desk' | 'phone') => (
+      <FRoot theme="light" motion={false} forceLayout={l}><ToastHost><Shower /></ToastHost></FRoot>
+    )
+    const { rerender } = render(tree('desk'))
+    await userEvent.click(screen.getByRole('button', { name: 'go' }))
+    await userEvent.click(screen.getByRole('button', { name: 'go' }))
+    expect(screen.getAllByText('ครั้งเดียว')).toHaveLength(2)
+    rerender(tree('phone'))
+    expect(screen.getAllByText('ครั้งเดียว').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('ครั้งเดียว')).toHaveLength(2)
+  })
+
+  it('under StrictMode a toast still closes once, after its time', () => {
+    vi.useFakeTimers()
+    try {
+      render(<StrictMode><FRoot theme="light" motion={false}><ToastHost><Shower /></ToastHost></FRoot></StrictMode>)
+      fireEvent.click(screen.getByRole('button', { name: 'go' }))
+      expect(screen.getAllByText('ครั้งเดียว')).toHaveLength(1)
+      act(() => void vi.advanceTimersByTime(3999))
+      expect(screen.getAllByText('ครั้งเดียว')).toHaveLength(1)
+      act(() => void vi.advanceTimersByTime(2))
+      expect(screen.queryByText('ครั้งเดียว')).toBeNull()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

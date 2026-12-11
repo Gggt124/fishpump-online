@@ -31,6 +31,12 @@ const bars = [
 ]
 
 describe('Gauge', () => {
+  it('Gauge with a zero-width scale draws no NaN', () => {
+    const { container } = render(<Gauge name="pH" view={view({ value: 7, scale: [7, 7], unit: 'pH', range: [6.5, 8] })} />)
+    expect(container.innerHTML).not.toContain('NaN')
+    expect(container.querySelector('.gf')).not.toBeNull() // the needle sits in the middle
+  })
+
   it('is an image with name, value, unit and status word; in range is ok, no dot', () => {
     const { container } = render(<Gauge name="อุณหภูมิ" view={view()} />)
     const img = screen.getByRole('img')

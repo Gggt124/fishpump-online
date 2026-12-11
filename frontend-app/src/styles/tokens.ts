@@ -139,6 +139,8 @@ export const F_SCALE = {
     move: 'calc(var(--m) * .26s) cubic-bezier(.3,.8,.3,1)',
     panel: 'calc(var(--m) * .28s) cubic-bezier(.2,.8,.2,1)',
   } as Record<string, string>,
+  // doc 1 8: overlays share one layer and stack in DOM (open) order; a toast is above them all
+  z: { overlay: '30', toast: '60' } as Record<string, string>,
   // doc 1 5: [phone size, desk size] in rem; the desk one applies under .f.fd
   text: {
     caption: ['.75rem', '.75rem'],

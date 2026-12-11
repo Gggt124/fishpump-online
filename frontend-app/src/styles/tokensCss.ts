@@ -11,6 +11,7 @@ export function renderTokensCss(): string {
     ...Object.entries(F_SCALE.shadow).map(([k, v]) => `--shadow-${k}:${v}`),
     ...Object.entries(F_SCALE.motion).map(([k, v]) => `--t-${k}:${v}`),
     ...Object.entries(F_SCALE.text).map(([k, v]) => `--fs-${k}:${v[0]}`),
+    ...Object.entries(F_SCALE.z).map(([k, v]) => `--z-${k}:${v}`),
   ]
   const dark = [
     ...names.map((n) => `--${n}:${F_TOKENS[n].dark}`),

@@ -159,6 +159,11 @@ describe('PowerCard', () => {
     expect(container.querySelector('.pbig')).toHaveTextContent('200')
   })
 
+  it("a cover-link card draws its focus ring on the card's curve", () => {
+    const raw = readFileSync('src/styles/f/list.css', 'utf8')
+    expect(raw).toMatch(/\.f \.ocover::after \{[^}]*border-radius: inherit/)
+  })
+
   it('today kWh: in the head on the phone, under the total on the computer (as both boards)', () => {
     const css = readFileSync('src/styles/f/list.css', 'utf8')
     const { container } = render(<PowerCard pumpW={180} chillerW={620} stale={false} todayKwh={6.2} />)
