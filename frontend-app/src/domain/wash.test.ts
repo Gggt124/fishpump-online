@@ -93,8 +93,8 @@ describe('washEvents (the history since midnight)', () => {
   })
   test('OFF then a stop and a start straight into ON is not ตามรอบ', () => {
     const ev = washEvents({
-      wash_running: run([at(8), true], [at(9), false], [at(10), true]),
-      wash_phase: ph([at(8, 59), 'OFF'], [at(10), 'ON']),
+      wash_running: run([at(8), true], [at(10) - 10_000, false], [at(10), true]),
+      wash_phase: ph([at(10) - 20_000, 'OFF'], [at(10), 'ON']),
     }, MID)
     expect(ev.find((e) => e.kind === 'wash')).toBeUndefined()
     expect(ev.map((e) => e.kind)).toEqual(['start', 'stop'])

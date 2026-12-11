@@ -32,7 +32,7 @@ export function WashScreen() {
   const live = usePondLive()
   const { pondId, view: pond, now } = live
   const wash = useWash(pondId)
-    const phoneOnline = useOnline()
+  const phoneOnline = useOnline()
   const { display } = useDisplay()
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
