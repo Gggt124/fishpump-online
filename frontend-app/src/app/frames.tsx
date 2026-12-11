@@ -134,18 +134,12 @@ function BusyFields({ busy, style, children }: { busy: boolean; style: CSSProper
     e.preventDefault()
     e.stopPropagation()
   }
-  // Stopping an input event in the capture phase also stops React from seeing it, so React never snaps a controlled
-  // field back by itself: remember the values when the save starts and put the text back ourselves.
-  const frozen = useRef(new Map<Element, string>())
-  useLayoutEffect(() => {
-    frozen.current.clear()
-    if (!busy) return
-    ref.current?.querySelectorAll('input, textarea').forEach((el) => frozen.current.set(el, (el as HTMLInputElement).value))
-  }, [busy])
+  // Stopping an input event in the capture phase keeps React from seeing it, so React never snaps a controlled field
+  // back by itself. React keeps the `value` attribute (defaultValue) equal to the live controlled value, so put that back.
   const stopInput = (e: SyntheticEvent) => {
     stop(e)
-    const t = e.target as HTMLInputElement
-    if (busy && frozen.current.has(t)) t.value = frozen.current.get(t)!
+    const t = e.target as HTMLInputElement | HTMLTextAreaElement
+    if (busy && ref.current?.contains(t) && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) t.value = t.defaultValue
   }
   return (
     <fieldset

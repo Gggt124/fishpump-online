@@ -37,7 +37,7 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const id = useId()
-  useFocusTrap(ref, true, cancel.onClick)
+  useFocusTrap(ref, true, cancel.disabled ? () => {} : cancel.onClick)
   useScrollLock(true)
   const look = tone ?? (confirm.variant === 'danger' ? 'bad' : 'info')
   const phone = useLayout() === 'phone'
