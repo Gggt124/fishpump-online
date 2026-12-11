@@ -26,13 +26,13 @@ test('no session shows login', async () => {
 test('a signed-in user going to /login lands on the pond', async () => {
   const tb = createFakeTb({ snapshots: { d1: healthy() } })
   renderApp(tb, '/login')
-  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
 })
 
 test('expired session shows login', async () => {
   const tb = createFakeTb({ snapshots: { d1: healthy() } })
   renderApp(tb, '/pond')
-  await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })
+  await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))
   act(() => tb.loseSession())
   expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
 })
@@ -84,23 +84,23 @@ test('pond switch lists bad, warn, off, ok in that order with icon and word', as
   renderApp(tb, '/pond/ok')
   await userEvent.click(await screen.findByRole('button', { name: /ก บ่อปกติ/ }))
   const dialog = await screen.findByRole('dialog', { name: 'เลือกบ่อ' })
-  await waitFor(() => expect(within(dialog).getAllByRole('link')[0]).toHaveTextContent('ง บ่อล็อก'))
-  const rows = within(dialog).getAllByRole('link')
+  await waitFor(() => expect(within(dialog).getAllByRole('radio')[0]).toHaveTextContent('ง บ่อล็อก'))
+  const rows = within(dialog).getAllByRole('radio')
   expect(rows.map((r) => r.textContent)).toEqual([
-    expect.stringContaining('ต้องแก้ตอนนี้'),
+    expect.stringContaining('ต้องแก้'),
     expect.stringContaining('ต้องดู'),
-    expect.stringContaining('ติดต่อบ่อไม่ได้'),
-    expect.stringContaining('ปลาปลอดภัย'),
+    expect.stringContaining('ติดต่อไม่ได้'),
+    expect.stringContaining('ปกติ'),
   ])
-  for (const r of rows) expect(r.querySelector('.i')).not.toBeNull()
-  expect(rows[3]).toHaveAttribute('aria-current', 'true')
+  for (const r of rows) expect(r.querySelector('svg')).not.toBeNull()
+  expect(rows[3]).toBeChecked()
 })
 
 test('choosing a pond in the switch opens it and remembers it', async () => {
   const tb = createFakeTb({ ponds: TWO_PONDS, snapshots: { d1: healthy(), d2: healthy() } })
   renderApp(tb, '/pond/d1')
   await userEvent.click(await screen.findByRole('button', { name: /บ่อหน้าบ้าน/ }))
-  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('link', { name: /บ่อหลังบ้าน/ }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('radio', { name: /บ่อหลังบ้าน/ }))
   expect(await screen.findByRole('button', { name: /บ่อหลังบ้าน/ })).toBeInTheDocument()
   expect(localStorage.getItem('fp.pond')).toBe('d2')
 })
@@ -131,7 +131,7 @@ test('sign out clears tokens and returns to login', async () => {
 test('a tenant admin sees the tenant ponds on the same pond page', async () => {
   const tb = createFakeTb({ user: OWNER, snapshots: { d1: healthy() } })
   renderApp(tb, '/pond')
-  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
 })
 
 test('an unknown pond id goes back to the pond list', async () => {
@@ -151,7 +151,7 @@ test('a server that cannot be reached at start shows a retry, not the login page
   const before = spy.mock.calls.length
   down = false
   await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
-  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
   expect(spy.mock.calls.length).toBeGreaterThan(before)
 })
 
@@ -163,7 +163,7 @@ test('a failed pond list shows an error with a retry, not "no ponds"', async () 
   expect(screen.queryByText(phrase('ยังไม่มีบ่อในบัญชีนี้'))).toBeNull()
   spy.mockRestore()
   await userEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }))
-  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
 })
 
 test('an offline phone gets the pond list error with a retry, not an endless loading screen', async () => {
@@ -177,7 +177,7 @@ test('an offline phone gets the pond list error with a retry, not an endless loa
     spy.mockRestore()
     onlineManager.setOnline(true)
     await userEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }))
-    expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+    expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
   } finally {
     onlineManager.setOnline(true)
   }
@@ -186,7 +186,7 @@ test('an offline phone gets the pond list error with a retry, not an endless loa
 test('a failed refetch of the pond list keeps a live pond page on screen', async () => {
   const tb = createFakeTb({ snapshots: { d1: healthy() } })
   renderApp(tb, '/pond/d1')
-  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
   const spy = vi.spyOn(tb, 'listPonds').mockRejectedValue(new TypeError('Failed to fetch'))
   const real = Date.now
   const later = real() + 20_000
@@ -196,7 +196,7 @@ test('a failed refetch of the pond list keeps a live pond page on screen', async
     focusManager.setFocused(true)
     await waitFor(() => expect(spy.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 8000 })
     await new Promise((r) => setTimeout(r, 300))
-    expect(screen.getByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+    expect(screen.getByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
   } finally {
     vi.mocked(Date.now).mockRestore()
     focusManager.setFocused(undefined)
@@ -207,12 +207,15 @@ test.each(['/pond/d1', '/pond/d1/pump', '/pond/d1/cooling'])('%s opened with no 
   const tb = createFakeTb()
   const spy = vi.spyOn(tb, 'snapshot').mockRejectedValue(new TypeError('Failed to fetch'))
   renderApp(tb, path)
-  expect(await screen.findByText('โหลดสถานะบ่อไม่สำเร็จ')).toBeInTheDocument()
+  // the pond page is in F (doc 3 3.1: โหลดข้อมูลไม่สำเร็จ + ลองใหม่); the pages not moved yet keep their own words
+  const f = path === '/pond/d1'
+  const failed = f ? 'โหลดข้อมูลไม่สำเร็จ' : 'โหลดสถานะบ่อไม่สำเร็จ'
+  expect(await screen.findByText(failed)).toBeInTheDocument()
   expect(screen.queryByText('กำลังโหลด…')).toBeNull()
   spy.mockRestore()
   tb.snapshots.d1 = healthy()
-  await userEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }))
-  await waitFor(() => expect(screen.queryByText('โหลดสถานะบ่อไม่สำเร็จ')).toBeNull())
+  await userEvent.click(screen.getByRole('button', { name: f ? 'ลองใหม่' : 'ลองอีกครั้ง' }))
+  await waitFor(() => expect(screen.queryByText(failed)).toBeNull())
   expect(screen.queryByText('กำลังโหลด…')).toBeNull()
 })
 
@@ -223,5 +226,5 @@ test('a pond whose status cannot be read says so in the switch', async () => {
   renderApp(tb, '/pond/d1')
   await userEvent.click(await screen.findByRole('button', { name: /บ่อหน้าบ้าน/ }))
   const dialog = await screen.findByRole('dialog', { name: 'เลือกบ่อ' })
-  expect(await within(dialog).findByText('โหลดสถานะไม่สำเร็จ', {}, { timeout: 8000 })).toBeInTheDocument()
+  expect(await within(dialog).findByText('อ่านสถานะไม่ได้', {}, { timeout: 8000 })).toBeInTheDocument()
 })

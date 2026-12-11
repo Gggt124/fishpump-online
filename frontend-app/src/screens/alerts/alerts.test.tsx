@@ -259,18 +259,16 @@ test('the alerts tab badge counts unacknowledged alarms of every pond', async ()
   expect(await screen.findByRole('link', { name: 'แจ้งเตือน 2 เรื่องที่ยังไม่รับทราบ' })).toBeInTheDocument()
 })
 
-test('the bell on the pond page counts its own pond and opens the alerts', async () => {
+test('the bell on the pond page counts the alerts of every pond and its box opens the alerts', async () => {
   const tb = createFakeTb({
     ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }, { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' }],
     snapshots: { d1: okSnapshot(NOW), d2: okSnapshot(NOW) },
-    alarms: { d1: [alarm({ id: 'a' })], d2: [alarm({ id: 'c', deviceId: 'd2' })] },
+    alarms: { d1: [alarm({ id: 'a' }), alarm({ id: 'b', acknowledged: true })], d2: [alarm({ id: 'c', deviceId: 'd2' })] },
   })
-  renderApp(tb, '/pond/d1')
-  const bells = await screen.findAllByRole('link', { name: /^แจ้งเตือน \d เรื่องที่ยังไม่รับทราบ$/ })
-  expect(bells.map((b) => [b.getAttribute('aria-label'), b.getAttribute('href')])).toEqual([
-    ['แจ้งเตือน 1 เรื่องที่ยังไม่รับทราบ', '/alerts'],
-    ['แจ้งเตือน 2 เรื่องที่ยังไม่รับทราบ', '/alerts'],
-  ])
+  const { router } = renderApp(tb, '/pond/d1')
+  await userEvent.click(await screen.findByRole('button', { name: 'แจ้งเตือน 2 เรื่องใหม่' }))
+  await userEvent.click(await screen.findByRole('link', { name: /^ดูทั้งหมด/ }))
+  expect(router.state.location.pathname).toBe('/alerts')
 })
 
 test('alert screens have no axe violations', async () => {

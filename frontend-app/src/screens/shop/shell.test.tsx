@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { axe } from 'vitest-axe'
 import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
+import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
 const STAFF_TABS = ['ภาพรวม', 'บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า']
@@ -27,13 +28,13 @@ test('a shop account lands on the shop overview and a customer on the pond', asy
   expect(screen.getByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })).toBeInTheDocument()
   shop.unmount()
   renderApp(createFakeTb({ user: CUSTOMER, snapshots: { d1: snap() } }), '/')
-  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
 })
 
 test('a customer opening a shop address goes to the pond', async () => {
   width(true)
   renderApp(createFakeTb({ user: CUSTOMER, snapshots: { d1: snap() } }), '/shop/customers')
-  expect(await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
 })
 
 test('a technician has no shop settings in the menu and is sent back from its address', async () => {
@@ -69,8 +70,9 @@ test('wide screens get the side menu and narrow ones the bottom tabs', async () 
 })
 
 // bench 2026-12-04 on a real phone: tapping แจ้งเตือน swapped the shop tabs for the customer's, and the display
-// settings were only reachable through that customer bar
-for (const [route, current] of [['/alerts', 'แจ้งเตือน'], ['/settings', 'ตั้งค่า'], ['/settings/display', 'ตั้งค่า'], ['/pond/d1', 'บ่อ']] as const) {
+// settings were only reachable through that customer bar.
+// /pond/d1 is not here any more: the pond pages are the customer's own F pages (staff reach a pond through /shop/pond/:id)
+for (const [route, current] of [['/alerts', 'แจ้งเตือน'], ['/settings', 'ตั้งค่า'], ['/settings/display', 'ตั้งค่า']] as const) {
   test(`shop staff keep the shop tabs on ${route}`, async () => {
     width(false)
     renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), route)

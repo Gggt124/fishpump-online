@@ -1,0 +1,166 @@
+// The cards of the pond page on the phone (doc 3 6.1, board home tab). One small component per card.
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
+import { qk } from '@/app/queryKeys'
+import { clockText } from '@/domain/format'
+import type { GaugeView, PondView } from '@/domain/pond'
+import type { TileView } from '@/domain/tiles'
+import { num } from '@/domain/values'
+import type { DeviceSnapshot } from '@/tb/live'
+import { useTb } from '@/tb/context'
+import { Card } from '@/ui/Card'
+import { Gauge } from '@/ui/Gauge'
+import { Icon, type IconName, type Tone } from '@/ui/Icon'
+import { MiniChart } from '@/ui/MiniChart'
+import { Phrases } from '@/ui/Phrases'
+import { PowerCard } from '@/ui/PowerCard'
+import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
+import { Switch } from '@/ui/Switch'
+import { lastSeen } from './pondText'
+
+const DAY_MS = 24 * 3_600_000
+const GAP_MS = 5 * 60_000
+
+const WORD: Record<TileView['level'], StatusLevel> = { ok: 'ok', idle: 'off', warn: 'warn', bad: 'bad', off: 'off' }
+
+const WORD_ICON: Record<TileView['level'], IconName> = { ok: 'ok', idle: 'pause', warn: 'warn', bad: 'lock', off: 'off' }
+/** a state that is not on or in trouble has no colour: a line icon (doc 1 section 9) */
+const WORD_TONE: Record<TileView['level'], Tone | undefined> = { ok: 'guard', idle: undefined, warn: 'warn', bad: 'bad', off: undefined }
+
+function GaugeCard({ title, icon, tone, view, to, aside, onOpen }: {
+  title: string
+  icon: IconName
+  tone: Tone
+  view: GaugeView
+  to: string
+  aside?: string
+  onOpen: (to: string) => void
+}) {
+  const fault = view.value === null && view.fault
+  const old = view.value === null || view.stale
+  const alarm = view.level === 'warn' && !view.stale
+  return (
+    <Card title={title} icon={icon} tone={old ? 'off' : tone} alarm={alarm} aside={aside} onOpen={() => onOpen(to)}>
+      {fault ? (
+        // a broken sensor: a dash and the word, where the dial would be (doc 3 6.1 "เซนเซอร์เสีย")
+        <div className="gauge off">
+          <div className="pdash num" aria-hidden="true">—</div>
+          <div className="gr only">
+            <StatusWord level="off">เซนเซอร์ไม่ส่งค่า</StatusWord>
+          </div>
+        </div>
+      ) : (
+        <Gauge name={title} view={view} />
+      )}
+    </Card>
+  )
+}
+
+export function TempCard({ view, onOpen }: { view: PondView; onOpen: (to: string) => void }) {
+  return <GaugeCard title="อุณหภูมิน้ำ" icon="temp" tone="temp" view={view.temp} to="water/temp" aside={lastSeen(view)} onOpen={onOpen} />
+}
+
+export function PhCard({ view, onOpen }: { view: PondView; onOpen: (to: string) => void }) {
+  return <GaugeCard title="ค่า pH" icon="ph" tone="ph" view={view.ph} to="water/ph" aside={lastSeen(view)} onOpen={onOpen} />
+}
+
+/** The pump: its state, the cycle, the switch, and the dry-run guard under them (the guard opens the same page). */
+export function PumpCard({ view, checked, busy, off, why, onSwitch, onOpen }: {
+  view: PondView
+  checked: boolean
+  busy: boolean
+  /** no command can be sent: the switch is disabled and `why` says so under it */
+  off: boolean
+  why: string | null
+  onSwitch: () => void
+  onOpen: () => void
+}) {
+  const t = view.pump
+  const g = view.guard
+  const lit = t.level === 'ok' && view.online
+  return (
+    <Card title="ปั๊มน้ำ" icon="pump" tone={lit ? 'pump' : 'off'} alarm={view.dryRunLocked} aside={lastSeen(view)} onOpen={onOpen}>
+      <div className="prun">
+        <span className="ptxt">
+          <span className={`pword ${WORD[t.level]}`}>
+            <Icon name={WORD_ICON[t.level]} size={22} style={WORD_TONE[t.level] ? 'duo' : 'line'} tone={WORD_TONE[t.level]} />
+            {view.dryRunLocked ? 'ปั๊มถูกล็อก' : t.state}
+          </span>
+          <span className="pcap"><Phrases text={t.sub} /></span>
+        </span>
+        <Switch label="ปั๊มน้ำ" checked={checked} busy={busy} disabled={off} onChange={onSwitch} />
+      </div>
+      {why && <p className="pwhy"><Phrases text={why} /></p>}
+      <div className="pguard">
+        <Icon name="guard" size={20} style={view.online ? 'duo' : 'line'} tone={view.online ? 'guard' : undefined} />
+        <span className="pgn">กันเดินแห้ง</span>
+        <StatusWord level={WORD[g.level]}>{g.state}</StatusWord>
+        <span className="pgs"><Phrases text={g.sub} /></span>
+      </div>
+    </Card>
+  )
+}
+
+export function CoolCard({ view, snapshot, onOpen }: { view: PondView; snapshot: DeviceSnapshot; onOpen: () => void }) {
+  const t = view.cool
+  const duty = num(snapshot.telemetry.cooling_duty_pct)
+  const on = view.online && t.level === 'ok'
+  return (
+    <Card title="ชิลเลอร์" icon="cool" tone={on ? 'cool' : 'off'} aside={lastSeen(view)} onOpen={onOpen}>
+      <span className="pbigv num">{duty === null || !view.online ? '—' : `${Math.round(duty)}%`}</span>
+      <StatusWord level={WORD[t.level]}>{t.state}</StatusWord>
+      <span className="pcap"><Phrases text={t.sub} /></span>
+    </Card>
+  )
+}
+
+export function WashCard({ view, onOpen }: { view: PondView; onOpen: () => void }) {
+  const t = view.wash
+  return (
+    <Card title="ล้างกรอง" icon="wash" tone={view.online && t.level === 'ok' ? 'wash' : 'off'} aside={lastSeen(view)} onOpen={onOpen}>
+      <StatusWord level={WORD[t.level]}>{t.state}</StatusWord>
+      <span className="pcap"><Phrases text={t.sub} /></span>
+    </Card>
+  )
+}
+
+export function PowerCardPond({ view, onOpen }: { view: PondView; onOpen: () => void }) {
+  const stale = !view.online || view.stale
+  return (
+    <PowerCard
+      pumpW={view.powerW.pump}
+      chillerW={view.powerW.chiller}
+      stale={stale}
+      fault={view.powerFault}
+      since={stale && view.lastTs !== null ? clockText(view.lastTs) : undefined}
+      onOpen={onOpen}
+    />
+  )
+}
+
+/** 24 hours of water temperature with the normal band, and a link to the graph page. */
+export function TempChartCard({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
+  const tb = useTb()
+  const key = view.tempKey
+  const q = useQuery({
+    queryKey: qk.history(pondId, key),
+    queryFn: () => {
+      const end = Date.now()
+      return tb.history(pondId, [key], end - DAY_MS, end)
+    },
+    refetchInterval: 5 * 60_000,
+  })
+  const points = q.data?.[key] ?? []
+  const last = view.temp.value
+  const [lo, hi] = view.temp.range
+  const label = `กราฟอุณหภูมิน้ำ 24 ชั่วโมง${last !== null ? ` ล่าสุด ${last.toFixed(1)} องศา` : ''} ช่วงปกติ ${lo} ถึง ${hi}`
+  return (
+    <Card title="อุณหภูมิน้ำ 24 ชม." icon="temp" tone={view.online ? 'temp' : 'off'}>
+      <MiniChart points={points} range={view.temp.range} gapMs={GAP_MS} start={now - DAY_MS} end={now} label={label} unit="°" />
+      <Link className="btn lnk btnsm plink" to="/graph">
+        ดูกราฟ
+        <Icon name="right" size={16} />
+      </Link>
+    </Card>
+  )
+}

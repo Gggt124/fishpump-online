@@ -1,69 +1,108 @@
-// Board ข1–ข4: the pond page.
+// The pond page on the phone (doc 3 6.1). PondRoute found the pond and holds its live link.
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
+import { PageFrame, type FrameState } from '@/app/frames'
+import { useSession } from '@/app/session'
+import { useCustomerBell, useOtherPondDanger } from '@/app/shells/customerChrome'
+import { useOnline } from '@/app/useOnline'
+import type { PondView } from '@/domain/pond'
+import { num } from '@/domain/values'
 import { usePondLive } from '@/pond/usePondLive'
 import { usePonds } from '@/pond/usePonds'
-import { BottomNav } from '@/ui/legacy/BottomNav'
-import { PowerCard } from '@/ui/legacy/PowerCard'
-import { StatusHero } from '@/ui/legacy/StatusHero'
-import { PondHeader } from './PondHeader'
-import { PondLoading } from '@/screens/legacy/pond/PondLoading'
-import { PondSwitch } from '@/screens/legacy/pond/PondSwitch'
-import { usePumpActions } from '@/screens/legacy/pond/pumpActions'
-import { useShopPhone } from '@/pond/useShopPhone'
-import { DangerCard, DevicesSection, OfflineCard, PondPhoto, TempChartCard, WaterSection } from './sections'
+import { usePumpCommands } from '@/pond/usePumpCommands'
+import { AlertStrip } from '@/ui/AlertStrip'
+import { StatusHero } from '@/ui/StatusHero'
+import { CoolCard, PhCard, PowerCardPond, PumpCard, TempCard, TempChartCard, WashCard } from './PondScreen.parts'
+import { PondPicker } from './PondPicker'
+import { heroText, statusLine } from './pondText'
+import { StopSheet } from './StopSheet'
 
-/** The pond page (old look until Task 6). PondRoute found the pond and holds its live link. */
+/** Why the pump switch cannot be pressed, or null when it can. The card shows it under the switch. */
+function whyOff(view: PondView, phoneOnline: boolean): string | null {
+  if (!view.online) return 'บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'
+  if (!phoneOnline) return 'มือถือไม่มีอินเทอร์เน็ต สั่งปั๊มไม่ได้ตอนนี้'
+  if (view.dryRunLocked) return 'ปั๊มถูกล็อก แตะการ์ดเพื่อปลดล็อก'
+  if (view.noData) return 'รอข้อมูลจากบอร์ด'
+  if (view.pump.action === 'open') return 'ปั๊มรอลองใหม่เอง สั่งเปิดตอนนี้ไม่ได้'
+  return null
+}
+
 export function PondScreen() {
   const live = usePondLive()
-  const { pondId: deviceId, name } = live
+  const { pondId, name, view } = live
   const { ponds } = usePonds()
   const navigate = useNavigate()
-  const phone = useShopPhone()
-  const [switching, setSwitching] = useState(false)
-  const actions = usePumpActions(deviceId, live)
-  const badge = live.alarms.filter((a) => !a.acknowledged).length
-  const v = live.view
-  // a lock is dated by its dry-run alarm: dry_run_state comes again every 30 s, so its time is only the last report
-  const since = v.dryRunLocked
-    ? (live.alarms.find((a) => a.type === DRY_RUN_ALARM_TYPE && a.status !== 'CLEARED')?.startTs ?? null)
-    : (v.dangerAlarm?.startTs ?? null)
+  const phoneOnline = useOnline()
+  const { user } = useSession()
+  const { bell, popover } = useCustomerBell()
+  const other = useOtherPondDanger(pondId)
+  const cmds = usePumpCommands()
+  const [picking, setPicking] = useState(false)
+
+  const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
+  const open = (page: string) => navigate(`/pond/${pondId}/${page}`)
+  const hero = heroText(view, live.now)
+  const danger = view.level === 'bad' && view.online && view.dangerAlarm
+  const why = whyOff(view, phoneOnline)
 
   return (
-    <>
-      <PondHeader name={name} count={ponds.length} badge={badge} onSwitch={() => setSwitching(true)} />
-      <main className="body">
-        {live.loading ? (
-          <PondLoading live={live} />
-        ) : (
-          <>
-            {v.level === 'bad' && v.online && (
-              <DangerCard view={v} phone={phone} onUnlock={() => actions.startJob('unlock')} />
-            )}
-            {v.level === 'bad' && v.online ? (
-              <PondPhoto view={v} now={live.now} since={since} />
-            ) : (
-              <section className="sec" aria-label="สถานะบ่อ">
-                <PondPhoto view={v} now={live.now} since={since} />
-                <StatusHero level={v.level} title={v.title} detail={v.detail} />
-              </section>
-            )}
-            {!v.online && <OfflineCard phone={phone} />}
-            <WaterSection view={v} now={live.now} />
-            <DevicesSection
-              view={v}
-              onPump={(action) => (action === 'stop' ? actions.openStop() : actions.startJob('start'))}
-              onOpen={(page) => navigate(`/pond/${deviceId}/${page}`)}
-            />
-            <PowerCard pumpW={v.powerW.pump} chillerW={v.powerW.chiller} stale={!v.online || v.stale} fault={v.powerFault} />
-            <TempChartCard deviceId={deviceId} view={v} now={live.now} />
-          </>
+    <PageFrame
+      title={name}
+      subtitle={frame === 'ready' || frame === 'phoneOffline' ? statusLine(view) : undefined}
+      onTitle={() => setPicking(true)}
+      bell={bell}
+      account={{ name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') }}
+      state={frame}
+      onRetry={live.reload}
+    >
+      <div className="flex flex-col gap-3">
+        {other && (
+          <AlertStrip
+            level="bad"
+            icon="bad"
+            title={`${other.name} มีเรื่องอันตราย`}
+            detail="ต้องแก้ตอนนี้"
+            action={{ label: 'ดู', onClick: () => navigate(`/pond/${other.id}`) }}
+          />
         )}
-      </main>
-      <BottomNav current="pond" />
-      <PondSwitch open={switching} onClose={() => setSwitching(false)} ponds={ponds} current={deviceId} />
-      {actions.elements}
-    </>
+        <StatusHero
+          level={!view.online ? 'off' : view.level === 'bad' ? 'bad' : view.level === 'ok' ? 'ok' : 'off'}
+          title={hero.title}
+          detail={hero.detail}
+          action={danger ? { label: 'ดู', onClick: () => navigate(`/alerts/${danger.id}`) } : undefined}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex"><TempCard view={view} onOpen={open} /></div>
+          <div className="flex"><PhCard view={view} onOpen={open} /></div>
+          <div className="col-span-2 flex">
+            <PumpCard
+              view={view}
+              checked={view.pump.action === 'stop'}
+              busy={cmds.busy}
+              off={why !== null}
+              why={why}
+              onSwitch={() => (view.pump.action === 'stop' ? cmds.openStop() : cmds.startJob('start'))}
+              onOpen={() => open('pump')}
+            />
+          </div>
+          <div className="flex"><CoolCard view={view} snapshot={live.snapshot} onOpen={() => open('cooling')} /></div>
+          <div className="flex"><WashCard view={view} onOpen={() => open('wash')} /></div>
+          <div className="col-span-2 flex"><PowerCardPond view={view} onOpen={() => open('power')} /></div>
+        </div>
+        <TempChartCard pondId={pondId} view={view} now={live.now} />
+      </div>
+      {popover}
+      <PondPicker open={picking} onClose={() => setPicking(false)} ponds={ponds} current={pondId} />
+      <StopSheet
+        open={cmds.stopOpen}
+        onClose={cmds.closeStop}
+        now={live.now}
+        timed={(num(live.snapshot.client.contract_version) ?? 0) >= 2}
+        onChoose={(choice) => {
+          cmds.closeStop()
+          void cmds.stop(choice)
+        }}
+      />
+    </PageFrame>
   )
 }

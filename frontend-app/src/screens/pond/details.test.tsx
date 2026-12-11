@@ -171,9 +171,9 @@ test('detail screens have no axe violations', async () => {
   expect(await axe(r.container)).toHaveNoViolations()
 })
 
-test('tapping the cooling tile on the pond page opens the cooling screen', async () => {
+test('tapping the chiller card on the pond page opens the cooling screen', async () => {
   renderApp(createFakeTb({ snapshots: { d1: withConfig() } }), '/pond/d1')
-  await userEvent.click(await screen.findByRole('button', { name: /^ความเย็น/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'ชิลเลอร์' }))
   expect(await screen.findByRole('heading', { name: 'ความเย็น' })).toBeInTheDocument()
 })
 
