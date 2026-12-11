@@ -99,7 +99,7 @@ function offlineTile(t: TileView): TileView {
 export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, opts: { linkUp?: boolean; linkLost?: boolean } = {}): PondView {
   const t = s.telemetry
   const rules = rulesFrom(s.client.alarm_rules?.value) ?? []
-  const usePt100 = num(t.pt100_temp_c) !== null && bool(t.pt100_fault) !== true
+  const usePt100 = readNumber(t.pt100_temp_c, t.pt100_fault) !== null && bool(t.pt100_fault) !== true
   const tempKey = usePt100 ? 'pt100_temp_c' : 'water_temp_c'
   const temp = gauge(t[tempKey], tempKey === 'pt100_temp_c' ? t.pt100_fault : t.water_sensor_fault, '°C', rangeOf(rules, 'temp'), TEMP_DEFAULT, [20, 32], now, bool(t.pt100_fault) === true || bool(t.water_sensor_fault) === true)
   const ph = gauge(t.water_ph, t.water_sensor_fault, 'pH', rangeOf(rules, 'ph'), PH_DEFAULT, [6, 9], now, bool(t.water_sensor_fault) === true)

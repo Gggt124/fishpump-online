@@ -41,7 +41,7 @@ describe('pump page', () => {
     pumpPage(createFakeTb({ snapshots: { d1: s } }))
     await screen.findByRole('heading', { name: 'ปั๊มน้ำ' })
     const row = screen.getByText('กำลังไฟตอนนี้').closest('.kv') as HTMLElement
-    expect(within(row).getByText('มิเตอร์ไม่ตอบ')).toBeInTheDocument()
+    expect(row.querySelector('.sword.off')).toHaveTextContent('มิเตอร์ไม่ตอบ')
     expect(screen.queryByText('182 W')).toBeNull()
   })
 

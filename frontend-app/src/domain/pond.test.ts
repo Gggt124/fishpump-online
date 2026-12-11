@@ -377,6 +377,12 @@ describe('a sensor the board says is broken (the old value stays on ThingsBoard)
     expect(v.powerW.pump).toBeNull()
     expect(v.powerFault.pump).toBe(false)
   })
+  test('an old PT100 value with a newer fault flag that is false: the temperature falls back to the water sensor', () => {
+    const s = snap({ pt100_fault: false })
+    s.telemetry.pt100_temp_c.ts = NOW - 60_000
+    s.telemetry.pt100_fault.ts = NOW - 1000
+    expect(derivePond(s, [], NOW).temp).toMatchObject({ value: 25.9, fault: false })
+  })
   test('water sensor: the old pH and water temperature are not shown, the gauge says the sensor is not answering', () => {
     const s = broken('water_sensor_fault', ['water_ph', 'water_temp_c', 'pt100_temp_c'], { pt100_fault: true })
     s.telemetry.pt100_fault.ts = NOW - 1000
