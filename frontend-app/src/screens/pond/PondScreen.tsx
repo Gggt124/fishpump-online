@@ -1,11 +1,9 @@
 // Board ข1–ข4: the pond page.
 import { useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { useNavigate } from 'react-router'
 import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
-import { usePond } from '@/pond/usePond'
-import { usePonds, type PondItem } from '@/pond/usePonds'
-import { pondName } from '@/tb/queries'
-import { Splash } from '@/app/theme'
+import { usePondLive } from '@/pond/PondLive'
+import { usePonds } from '@/pond/usePonds'
 import { BottomNav } from '@/ui/legacy/BottomNav'
 import { PowerCard } from '@/ui/legacy/PowerCard'
 import { StatusHero } from '@/ui/legacy/StatusHero'
@@ -16,18 +14,11 @@ import { usePumpActions } from '@/screens/legacy/pond/pumpActions'
 import { useShopPhone } from '@/pond/useShopPhone'
 import { DangerCard, DevicesSection, OfflineCard, PondPhoto, TempChartCard, WaterSection } from './sections'
 
+/** The pond page (old look until Task 6). PondRoute found the pond and holds its live link. */
 export function PondScreen() {
-  const { deviceId = '' } = useParams()
-  const { ponds, loading, error } = usePonds()
-  const pond = ponds.find((p) => p.id === deviceId)
-  if (error) return <Navigate to="/pond" replace />
-  if (!loading && !pond) return <Navigate to="/pond" replace />
-  if (!pond) return <Splash />
-  return <PondPage key={pond.id} deviceId={pond.id} name={pondName(pond)} ponds={ponds} />
-}
-
-function PondPage({ deviceId, name, ponds }: { deviceId: string; name: string; ponds: PondItem[] }) {
-  const live = usePond(deviceId)
+  const live = usePondLive()
+  const { pondId: deviceId, name } = live
+  const { ponds } = usePonds()
   const navigate = useNavigate()
   const phone = useShopPhone()
   const [switching, setSwitching] = useState(false)

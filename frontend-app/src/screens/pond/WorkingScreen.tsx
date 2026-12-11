@@ -4,9 +4,7 @@ import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { flowLimitSec, sawPumpOn, unlockProgress } from '@/pond/commands'
 import { jobKey, markSawOn, settleFlow, useJob, type JobKind, type StepId } from '@/pond/jobs'
-import { usePond } from '@/pond/usePond'
-import { usePonds } from '@/pond/usePonds'
-import { pondName } from '@/tb/queries'
+import { usePondLive } from '@/pond/PondLive'
 import { BottomNav } from '@/ui/legacy/BottomNav'
 import { Icon } from '@/ui/legacy/Icon'
 import { useMotionAllowed } from '@/settings/useDisplay'
@@ -17,14 +15,13 @@ const STEP_TEXT: Record<JobKind, Partial<Record<StepId, string>>> = {
 }
 
 export function WorkingScreen() {
-  const { deviceId = '', job = '' } = useParams()
+  const { job = '' } = useParams()
+  const live = usePondLive()
+  const deviceId = live.pondId
   const kind: JobKind = job === 'unlock' ? 'unlock' : 'start'
   const key = jobKey(deviceId, kind)
   const j = useJob(key)
-  const live = usePond(deviceId)
-  const { ponds } = usePonds()
   const reduced = !useMotionAllowed()
-  const pond = ponds.find((p) => p.id === deviceId)
 
   const limit = flowLimitSec(live.snapshot)
 
@@ -52,7 +49,7 @@ export function WorkingScreen() {
           : kind === 'unlock'
             ? 'กำลังปลดล็อกปั๊มน้ำ'
             : 'กำลังเปิดปั๊มน้ำ'
-  const sub = [pond ? pondName(pond) : null, running && limit !== null ? `ใช้เวลาไม่เกิน ${limit} วินาที` : null].filter(Boolean).join(' · ')
+  const sub = [live.name, running && limit !== null ? `ใช้เวลาไม่เกิน ${limit} วินาที` : null].filter(Boolean).join(' · ')
 
   return (
     <>

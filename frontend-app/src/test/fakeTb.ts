@@ -115,6 +115,8 @@ export interface FakeTb extends TbClient {
   /** the session is gone (refresh failed) */
   loseSession(): void
   subscribers(deviceId: string): number
+  /** how many times the app opened a live link to the board, closed ones included */
+  opened(deviceId: string): number
 }
 
 function merge(a: DeviceSnapshot, b: DeviceSnapshot): DeviceSnapshot {
@@ -136,6 +138,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
   const shopAnswers = new Map<string, RpcAnswer>()
   const subs = new Map<string, Set<{ onSnapshot: (s: DeviceSnapshot) => void; onLink?: (up: boolean) => void }>>()
   const logoutListeners = new Set<() => void>()
+  const opens = new Map<string, number>()
 
   const fake: FakeTb = {
     rpcCalls: [],
@@ -364,6 +367,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
 
     subscribe(deviceId, onSnapshot, onLink) {
       const entry = { onSnapshot, onLink }
+      opens.set(deviceId, (opens.get(deviceId) ?? 0) + 1)
       if (!subs.has(deviceId)) subs.set(deviceId, new Set())
       subs.get(deviceId)!.add(entry)
       const s = fake.snapshots[deviceId]
@@ -399,6 +403,9 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     },
     subscribers(deviceId) {
       return subs.get(deviceId)?.size ?? 0
+    },
+    opened(deviceId) {
+      return opens.get(deviceId) ?? 0
     },
   }
   return fake

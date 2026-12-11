@@ -15,11 +15,16 @@ function usePhoneIsDark(): boolean {
   return useSyncExternalStore(subscribeDark, () => window.matchMedia(DARK).matches, () => false)
 }
 
-/** The app's themed root. Login sits outside it and keeps its one look (spec 4). `system` follows the phone. */
-export function ThemeProvider({ theme, children }: { theme: ThemeChoice; children: ReactNode }) {
+/** The theme to draw: `system` follows the phone (or computer) and changes with it. */
+export function useResolvedTheme(choice: ThemeChoice): 'light' | 'dark' {
   const phoneDark = usePhoneIsDark()
+  return choice === 'system' ? (phoneDark ? 'dark' : 'light') : choice
+}
+
+/** The old screens' themed root. Login sits outside it and keeps its one look (spec 4). The F screens use FRoot. */
+export function ThemeProvider({ theme, children }: { theme: ThemeChoice; children: ReactNode }) {
   const { display } = useDisplay()
-  const resolved = theme === 'system' ? (phoneDark ? 'dark' : 'light') : theme
+  const resolved = useResolvedTheme(theme)
   return (
     <div className="ph" data-theme={resolved} data-motion={display.motion ? undefined : 'off'}>
       <div className="wrap">{children}</div>

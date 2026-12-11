@@ -1,12 +1,11 @@
 // Board ข9: cooling state, the customer's two modes (spec 6.2), and the curve the technician set (read only).
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router'
 import { explainError } from '@/domain/errors'
 import { energyUsedWh, startOfToday } from '@/domain/today'
 import { bool, coolingMode, num, str } from '@/domain/values'
 import { useCommand } from '@/pond/commands'
-import { usePond } from '@/pond/usePond'
+import { usePondLive } from '@/pond/PondLive'
 import { useTb } from '@/tb/context'
 import { PondLoading } from '@/screens/legacy/pond/PondLoading'
 import { BottomNav } from '@/ui/legacy/BottomNav'
@@ -73,9 +72,9 @@ function CurveChart({ pts, temp, duty }: { pts: Point[]; temp: number | null; du
 }
 
 export function CoolingScreen() {
-  const { deviceId = '' } = useParams()
   const tb = useTb()
-  const live = usePond(deviceId)
+  const live = usePondLive()
+  const deviceId = live.pondId
   const cmd = useCommand(deviceId)
   const [override, setOverride] = useState<Mode | null>(null)
   const [error, setError] = useState<string | null>(null)

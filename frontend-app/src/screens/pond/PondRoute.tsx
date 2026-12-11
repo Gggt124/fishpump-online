@@ -1,0 +1,63 @@
+import { useEffect, useRef } from 'react'
+import { Navigate, useOutlet, useParams } from 'react-router'
+import { DetailFrame, PageFrame } from '@/app/frames'
+import { PondLiveProvider } from '@/pond/PondLive'
+import { rememberPond, usePonds } from '@/pond/usePonds'
+import { pondName } from '@/tb/queries'
+import { Empty } from '@/ui/Feedback'
+import { useToast } from '@/ui/Toast'
+import { PondScreen } from './PondScreen'
+
+/** The element of /pond/:pondId (doc 5 sections 4, 5, 9). It holds the pond's one live link for the page and its child
+ *  pages. A matched child shows in place of the page on every layout for now (Task 7 puts it in a Drawer on the
+ *  computer); the provider stays mounted either way, so the socket outlives a resize or a step into a child. */
+export function PondRoute() {
+  const { pondId = '' } = useParams()
+  const { ponds, loading, error, retry } = usePonds()
+  const pond = ponds.find((p) => p.id === pondId)
+  if (error) return <PageFrame title="บ่อ" state="loadError" onRetry={retry}>{null}</PageFrame>
+  if (loading) return <PageFrame title="บ่อ" state="loading">{null}</PageFrame>
+  if (!pond) return <NotFound to="/pond" />
+  return (
+    <PondLiveProvider key={pond.id} pondId={pond.id} name={pondName(pond)}>
+      <PondOpen pondId={pond.id} />
+    </PondLiveProvider>
+  )
+}
+
+function PondOpen({ pondId }: { pondId: string }) {
+  const outlet = useOutlet()
+  useEffect(() => rememberPond(pondId), [pondId])
+  return outlet ?? <PondScreen />
+}
+
+/** Doc 3 3.1 "ไม่พบ": back to the tab's main page with one Toast (StrictMode runs the effect twice; the ref keeps it to one). */
+function NotFound({ to }: { to: string }) {
+  const toast = useToast()
+  const said = useRef(false)
+  useEffect(() => {
+    if (said.current) return
+    said.current = true
+    toast.show('ไม่พบหน้านี้')
+  }, [toast])
+  return <Navigate to={to} replace />
+}
+
+const WATER_TITLE: Record<string, string> = { temp: 'อุณหภูมิน้ำ', ph: 'ค่า pH' }
+
+/** water/:kind: only temp and ph exist; anything else goes back to the pond page. */
+export function WaterRoute() {
+  const { pondId = '', kind = '' } = useParams()
+  const title = WATER_TITLE[kind]
+  if (!title) return <NotFound to={`/pond/${pondId}`} />
+  return <MovingStandIn title={title} />
+}
+
+/** Stand-in until Tasks 8, 11 and 12 build these pages (Task 13 checks none is left). */
+export function MovingStandIn({ title }: { title: string }) {
+  return (
+    <DetailFrame title={title}>
+      <Empty icon="info" tone="idle" title="กำลังย้ายหน้านี้" />
+    </DetailFrame>
+  )
+}

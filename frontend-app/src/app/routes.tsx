@@ -6,7 +6,7 @@ import { AlertDetailScreen } from '@/screens/alerts/AlertDetailScreen'
 import { AlertsScreen } from '@/screens/alerts/AlertsScreen'
 import { GraphScreen } from '@/screens/graph/GraphScreen'
 import { PondIndex } from '@/screens/pond/PondIndex'
-import { PondScreen } from '@/screens/pond/PondScreen'
+import { MovingStandIn, PondRoute, WaterRoute } from '@/screens/pond/PondRoute'
 import { CoolingScreen } from '@/screens/pond/CoolingScreen'
 import { PumpScreen } from '@/screens/pond/PumpScreen'
 import { WorkingScreen } from '@/screens/pond/WorkingScreen'
@@ -27,6 +27,7 @@ import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
 import { RequireShop } from '@/screens/shop/ShopShell'
 import { ShopSettingsScreen } from '@/screens/shop/ShopSettingsScreen'
 import { SessionProvider, useSession } from '@/app/session'
+import { CustomerF } from '@/app/shells/CustomerF'
 import { LoadError, Splash, ThemeProvider } from '@/app/theme'
 
 export type AppRouter = ReturnType<typeof createBrowserRouter>
@@ -47,20 +48,26 @@ function RequireSession({ theme }: { theme?: ThemeChoice }) {
   if (status === 'signedOut') return <Navigate to="/login" replace />
   return (
     <DisplayProvider>
-      <SignedInShell theme={theme} />
+      <SignedInShell />
     </DisplayProvider>
   )
 }
 
-function SignedInShell({ theme }: { theme?: ThemeChoice }) {
+/** Above both looks: the root font size is the user's text size, but only inside the app (login keeps its own). */
+function SignedInShell() {
   const { display } = useDisplay()
-  // the root font size is the user's text size, but only inside the app (login keeps its own)
   useEffect(() => {
     document.documentElement.style.fontSize = TEXT_SCALE[display.textSize]
     return () => {
       document.documentElement.style.fontSize = ''
     }
   }, [display.textSize])
+  return <Outlet />
+}
+
+/** The screens that have not moved to F yet keep the old `.ph` root (doc 5 section 10). */
+function OldLook({ theme }: { theme?: ThemeChoice }) {
+  const { display } = useDisplay()
   return (
     <ThemeProvider theme={theme ?? display.theme}>
       <Outlet />
@@ -109,37 +116,45 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
       <Route path="/login/createPassword" element={<ActivateRoute mode="activate" />} />
       <Route path="/login/resetPassword" element={<ActivateRoute mode="reset" />} />
       <Route element={<RequireSession theme={theme} />}>
-        <Route path="/" element={<HomeRedirect />} />
-        <Route element={<RequireShop />}>
-          <Route path="/shop" element={<OverviewScreen />} />
-          <Route path="/shop/ponds" element={<OverviewScreen all />} />
-          <Route path="/shop/pond/:deviceId" element={<ShopPondScreen />} />
-          <Route path="/shop/customers" element={<CustomersScreen />} />
-          <Route path="/shop/add" element={<AddPondScreen />} />
-          <Route path="/shop/firmware" element={<FirmwareScreen />} />
+        <Route element={<CustomerF theme={theme} />}>
+          <Route path="/pond" element={<PondIndex />} />
+          <Route path="/pond/:pondId" element={<PondRoute />}>
+            <Route path="water/:kind" element={<WaterRoute />} />
+            <Route path="pump" element={<PumpScreen />} />
+            <Route path="working/:job" element={<WorkingScreen />} />
+            <Route path="cooling" element={<CoolingScreen />} />
+            <Route path="wash" element={<MovingStandIn title="ล้างกรอง" />} />
+            <Route path="power" element={<MovingStandIn title="ไฟฟ้า" />} />
+          </Route>
         </Route>
-        <Route element={<RequireShop ownerOnly />}>
-          <Route path="/shop/settings" element={<ShopSettingsScreen />} />
+        <Route element={<OldLook theme={theme} />}>
+          <Route path="/" element={<HomeRedirect />} />
+          <Route element={<RequireShop />}>
+            <Route path="/shop" element={<OverviewScreen />} />
+            <Route path="/shop/ponds" element={<OverviewScreen all />} />
+            <Route path="/shop/pond/:deviceId" element={<ShopPondScreen />} />
+            <Route path="/shop/customers" element={<CustomersScreen />} />
+            <Route path="/shop/add" element={<AddPondScreen />} />
+            <Route path="/shop/firmware" element={<FirmwareScreen />} />
+          </Route>
+          <Route element={<RequireShop ownerOnly />}>
+            <Route path="/shop/settings" element={<ShopSettingsScreen />} />
+          </Route>
+          <Route path="/graph" element={<GraphScreen kind="water" />} />
+          <Route path="/graph/power" element={<GraphScreen kind="power" />} />
+          <Route path="/alerts" element={<AlertsScreen />} />
+          <Route path="/alerts/:alarmId" element={<AlertDetailScreen />} />
+          <Route path="/settings" element={<SettingsScreen />} />
+          <Route path="/settings/display" element={<DisplayScreen />} />
+          <Route path="/settings/:deviceId/pump" element={<PumpTimerScreen />} />
+          <Route path="/settings/:deviceId/safe" element={<SafeRangeScreen />} />
+          <Route path="/settings/:deviceId/guard" element={<GuardScreen />} />
+          <Route path="/settings/:deviceId/wifi" element={<WifiScreen />} />
+          {/* the old addresses did not say which pond: back to the settings, where it is chosen */}
+          {['pump', 'safe', 'guard', 'wifi'].map((old) => (
+            <Route key={old} path={`/settings/${old}`} element={<Navigate to="/settings" replace />} />
+          ))}
         </Route>
-        <Route path="/pond" element={<PondIndex />} />
-        <Route path="/pond/:deviceId" element={<PondScreen />} />
-        <Route path="/pond/:deviceId/pump" element={<PumpScreen />} />
-        <Route path="/pond/:deviceId/cooling" element={<CoolingScreen />} />
-        <Route path="/pond/:deviceId/working/:job" element={<WorkingScreen />} />
-        <Route path="/graph" element={<GraphScreen kind="water" />} />
-        <Route path="/graph/power" element={<GraphScreen kind="power" />} />
-        <Route path="/alerts" element={<AlertsScreen />} />
-        <Route path="/alerts/:alarmId" element={<AlertDetailScreen />} />
-        <Route path="/settings" element={<SettingsScreen />} />
-        <Route path="/settings/display" element={<DisplayScreen />} />
-        <Route path="/settings/:deviceId/pump" element={<PumpTimerScreen />} />
-        <Route path="/settings/:deviceId/safe" element={<SafeRangeScreen />} />
-        <Route path="/settings/:deviceId/guard" element={<GuardScreen />} />
-        <Route path="/settings/:deviceId/wifi" element={<WifiScreen />} />
-        {/* the old addresses did not say which pond: back to the settings, where it is chosen */}
-        {['pump', 'safe', 'guard', 'wifi'].map((old) => (
-          <Route key={old} path={`/settings/${old}`} element={<Navigate to="/settings" replace />} />
-        ))}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Route>,

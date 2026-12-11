@@ -1,13 +1,13 @@
 // Board ข8: the water pump in detail, the wash timer, today's totals and recent changes.
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link } from 'react-router'
 import { explainError } from '@/domain/errors'
 import { clockText, countdownText, durationText } from '@/domain/format'
 import { energyUsedWh, onSeconds, startOfToday, transitions } from '@/domain/today'
 import { bool, num, phaseOf, remainingSec } from '@/domain/values'
 import { useCommand } from '@/pond/commands'
-import { usePond } from '@/pond/usePond'
+import { usePondLive } from '@/pond/PondLive'
 import { useTb } from '@/tb/context'
 import { PondLoading } from '@/screens/legacy/pond/PondLoading'
 import { BottomNav } from '@/ui/legacy/BottomNav'
@@ -50,9 +50,9 @@ export function OfflineNote() {
 }
 
 export function PumpScreen() {
-  const { deviceId = '' } = useParams()
   const tb = useTb()
-  const live = usePond(deviceId)
+  const live = usePondLive()
+  const deviceId = live.pondId
   const actions = usePumpActions(deviceId, live)
   const wash = useCommand(deviceId)
   const [washMsg, setWashMsg] = useState<{ ok: boolean; text: string } | null>(null)

@@ -10,13 +10,15 @@ import { setViewportWidth } from './setup'
 const WIDTH: Record<Layout, number> = { phone: 390, narrow: 900, desk: 1280 }
 
 /** The whole app on a fake ThingsBoard, opened at `path`, under StrictMode as main.tsx renders it.
- *  `layout` sets the viewport (useLayout follows it); the setup resets it after each test (doc 5 4.2). */
+ *  `layout` sets the viewport (useLayout follows it); the setup resets it after each test (doc 5 4.2).
+ *  The router comes back too, so a test can read where the app went. */
 export function renderApp(tb: FakeTb, path = '/', opts: { theme?: 'light' | 'dark'; layout?: Layout } = {}) {
   if (opts.layout) setViewportWidth(WIDTH[opts.layout])
   const router = createAppRouter({ theme: opts.theme, initialEntries: [path] })
-  return render(
+  const view = render(
     <StrictMode>
       <App tb={tb} router={router} />
     </StrictMode>,
   )
+  return { ...view, router }
 }

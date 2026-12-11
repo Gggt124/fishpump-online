@@ -110,7 +110,7 @@ function okSnapshotParts() {
 test('renders ข4 in the dark theme with no axe violations', async () => {
   const { container } = renderApp(createFakeTb({ snapshots: { d1: okSnapshot(NOW) } }), '/pond/d1', { theme: 'dark' })
   await screen.findByRole('heading', { name: 'ปลาปลอดภัย' })
-  expect(container.querySelector('.ph[data-theme="dark"]')).not.toBeNull()
+  expect(container.querySelector('.f[data-theme="dark"]')).not.toBeNull()
   expect(await axe(container)).toHaveNoViolations()
 })
 
