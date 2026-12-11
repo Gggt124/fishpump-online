@@ -39,7 +39,7 @@ export function energyUsedWh(points: TsValue[]): number | null {
 }
 
 // a reading this close before midnight is the baseline the day's first reading is measured against
-const BASELINE_MS = 5 * 60_000
+export const BASELINE_MS = 5 * 60_000
 
 /** Wh used since `midnight`: the readings of today, measured from the last reading just before midnight when there is one
  *  (so the stretch from midnight to the first reading counts). null while there are fewer than two readings. */

@@ -4,6 +4,8 @@ const HOLD_DELAY = 400
 const HOLD_EVERY = 100
 /** the click of a tap comes within this long of its release */
 const TAP_CLICK_MS = 500
+/** a press that was never released (the pointer was lost) is forgotten after this long */
+const PRESS_MAX_MS = 5000
 
 /** Doc 2 4.8. A number with − and +. Held down it repeats after 400 ms, then every 100 ms, and stops at the end. */
 export function Stepper({ label, value, text, onStep, min, max, busy }: {
@@ -24,7 +26,7 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
   // A press (pointer down) steps at once; the click of the same tap must not step again. On a touch screen that click comes
   // after pointerup and pointerleave, so it is told apart by time: only a click right after the release belongs to the press.
   // A press that never produced a click (the finger slid off, or the button went disabled at the end) expires.
-  const pressed = useRef<{ released: number | null } | null>(null)
+  const pressed = useRef<{ at: number; released: number | null } | null>(null)
 
   const stop = () => {
     clearTimeout(timers.current.delay)
@@ -43,7 +45,7 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
     if (busy) return
     stop()
     if (!step(dir)) return
-    pressed.current = { released: null }
+    pressed.current = { at: Date.now(), released: null }
     timers.current.delay = setTimeout(() => {
       timers.current.every = setInterval(() => {
         if (!step(dir)) stop()
@@ -56,7 +58,9 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
     if (busy) return
     const p = pressed.current
     pressed.current = null
-    if (p && (p.released === null || Date.now() - p.released < TAP_CLICK_MS)) return
+    const t = Date.now()
+    // released lately: the click of that tap. Never released: only while a hold could still be going.
+    if (p && (p.released === null ? t - p.at < PRESS_MAX_MS : t - p.released < TAP_CLICK_MS)) return
     step(dir)
   }
   const onKeyDown = (e: KeyboardEvent) => {
@@ -68,7 +72,7 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
   }
   const release = () => {
     stop()
-    if (pressed.current && pressed.current.released === null) pressed.current.released = Date.now()
+    if (pressed.current) pressed.current.released = Date.now()
   }
   const btn = (dir: -1 | 1) => (
     <button

@@ -369,6 +369,14 @@ describe('a sensor the board says is broken (the old value stays on ThingsBoard)
     s.telemetry.pump_meter_fault.ts = NOW - 60_000
     expect(derivePond(s, [], NOW).powerW.pump).toBe(180)
   })
+  test('the flag has just cleared but no new value has come yet: the old value is not shown, and it is not a fault', () => {
+    const s = snap({ pump_meter_fault: false })
+    s.telemetry.pump_power_w.ts = NOW - 60_000
+    s.telemetry.pump_meter_fault.ts = NOW - 1000
+    const v = derivePond(s, [], NOW)
+    expect(v.powerW.pump).toBeNull()
+    expect(v.powerFault.pump).toBe(false)
+  })
   test('water sensor: the old pH and water temperature are not shown, the gauge says the sensor is not answering', () => {
     const s = broken('water_sensor_fault', ['water_ph', 'water_temp_c', 'pt100_temp_c'], { pt100_fault: true })
     s.telemetry.pt100_fault.ts = NOW - 1000

@@ -11,9 +11,10 @@ export function powerTotal(pumpW: number | null, chillerW: number | null): { tot
   }
 }
 
-/** A value from the board, or null when the board says its sensor is broken. ThingsBoard keeps the last good value of a key
- *  the board stopped sending, so a fault flag that is true and newer than the value means the value is old news. */
+/** A value from the board, or null when it is older than its fault flag. The board sends a value and its flag in the same
+ *  uplink (one timestamp) and leaves the value out when the reading is not good; ThingsBoard then keeps the last good one.
+ *  So a value older than its flag, whether the flag is true or has just cleared, is one the board could have sent and did not. */
 export function readNumber(v: TsValue | undefined, fault: TsValue | undefined): number | null {
-  if (fault?.value === true && v !== undefined && v.ts < fault.ts) return null
+  if (fault !== undefined && v !== undefined && v.ts < fault.ts) return null
   return num(v)
 }

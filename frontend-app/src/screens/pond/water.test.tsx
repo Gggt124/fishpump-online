@@ -53,6 +53,17 @@ test('broken sensor: — and เซนเซอร์ไม่ส่งค่า
   expect(within(now).getByText('เซนเซอร์ไม่ส่งค่า')).toBeInTheDocument()
 })
 
+test('broken sensor, as the board really sends it: the old pH stays on ThingsBoard but is not shown', async () => {
+  const tb = pond({ water_ph: 7.6, water_sensor_fault: true }, {})
+  tb.snapshots.p1.telemetry.water_ph.ts = NOW - 60_000
+  tb.snapshots.p1.telemetry.water_sensor_fault.ts = NOW - 1000
+  renderApp(tb, '/pond/p1/water/ph')
+  const now = await screen.findByRole('group', { name: 'ตอนนี้' })
+  expect(within(now).getByText('—')).toBeInTheDocument()
+  expect(within(now).getByText('เซนเซอร์ไม่ส่งค่า')).toBeInTheDocument()
+  expect(within(now).queryByText('7.6')).toBeNull()
+})
+
 test('graph link carries k and r', async () => {
   renderApp(pond(), '/pond/p1/water/ph')
   const link = await screen.findByRole('link', { name: /ดูกราฟ 7 วัน \/ 30 วัน/ })

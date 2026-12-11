@@ -448,6 +448,31 @@ describe('Stepper', () => {
     expect(onStep).toHaveBeenCalledTimes(2)
   })
 
+  it('press, slide off, slide back, release after a pause: the click of that release is still the same tap', () => {
+    vi.useFakeTimers()
+    const onStep = vi.fn()
+    render(<StepHarness start={2} max={10} onStep={onStep} />)
+    const plus = screen.getByRole('button', { name: 'เพิ่มจำนวน' })
+    fireEvent.pointerDown(plus)
+    fireEvent.pointerLeave(plus)
+    act(() => void vi.advanceTimersByTime(800))
+    fireEvent.pointerUp(plus)
+    fireEvent.click(plus)
+    expect(onStep).toHaveBeenCalledTimes(1)
+  })
+
+  it('a press that was never released is forgotten after a few seconds', () => {
+    vi.useFakeTimers()
+    const onStep = vi.fn()
+    render(<StepHarness start={2} max={10} onStep={onStep} />)
+    const plus = screen.getByRole('button', { name: 'เพิ่มจำนวน' })
+    fireEvent.pointerDown(plus)
+    fireEvent.blur(plus) // the hold ends; the pointer is lost without a pointerup
+    act(() => void vi.advanceTimersByTime(6000))
+    fireEvent.click(plus)
+    expect(onStep).toHaveBeenCalledTimes(2)
+  })
+
   it('a press that ended at max leaves nothing behind for the next click', () => {
     vi.useFakeTimers()
     const onStep = vi.fn()

@@ -97,6 +97,19 @@ test('pump locked: the pump card says ปั๊มถูกล็อก in bad a
   expect(router.state.location.pathname).toBe('/pond/p1/pump')
 })
 
+test('sensor broken, as the board really sends it: the old temperature stays on ThingsBoard but is not shown', async () => {
+  const snap = okSnapshot(NOW, { pt100_fault: true, water_sensor_fault: true })
+  for (const k of ['pt100_temp_c', 'water_temp_c']) snap.telemetry[k].ts = NOW - 60_000
+  snap.telemetry.water_sensor_fault.ts = NOW - 1000
+  snap.telemetry.pt100_fault.ts = NOW - 1000
+  renderApp(pond(snap), '/pond/p1')
+  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  const temp = card('อุณหภูมิน้ำ')
+  expect(within(temp).getByText('—')).toBeInTheDocument()
+  expect(within(temp).getByText('เซนเซอร์ไม่ส่งค่า')).toBeInTheDocument()
+  expect(within(temp).queryByText('26.4')).toBeNull()
+})
+
 test('sensor broken: that gauge shows — and เซนเซอร์ไม่ส่งค่า', async () => {
   const tb = pond(okSnapshot(NOW, { pt100_temp_c: null, water_temp_c: null, pt100_fault: true }))
   renderApp(tb, '/pond/p1')

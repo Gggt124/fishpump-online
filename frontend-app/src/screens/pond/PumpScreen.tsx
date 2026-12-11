@@ -104,7 +104,9 @@ export function PumpScreen({ job }: { job?: JobKind }) {
     ? `รอบตอนนี้: เปิด ${durationText(times.on)} แล้วพัก ${durationText(times.off)} วนไปเรื่อยๆ ใช้ชุดเวลา ${set} เพราะลูกลอย${float ? 'ยกขึ้น' : 'อยู่ล่าง'}`
     : null
 
-  const powerW = num(t.pump_power_w)
+  // a broken meter's last watts stay on ThingsBoard: the view already left them out
+  const powerW = online ? view.powerW.pump : null
+  const powerText = powerW !== null ? `${Math.round(powerW)} W` : online && view.powerFault.pump ? 'มิเตอร์ไม่ตอบ' : '–'
   const unlock = () => {
     buzz(display)
     cmds.startJob('unlock')
@@ -179,7 +181,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
           <List>
             <KeyValueRow label="เปิดรวม" value={day.onSec === null ? '–' : durationText(day.onSec)} numeric />
             <KeyValueRow label="ไฟที่ใช้" value={day.kwh === null ? '–' : `${day.kwh.toFixed(1)} kWh`} numeric />
-            <KeyValueRow label="กำลังไฟตอนนี้" value={powerW === null ? '–' : `${Math.round(powerW)} W`} numeric />
+            <KeyValueRow label="กำลังไฟตอนนี้" value={powerText} numeric />
             <KeyValueRow label="กันเดินแห้งตัดปั๊ม" value={day.trips === null ? '–' : `${day.trips} ครั้ง`} numeric />
           </List>
         </section>

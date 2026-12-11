@@ -2,13 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { qk } from '@/app/queryKeys'
 import { costBaht } from '@/domain/history'
 import { powerTotal, readNumber } from '@/domain/power'
-import { energyTodayWh, startOfToday } from '@/domain/today'
+import { BASELINE_MS, energyTodayWh, startOfToday } from '@/domain/today'
 import { useDisplay } from '@/settings/useDisplay'
 import { useTb } from '@/tb/context'
 import { usePondLive } from './usePondLive'
 
-// the reading just before midnight is the baseline of today's first one
-const BEFORE_MIDNIGHT_MS = 6 * 3_600_000
 
 export interface Power {
   /** the sum of the meters that answer; null when none does. Check `partial` before reading it as "the whole". */
@@ -39,7 +37,7 @@ export function usePower(pondId: string, now: number): Power {
   const midnight = startOfToday(now)
   const hist = useQuery({
     queryKey: qk.today(pondId, 'energy', midnight),
-    queryFn: () => tb.history(pondId, ['pump_energy_wh', 'chiller_energy_wh'], midnight - BEFORE_MIDNIGHT_MS, Date.now()),
+    queryFn: () => tb.history(pondId, ['pump_energy_wh', 'chiller_energy_wh'], midnight - BASELINE_MS, Date.now()),
     refetchInterval: 60_000,
   })
   const { pump: pumpW, chiller: chillerW } = view.powerW

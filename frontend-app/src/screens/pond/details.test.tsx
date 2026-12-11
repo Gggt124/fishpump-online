@@ -33,6 +33,25 @@ function dryAlarm(startTs: number): TbAlarm {
 }
 
 describe('pump page', () => {
+  test('a broken power meter: the old watts on ThingsBoard are not shown, the row says the meter does not answer', async () => {
+    // what the board really sends: the power key is left out, so it keeps its old time, and the fault key is newer
+    const s = withConfig({ pump_power_w: 182, pump_meter_fault: true })
+    s.telemetry.pump_power_w.ts = NOW - 60_000
+    s.telemetry.pump_meter_fault.ts = NOW - 1000
+    pumpPage(createFakeTb({ snapshots: { d1: s } }))
+    await screen.findByRole('heading', { name: 'ปั๊มน้ำ' })
+    const row = screen.getByText('กำลังไฟตอนนี้').closest('.kv') as HTMLElement
+    expect(within(row).getByText('มิเตอร์ไม่ตอบ')).toBeInTheDocument()
+    expect(screen.queryByText('182 W')).toBeNull()
+  })
+
+  test('a working meter shows its watts', async () => {
+    pumpPage(createFakeTb({ snapshots: { d1: withConfig({ pump_power_w: 182 }) } }))
+    await screen.findByRole('heading', { name: 'ปั๊มน้ำ' })
+    const row = screen.getByText('กำลังไฟตอนนี้').closest('.kv') as HTMLElement
+    expect(within(row).getByText('182 W')).toBeInTheDocument()
+  })
+
   test('the ring, the state word and the cycle of a running pump', async () => {
     pumpPage(createFakeTb({ snapshots: { d1: withConfig() } }))
     expect(await screen.findByRole('heading', { name: 'ปั๊มน้ำ' })).toBeInTheDocument()
