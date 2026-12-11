@@ -73,7 +73,7 @@ function renderPage(tb: FakeTb, path: string, page: ReactNode, layout: Layout = 
 test('desk menu lists my ponds with their state; a click opens that pond', async () => {
   const { router } = renderApp(twoPonds(), '/pond/p1/power', { layout: 'desk' })
   // the page frame replaces its shell once the pond list arrives: read the menu after that
-  await screen.findByText(phrase('กำลังย้ายหน้านี้'))
+  await screen.findByRole('heading', { name: 'ไฟฟ้า' })
   const nav = screen.getByRole('navigation', { name: 'เมนู' })
   expect(within(nav).getByText('บ่อของฉัน')).toBeInTheDocument()
   const ok = within(nav).getByRole('button', { name: /^บ่อ ก/ })

@@ -95,3 +95,9 @@
 .f .pcy { position: absolute; left: 0; width: calc(40 / 340 * 100%); box-sizing: border-box; padding-right: .375rem; text-align: right; transform: translateY(-50%); font-size: var(--fs-caption); line-height: 1; color: var(--ink3); }
 .f .pcx { position: relative; height: 1.25rem; margin-top: .25rem; }
 .f .pcx > span { position: absolute; top: 0; transform: translateX(-50%); font-size: var(--fs-caption); line-height: 1.25rem; color: var(--ink3); white-space: nowrap; }
+
+/* the power page (doc 3 6.7) */
+.f .ptot2 { display: flex; align-items: baseline; gap: .25rem; }
+.f .ptot2 .pu { top: 0; }
+.f .pmv { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .25rem .75rem; }
+.f .pnote { margin: .5rem .375rem 0; }

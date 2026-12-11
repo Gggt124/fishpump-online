@@ -413,6 +413,17 @@ describe('Stepper', () => {
     expect(screen.getByRole('button', { name: 'ลดจำนวน' })).toBeEnabled()
   })
 
+  it('one tap is one step even when focus moves between the press and the click', () => {
+    const onStep = vi.fn()
+    render(<StepHarness start={2} max={10} onStep={onStep} />)
+    const plus = screen.getByRole('button', { name: 'เพิ่มจำนวน' })
+    fireEvent.pointerDown(plus)
+    fireEvent.blur(plus)
+    fireEvent.pointerUp(plus)
+    fireEvent.click(plus)
+    expect(onStep).toHaveBeenCalledTimes(1)
+  })
+
   it('arrow keys on the spinbutton step', async () => {
     render(<StepHarness />)
     const sb = screen.getByRole('spinbutton', { name: 'จำนวน' })

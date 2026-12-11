@@ -6,9 +6,10 @@ import { AlertDetailScreen } from '@/screens/alerts/AlertDetailScreen'
 import { AlertsScreen } from '@/screens/alerts/AlertsScreen'
 import { GraphScreen } from '@/screens/graph/GraphScreen'
 import { PondIndex } from '@/screens/pond/PondIndex'
-import { MovingStandIn, PondRoute, WaterRoute } from '@/screens/pond/PondRoute'
+import { PondRoute, WaterRoute } from '@/screens/pond/PondRoute'
 import { CoolingScreen } from '@/screens/pond/CoolingScreen'
 import { WashScreen } from '@/screens/pond/WashScreen'
+import { PowerScreen } from '@/screens/pond/PowerScreen'
 import { PumpScreen } from '@/screens/pond/PumpScreen'
 import { WorkingScreen } from '@/screens/pond/WorkingScreen'
 import { DisplayScreen } from '@/screens/settings/DisplayScreen'
@@ -125,7 +126,7 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             <Route path="working/:job" element={<WorkingScreen />} />
             <Route path="cooling" element={<CoolingScreen />} />
             <Route path="wash" element={<WashScreen />} />
-            <Route path="power" element={<MovingStandIn title="ไฟฟ้า" />} />
+            <Route path="power" element={<PowerScreen />} />
           </Route>
         </Route>
         <Route element={<OldLook theme={theme} />}>

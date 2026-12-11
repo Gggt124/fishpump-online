@@ -80,7 +80,8 @@ export function Stepper({ label, value, text, onStep, min, max, busy }: {
       onPointerUp={stop}
       onPointerLeave={release}
       onPointerCancel={release}
-      onBlur={release}
+      // losing focus ends a hold, but the click of the same tap can still follow, so `pressed` stays
+      onBlur={stop}
       onClick={() => click(dir)}
     >
       <span aria-hidden="true">{dir < 0 ? '−' : '+'}</span>

@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { Navigate, useParams } from 'react-router'
-import { DetailFrame, DetailHost, PageFrame } from '@/app/frames'
+import { DetailHost, PageFrame } from '@/app/frames'
 import { PondLiveProvider } from '@/pond/PondLive'
 import { usePumpJobSettle } from '@/pond/usePumpJobSettle'
 import { rememberPond, usePonds } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
-import { Empty } from '@/ui/Feedback'
 import { useToast } from '@/ui/Toast'
 import { PondScreen } from './PondScreen'
 import { WaterScreen, type WaterKind } from './WaterScreen'
@@ -58,13 +57,4 @@ export function WaterRoute() {
   const title = WATER_TITLE[kind]
   if (!title) return <NotFound to={`/pond/${pondId}`} />
   return <WaterScreen kind={kind as WaterKind} />
-}
-
-/** Stand-in until Tasks 8 and 12 build these pages (Task 13 checks none is left). */
-export function MovingStandIn({ title }: { title: string }) {
-  return (
-    <DetailFrame title={title}>
-      <Empty icon="info" tone="idle" title="กำลังย้ายหน้านี้" />
-    </DetailFrame>
-  )
 }

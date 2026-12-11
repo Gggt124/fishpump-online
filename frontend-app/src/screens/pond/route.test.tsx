@@ -71,14 +71,6 @@ test('water/:kind with a wrong kind goes back to the pond page', async () => {
   expect(await screen.findAllByText(phrase('ไม่พบหน้านี้'))).toHaveLength(1)
 })
 
-test.each([
-  ['/pond/p1/power', 'ไฟฟ้า'],
-])('%s shows its title and the moving stand-in for now', async (path, title) => {
-  renderApp(twoPonds(), path)
-  expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
-  expect(screen.getByText(phrase('กำลังย้ายหน้านี้'))).toBeInTheDocument()
-})
-
 test('one live link for the page and its Drawer, across a resize', async () => {
   const tb = twoPonds()
   renderApp(tb, '/pond/p1/pump', { layout: 'desk' })

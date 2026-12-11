@@ -84,7 +84,7 @@ test('desk: a deep link to /pond/p1/cooling opens the overview with the Drawer o
 
 test('phone: a child route still replaces the overview', async () => {
   renderApp(pond(), '/pond/p1/power')
-  expect(await screen.findByText('กำลังย้ายหน้านี้')).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'ไฟฟ้า' })).toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'อุปกรณ์อื่น' })).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
 })

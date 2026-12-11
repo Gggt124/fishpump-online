@@ -26,7 +26,7 @@ function Row({ name, w, scale, tone, stale, fault }: { name: string; w: number |
 }
 
 /** Doc 2 6.2: total W of the water pump and the chiller. Old values are named so and say since when. */
-export function PowerCard({ pumpW, chillerW, stale, fault, since, todayKwh, onOpen }: {
+export function PowerCard({ pumpW, chillerW, stale, fault, since, todayKwh, todayPartial, onOpen }: {
   pumpW: number | null
   chillerW: number | null
   stale: boolean
@@ -35,10 +35,14 @@ export function PowerCard({ pumpW, chillerW, stale, fault, since, todayKwh, onOp
   since?: string
   /** energy used today, shown at the right of the head */
   todayKwh?: number
+  /** only one meter had readings today: the figure is that one alone, and the card says so */
+  todayPartial?: boolean
   /** opens the power graph: the head becomes the card's button */
   onOpen?: () => void
 }) {
   const total = pumpW === null && chillerW === null ? null : Math.round((pumpW ?? 0) + (chillerW ?? 0))
+  // one meter missing: the total is the other one alone, and the card says so
+  const partial = (pumpW === null) !== (chillerW === null)
   // the number runs from the last total to the new one, never from 0 (spec 7.1)
   const [seen, setSeen] = useState<{ total: number | null; from?: number }>({ total })
   if (seen.total !== total) setSeen({ total, from: seen.total ?? seen.from })
@@ -46,7 +50,7 @@ export function PowerCard({ pumpW, chillerW, stale, fault, since, todayKwh, onOp
   const scale = Math.max(1200, pumpW ?? 0, chillerW ?? 0)
   const off = 'var(--tone-off)'
   // today's energy: in the head on the phone, under the total on the computer (CSS shows one)
-  const kwh = todayKwh === undefined ? null : <>วันนี้ <span className="num">{todayKwh.toFixed(1)} kWh</span></>
+  const kwh = todayKwh === undefined ? null : <>วันนี้ <span className="num">{todayKwh.toFixed(1)} kWh</span>{todayPartial && ' บางส่วน'}</>
   return (
     <Card
       title={stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'}
@@ -59,6 +63,7 @@ export function PowerCard({ pumpW, chillerW, stale, fault, since, todayKwh, onOp
         <span className="ptot">
           <span className={stale ? 'num pbig off' : 'num pbig'}>{total === null ? '–' : <Ticker value={total} from={from} />}</span>
           <span className="pu">W</span>
+          {partial && <span className="psince"><Phrases text="รวมเฉพาะที่วัดได้" /></span>}
           {stale && since && <span className="psince">ค่าเมื่อ {since}</span>}
         </span>
         <div className="prows">

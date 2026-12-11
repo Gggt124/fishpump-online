@@ -6,6 +6,8 @@ import { clockText } from '@/domain/format'
 import type { GaugeView, PondView } from '@/domain/pond'
 import type { TileView } from '@/domain/tiles'
 import { num } from '@/domain/values'
+import { usePondLive } from '@/pond/usePondLive'
+import { usePower } from '@/pond/usePower'
 import type { DeviceSnapshot } from '@/tb/live'
 import { useTb } from '@/tb/context'
 import { Card } from '@/ui/Card'
@@ -126,6 +128,8 @@ export function WashCard({ view, onOpen }: { view: PondView; onOpen: () => void 
 
 export function PowerCardPond({ view, onOpen }: { view: PondView; onOpen: () => void }) {
   const stale = !view.online || view.stale
+  const live = usePondLive()
+  const power = usePower(live.pondId, live.now)
   return (
     <PowerCard
       pumpW={view.powerW.pump}
@@ -133,6 +137,8 @@ export function PowerCardPond({ view, onOpen }: { view: PondView; onOpen: () => 
       stale={stale}
       fault={view.powerFault}
       since={stale && view.lastTs !== null ? clockText(view.lastTs) : undefined}
+      todayKwh={power.todayKwh ?? undefined}
+      todayPartial={power.todayPartial}
       onOpen={onOpen}
     />
   )
