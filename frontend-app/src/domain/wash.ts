@@ -59,6 +59,9 @@ export function washStartText(startPhase: 'on' | 'off', onSec: number, offSec: n
     : `เริ่มด้วยการเว้น ${washDuration(offSec)} แล้วค่อยล้าง`
 }
 
+// the board reports about every 30 s (same as usePumpDay): a longer silence means we did not see what happened
+const HEARTBEAT_MS = 35_000
+
 export interface WashEvent {
   ts: number
   kind: 'start' | 'stop' | 'wash'
@@ -68,9 +71,9 @@ export interface WashEvent {
 }
 
 /** What the cycle did since midnight, newest first (at most 5). A cycle start or stop says what and when: from the app,
- *  a reboot or the power coming back all look the same in the history. A wash is "ตามรอบ" only when the phase before it
- *  was a rest and the cycle never switched off in between. */
-export function washEvents(series: { wash_running?: TsValue[]; wash_phase?: TsValue[] }, midnight: number): WashEvent[] {
+ *  a reboot or the power coming back all look the same in the history. A wash is "ตามรอบ" only when the report just before it
+ *  (within a heartbeat) was a rest and the cycle never switched off in between. */
+export function washEvents(series: { wash_running?: TsValue[]; wash_phase?: TsValue[] }, midnight: number, onSec: number | null = null): WashEvent[] {
   const running = [...(series.wash_running ?? [])].sort((a, b) => a.ts - b.ts)
   const phases = [...(series.wash_phase ?? [])].sort((a, b) => a.ts - b.ts)
   const out: WashEvent[] = transitions(running)
@@ -79,9 +82,11 @@ export function washEvents(series: { wash_running?: TsValue[]; wash_phase?: TsVa
   phases.forEach((p, i) => {
     const prev = phases[i - 1]
     if (!prev || p.ts < midnight || phaseOf(p) !== 'on' || phaseOf(prev) !== 'off') return
+    // a quiet stretch longer than a heartbeat is an outage, and a power-back auto start looks like a round: say nothing
+    if (p.ts - prev.ts > HEARTBEAT_MS) return
     // the cycle was switched off between the two samples: this is not the next round
     if (running.some((r) => r.ts > prev.ts && r.ts <= p.ts && r.value === false)) return
-    out.push({ ts: p.ts, kind: 'wash', what: 'ล้างกรอง', why: 'ตามรอบ' })
+    out.push({ ts: p.ts, kind: 'wash', what: onSec !== null ? `ล้างกรอง ${washDuration(onSec)}` : 'ล้างกรอง', why: 'ตามรอบ' })
   })
   return out.sort((a, b) => b.ts - a.ts).slice(0, 5)
 }

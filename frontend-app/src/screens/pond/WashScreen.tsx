@@ -32,13 +32,13 @@ export function WashScreen() {
   const live = usePondLive()
   const { pondId, view: pond, now } = live
   const wash = useWash(pondId)
-  const day = useWashDay(pondId, now)
-  const phoneOnline = useOnline()
+    const phoneOnline = useOnline()
   const { display } = useDisplay()
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const online = pond.online
   const { view, busy } = wash
+  const day = useWashDay(pondId, now, view.onSec)
   // offline, the last report says nothing about now
   const state = online ? view.state : 'unknown'
   const { leftSec, onSec, offSec } = view

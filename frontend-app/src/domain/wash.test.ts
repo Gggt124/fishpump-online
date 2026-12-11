@@ -66,9 +66,20 @@ describe('washEvents (the history since midnight)', () => {
   test('a round that follows a rest is ตามรอบ; its start is proven by the OFF just before', () => {
     const ev = washEvents({
       wash_running: run([at(8), true], [at(12), true]),
-      wash_phase: ph([at(8), 'OFF'], [at(11, 59), 'OFF'], [at(12), 'ON']),
+      wash_phase: ph([at(8), 'OFF'], [at(12) - 1000, 'OFF'], [at(12), 'ON']),
     }, MID)
     expect(ev).toEqual([{ ts: at(12), kind: 'wash', what: 'ล้างกรอง', why: 'ตามรอบ' }])
+  })
+  test('a gap between OFF and ON (outage, power-back auto start) is not ตามรอบ', () => {
+    const ev = washEvents({
+      wash_running: run([at(8), true], [at(12), true]),
+      wash_phase: ph([at(8), 'OFF'], [at(9), 'OFF'], [at(12), 'ON']),
+    }, MID)
+    expect(ev).toEqual([])
+  })
+  test('the wash length is appended when known', () => {
+    const ev = washEvents({ wash_running: run([at(8), true]), wash_phase: ph([at(12) - 1000, 'OFF'], [at(12), 'ON']) }, MID, 180)
+    expect(ev[0].what).toBe('ล้างกรอง 3 นาที')
   })
   test('a start and a stop say what and when, with no why', () => {
     const ev = washEvents({

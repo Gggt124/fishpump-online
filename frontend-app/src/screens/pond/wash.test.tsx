@@ -323,6 +323,7 @@ describe('the cycle and today', () => {
     expect(items[0]).toHaveTextContent('เริ่มรอบล้างกรอง')
     expect(items[1]).toHaveTextContent('หยุดรอบล้างกรอง')
     expect(items[2]).toHaveTextContent('ล้างกรอง')
+    expect(items[2]).toHaveTextContent('ล้างกรอง 3 นาที')
     expect(items[2]).toHaveTextContent('ตามรอบ')
     expect(items[0]).not.toHaveTextContent('ตามรอบ')
     expect(items[1]).not.toHaveTextContent('สั่ง')
