@@ -4,6 +4,7 @@ import { Button } from './Button'
 import { Icon, type IconName } from './Icon'
 import { IconButton } from './IconButton'
 import { OverlayPortal } from './overlayLayer'
+import { Phrases } from './Phrases'
 
 type ToastLevel = 'info' | 'done' | 'bad'
 type ToastAction = { label: string; onPress: () => void }
@@ -23,7 +24,7 @@ export function Toast({ level = 'info', children, action, onClose }: {
   return (
     <div className={`toast ${level}`} role={level === 'bad' ? 'alert' : 'status'}>
       <Icon name={ICON[level]} size={20} style="duo" />
-      <span className="tx">{children}</span>
+      <span className="tx">{typeof children === 'string' ? <Phrases text={children} /> : children}</span>
       {action && (
         <Button variant="link" size="sm" className="ta" onClick={action.onPress}>
           {action.label}

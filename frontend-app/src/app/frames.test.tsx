@@ -232,7 +232,7 @@ describe('states', () => {
     const ui = <PageFrame title="บ่อ" state="phoneOffline">real</PageFrame>
     const a = solo(500, ui)
     expect(screen.getByText('มือถือไม่มีอินเทอร์เน็ต')).toBeInTheDocument()
-    expect(screen.getByText('ค่าที่เห็นเป็นค่าล่าสุด · สั่งเครื่องไม่ได้ตอนนี้')).toBeInTheDocument()
+    expect(document.querySelector('.strip')).toHaveTextContent('ค่าที่เห็นเป็นค่าล่าสุด · สั่งเครื่องไม่ได้ตอนนี้')
     expect(screen.getByText('real')).toBeInTheDocument()
     a.unmount()
     solo(1200, ui)
@@ -339,7 +339,7 @@ describe('toasts live at the shell (route level), not in a frame', () => {
     await userEvent.click(screen.getByRole('button', { name: 'บันทึกแล้วกลับ' }))
     expect(router.state.location.pathname).toBe('/p/1')
     expect(screen.getByText('parent body')).toBeInTheDocument()
-    expect(screen.getByText('บันทึกแล้ว', { selector: '.toast .tx' })).toBeInTheDocument()
+    expect(screen.getByText((_, el) => !!el?.matches('.toast .tx') && el.textContent === 'บันทึกแล้ว')).toBeInTheDocument()
   })
 
   it('useToast works inside the DetailHost Drawer on desk, and the toast outlives the Drawer', async () => {
@@ -348,7 +348,7 @@ describe('toasts live at the shell (route level), not in a frame', () => {
     await userEvent.click(within(dlg).getByRole('button', { name: 'บันทึกแล้วกลับ' }))
     expect(router.state.location.pathname).toBe('/p/1')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByText('บันทึกแล้ว', { selector: '.toast .tx' })).toBeInTheDocument()
+    expect(screen.getByText((_, el) => !!el?.matches('.toast .tx') && el.textContent === 'บันทึกแล้ว')).toBeInTheDocument()
   })
 
   it('the toast live region is in the page before the first toast, so the first one is announced', () => {

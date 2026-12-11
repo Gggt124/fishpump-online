@@ -1,9 +1,10 @@
 import { useId, useRef } from 'react'
 import { useLayout } from '@/app/layout'
 import { Button } from './Button'
-import { Icon } from './Icon'
+import { Icon, type IconName } from './Icon'
 import { OverlayPortal } from './overlayLayer'
 import { useFocusTrap, useScrollLock } from './useFocusTrap'
+import { Phrases } from './Phrases'
 
 /** Doc 2 8.2. For what cannot be undone, and for being signed out. First focus is on cancel, so a stray Enter
  *  never confirms. Esc is cancel; the dark backdrop does nothing.
@@ -13,7 +14,7 @@ export function Dialog({ open, title, detail, tone, confirm, extra, cancel }: {
   title: string
   detail?: string
   tone?: 'bad' | 'info'
-  confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean }
+  confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean; icon?: IconName }
   extra?: { label: string; onClick: () => void }
   cancel: { label?: string; onClick: () => void }
 }) {
@@ -25,7 +26,7 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   title: string
   detail?: string
   tone?: 'bad' | 'info'
-  confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean }
+  confirm: { label: string; variant: 'danger' | 'primary'; onClick: () => void; busy?: boolean; icon?: IconName }
   extra?: { label: string; onClick: () => void }
   cancel: { label?: string; onClick: () => void }
 }) {
@@ -35,7 +36,7 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   useScrollLock(true)
   const look = tone ?? (confirm.variant === 'danger' ? 'bad' : 'info')
   const phone = useLayout() === 'phone'
-  const yes = <Button key="yes" variant={confirm.variant} busy={confirm.busy} onClick={confirm.onClick}>{confirm.label}</Button>
+  const yes = <Button key="yes" variant={confirm.variant} icon={confirm.icon} busy={confirm.busy} onClick={confirm.onClick}>{confirm.label}</Button>
   const other = extra && <Button key="extra" variant="secondary" onClick={extra.onClick}>{extra.label}</Button>
   const no = <Button key="no" variant="secondary" data-autofocus="" onClick={cancel.onClick}>{cancel.label ?? 'ยกเลิก'}</Button>
   return (
@@ -53,8 +54,8 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
         <span className={`micon ${look === 'bad' ? 't-bad' : 't-blue'}`}>
           <Icon name={look === 'bad' ? 'bad' : 'info'} size={28} style="duo" />
         </span>
-        <h2 className="mtitle" id={id}>{title}</h2>
-        {detail && <p className="mdetail" id={`${id}-d`}>{detail}</p>}
+        <h2 className="mtitle" id={id}><Phrases text={title} /></h2>
+        {detail && <p className="mdetail" id={`${id}-d`}><Phrases text={detail} /></p>}
         {/* the DOM follows what is seen, so Tab does too: phone top to bottom confirm, extra, cancel; computer left to
             right cancel, extra, confirm */}
         <div className="mbtns">{phone ? [yes, other, no] : [no, other, yes]}</div>

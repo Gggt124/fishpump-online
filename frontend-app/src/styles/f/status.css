@@ -74,10 +74,12 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: .25rem;
+  gap: .125rem;
+  position: relative;
+  container-type: inline-size;
   box-sizing: border-box;
-  min-height: 5.25rem;
-  padding: .75rem;
+  min-height: 4.875rem;
+  padding: .625rem .625rem .5625rem;
   border-radius: 1.125rem;
   background: var(--surface);
   box-shadow: var(--shadow-ring-card);
@@ -89,16 +91,24 @@
   --duo: currentColor;
   --duo-o: .5;
 }
-.f.fd .tile { border-radius: var(--r-card-desk); gap: .375rem; }
+.f.fd .tile { min-height: 5.25rem; padding: .75rem; border-radius: var(--r-card-desk); gap: .375rem; }
 .f .tile.bad { --lv: var(--bad); }
 .f .tile.warn { --lv: var(--warn); }
 .f .tile.off { --lv: var(--off); }
 .f .tile.ok { --lv: var(--ok); }
-.f .tile .tn { display: flex; align-items: center; gap: .375rem; }
-.f .tile .tn svg { flex: none; color: var(--lv); }
-.f .tile .num { font-size: 1.25rem; line-height: 1.1; color: var(--ink); }
-.f.fd .tile .num { font-size: var(--fs-value-l); }
-.f .tile .tw { font-size: var(--fs-small); font-weight: 600; color: var(--lv); }
+.f .tile .num { display: flex; align-items: baseline; gap: .375rem; font-size: 1.5rem; font-weight: 400; line-height: 1.1; color: var(--ink); }
+.f.fd .tile .num { font-size: 2rem; }
+.f .tile .u { display: none; font-family: inherit; font-size: var(--fs-small); color: var(--ink3); }
+.f.fd .tile .u { display: inline; }
+.f .tile .tw { display: flex; align-items: center; gap: .25rem; font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; color: var(--lv); }
+.f.fd .tile .tw { font-size: var(--fs-small); }
+.f .tile .tw svg { flex: none; width: .875rem; height: .875rem; }
+.f.fd .tile .tw { order: -1; gap: .375rem; }
+.f.fd .tile .tw svg { width: 1.125rem; height: 1.125rem; }
+/* too narrow for icon + word (a 375 phone, large text): the icon goes to the top corner so the word is never cut */
+@container (max-width: 5rem) {
+  .f .tile .tw svg { position: absolute; top: .625rem; right: .625rem; }
+}
 .f .tile[aria-pressed="true"] { background: var(--tile-selected); box-shadow: 0 0 0 2px var(--accent); }
 .f .tile.zero { opacity: .6; }
 @media (hover: hover) {
@@ -123,14 +133,16 @@
 .f .status > svg { flex: none; }
 .f .status .sx { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: .375rem 0; line-height: 1.3; }
 .f .status .sx b { font-weight: 600; }
-.f .status .sx span { font-size: var(--fs-caption); }
+.f .status .sx > span { font-size: var(--fs-caption); }
+.f .status.inl .sx { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f .status.inl .sx > span { font-size: inherit; }
 .f .status.ok { background: var(--ok-hero); color: var(--ok); }
-.f .status.ok .sx span { color: var(--ink3); }
+.f .status.ok .sx > span { color: var(--ink3); }
 /* white text sits on danger, never on bad: bad turns light in the dark theme */
 .f .status.bad { background: var(--danger); color: var(--on-primary); }
 .f .status.off { box-shadow: inset 0 0 0 1px var(--off-line); color: var(--ink2); }
 .f .status.off > svg { color: var(--off); }
-.f .status.off .sx span { color: var(--ink3); }
+.f .status.off .sx > span { color: var(--ink3); }
 .f .status.loading { padding: 0; overflow: hidden; }
 .f .status.loading .skel { display: block; flex: 1; align-self: stretch; border-radius: 0; }
 .f .status .go {
@@ -145,7 +157,7 @@
 /* the look stays small; the press area reaches 44 on the phone */
 .f .status .go::after { inset: -.4375rem 0; }
 .f.fd .status { min-height: 3.25rem; padding: 0 1rem; gap: .75rem; border-radius: var(--r-md); }
-.f.fd .status .sx span { font-size: var(--fs-small); }
+.f.fd .status .sx > span { font-size: var(--fs-small); }
 .f.fd .status .go::after { inset: -.25rem 0; }
 
 /* ---------- AlertStrip (5.5) ---------- */
@@ -168,12 +180,12 @@
 .f .strip > svg { flex: none; }
 .f .strip .sx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .f .strip .sx b { font-weight: 600; }
-.f .strip .sx span { font-size: var(--fs-caption); }
+.f .strip .sx > span { font-size: var(--fs-caption); }
 .f .strip.bad { background: var(--bad-bg); color: var(--bad); }
 .f .strip.warn { background: var(--warn-bg); color: var(--warn); }
 .f .strip.off { box-shadow: inset 0 0 0 1px var(--off-line); color: var(--ink2); }
 .f .strip.off > svg { color: var(--off); }
-.f .strip.off .sx span { color: var(--ink3); }
+.f .strip.off .sx > span { color: var(--ink3); }
 .f .strip .go {
   position: static; /* so its ::after reaches the strip, not the button */
   min-height: 1.875rem;
@@ -268,7 +280,7 @@
   --duo-o: .5;
 }
 .f .empty b { font-size: var(--fs-title-s); font-weight: 600; color: var(--ink); }
-.f .empty span { font-size: var(--fs-small); color: var(--ink3); }
+.f .empty > span { font-size: var(--fs-small); color: var(--ink3); }
 .f .empty .btn { margin-top: .5rem; }
 
 @keyframes fshimmer { from { background-position: -12.5rem 0; } to { background-position: 12.5rem 0; } }
@@ -284,8 +296,8 @@
   .f .skel { animation: none; background: var(--track); }
 }
 
-.f .spin.sp { color: var(--accent); }
-.f .spin.sp.dark { color: var(--on-primary); }
+.f .spin.sp { color: var(--accent); border-color: var(--track); border-top-color: var(--accent); }
+.f .spin.sp.dark { color: var(--on-primary); border-color: color-mix(in srgb, var(--on-primary) 45%, transparent); border-top-color: var(--on-primary); }
 
 .f .prog { display: grid; gap: .375rem; }
 .f .prog i { display: block; height: .375rem; border-radius: .1875rem; background: var(--track); }

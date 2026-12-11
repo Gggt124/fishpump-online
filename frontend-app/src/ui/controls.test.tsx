@@ -30,6 +30,10 @@ function rule(sel: string): string {
 afterEach(() => vi.useRealTimers())
 
 describe('Button', () => {
+  it('the icon keeps its size in a narrow button (it shrank to 12.6px once the label stopped wrapping)', () => {
+    expect(rule('.f .btn svg')).toMatch(/flex:\s*none/)
+  })
+
   it('every variant has a readable name and role', () => {
     render(
       <>
@@ -239,6 +243,12 @@ function SegHarness({ start = 'a' }: { start?: 'a' | 'b' | 'c' }) {
 }
 
 describe('Segmented', () => {
+  it('computer: as wide as its content, every option the width of the widest, so no label is cut ("24 …" once)', () => {
+    expect(rule('.f.fd .seg')).toMatch(/display:\s*inline-grid/)
+    expect(rule('.f.fd .seg')).toMatch(/grid-auto-columns:\s*1fr/)
+    expect(rule('.f.fd .seg button')).toMatch(/padding:\s*0 1\.125rem/)
+  })
+
   it('is a radiogroup of radios', async () => {
     render(<SegHarness />)
     expect(screen.getByRole('radiogroup', { name: 'โหมด' })).toBeInTheDocument()

@@ -64,7 +64,7 @@ export function Button({
     </>
   ) : (
     <>
-      {icon && <Icon name={icon} size={size === 'sm' ? 16 : 20} />}
+      {icon && <Icon name={icon} style={variant === 'secondary' ? 'line' : 'duo'} size={size === 'sm' ? 16 : 20} />}
       {children}
     </>
   )

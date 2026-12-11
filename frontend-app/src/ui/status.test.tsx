@@ -7,6 +7,7 @@ import { AlertStrip } from './AlertStrip'
 import { Badge, StatusChip } from './Badge'
 import { Empty, Progress, Skeleton, Spinner } from './Feedback'
 import { FilterChip, FilterTile } from './FilterChip'
+import { Icon } from './Icon'
 import { Note } from './Note'
 import { StatusHero } from './StatusHero'
 import { StatusWord } from './StatusWord'
@@ -111,6 +112,33 @@ describe('FilterTile', () => {
     expect(screen.getByRole('button')).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('sizes as the boards: phone padding 10, number 24/400, word 12 on one line; computer number 32', () => {
+    expect(rule('.f .tile')).toMatch(/padding:\s*\.625rem \.625rem \.5625rem/)
+    expect(rule('.f .tile .num')).toMatch(/font-size:\s*1\.5rem/)
+    expect(rule('.f .tile .num')).toMatch(/font-weight:\s*400/)
+    expect(rule('.f .tile .tw')).toMatch(/font-size:\s*var\(--fs-caption\)/)
+    expect(rule('.f .tile .tw')).toMatch(/white-space:\s*nowrap/)
+    expect(rule('.f.fd .tile .num')).toMatch(/font-size:\s*2rem/)
+  })
+
+  it('a tile too narrow for icon + word (375 phone, large text) moves the icon to the top corner, never cutting the word', () => {
+    const css = readFileSync('src/styles/f/status.css', 'utf8')
+    expect(rule('.f .tile')).toMatch(/container-type:\s*inline-size/)
+    expect(css).toMatch(/@container \(max-width: 5rem\) \{\s*\.f \.tile \.tw svg \{ position: absolute; top: \.625rem; right: \.625rem; \}/)
+  })
+
+  it('the word carries the level icon; the unit is read and shown only when given (the real boards: phone number on top, desk word on top)', () => {
+    const { container, rerender } = render(<FilterTile level="off" count={3} text="ไม่ตอบ" unit="บ่อ" selected={false} onClick={() => {}} />)
+    const word = container.querySelector('.tw')!
+    expect(word.textContent).toBe('ไม่ตอบ')
+    expect(word.querySelector('svg')!.innerHTML).toBe(render(<Icon name="cloudx" />).container.querySelector('svg')!.innerHTML)
+    expect(container.querySelector('.num')!.textContent).toBe('3บ่อ')
+    expect(screen.getByRole('button', { name: 'ไม่ตอบ 3 บ่อ' })).toBeInTheDocument()
+    rerender(<FilterTile level="off" count={3} text="ไม่ตอบ" selected={false} onClick={() => {}} />)
+    expect(container.querySelector('.u')).toBeNull()
+    expect(rule('.f.fd .tile .tw')).toMatch(/order:\s*-1/)
+  })
+
   it('a zero count is dimmed but still pressable', async () => {
     const onClick = vi.fn()
     render(<FilterTile level="ok" count={0} text="ปกติ" selected={false} onClick={onClick} />)
@@ -134,6 +162,13 @@ describe('FilterTile', () => {
 })
 
 describe('StatusHero', () => {
+  it('inline: one line, the title bold then " · detail" (the board inspector hero)', () => {
+    const { container } = render(<div className="f fd"><StatusHero level="bad" title="อันตราย" detail="เริ่ม 21:44 · 10 นาที" inline /></div>)
+    const sx = container.querySelector('.status.inl .sx')!
+    expect(sx).toHaveTextContent(/^อันตราย · เริ่ม 21:44 · 10 นาที$/)
+    expect(rule('.f .status.inl .sx')).toMatch(/display:\s*block/)
+  })
+
   it('bad uses the danger background class', () => {
     const { container } = render(<StatusHero level="bad" title="น้ำร้อน" detail="เกินมา 10 นาที" />)
     expect(container.firstElementChild).toHaveClass('status', 'bad')

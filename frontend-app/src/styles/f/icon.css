@@ -1,12 +1,14 @@
-.f .t-temp{color:var(--tone-temp)}
-.f .t-ph{color:var(--tone-ph)}
-.f .t-power{color:var(--tone-power)}
-.f .t-pump{color:var(--tone-pump)}
-.f .t-cool{color:var(--tone-cool)}
-.f .t-wash{color:var(--tone-wash)}
-.f .t-guard{color:var(--tone-guard)}
-.f .t-warn{color:var(--tone-warn)}
-.f .t-bad{color:var(--tone-bad)}
-.f .t-off{color:var(--tone-off)}
+/* Tone icons (the board's .t-* rules): the main layer in the tone, the duotone back layer in its light pair at .75.
+   The back layer reads --duo / --duo-o (scripts/gen-icons.mjs); without a tone it is the icon's colour at .5. */
+.f .t-temp{color:var(--tone-temp);--duo:var(--tone-temp-duo);--duo-o:.75}
+.f .t-ph{color:var(--tone-ph);--duo:var(--tone-ph-duo);--duo-o:.75}
+.f .t-power{color:var(--tone-power);--duo:var(--tone-power-duo);--duo-o:.75}
+.f .t-pump{color:var(--tone-pump);--duo:var(--tone-pump-duo);--duo-o:.75}
+.f .t-cool{color:var(--tone-cool);--duo:var(--tone-cool-duo);--duo-o:.75}
+.f .t-wash{color:var(--tone-wash);--duo:var(--tone-wash-duo);--duo-o:.75}
+.f .t-guard{color:var(--tone-guard);--duo:var(--tone-guard-duo);--duo-o:.75}
+.f .t-warn{color:var(--tone-warn);--duo:var(--tone-warn-duo);--duo-o:.75}
+.f .t-bad{color:var(--tone-bad);--duo:var(--tone-bad-duo);--duo-o:.75}
+.f .t-off{color:var(--tone-off);--duo:var(--tone-off-duo);--duo-o:.75}
 .f .t-idle{color:var(--tone-idle)}
-.f .t-blue{color:var(--tone-pump)}
+.f .t-blue{color:var(--tone-pump);--duo:var(--tone-pump-duo);--duo-o:.75}

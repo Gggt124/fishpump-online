@@ -22,6 +22,7 @@ const COLOURS = {
   'field-line': t('#D9DEE6', 'rgba(255,255,255,.1)'),
   'off-line': t('#DFE4EB', 'rgba(255,255,255,.14)'),
   track: t('#E8ECF2', '#283041'),
+  'tick-off': t('#E3E8EF', '#2A3344'), // the gauge's unlit ticks (the board's --tickOff)
   // doc 1 4.2 text
   ink: t('#13213D', '#E9EEF6'),
   ink2: t('#46536E', '#B4BFD1'),

@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
+import { Avatar } from './Avatar'
 import { Icon, type IconName, type Tone } from './Icon'
+import { IconButton } from './IconButton'
+import { Phrases } from './Phrases'
 
 export type NavItemProps = {
   icon: IconName
@@ -25,7 +28,7 @@ export function NavItem({ icon, text, current, count, tone = 'blue', category, d
       {detail ? (
         <span className="rtx">
           <b>{text}</b>
-          <span className={`t-${tone}`}>{detail}</span>
+          <span className={tone === 'bad' ? 'nd bad' : tone === 'warn' ? 'nd warn' : 'nd'}>{detail}</span>
         </span>
       ) : (
         <span>{text}</span>
@@ -75,6 +78,34 @@ export function SideNav({ brand, sections, footer }: {
       </nav>
       {footer && <div className="sfoot">{footer}</div>}
     </div>
+  )
+}
+
+/** The computer sidebar footer (the board's .sfoot): the shop that looks after the pond, with a call button, then the account. */
+export function SideFooter({ shop, account }: {
+  shop?: { name: string; detail: string; onCall?: () => void }
+  account: { name: string; detail: string; onClick: () => void }
+}) {
+  return (
+    <>
+      {shop && (
+        <div className="sbox">
+          <Icon name="shop" size={20} style="duo" tone="power" />
+          <span className="rtx">
+            <b>{shop.name}</b>
+            <span className="num"><Phrases text={shop.detail} /></span>
+          </span>
+          {shop.onCall && <IconButton icon="phone" label="โทรหาช่าง" tone="blue" onClick={shop.onCall} />}
+        </div>
+      )}
+      <button type="button" className="ub" onClick={account.onClick}>
+        <Avatar name={account.name} size={32} />
+        <span className="rtx">
+          <b>{account.name}</b>
+          <span>{account.detail}</span>
+        </span>
+      </button>
+    </>
   )
 }
 

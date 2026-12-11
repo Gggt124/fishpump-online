@@ -21,13 +21,16 @@ export function FilterChip({ label, text, selected, onClick }: {
   )
 }
 
-const TILE_ICON = { bad: 'bad', warn: 'warn', off: 'off', ok: 'ok' } as const
+const TILE_ICON = { bad: 'bad', warn: 'warn', off: 'cloudx', ok: 'ok' } as const
 
-/** Doc 2 5.3: a count that filters a list. A zero count is dimmed but still presses. */
-export function FilterTile({ level, count, text, selected, onClick }: {
+/** Doc 2 5.3: a count that filters a list. A zero count is dimmed but still presses.
+ *  As the real boards draw it: phone = the number on top, the level icon + word under it;
+ *  desk (`.kt`) = the icon + word on top, the number (and `unit`, e.g. "บ่อ") under it. */
+export function FilterTile({ level, count, text, unit, selected, onClick }: {
   level: 'bad' | 'warn' | 'off' | 'ok'
   count: number
   text: string
+  unit?: string
   selected: boolean
   onClick: () => void
 }) {
@@ -36,14 +39,17 @@ export function FilterTile({ level, count, text, selected, onClick }: {
       type="button"
       className={`tile ${level}${count === 0 ? ' zero' : ''}`}
       aria-pressed={selected}
-      aria-label={`${text} ${count}`}
+      aria-label={unit ? `${text} ${count} ${unit}` : `${text} ${count}`}
       onClick={onClick}
     >
-      <span className="tn">
-        <Icon name={TILE_ICON[level]} size={20} style={level === 'off' ? 'line' : 'duo'} />
-        <span className="num">{count}</span>
+      <span className="num">
+        {count}
+        {unit && <small className="u">{unit}</small>}
       </span>
-      <span className="tw">{text}</span>
+      <span className="tw">
+        <Icon name={TILE_ICON[level]} size={18} style="duo" />
+        {text}
+      </span>
     </button>
   )
 }

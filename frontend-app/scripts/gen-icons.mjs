@@ -33,6 +33,8 @@ for (const f of ['solar.json', 'solar2.json', 'solar3.json']) {
 
 // mask bodies use fill="#fff"; src/ui must hold no hex colour (arch.test.ts), and "white" draws the same
 const noHex = (b) => b.replace(/#fff\b/gi, 'white')
+// the duotone back layer takes its colour from --duo / --duo-o (styles/f/icon.css), as the board's f_theme.py does
+const duoLayer = (b) => b.replace(/ opacity="(\.[25])"/g, ' style="fill:var(--duo,currentColor);opacity:var(--duo-o,$1)"')
 const out = []
 const missing = []
 for (const n of names.slice().sort()) {
@@ -46,7 +48,7 @@ for (const n of names.slice().sort()) {
   // "list" has no linear form in Solar (doc 2 3.1): it reuses the duo body
   if (!line && n === 'list') line = duo
   if (!duo || !line) { missing.push(`${n}: ${mapped} (duo ${!!duo}, line ${!!line})`); continue }
-  out.push(`  ${n}: { duo: ${JSON.stringify(noHex(duo))}, line: ${JSON.stringify(noHex(line))} },`)
+  out.push(`  ${n}: { duo: ${JSON.stringify(duoLayer(noHex(duo)))}, line: ${JSON.stringify(noHex(line))} },`)
 }
 if (missing.length) { console.error('Missing icon bodies:\n' + missing.join('\n')); process.exit(1) }
 

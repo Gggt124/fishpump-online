@@ -9,7 +9,7 @@ import { BottomNav } from './BottomNav'
 import { PageHeader } from './PageHeader'
 import { SaveBar } from './SaveBar'
 import { SettingsCard, SettingsLayout, SettingsNav } from './SettingsLayout'
-import { NavItem, SideNav, SideRail } from './SideNav'
+import { NavItem, SideFooter, SideNav, SideRail } from './SideNav'
 import { TopBar } from './TopBar'
 
 const tabs = [
@@ -113,6 +113,35 @@ describe('SideNav, NavItem, SideRail', () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
+  it('a pond row detail is red when bad, amber when warn, grey otherwise (the board: subInk)', () => {
+    const { container } = render(
+      <div className="f fd">
+        <NavItem icon="bad" tone="bad" text="บ่อหลังบ้าน" detail="น้ำร้อน 31.2°" onClick={() => {}} />
+        <NavItem icon="warn" tone="warn" text="บ่อกลาง" detail="pH ใกล้ขอบ" onClick={() => {}} />
+        <NavItem icon="ok" tone="guard" text="บ่อหน้าบ้าน" detail="ทุกค่าปกติ" onClick={() => {}} />
+      </div>,
+    )
+    const det = [...container.querySelectorAll('.ni .rtx > span')]
+    expect(det.map((d) => d.className)).toEqual(['nd bad', 'nd warn', 'nd'])
+  })
+
+  it('SideFooter, as the board: the shop card with a call button, then the account button with avatar, name and role', async () => {
+    const onCall = vi.fn()
+    const onAccount = vi.fn()
+    const { container } = render(
+      <div className="f fd">
+        <SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ช่างดูแล · 02-123-4567', onCall }} account={{ name: 'สมชาย ใจดี', detail: 'เจ้าของบ่อ', onClick: onAccount }} />
+      </div>,
+    )
+    expect(container.querySelector('.sbox')).toHaveTextContent('ร้านปลาสวยช่างดูแล · 02-123-4567')
+    await userEvent.click(screen.getByRole('button', { name: 'โทรหาช่าง' }))
+    expect(onCall).toHaveBeenCalledOnce()
+    await userEvent.click(screen.getByRole('button', { name: /สมชาย ใจดี.*เจ้าของบ่อ/ }))
+    expect(onAccount).toHaveBeenCalledOnce()
+    expect(container.querySelector('.ub .av')).toHaveTextContent('ส')
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('NavItem shows a lock for a locked item', () => {
     render(<div className="f fd"><NavItem icon="shop" text="ร้าน" locked onClick={() => {}} /></div>)
     expect(screen.getByRole('button', { name: /ร้าน.*เฉพาะเจ้าของร้าน/ })).toBeInTheDocument()
@@ -143,6 +172,12 @@ describe('SideNav, NavItem, SideRail', () => {
 })
 
 describe('TopBar', () => {
+  it('as the board: the search in the bar has no frame (box-shadow none); focus still shows its outline', () => {
+    const css = readFileSync('src/styles/f/shell.css', 'utf8')
+    expect(css).toMatch(/\.f \.tbsrch \.srch \{[^}]*box-shadow:\s*none/)
+    expect(readFileSync('src/styles/f/controls.css', 'utf8')).toMatch(/\.f \.srch:focus-within \{ outline: 2px solid var\(--accent\)/)
+  })
+
   const props = {
     crumbs: [{ text: 'บ่อหลังบ้าน', onClick: () => {} }, { text: 'ภาพรวม' }],
     bell: { count: 2, onClick: () => {}, expanded: false },

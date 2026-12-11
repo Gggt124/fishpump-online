@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Empty } from './Feedback'
+import { Icon, type IconName, type Tone } from './Icon'
 import { IconButton } from './IconButton'
-import { finitePoints, fmtNum, segmentsOf, stampText } from './chartMath'
+import { finitePoints, fmtNum, niceAxis, segmentsOf, stampText, timeTicks } from './chartMath'
 
 const W = 1000
 const H = 200
@@ -14,24 +15,26 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
   band?: [number, number]
   unit: string
   label: string
-  /** when the pump, chiller or wash ran, drawn under the chart */
-  runs?: { label: string; spans: [number, number][] }[]
+  /** when the pump, chiller or wash ran, drawn under the chart: a lane per machine led by its icon (the board's lanes);
+   *  `ticks` draws each span's start as a tick (the wash) */
+  runs?: { label: string; icon?: IconName; tone?: Tone; ticks?: boolean; spans: [number, number][] }[]
   /** two points further apart than this are a gap: the line breaks there */
   gapMs?: number
 }) {
   const pts = useMemo(() => finitePoints(series), [series])
   const [sel, setSel] = useState<number | null>(null)
+  const fillId = `lcfill${useId().replace(/:/g, '')}`
   if (pts.length === 0) return <Empty icon="chart" tone="off" title="ยังไม่มีข้อมูล" />
 
   const t0 = pts[0].ts
   const t1 = pts[pts.length - 1].ts
   const tSpan = t1 - t0 || 1
   const vals = pts.map((p) => p.value)
-  let vLo = Math.min(...vals, ...(band ?? []))
-  let vHi = Math.max(...vals, ...(band ?? []))
-  const pad = (vHi - vLo || 1) * 0.12
-  vLo -= pad
-  vHi += pad
+  // round-number axis (the board: 30 28 26 24); its ends are the outer ticks
+  const axis = niceAxis(Math.min(...vals, ...(band ?? [])), Math.max(...vals, ...(band ?? [])))
+  // the board leaves half a step of plot under the lowest tick, so its label clears the lanes below
+  const vLo = axis.lo - (axis.ticks[1] - axis.ticks[0]) / 2
+  const vHi = axis.hi
   const fx = (ts: number) => Math.min(1, Math.max(0, (ts - t0) / tSpan))
   const fy = (v: number) => (vHi - v) / (vHi - vLo)
   const last = pts[pts.length - 1]
@@ -52,8 +55,8 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
   }
 
   const segments = gapMs === undefined ? [pts] : segmentsOf(pts, gapMs)
-  const ticks = [vHi - pad, (vHi + vLo) / 2, vLo + pad]
-  const timeTicks = [t0, t0 + tSpan / 2, t1]
+  const ticks = axis.ticks
+  const tTicks = timeTicks(t0, t1)
   const bandText = band ? `${fmtNum(band[0])}–${fmtNum(band[1])} ${unit}` : ''
   const name = `${label} ล่าสุด ${fmtNum(last.value)} ${unit}${band ? ` ช่วงปกติ ${bandText}` : ''}`
   const point = (p: { ts: number; value: number }) => `${(fx(p.ts) * W).toFixed(1)},${(fy(p.value) * H).toFixed(1)}`
@@ -82,7 +85,7 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
       <div className="lc-body">
         <div className="lc-y num" aria-hidden="true">
           {ticks.map((v, i) => (
-            <span key={i} style={{ top: `${fy(v) * 100}%` }}>{fmtNum(Math.round(v * 10) / 10)}</span>
+            <span key={i} style={{ top: `${fy(v) * 100}%` }}>{fmtNum(v)}</span>
           ))}
         </div>
         <div className="lc-plot" onPointerDown={readAt} onPointerMove={(e) => {
@@ -92,8 +95,23 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
             {ticks.map((v, i) => (
               <line key={i} className="lc-grid" x1="0" x2={W} y1={fy(v) * H} y2={fy(v) * H} />
             ))}
+            {tTicks.map((t, i) => (
+              <line key={i} className="lc-vg" x1={fx(t) * W} x2={fx(t) * W} y1="0" y2={H} />
+            ))}
             {band && <rect className="lc-band" x="0" y={fy(band[1]) * H} width={W} height={Math.max(0, (fy(band[0]) - fy(band[1])) * H)} />}
+            <defs>
+              <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" className="lc-fs0" />
+                <stop offset="1" className="lc-fs1" />
+              </linearGradient>
+            </defs>
             <g key={`${pts.length}:${last.ts}:${last.value}`} className="draw">
+              {segments.map((seg, i) =>
+                seg.length > 1 ? (
+                  <path key={`a${i}`} className="lc-area" fill={`url(#${fillId})`}
+                    d={`M${(fx(seg[0].ts) * W).toFixed(1)},${H} L${seg.map(point).join(' L')} L${(fx(seg[seg.length - 1].ts) * W).toFixed(1)},${H} Z`} />
+                ) : null,
+              )}
               {segments.map((seg, i) =>
                 seg.length > 1 ? (
                   <polyline key={i} className="lc-line" points={seg.map(point).join(' ')} />
@@ -112,22 +130,38 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
         </div>
       </div>
 
-      <div className="lc-x num" aria-hidden="true">
-        {timeTicks.map((t, i) => (
-          <span key={i}>{stampText(t, tSpan)}</span>
-        ))}
-      </div>
-
-      {runs?.map((r) => (
-        <div className="lc-run" key={r.label}>
-          <span className="lc-rl">{r.label}</span>
-          <div className="lc-rb" role="img" aria-label={`${r.label} ทำงาน ${r.spans.length} ช่วง`}>
-            {r.spans.map(([a, b], i) => (
-              <i key={i} style={{ left: `${fx(a) * 100}%`, width: `${Math.max(0.5, (fx(b) - fx(a)) * 100)}%` }} />
+      {runs && runs.length > 0 && (
+        <div className="lc-runs">
+          {runs.map((r) => (
+            <div className="lc-run" key={r.label}>
+              <span className="lc-ri">{r.icon ? <Icon name={r.icon} size={16} style="duo" tone={r.tone} /> : null}</span>
+              <div className={r.ticks ? 'lc-rb tk' : 'lc-rb'} role="img" aria-label={`${r.label} ทำงาน ${r.spans.length} ${r.ticks ? 'ครั้ง' : 'ช่วง'}`}>
+                {r.spans.map(([a, b], i) =>
+                  r.ticks ? (
+                    <b key={i} style={{ left: `${fx(a) * 100}%` }} />
+                  ) : (
+                    <i key={i} style={{ left: `${fx(a) * 100}%`, width: `${Math.max(0.5, (fx(b) - fx(a)) * 100)}%` }} />
+                  ),
+                )}
+              </div>
+            </div>
+          ))}
+          <div className="lc-rvg" aria-hidden="true">
+            {tTicks.map((t, i) => (
+              <i key={i} style={{ left: `${fx(t) * 100}%` }} />
             ))}
           </div>
         </div>
-      ))}
+      )}
+
+      <div className="lc-x num" aria-hidden="true">
+        {tTicks.map((t, i) => (
+          // centred on its tick; one at an edge leans inwards so it never runs past the plot
+          <span key={i} style={{ left: `${fx(t) * 100}%`, transform: `translateX(${fx(t) < 0.06 ? 0 : fx(t) > 0.94 ? -100 : -50}%)` }}>
+            {stampText(t, tSpan)}
+          </span>
+        ))}
+      </div>
 
       <details className="lc-tbl">
         <summary>ตารางค่า</summary>

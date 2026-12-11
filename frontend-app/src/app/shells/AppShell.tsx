@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import type { Role } from '@/domain/permissions'
 import { useLayout } from '@/app/layout'
@@ -6,6 +6,7 @@ import { AppBar } from '@/ui/AppBar'
 import { BottomNav } from '@/ui/BottomNav'
 import { IconButton } from '@/ui/IconButton'
 import { SideNav, SideRail, type NavItemProps } from '@/ui/SideNav'
+import type { SearchField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 import { TopBar } from '@/ui/TopBar'
 import type { NavTab } from './nav'
@@ -33,13 +34,21 @@ export type ShellProps = {
   onTitle?: () => void
   bell?: { count: number; onClick: () => void; expanded: boolean }
   account?: { name: string; onClick: () => void }
+  /** computer TopBar crumbs (the last is the page); default: just the title */
+  crumbs?: Array<{ text: string; onClick?: () => void }>
+  /** computer TopBar search (Ctrl K) */
+  search?: ComponentProps<typeof SearchField>
+  /** computer sidebar sections under เมนู, e.g. บ่อของฉัน with each pond's state */
+  navSections?: ComponentProps<typeof SideNav>['sections']
+  /** computer sidebar footer, e.g. the shop card and the account */
+  navFooter?: ReactNode
 }
 
 /** Doc 2 7.4. Phone: AppBar + content + BottomNav (a `form` page has no BottomNav; its SaveBar is in the content).
  *  Narrow (768-1023): SideRail + TopBar. Desk: SideNav + TopBar. Its main area is the only scroll area on the page.
  *  An `ownerOnly` tab is locked for a technician: a lock, and a press shows a toast instead of going there (doc 3 3.1).
  *  Layout only: the ToastHost is above it, in ShellProvider (the route-level shell). */
-export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, children }: ShellProps & { children: ReactNode }) {
+export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, crumbs, search, navSections, navFooter, children }: ShellProps & { children: ReactNode }) {
   const layout = useLayout()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -113,9 +122,13 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
         </>
       ) : (
         <>
-          {layout === 'desk' ? <SideNav brand="FishPump" sections={[{ items }]} /> : <SideRail items={items} />}
+          {layout === 'desk' ? (
+            <SideNav brand="FishPump" sections={[{ title: 'เมนู', items }, ...(navSections ?? [])]} footer={navFooter} />
+          ) : (
+            <SideRail items={items} />
+          )}
           <div className="shcol">
-            <TopBar crumbs={[{ text: title }]} bell={bell} account={account} />
+            <TopBar crumbs={crumbs ?? [{ text: title }]} search={search} bell={bell} account={account} />
             {main}
           </div>
         </>

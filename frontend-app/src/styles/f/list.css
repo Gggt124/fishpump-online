@@ -51,7 +51,8 @@
   text-align: start;
   cursor: pointer;
 }
-.f .ocover::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.f .ocover::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card-phone); }
+.f.fd .ocover::after { border-radius: var(--r-card-desk); }
 .f .ocover:focus-visible { outline: none; }
 .f .ocover:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .f .wh .ocover { flex: 0 1 auto; min-width: 0; font-weight: 600; }
@@ -62,18 +63,25 @@
 .f .cload { display: flex; flex-direction: column; gap: .5rem; }
 
 /* PowerCard (6.2) */
-.f .ptot { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .25rem; }
-.f .pbig { font-size: 2.5rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
+.f .caside { flex: none; margin-left: auto; font-size: var(--fs-caption); color: var(--ink3); white-space: nowrap; }
+/* a head with a note: the title keeps its full width; when the card is too narrow the note and arrow drop to the next line */
+.f .chead.ha { flex-wrap: wrap; row-gap: .125rem; }
+.f .pkwh { display: none; }
+.f.fd .pkwh { display: block; margin-top: .625rem; font-size: var(--fs-caption); color: var(--ink3); }
+.f.fd .caside:has(> .pkh) { display: none; }
+.f .chead.ha .ctitle { flex: 1 0 auto; max-width: calc(100% - 1.75rem); }
+.f .pbody { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: .75rem; }
+.f .ptot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 .125rem; flex: 0 0 auto; }
+.f .pbig { font-size: 2.5rem; font-weight: 500; line-height: 1; letter-spacing: -.03em; }
 .f .pbig.off { color: var(--ink3); }
-.f .pu { font-size: 1rem; color: var(--ink3); }
-.f .psince { flex-basis: 100%; font-size: var(--fs-small); color: var(--ink3); }
-.f .prow { display: grid; grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr) minmax(4rem, auto); align-items: center; gap: .75rem; font-size: var(--fs-small); color: var(--ink2); }
-.f .prow b { color: var(--ink); font-weight: 600; text-align: end; white-space: nowrap; }
-.f .prow .pf { grid-column: 2 / -1; }
-/* opaque bars */
-.f .prow .bar { display: block; height: .625rem; border-radius: .3125rem; background: var(--track); overflow: hidden; }
-.f .prow .bar i { display: block; height: 100%; border-radius: .3125rem; background: var(--tone-power); }
-.f .prow .bar.off i { background: var(--tone-off-duo); }
+.f .pu { position: relative; top: .25rem; font-size: 1rem; color: var(--ink3); }
+.f .psince { flex-basis: 100%; margin-top: .25rem; font-size: var(--fs-small); color: var(--ink3); }
+.f .prows { flex: 1 1 10rem; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
+.f .prow { display: flex; flex-direction: column; gap: .25rem; }
+.f .prl { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: var(--fs-caption); color: var(--ink3); white-space: nowrap; }
+.f .prl .num { color: var(--ink2); }
+.f .prow .bar { display: block; height: .375rem; border-radius: .1875rem; background: var(--track); overflow: hidden; }
+.f .prow .bar i { display: block; height: 100%; border-radius: .1875rem; transition: width calc(var(--m) * .6s); }
 
 /* ---------- List, ListRow, KeyValueRow, OptionRow (6.3) ---------- */
 .f .lst {
@@ -123,6 +131,8 @@
 .f .rtx { display: flex; flex: 1; min-width: 0; flex-direction: column; line-height: 1.35; }
 .f .rt { font-size: var(--fs-body); font-weight: 500; color: var(--ink); }
 .f .rd { font-size: var(--fs-small); color: var(--ink3); }
+.f .opt .rd.bad { color: var(--bad); }
+.f .opt .rd.warn { color: var(--warn); }
 .f.fd .rt { font-size: .875rem; font-weight: 600; }
 /* a button, an option and a tab cut long text with an ellipsis; everything else wraps */
 .f .row.act .rt, .f .row.act .rd, .f .opt .rt, .f .opt .rd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

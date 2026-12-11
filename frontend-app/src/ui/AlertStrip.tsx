@@ -1,5 +1,6 @@
 import { Button } from './Button'
 import { Icon, type IconName } from './Icon'
+import { Phrases } from './Phrases'
 
 /** Doc 2 5.5. The whole strip presses when there is an action: the button's ::after covers the strip,
  *  so there is no button inside a button and the role stays on the strip. */
@@ -18,8 +19,8 @@ export function AlertStrip({ level, icon, title, detail, action }: {
     >
       <Icon name={icon} size={22} style={level === 'off' ? 'line' : 'duo'} />
       <span className="sx">
-        <b>{title}</b>
-        <span>{detail}</span>
+        <b><Phrases text={title} /></b>
+        <span><Phrases text={detail} /></span>
       </span>
       {press && (
         <Button variant="primary" size="sm" className="go" onClick={press.onClick}>

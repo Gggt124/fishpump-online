@@ -301,6 +301,11 @@ describe('Sheet', () => {
 describe('Dialog', () => {
   const base = { open: true, title: 'ลบกฎนี้?', confirm: { label: 'ลบกฎ', variant: 'danger' as const, onClick: () => {} }, cancel: { onClick: () => {} } }
 
+  it('the confirm button can carry an icon (the board: trash on ลบกฎ)', () => {
+    render(<Dialog {...base} confirm={{ ...base.confirm, icon: 'trash' }} />)
+    expect(screen.getByRole('button', { name: 'ลบกฎ' }).querySelector('svg')).not.toBeNull()
+  })
+
   it('first focus is on cancel, whose label defaults to ยกเลิก', () => {
     render(<Dialog {...base} />)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'ยกเลิก' }))

@@ -1,12 +1,15 @@
 import { Button } from './Button'
 import { Icon } from './Icon'
 import { Skeleton } from './Feedback'
+import { Phrases } from './Phrases'
 
 /** Doc 2 5.4. Danger is always the `danger` fill: `bad` turns light in the dark theme and white text would fail on it. */
-export function StatusHero({ level, title, detail, action }: {
+export function StatusHero({ level, title, detail, action, inline }: {
   level: 'ok' | 'bad' | 'off' | 'loading'
   title: string
   detail: string
+  /** one line: the title bold, then " · detail" (the board's inspector hero) */
+  inline?: boolean
   action?: { label: string; onClick: () => void }
 }) {
   if (level === 'loading') {
@@ -18,11 +21,11 @@ export function StatusHero({ level, title, detail, action }: {
     )
   }
   return (
-    <div className={`status ${level}`} role="status" aria-live={level === 'bad' ? 'assertive' : undefined}>
+    <div className={`status ${level}${inline ? ' inl' : ''}`} role="status" aria-live={level === 'bad' ? 'assertive' : undefined}>
       <Icon name={level === 'ok' ? 'ok' : level === 'bad' ? 'bad' : 'cloudx'} size={20} style={level === 'off' ? 'line' : 'duo'} />
       <span className="sx">
-        <b>{title}</b>
-        <span>{detail}</span>
+        <b>{inline ? title : <Phrases text={title} />}</b>
+        <span>{inline ? ` · ${detail}` : <Phrases text={detail} />}</span>
       </span>
       {action && (
         <Button variant="primary" size="sm" className="go" onClick={action.onClick}>

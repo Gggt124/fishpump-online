@@ -13,8 +13,8 @@
   width: 1.125rem;
   height: 1.125rem;
   border-radius: 50%;
-  border: .15rem solid currentColor;
-  border-right-color: transparent;
+  border: .15625rem solid color-mix(in srgb, currentColor 45%, transparent);
+  border-top-color: currentColor;
   animation: fspin calc(var(--m) * .8s) linear infinite;
 }
 
@@ -28,11 +28,13 @@
   box-sizing: border-box;
   font: inherit;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: background var(--t-fast), transform var(--t-fast);
   --duo: currentColor;
   --duo-o: .55;
 }
+.f .btn svg, .f .btn .spin { flex: none; }
 .f .btn.full { display: flex; width: 100%; }
 .f .btnp, .f .btns, .f .btnd, .f .btnr {
   min-height: 3.25rem;
@@ -243,8 +245,8 @@
   transform: translateX(calc(var(--si, 0) * 100%));
   transition: transform var(--t-move);
 }
-.f.fd .seg { border-radius: .625rem; }
-.f.fd .seg button { min-height: 2rem; font-size: .8125rem; }
+.f.fd .seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; max-width: 100%; border-radius: .625rem; }
+.f.fd .seg button { min-height: 2rem; padding: 0 1.125rem; font-size: .8125rem; }
 @media (hover: hover) {
   .f .seg button[aria-checked="false"]:hover:not(:disabled) { color: var(--ink); }
 }
@@ -340,6 +342,7 @@
 /* ---------- Stepper (4.8) ---------- */
 .f .stp {
   display: flex;
+  width: fit-content;
   align-items: center;
   gap: .125rem;
   padding: .1875rem;
@@ -440,3 +443,11 @@
 .f.fd .inp { min-height: 2.5rem; font-size: .875rem; }
 .f.fd .srch { min-height: 2.25rem; font-size: .875rem; border-radius: var(--r-md); }
 .f.fd .eye::after, .f.fd .srch .x::after { inset: -.25rem; }
+
+/* ---------- focus rings that follow the part's shape (the board draws them round, never a square box) ---------- */
+.f .cbxr:focus-visible { outline: none; }
+.f .cbxr:focus-visible .cbx { outline: 2px solid var(--accent); outline-offset: 2px; }
+.f .sldw:focus-visible { outline: none; }
+.f .sldw:focus-visible .sldk { outline: 2px solid var(--accent); outline-offset: 2px; }
+.f .stp output:focus-visible { outline: none; }
+.f .stp:has(output:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -34,7 +34,7 @@ import { SaveBar } from '@/ui/SaveBar'
 import { Segmented } from '@/ui/Segmented'
 import { SettingsCard, SettingsLayout, SettingsNav } from '@/ui/SettingsLayout'
 import { Sheet } from '@/ui/Sheet'
-import { NavItem, SideNav, SideRail } from '@/ui/SideNav'
+import { NavItem, SideFooter, SideNav, SideRail } from '@/ui/SideNav'
 import { StatusHero } from '@/ui/StatusHero'
 import { StatusWord } from '@/ui/StatusWord'
 import { StepSlider } from '@/ui/StepSlider'
@@ -171,9 +171,36 @@ const INKS = ['ink', 'ink2', 'ink3']
 const PRIMARY = ['primary', 'primary-hover', 'accent', 'primary-ink', 'primary-soft', 'primary-line']
 const STATUS = ['ok', 'ok-bg', 'warn', 'warn-bg', 'bad', 'bad-bg', 'off', 'danger', 'ok-hero']
 const TONE_ICON: Record<Tone, IconName> = {
-  temp: 'temp', ph: 'ph', power: 'power', pump: 'pump', blue: 'info', cool: 'cool', wash: 'wash', guard: 'guard', warn: 'warn', bad: 'bad', off: 'off', idle: 'off',
+  temp: 'temp', ph: 'ph', power: 'power', pump: 'pump', blue: 'info', cool: 'cool', wash: 'wash', guard: 'guard', warn: 'warn', bad: 'bad', off: 'off', idle: 'gear',
 }
 const TONES = Object.keys(TONE_ICON) as Tone[]
+
+// what each token is for, as the board F-System says (build_f_system.py SURF / INK / PRI / STAT / TONES)
+const USE: Record<string, string> = {
+  page: 'พื้นหน้า', surface: 'การ์ด แผง drawer', sidebar: 'เมนูข้าง แถบบน (คอม)', 'bar-bg': 'หัวจอ เมนูล่าง แถบบันทึก · ทึบ',
+  field: 'ช่องกรอก ปุ่ม − +', popover: 'เมนูเด้ง กล่องกระดิ่ง', hover: 'เอาเมาส์ชี้ (คอม)', selected: 'แถว / เมนูที่เลือก',
+  'th-bg': 'หัวตาราง', skeleton: 'กล่องรอโหลด', line: 'เส้นคั่นแถว', hair: 'ขอบการ์ด หัวจอ แถบ', 'field-line': 'ขอบช่องกรอก',
+  'off-line': 'ขอบป้ายไม่มีสถานะ', track: 'ราง แถบเลื่อน เกจ',
+  ink: 'หัวข้อ ค่าหลัก', ink2: 'ตัวหนังสือรอง ป้ายช่อง', ink3: 'คำอธิบาย เวลา หน่วย',
+  primary: 'ปุ่มหลัก สวิตช์ ติ๊ก', 'primary-hover': 'ชี้ปุ่มหลัก', accent: 'แถบเลื่อน ขีดแท็บ เส้นกราฟ', 'primary-ink': 'ลิงก์ ของที่เลือก',
+  'primary-soft': 'พื้นของที่เลือก', 'primary-line': 'ขอบของที่เลือก',
+  ok: 'ปกติ', 'ok-bg': 'พื้นปกติ', 'ok-hero': 'แถบสรุปปกติ', warn: 'ระวัง', 'warn-bg': 'พื้นระวัง', off: 'ไม่ตอบ / ไม่ทราบ',
+  bad: 'อันตราย (ตัวหนังสือ)', 'bad-bg': 'พื้นอันตราย', danger: 'พื้นแดง ปุ่มลบ ตัวเลขแจ้งเตือน',
+  temp: 'อุณหภูมิ', ph: 'pH', power: 'ไฟฟ้า ร้าน', pump: 'ปั๊ม Wi‑Fi คน', blue: 'ข้อมูล (ใช้สีปั๊ม)', cool: 'ชิลเลอร์ หน้าตาแอป', wash: 'ล้างกรอง',
+  guard: 'กันปั๊มเดินแห้ง', 'tone-warn': 'ไอคอนระวัง', 'tone-bad': 'ไอคอนอันตราย', 'tone-off': 'ไม่ตอบ', idle: 'เส้น ไม่ได้เลือก',
+}
+
+/** The token's real value, read from the page (so it is right in light and dark): written straight into the text, no state. */
+function TokenValue({ vars }: { vars: string[] }) {
+  const ref = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const cs = getComputedStyle(el)
+    el.textContent = vars.map((v) => cs.getPropertyValue(v).trim()).filter(Boolean).join(' / ')
+  })
+  return <small ref={ref} className="num ui-hex" />
+}
 
 function Swatches({ names }: { names: string[] }) {
   return (
@@ -181,7 +208,11 @@ function Swatches({ names }: { names: string[] }) {
       {names.map((n) => (
         <span key={n} className="ui-swi">
           <i style={{ background: `var(--${n})` }} />
-          <code>--{n}</code>
+          <span className="ui-swt">
+            <code>--{n}</code>
+            <TokenValue vars={[`--${n}`]} />
+            {USE[n] && <small>{USE[n]}</small>}
+          </span>
         </span>
       ))}
     </div>
@@ -200,14 +231,21 @@ function Tokens() {
       </Blk>
       <Blk title="สีหลัก (น้ำเงิน)" code="--primary …"><Swatches names={PRIMARY} /></Blk>
       <Blk title="สถานะ" code="--ok --warn --bad --off"><Swatches names={STATUS} /></Blk>
-      <Blk title="สีประจำอุปกรณ์ (tone)" code="--tone-*">
-        <div className="ui-row">
-          {TONES.map((t) => (
-            <span key={t} className="ui-tone">
-              <Icon name={TONE_ICON[t]} size={24} style={t === 'off' || t === 'idle' ? 'line' : 'duo'} tone={t} />
-              <code>{t}</code>
-            </span>
-          ))}
+      <Blk title="สีประจำอุปกรณ์ (tone)" code="--tone-*" note="ไอคอน duotone สองชั้น: หลัก / จาง (ความทึบ .75)">
+        <div className="ui-sw ui-tones">
+          {TONES.map((t) => {
+            const v = t === 'blue' ? 'pump' : t
+            return (
+              <span key={t} className="ui-swi">
+                <Icon name={TONE_ICON[t]} size={28} style={t === 'off' || t === 'idle' ? 'line' : 'duo'} tone={t} />
+                <span className="ui-swt">
+                  <code>{t}</code>
+                  <TokenValue vars={t === 'idle' ? ['--tone-idle'] : [`--tone-${v}`, `--tone-${v}-duo`]} />
+                  <small>{USE[`tone-${t}`] ?? USE[t]}</small>
+                </span>
+              </span>
+            )
+          })}
         </div>
       </Blk>
     </Sec>
@@ -217,32 +255,43 @@ function Tokens() {
 // ---------------------------------------------------------------- ตัวหนังสือ ระยะ มุม ความลอย
 
 const TYPE = [
-  ['caption', '--fs-caption', 'เมื่อวาน 21:45 · หน่วย · แกนกราฟ'],
-  ['small', '--fs-small', 'ต่ำกว่า 22.0° นาน 15 นาที'],
-  ['body', '--fs-body', 'น้ำเย็นเกินตอนกลางคืน'],
-  ['title-s', '--fs-title-s', 'หัวการ์ด ชื่อแผง'],
-  ['title', '--fs-title', 'ตั้งเวลาปั๊ม'],
+  ['caption', '--fs-caption', 'เมื่อวาน 21:45 · หน่วย · แกนกราฟ', '12 · 400–500'],
+  ['small', '--fs-small', 'ต่ำกว่า 22.0° นาน 15 นาที', '13 · 400–600'],
+  ['body', '--fs-body', 'น้ำเย็นเกินตอนกลางคืน', '15 มือถือ / 14 คอม'],
+  ['title-s', '--fs-title-s', 'หัวการ์ด ชื่อแผง', '16 · 600'],
+  ['title', '--fs-title', 'ตั้งเวลาปั๊ม', '17 มือถือ / 24 คอม · 600'],
 ] as const
 const SPACE = [2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32]
 const RADII = ['r-xs', 'r-sm', 'r-md', 'r-lg', 'r-xl', 'r-sheet', 'r-full']
-const SHADOWS = ['shadow-ring-card', 'shadow-ring-well', 'shadow-ring-field', 'shadow-pop', 'shadow-sheet', 'shadow-modal']
+const SHADOWS = [
+  ['shadow-ring-card', 'การ์ด (ไม่มีเงา)'], ['shadow-ring-well', 'กล่องในการ์ด'], ['shadow-ring-field', 'ช่องกรอก'],
+  ['shadow-pop', 'เมนูเด้ง'], ['shadow-sheet', 'แผ่นล่าง'], ['shadow-modal', 'หน้าต่างถาม'],
+] as const
+const Z = [
+  ['0', 'เนื้อหา'], ['4', 'แถบบันทึก'], ['5', 'หัวจอ เมนูล่าง แถบบน'], ['6', 'เมนูข้าง'], ['7', 'เมนูแบบแคบ'],
+  ['20', 'กล่องกระดิ่ง'], ['30', 'แผงขวา'], ['40', 'แผ่นล่าง'], ['50', 'หน้าต่างถาม'], ['60', 'แจ้งชั่วคราว'],
+] as const
+const MOTION = [
+  ['fast', '0.18s ease-out', 'หน้าใหม่ค่อยๆ ปรากฏ กล่องที่ปรากฏ'], ['base', '0.2s', 'สวิตช์ สีพื้นที่เปลี่ยน'],
+  ['move', '0.26s cubic-bezier(.3,.8,.3,1)', 'ช่องที่เลือกเลื่อนตาม'], ['panel', '0.28s cubic-bezier(.2,.8,.2,1)', 'แผงขวา แผ่นล่าง'],
+] as const
 
 function Foundations() {
   return (
     <Sec title="ตัวหนังสือ ระยะ มุม ความลอย">
       <Blk title="ตัวหนังสือ" code="--fs-*" note="IBM Plex Sans Thai 400/500/600 · ตัวเลข Prompt tabular-nums · ใหญ่ = รากตัวหนังสือ ×1.15">
-        {TYPE.map(([name, v, text]) => (
+        {TYPE.map(([name, v, text, spec]) => (
           <div key={name} className="ui-type">
-            <code>{name}</code>
+            <span className="ui-swt"><code>{name}</code><small>{spec} · IBM Plex</small></span>
             <span style={{ fontSize: `var(${v})`, fontWeight: name.startsWith('title') ? 600 : 400 }}>{text}</span>
           </div>
         ))}
         <div className="ui-type">
-          <code>value</code>
+          <span className="ui-swt"><code>value</code><small>24 มือถือ / 28 คอม · 500 · Prompt</small></span>
           <span className="num" style={{ fontSize: 'var(--fs-value)', fontWeight: 500 }}>26.4°</span>
         </div>
         <div className="ui-type">
-          <code>value-l</code>
+          <span className="ui-swt"><code>value-l</code><small>32 มือถือ / 40 คอม · 400 · Prompt</small></span>
           <span className="num" style={{ fontSize: 'var(--fs-value-l)', fontWeight: 400 }}>182 W</span>
         </div>
       </Blk>
@@ -266,13 +315,31 @@ function Foundations() {
       </Blk>
       <Blk title="ระดับความลอย (ไม่มีเงาบนการ์ด)" code="--shadow-*">
         <div className="ui-row">
-          {SHADOWS.map((s) => (
+          {SHADOWS.map(([s, use]) => (
             <span key={s} className="ui-rad">
               <i style={{ boxShadow: `var(--${s})`, border: 0 }} />
               <code>{s}</code>
+              <small>{use}</small>
             </span>
           ))}
         </div>
+      </Blk>
+      <Blk title="ลำดับชั้น z-index" code="z-index" note="ค่าจริงใน styles/f · แจ้งชั่วคราวอยู่บนสุด · แถบทุกแถบอยู่ใต้กล่องกระดิ่ง">
+        <div className="ui-row">
+          {Z.map(([z, what]) => (
+            <span key={z} className="ui-z"><b className="num">{z}</b> {what}</span>
+          ))}
+        </div>
+      </Blk>
+      <Blk title="ภาพเคลื่อนไหว (ทุกเวลา × --m)" code="--t-*" note="ปิดภาพขยับ = --m เป็น 0">
+        <table className="ui-mt">
+          <thead><tr><th scope="col">ชื่อ</th><th scope="col">เวลา</th><th scope="col">ใช้ที่</th></tr></thead>
+          <tbody>
+            {MOTION.map(([n, t, use]) => (
+              <tr key={n}><td><code>{n}</code></td><td className="num">{t}</td><td>{use}</td></tr>
+            ))}
+          </tbody>
+        </table>
       </Blk>
     </Sec>
   )
@@ -349,16 +416,29 @@ function Layouts() {
   return (
     <Sec title="โครงหน้าจอ" lead="จุดเปลี่ยน layout: ไม่ถึง 768px = มือถือ · 768–1023px = คอมแบบแคบ · 1024px ขึ้นไป = คอม · สลับด้วยปุ่ม มือถือ/คอม ด้านบน" one>
       <Blk title="โครงแอป" code="AppShell" note="มือถือ: หัวจอ + เนื้อหา + เมนูล่าง · คอม: เมนูข้าง 244 + แถบบน 60 · เนื้อหาเลื่อนได้ส่วนเดียว · ร้าน: ช่างกดแท็บ ร้าน ไม่ได้ (กุญแจ)">
-        <Grid n={2} phone={1}>
+        <Grid n={desk ? 1 : 2} phone={1}>
           <Cell lab="ลูกค้า · หน้าแรกของแท็บ" block>
-            <Frm h={desk ? 460 : 640}>
-              <AppShell kind="customer" tabs={DEMO_TABS} title="บ่อหลังบ้าน" bell={bell} account={account}>
+            <Frm h={desk ? 600 : 640}>
+              <AppShell
+                kind="customer"
+                tabs={DEMO_TABS}
+                title="บ่อหลังบ้าน"
+                bell={bell}
+                account={account}
+                crumbs={[{ text: 'บ่อของฉัน', onClick: noop }, { text: 'บ่อหลังบ้าน' }]}
+                search={{ label: 'ค้นหา', value: '', onChange: noop, onClear: noop, placeholder: 'ค้นหาบ่อ กฎ หรือแจ้งเตือน', shortcut: 'Ctrl K' }}
+                navSections={[{ title: 'บ่อของฉัน', count: 2, items: [
+                  { icon: 'bad', tone: 'bad', text: 'บ่อหลังบ้าน', detail: 'น้ำร้อน 31.2°', onClick: noop },
+                  { icon: 'ok', tone: 'guard', text: 'บ่อหน้าบ้าน', detail: 'ทุกค่าปกติ', onClick: noop },
+                ] }]}
+                navFooter={<SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ช่างดูแล · 02-123-4567', onCall: noop }} account={{ name: 'สมชาย ใจดี', detail: 'เจ้าของบ่อ', onClick: noop }} />}
+              >
                 <PondBody />
               </AppShell>
             </Frm>
           </Cell>
           <Cell lab="ร้าน · ช่าง (แท็บ ร้าน ล็อก)" block>
-            <Frm h={desk ? 460 : 640}>
+            <Frm h={desk ? 600 : 640}>
               {/* a ToastHost of its own (the app's is in ShellProvider), so the lock toast shows inside this frame */}
               <ToastHost>
                 <AppShell kind="shop" tabs={SHOP_DEMO_TABS} role="technician" title="ภาพรวม" account={{ name: 'ช่างเอก', onClick: noop }}>
@@ -602,11 +682,11 @@ function Tags() {
         <span className="ui-hov"><FilterChip label="บ่อ" text="ชี้" onClick={noop} /></span>
         <span className="ui-foc"><FilterChip label="บ่อ" text="โฟกัส" onClick={noop} /></span>
       </div>
-      <div className="grid grid-cols-4 gap-2">
-        <FilterTile level="bad" count={2} text="อันตราย" selected={pick === 'bad'} onClick={() => setPick('bad')} />
-        <FilterTile level="warn" count={1} text="เตือน" selected={pick === 'warn'} onClick={() => setPick('warn')} />
-        <FilterTile level="off" count={0} text="ไม่ตอบ" selected={pick === 'off'} onClick={() => setPick('off')} />
-        <FilterTile level="ok" count={9} text="ปกติ" selected={pick === 'ok'} onClick={() => setPick('ok')} />
+      <div className="grid grid-cols-4 gap-2.5">
+        <FilterTile level="bad" count={2} text="อันตราย" unit="บ่อ" selected={pick === 'bad'} onClick={() => setPick('bad')} />
+        <FilterTile level="warn" count={1} text="เตือน" unit="บ่อ" selected={pick === 'warn'} onClick={() => setPick('warn')} />
+        <FilterTile level="off" count={0} text="ไม่ตอบ" unit="บ่อ" selected={pick === 'off'} onClick={() => setPick('off')} />
+        <FilterTile level="ok" count={9} text="ปกติ" unit="บ่อ" selected={pick === 'ok'} onClick={() => setPick('ok')} />
       </div>
     </Blk>
   )
@@ -811,7 +891,7 @@ function PondSheetBody() {
 const deleteDialog = {
   title: 'ลบกฎ "น้ำเย็นเกินตอนกลางคืน"?',
   detail: 'ลบแล้วจะไม่มีแจ้งเตือนเรื่องนี้อีก กู้คืนไม่ได้',
-  confirm: { label: 'ลบกฎ', variant: 'danger' as const, onClick: noop },
+  confirm: { label: 'ลบกฎ', variant: 'danger' as const, icon: 'trash' as const, onClick: noop },
   cancel: { onClick: noop },
 }
 
@@ -948,12 +1028,7 @@ function Navs() {
           <SideNav
             brand="FishPump"
             sections={[{ title: 'เมนู', items: MENU }, { title: 'บ่อของฉัน', count: 3, items: PONDS }]}
-            footer={
-              <span className="flex items-center gap-2">
-                <Avatar name="สมชาย ใจดี" />
-                <span className="rtx"><span className="rt">สมชาย ใจดี</span><span className="rd">เจ้าของบ่อ</span></span>
-              </span>
-            }
+            footer={<SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ช่างดูแล · 02-123-4567', onCall: noop }} account={{ name: 'สมชาย ใจดี', detail: 'เจ้าของบ่อ', onClick: noop }} />}
           />
         </div>
         <div className="ui-box0 ui-sbh">
@@ -1150,7 +1225,7 @@ function Tables() {
 function AlarmDetail() {
   return (
     <div className="flex flex-col gap-3">
-      <StatusHero level="bad" title="อันตราย · เริ่ม 21:44" detail="10 นาที" />
+      <StatusHero level="bad" title="อันตราย" detail="เริ่ม 21:44 · 10 นาที" inline />
       <List>
         <KeyValueRow label="บ่อ" value="บ่อหลังบ้าน" />
         <KeyValueRow label="ค่าตอนนี้" value="31.2°" numeric />
@@ -1201,8 +1276,14 @@ function RuleForm() {
   return (
     <div className="flex flex-col gap-4">
       <TextField label="ชื่อกฎ" value={name} onChange={setName} />
-      <Stepper label="ค่า" value={v} text={`${(v / 10).toFixed(1)}°`} min={100} max={400} onStep={(d) => setV((x) => x + d)} />
-      <Segmented label="ระดับ" value={lvl} onChange={setLvl} options={[{ value: 'info', text: 'ข้อมูล' }, { value: 'warn', text: 'เตือน' }, { value: 'bad', text: 'อันตราย' }]} />
+      <div>
+        <span className="flb" aria-hidden="true">ค่า</span>
+        <Stepper label="ค่า" value={v} text={`${(v / 10).toFixed(1)}°`} min={100} max={400} onStep={(d) => setV((x) => x + d)} />
+      </div>
+      <div>
+        <span className="flb" aria-hidden="true">ระดับ</span>
+        <Segmented label="ระดับ" value={lvl} onChange={setLvl} options={[{ value: 'info', text: 'ข้อมูล' }, { value: 'warn', text: 'เตือน' }, { value: 'bad', text: 'อันตราย' }]} />
+      </div>
     </div>
   )
 }
@@ -1393,8 +1474,9 @@ const bars: EnergyBar[] = Array.from({ length: 12 }, (_, i) => ({
   chillerWh: i === 4 ? null : i === 8 ? null : 300 + (i % 3) * 120,
 }))
 const runs = [
-  { label: 'ปั๊มน้ำ', spans: [[BASE - 11 * 60 * MIN, BASE - 9 * 60 * MIN], [BASE - 6 * 60 * MIN, BASE - 2 * 60 * MIN]] as [number, number][] },
-  { label: 'ชิลเลอร์', spans: [[BASE - 4 * 60 * MIN, BASE - 3 * 60 * MIN]] as [number, number][] },
+  { label: 'ปั๊มน้ำ', icon: 'pump' as const, tone: 'pump' as const, spans: [[BASE - 11 * 60 * MIN, BASE - 9 * 60 * MIN], [BASE - 6 * 60 * MIN, BASE - 2 * 60 * MIN]] as [number, number][] },
+  { label: 'ชิลเลอร์', icon: 'cool' as const, tone: 'cool' as const, spans: [[BASE - 4 * 60 * MIN, BASE - 3 * 60 * MIN]] as [number, number][] },
+  { label: 'ล้างกรอง', icon: 'wash' as const, tone: 'wash' as const, ticks: true, spans: [[BASE - 10 * 60 * MIN, BASE - 10 * 60 * MIN], [BASE - 6 * 60 * MIN, BASE - 6 * 60 * MIN], [BASE - 2 * 60 * MIN, BASE - 2 * 60 * MIN]] as [number, number][] },
 ]
 
 function TickerTry() {
@@ -1429,22 +1511,22 @@ function Live() {
           <Card title="อุณหภูมิน้ำ" icon="temp" tone="temp" alarm onOpen={noop}><Kpi value="31.2" unit="°C" level="bad" status="สูงเกิน" /></Card>
           <Card title="ล้างกรอง" icon="wash" tone="off"><StatusWord level="off">ไม่ตอบ</StatusWord></Card>
           <Card title="ชิลเลอร์" icon="cool" tone="cool" loading />
-          <Card><Phrases text="กล่องธรรมดา ไม่มีหัว · ข้อความยาวห่อด้วย Phrases ให้ตัวเลขกับหน่วยอยู่ด้วยกัน 15:12 น." /></Card>
+          <div style={{ gridColumn: '1 / -1' }}><Card><p className="m-0"><Phrases text="บอร์ดส่งค่าล่าสุดเมื่อ 15:12 น. ระบบจะลองเชื่อมต่อใหม่ทุก 30 วินาที" /></p></Card></div>
         </Grid>
       </Blk>
-      <Blk title="เกจ" code="Gauge" note="ครึ่งวงเติมจากซ้ายถึงค่าในสีของค่า · นอกช่วง = ทั้งเกจ bad · ค่าเก่า = off · ไม่มีค่า = กล่องว่าง">
+      <Blk title="เกจ" code="Gauge" note="อยู่ในการ์ดหน้าบ่อ (ชื่ออยู่หัวการ์ด) · ครึ่งวงแบบขีด ติดสีจากซ้ายถึงค่าในสีของค่า · นอกช่วง = ทั้งเกจ bad · ค่าเก่า = off · ไม่มีค่า = กล่องว่าง">
         <Grid n={3} phone={2}>
-          <Gauge name="อุณหภูมิน้ำ" view={gv({})} />
-          <Gauge name="ค่า pH" view={gv({ ...PH, value: 7.6 })} />
-          <Gauge name="อุณหภูมิน้ำ" view={gv({ value: 31.2, level: 'warn' })} />
-          <Gauge name="อุณหภูมิน้ำ" view={gv({ value: 25.9, stale: true })} />
-          <Gauge name="อุณหภูมิน้ำ" view={gv({ value: null, fault: true })} />
-          <Gauge name="ค่า pH" view={gv({ ...PH, value: null, rangeSet: false })} />
+          <Card title="อุณหภูมิน้ำ" icon="temp" tone="temp" onOpen={noop}><Gauge name="อุณหภูมิน้ำ" view={gv({})} /></Card>
+          <Card title="ค่า pH" icon="ph" tone="ph" onOpen={noop}><Gauge name="ค่า pH" view={gv({ ...PH, value: 7.6 })} /></Card>
+          <Card title="อุณหภูมิน้ำ" icon="temp" tone="temp" alarm onOpen={noop}><Gauge name="อุณหภูมิน้ำ" view={gv({ value: 31.2, level: 'warn' })} /></Card>
+          <Card title="อุณหภูมิน้ำ" icon="temp" tone="off" onOpen={noop}><Gauge name="อุณหภูมิน้ำ" view={gv({ value: 25.9, stale: true })} /></Card>
+          <Card title="อุณหภูมิน้ำ" icon="temp" tone="off" onOpen={noop}><Gauge name="อุณหภูมิน้ำ" view={gv({ value: null, fault: true })} /></Card>
+          <Card title="ค่า pH" icon="ph" tone="ph" onOpen={noop}><Gauge name="ค่า pH" view={gv({ ...PH, value: null, rangeSet: false })} /></Card>
         </Grid>
       </Blk>
       <Blk title="การ์ดไฟฟ้า" code="PowerCard · Ticker" note="รวม W ของปั๊มน้ำและชิลเลอร์ · ค่าเก่าบอกว่าค่าเมื่อไร · ตัวเลขวิ่งจากค่าเดิมไปค่าใหม่ ไม่เริ่มจาก 0">
         <Grid n={3} phone={1}>
-          <PowerCard pumpW={182} chillerW={640} stale={false} />
+          <PowerCard pumpW={182} chillerW={640} stale={false} todayKwh={6.2} onOpen={noop} />
           <PowerCard pumpW={182} chillerW={640} stale since="15:12 น." />
           <PowerCard pumpW={null} chillerW={640} stale={false} fault={{ pump: true, chiller: false }} />
         </Grid>

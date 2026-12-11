@@ -78,6 +78,38 @@ describe('AppShell layouts', () => {
     expect(screen.getByRole('banner')).toHaveTextContent('ภาพรวม')
   })
 
+  it('computer, as the board: a เมนู heading, extra sidebar sections (บ่อของฉัน), a sidebar footer, crumbs and search', () => {
+    const router = createMemoryRouter(
+      [{ path: '*', element: (
+        <FRoot theme="light" motion forceLayout="desk">
+          <ShellProvider kind="customer" tabs={CUSTOMER_TABS}>
+            <AppShell
+              kind="customer"
+              tabs={CUSTOMER_TABS}
+              title="บ่อหลังบ้าน"
+              crumbs={[{ text: 'บ่อของฉัน', onClick: () => {} }, { text: 'บ่อหลังบ้าน' }]}
+              search={{ label: 'ค้นหา', value: '', onChange: () => {}, onClear: () => {}, placeholder: 'ค้นหา', shortcut: 'Ctrl K' }}
+              navSections={[{ title: 'บ่อของฉัน', count: 1, items: [{ icon: 'ok', tone: 'guard', text: 'บ่อหน้าบ้าน', detail: 'ทุกค่าปกติ', onClick: () => {} }] }]}
+              navFooter={<button>ร้านปลาคาร์ฟ</button>}
+            >
+              <p>เนื้อหา</p>
+            </AppShell>
+          </ShellProvider>
+        </FRoot>
+      ) }],
+      { initialEntries: ['/pond'] },
+    )
+    render(<RouterProvider router={router} />)
+    const nav = screen.getByRole('navigation', { name: 'เมนู' })
+    expect(within(nav).getByText('เมนู')).toBeInTheDocument()
+    expect(within(nav).getByText('บ่อของฉัน')).toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: /บ่อหน้าบ้าน.*ทุกค่าปกติ/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ร้านปลาคาร์ฟ' })).toBeInTheDocument()
+    const top = screen.getByRole('banner')
+    expect(within(top).getByRole('button', { name: 'บ่อของฉัน' })).toBeInTheDocument()
+    expect(within(top).getByRole('searchbox', { name: 'ค้นหา' })).toBeInTheDocument()
+  })
+
   it('form hides BottomNav on phone', () => {
     setup({ layout: 'phone', form: true })
     expect(screen.queryByRole('navigation', { name: 'เมนู' })).toBeNull()
@@ -152,14 +184,14 @@ describe('ownerOnly tab', () => {
     setup({ layout: 'phone', path: '/shop', tabs, kind: 'shop', role: 'technician' })
     const tab = screen.getByRole('button', { name: /ร้าน.*เฉพาะเจ้าของร้าน/ })
     await userEvent.click(tab)
-    expect(await screen.findByText('เฉพาะเจ้าของร้าน', { selector: '.toast .tx' })).toBeInTheDocument()
+    expect(await screen.findByText((_, el) => !!el?.matches('.toast .tx') && el.textContent === 'เฉพาะเจ้าของร้าน')).toBeInTheDocument()
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/shop$/)
   })
 
   it('the lock is the same on the side menu', async () => {
     setup({ layout: 'desk', path: '/shop', tabs, kind: 'shop', role: 'technician' })
     await userEvent.click(screen.getByRole('button', { name: /ร้าน.*เฉพาะเจ้าของร้าน/ }))
-    expect(await screen.findByText('เฉพาะเจ้าของร้าน', { selector: '.toast .tx' })).toBeInTheDocument()
+    expect(await screen.findByText((_, el) => !!el?.matches('.toast .tx') && el.textContent === 'เฉพาะเจ้าของร้าน')).toBeInTheDocument()
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/shop$/)
   })
 

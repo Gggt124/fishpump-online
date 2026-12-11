@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
+import { Phrases } from './Phrases'
 
 const ICON: Record<'info' | 'warn' | 'bad', IconName> = { info: 'info', warn: 'warn', bad: 'bad' }
 
@@ -8,7 +9,7 @@ export function Note({ level = 'info', children }: { level?: 'info' | 'warn' | '
   return (
     <div className={`note ${level}`} role={level === 'bad' ? 'alert' : undefined}>
       <Icon name={ICON[level]} size={20} style="duo" />
-      <span>{children}</span>
+      <span>{typeof children === 'string' ? <Phrases text={children} /> : children}</span>
     </div>
   )
 }

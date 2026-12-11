@@ -37,7 +37,22 @@ describe('Gauge', () => {
     expect(img).toHaveAccessibleName(/อุณหภูมิ.*26\.4.*°C.*ปกติ/)
     expect(container.querySelector('.sword.ok')).not.toBeNull()
     expect(container.querySelector('circle')).toBeNull()
-    expect(container).toHaveTextContent('ช่วงปกติ 24–28')
+    expect(container.querySelector('.gr')).toHaveTextContent(/^ปกติช่วง 24–28°$/)
+  })
+
+  it('is the board ticked half ring: dashed track and value arc, the value arc in the value tone', () => {
+    const { container } = render(<Gauge name="อุณหภูมิ" view={view()} />)
+    expect(rule('.f .gauge .gf')).toMatch(/stroke-dasharray:\s*2\.4 3\.8032/)
+    expect(rule('.f .gauge .gt')).toMatch(/stroke-width:\s*12/)
+    expect(rule('.f .gauge .gt')).toMatch(/stroke:\s*var\(--tick-off\)/)
+    expect(container.querySelector<SVGPathElement>('.gf')!.style.stroke).toBe('var(--tone-temp)')
+  })
+
+  it('pH shows no unit under the number and writes its range with one decimal', () => {
+    const { container } = render(<Gauge name="ค่า pH" view={view({ value: 7.6, unit: 'pH', range: [7, 8.2], scale: [6, 9] })} />)
+    expect(container.querySelector('.gv small')).toBeNull()
+    expect(container.querySelector('.gr')).toHaveTextContent('ช่วง 7.0–8.2')
+    expect(container.querySelector('.ge')).toHaveTextContent(/^69$/)
   })
 
   it('goes bad all over when out of range, with a word', () => {
@@ -130,7 +145,50 @@ describe('LineChart', () => {
       <LineChart series={series} unit="°C" label="อุณหภูมิ" runs={[{ label: 'ปั๊มน้ำ', spans: [[T0, T0 + 5 * MIN]] }]} />,
     )
     expect(container.querySelectorAll('.lc-run i')).toHaveLength(1)
-    expect(container).toHaveTextContent('ปั๊มน้ำ')
+    expect(screen.getByRole('img', { name: /ปั๊มน้ำ/ })).toBeInTheDocument()
+  })
+
+  it('as the board: lanes carry the device icon (no word to break), wash is ticks, lanes sit above the time labels', () => {
+    const { container } = render(
+      <LineChart series={series} unit="°C" label="อุณหภูมิ" runs={[
+        { label: 'ปั๊มน้ำ', icon: 'pump', tone: 'pump', spans: [[T0, T0 + 5 * MIN]] },
+        { label: 'ล้างกรอง', icon: 'wash', tone: 'wash', ticks: true, spans: [[T0 + 5 * MIN, T0 + 5 * MIN]] },
+      ]} />,
+    )
+    const lanes = container.querySelectorAll('.lc-run')
+    expect(lanes[0].querySelector('.lc-ri svg')).not.toBeNull()
+    expect(lanes[0]).not.toHaveTextContent('ปั๊มน้ำ')
+    expect(lanes[1].querySelectorAll('.lc-rb.tk b')).toHaveLength(1)
+    const order = [...container.querySelector('.lc')!.children].map((e) => e.className)
+    expect(order.indexOf('lc-runs')).toBeLessThan(order.indexOf('lc-x num'))
+  })
+
+  it('as the board: a soft area under the line and a vertical guide at each time tick', () => {
+    const { container } = render(<LineChart series={series} unit="°C" label="อุณหภูมิ" />)
+    expect(container.querySelector('.lc-area')).not.toBeNull()
+    expect(container.querySelectorAll('.lc-vg')).toHaveLength(container.querySelectorAll('.lc-x span').length)
+  })
+
+  it('as the board: the value axis is round numbers on an even step (30 28 26 24), not the data ends', () => {
+    const day = Array.from({ length: 25 }, (_, i) => ({ ts: T0 + i * 3_600_000, value: 24.6 + Math.sin(i / 4) * 1.6 }))
+    const { container } = render(<LineChart series={day} band={[24, 28]} unit="°C" label="อุณหภูมิ" />)
+    const ys = [...container.querySelectorAll('.lc-y span')].map((s) => Number(s.textContent))
+    expect(ys.length).toBeGreaterThanOrEqual(3)
+    expect(ys.length).toBeLessThanOrEqual(6)
+    const steps = ys.slice(1).map((v, i) => Math.abs(+(ys[i] - v).toFixed(6)))
+    expect(new Set(steps).size).toBe(1)
+    expect([1, 2, 2.5, 5, 10, 0.5, 0.2, 0.25, 0.1]).toContain(steps[0])
+    ys.forEach((v) => expect(+(v / steps[0]).toFixed(6) % 1).toBe(0))
+  })
+
+  it('as the board: 24 hours has time ticks on round hours (every 6 h), each placed at its time', () => {
+    const day = Array.from({ length: 25 }, (_, i) => ({ ts: T0 + 30 * MIN + i * 3_600_000, value: 25 }))
+    const { container } = render(<LineChart series={day} unit="°C" label="อุณหภูมิ" />)
+    const xs = [...container.querySelectorAll<HTMLElement>('.lc-x span')]
+    expect(xs.length).toBeGreaterThanOrEqual(3)
+    expect(xs.length).toBeLessThanOrEqual(6)
+    xs.forEach((s) => expect(s.textContent).toMatch(/^(00|06|12|18):00/))
+    expect(xs[0].style.left).not.toBe('')
   })
 
   it('breaks the line over a gap when gapMs is given', () => {

@@ -6,19 +6,21 @@ import { useNoNestedControl } from './useNoNestedControl'
 /** Doc 2 6.1. With `onOpen` the whole card is one button, so nothing inside it may be a button.
  *  The open action is a stretched button over the card (its ::after), so a pump Switch can sit in the card above it.
  *  A card with a head (title or icon) is a pond card (padding 14); one without is a plain box (16). */
-export function Card({ title, icon, tone = 'blue', onOpen, alarm, loading, children }: {
+export function Card({ title, icon, tone = 'blue', onOpen, alarm, loading, aside, children }: {
   title?: string
   icon?: IconName
   tone?: Tone
   onOpen?: () => void
   alarm?: boolean
   loading?: boolean
+  /** a short note at the right of the head, before the arrow (the board's "วันนี้ 6.2 kWh") */
+  aside?: ReactNode
   children?: ReactNode
 }) {
   const track = useNoNestedControl('Card with onOpen', !!onOpen, true)
   const cls = ['card', onOpen ? 'open' : '', alarm ? 'alarm' : '', title || icon ? 'headed' : ''].filter(Boolean).join(' ')
-  const head = (title || icon || onOpen) && (
-    <span className="chead">
+  const head = (title || icon || onOpen || aside) && (
+    <span className={aside ? 'chead ha' : 'chead'}>
       {icon && <Icon name={icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />}
       {onOpen ? (
         <button type="button" data-open className="ctitle ocover" onClick={onOpen}>
@@ -27,6 +29,7 @@ export function Card({ title, icon, tone = 'blue', onOpen, alarm, loading, child
       ) : (
         title && <span className="ctitle">{title}</span>
       )}
+      {aside && <span className="caside">{aside}</span>}
       {onOpen && (
         <span className="cgo">
           <Icon name="right" size={16} />

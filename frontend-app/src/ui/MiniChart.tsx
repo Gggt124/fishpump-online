@@ -52,6 +52,10 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit, heigh
 
   return (
     <div className="mc">
+      <span className="mc-k">
+        <i aria-hidden="true" />
+        ช่วงปกติ <span className="num">{bandText}</span>
+      </span>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
@@ -84,10 +88,6 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit, heigh
       </svg>
       <div className="mc-t">
         <span className="num">{clockText(start)}</span>
-        <span className="mc-k">
-          <i aria-hidden="true" />
-          ช่วงปกติ <span className="num">{bandText}</span>
-        </span>
         <span className="num">{clockText(end)}</span>
       </div>
     </div>

@@ -98,7 +98,7 @@ export function OptionRow({ icon, tone = 'blue', title, detail, selected, onSele
       )}
       <span className="rtx">
         <span className="rt">{title}</span>
-        {detail && <span className="rd">{detail}</span>}
+        {detail && <span className={tone === 'bad' ? 'rd bad' : tone === 'warn' ? 'rd warn' : 'rd'}>{detail}</span>}
       </span>
       {selected && (
         <span className="opt-ok">

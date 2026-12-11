@@ -25,3 +25,6 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* Phrases: one phrase is one inline box, so Thai breaks only between phrases (the legacy .nb is not loaded in F) */
+.f .nb { display: inline-block; }

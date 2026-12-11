@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Button } from './Button'
 import { Icon, type IconName, type Tone } from './Icon'
+import { Phrases } from './Phrases'
 
 const rem = (n: number | string): string => (typeof n === 'number' ? `${n / 16}rem` : n)
 
@@ -15,8 +16,8 @@ export function Empty({ icon, tone, title, detail, action }: {
   return (
     <div className="empty" role="status">
       <Icon name={icon} size={34} style="duo" tone={tone} />
-      <b>{title}</b>
-      {detail && <span>{detail}</span>}
+      <b><Phrases text={title} /></b>
+      {detail && <span><Phrases text={detail} /></span>}
       {action && (
         <Button variant="secondary" full={false} onClick={action.onClick}>
           {action.label}

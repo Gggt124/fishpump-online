@@ -159,6 +159,36 @@ describe('PowerCard', () => {
     expect(container.querySelector('.pbig')).toHaveTextContent('200')
   })
 
+  it('today kWh: in the head on the phone, under the total on the computer (as both boards)', () => {
+    const css = readFileSync('src/styles/f/list.css', 'utf8')
+    const { container } = render(<PowerCard pumpW={180} chillerW={620} stale={false} todayKwh={6.2} />)
+    expect(container.querySelector('.caside .pkh')).toHaveTextContent('วันนี้ 6.2 kWh')
+    expect(container.querySelector('.pbody ~ .pkwh')).toHaveTextContent('วันนี้ 6.2 kWh')
+    expect(css).toMatch(/\.f \.pkwh \{[^}]*display:\s*none/)
+    expect(css).toMatch(/\.f\.fd \.pkwh \{[^}]*display:\s*block/)
+    expect(css).toMatch(/\.f\.fd \.caside:has\(> \.pkh\) \{[^}]*display:\s*none/)
+  })
+
+  it('in a narrow card the title is never cut by the head note: the note wraps to its own line instead', () => {
+    const css = readFileSync('src/styles/f/list.css', 'utf8')
+    const { container } = render(<PowerCard pumpW={180} chillerW={620} stale={false} todayKwh={6.2} onOpen={() => {}} />)
+    expect(container.querySelector('.chead.ha')).not.toBeNull()
+    expect(css).toMatch(/\.f \.chead\.ha \{[^}]*flex-wrap:\s*wrap/)
+    expect(css).toMatch(/\.f \.chead\.ha \.ctitle \{[^}]*flex:\s*1 0 auto/)
+  })
+
+  it('as the board: each bar in its device tone (pump, chiller), name and value on one line above the bar; today kWh in the head', async () => {
+    const onOpen = vi.fn()
+    const { container } = render(<PowerCard pumpW={180} chillerW={620} stale={false} todayKwh={6.2} onOpen={onOpen} />)
+    const rows = container.querySelectorAll('.prow')
+    expect(rows[0].querySelector('.prl')).toHaveTextContent(/^ปั๊มน้ำ180 W$/)
+    expect(rows[0].querySelector<HTMLElement>('.bar i')!.style.background).toBe('var(--tone-pump)')
+    expect(rows[1].querySelector<HTMLElement>('.bar i')!.style.background).toBe('var(--tone-cool)')
+    expect(container.querySelector('.caside')).toHaveTextContent('วันนี้ 6.2 kWh')
+    await userEvent.click(screen.getByRole('button', { name: /ไฟฟ้าตอนนี้/ }))
+    expect(onOpen).toHaveBeenCalledOnce()
+  })
+
   it('no data at all is a dash', () => {
     const { container } = render(<PowerCard pumpW={null} chillerW={null} stale={false} />)
     expect(container.querySelector('.pbig')).toHaveTextContent('–')
@@ -260,6 +290,17 @@ describe('KeyValueRow', () => {
 })
 
 describe('OptionRow', () => {
+  it('a pond detail is red when bad, amber when warn, grey otherwise (as the side menu)', () => {
+    const { container } = render(
+      <div role="radiogroup" aria-label="บ่อ">
+        <OptionRow icon="bad" tone="bad" title="บ่อหลังบ้าน" detail="น้ำร้อน 31.2°" selected onSelect={() => {}} />
+        <OptionRow icon="warn" tone="warn" title="บ่อกลาง" detail="pH ใกล้ขอบ" selected={false} onSelect={() => {}} />
+        <OptionRow icon="ok" tone="guard" title="บ่อหน้าบ้าน" detail="ทุกค่าปกติ" selected={false} onSelect={() => {}} />
+      </div>,
+    )
+    expect([...container.querySelectorAll('.opt .rd')].map((d) => d.className)).toEqual(['rd bad', 'rd warn', 'rd'])
+  })
+
   const group = (sel: number, onSelect: (i: number) => void): ReactNode => (
     <div role="radiogroup" aria-label="เลือกบ่อ">
       {['บ่อ 1', 'บ่อ 2', 'บ่อ 3'].map((t, i) => (

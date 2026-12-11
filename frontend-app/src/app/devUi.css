@@ -16,6 +16,7 @@
 }
 .f .ui-brand { font-family: ui-monospace, monospace; font-size: .875rem; color: var(--primary-ink); }
 .f .ui-tool { width: 20rem; max-width: 100%; }
+.f.fd .ui-tool { width: auto; }
 
 /* ---------- the 390 / 1440 frame ---------- */
 .f .ui-frame { margin: 0 auto; box-sizing: border-box; }
@@ -116,7 +117,7 @@
 .f .ui-hov .btns:not(:disabled), .f.fd .ui-hov .btnsm:not(:disabled) { background: var(--hover); }
 .f.fd .ui-hov .abtn:not(:disabled) { background: var(--hover); }
 .f .ui-hov .row.act, .f .ui-hov .opt, .f .ui-hov .chip, .f .ui-hov .ni:not([aria-current="page"]) { background: var(--hover); }
-.f .ui-foc :is(.btn, .abtn, .tog, .cbxr, .chip, .ni, .stp output, .sldw, .inp) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.f .ui-foc :is(.btn, .abtn, .tog, .cbx, .chip, .ni, .stp, .sldk, .inp) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .f .ui-hov .btnr:not(:disabled) { filter: brightness(.92); }
 /* pressed: the parts' :active */
 .f .ui-prs .btn:not(:disabled) { transform: scale(.98); }
@@ -127,3 +128,15 @@
   box-shadow: 0 0 0 1px var(--card-hover-ring), 0 .25rem .75rem -.375rem color-mix(in srgb, var(--ink) 12%, transparent);
 }
 .f .ui-foc .ocover::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* token pages, as the board: name, real value, what it is for */
+.f .ui-swt { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.f .ui-swt small { font-size: var(--fs-caption); color: var(--ink3); }
+.f .ui-swt .ui-hex { color: var(--ink2); }
+.f .ui-sw:has(.ui-swt) { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .875rem .75rem; }
+.f .ui-tones .ui-swi { align-items: flex-start; }
+.f .ui-rad small { font-size: var(--fs-caption); color: var(--ink3); }
+.f .ui-z { display: inline-flex; align-items: center; gap: .375rem; min-height: 1.75rem; padding: 0 .625rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--hair); font-size: var(--fs-caption); color: var(--ink2); }
+.f .ui-z b { color: var(--primary-ink); }
+.f .ui-mt { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
+.f .ui-mt th { text-align: left; font-weight: 500; color: var(--ink3); background: var(--th-bg); padding: .375rem .5rem; }
+.f .ui-mt td { padding: .375rem .5rem; border-top: 1px solid var(--line); color: var(--ink); }
