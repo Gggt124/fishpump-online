@@ -595,12 +595,76 @@ test('a rested start does not tick รอน้ำขึ้น or น้ำไ�
 
 test('a command that never left the phone fails ส่งคำสั่ง, not บอร์ดรับ', async () => {
   const tb = createFakeTb({ snapshots: { d1: stopped() } })
-  tb.onRpc('pump.start', { ok: false, error: 'rpc_failed', reply: null })
+  tb.onRpc('pump.start', { ok: false, error: 'network', reply: null })
   renderApp(tb, '/pond/d1/pump')
   await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
   expect(await screen.findByText(phrase('ขั้นที่พลาด · ส่งคำสั่ง'))).toBeInTheDocument()
   expect(step('ส่งคำสั่ง')).toHaveAttribute('data-state', 'failed')
   expect(step('บอร์ดรับ')).toHaveAttribute('data-state', 'todo')
+})
+
+test('a board or ThingsBoard answer that is not an answer fails บอร์ดรับ, not ส่งคำสั่ง', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  tb.onRpc('pump.start', { ok: false, error: 'rpc_failed', reply: null })
+  renderApp(tb, '/pond/d1/pump')
+  await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+  expect(await screen.findByText(phrase('ขั้นที่พลาด · บอร์ดรับ'))).toBeInTheDocument()
+  expect(step('ส่งคำสั่ง')).toHaveAttribute('data-state', 'done')
+})
+
+test('a timeout after the pump was seen on, with the board silent in between, names no step', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  renderApp(tb, '/pond/d1/pump')
+  await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+  await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON' } }, NOW + 1000)))
+  await waitFor(() => expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'now'))
+  act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, NOW + 2000)))
+  await screen.findByText(phrase('บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'))
+  act(() => settleFlow(jobKey('d1', 'start'), 'timeout'))
+  expect(await screen.findByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeInTheDocument()
+  expect(screen.queryByText(/ขั้นที่พลาด/)).toBeNull()
+})
+
+describe('a start nobody is watching', () => {
+  // the start page is left for /alerts (outside the pond) and the limit passes
+  async function startAndLeave() {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const tb = createFakeTb({ snapshots: { d1: stopped() } })
+    const { router } = renderApp(tb, '/pond/d1/pump')
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await user.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+    await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
+    await act(async () => { await router.navigate('/alerts') })
+    await act(async () => { vi.advanceTimersByTime(200_000) })
+    return { tb, router }
+  }
+  const back = (router: { navigate: (to: string) => Promise<void> }) => act(async () => { await router.navigate('/pond/d1/working/start') })
+  afterEach(() => vi.useRealTimers())
+
+  test('does not time out into a failure; flow seen on return ends done', async () => {
+    const { tb, router } = await startAndLeave()
+    act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON', flow_on: true } }, Date.now())))
+    await back(router)
+    expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
+  })
+
+  test('the guard back in wait on return fails at รอน้ำขึ้น', async () => {
+    const { tb, router } = await startAndLeave()
+    act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'wait', flow_on: false } }, Date.now())))
+    await back(router)
+    expect(await screen.findByText(phrase('ขั้นที่พลาด · รอน้ำขึ้น'))).toBeInTheDocument()
+  })
+
+  test('no change on return waits a fresh limit, then fails with no step named', async () => {
+    const { router } = await startAndLeave()
+    await back(router)
+    expect(await screen.findByRole('heading', { name: 'กำลังเปิดปั๊มน้ำ' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeNull()
+    await act(async () => { vi.advanceTimersByTime(100_000) })
+    expect(await screen.findByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeInTheDocument()
+    expect(screen.queryByText(/ขั้นที่พลาด/)).toBeNull()
+  })
 })
 
 describe('vibration', () => {

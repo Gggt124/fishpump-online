@@ -1,6 +1,6 @@
 import type { RpcResult } from '@/tb/client'
 import { AuthLostError } from '@/tb/http'
-import { getJob, jobKey, resetJobs, runJob, settleFlow } from './jobs'
+import { getJob, jobKey, rearmJob, resetJobs, runJob, settleFlow, watchJob } from './jobs'
 
 const OK: RpcResult = { ok: true, reply: { ok: true } }
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -54,15 +54,37 @@ test('a thrown rpc fails the step instead of hanging, and the next tap sends aga
   expect(calls).toEqual(['pump.start', 'pump.start'])
 })
 
-test('the give-up timer runs in the store even with no screen open', async () => {
+test('the give-up timer fails a start only while a page of the pond watches', async () => {
   vi.useFakeTimers()
   try {
     const { rpc } = rpcLog()
+    const stop = watchJob(jobKey('d1', 'start'))
     runJob(rpc, 'd1', 'start', 0, 60_000)
     await vi.advanceTimersByTimeAsync(0)
     expect(getJob(jobKey('d1', 'start'))?.phase).toBe('waiting_flow')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(getJob(jobKey('d1', 'start'))?.phase).toBe('failed')
+    stop()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('with nobody watching the timer leaves the job waiting, with a gap, and a fresh limit starts when watching resumes', async () => {
+  vi.useFakeTimers()
+  try {
+    const { rpc } = rpcLog()
+    const key = jobKey('d1', 'start')
+    runJob(rpc, 'd1', 'start', 0, 60_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(getJob(key)).toMatchObject({ phase: 'waiting_flow', gap: true })
+    const stop = watchJob(key)
+    rearmJob(key)
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(getJob(key)?.phase).toBe('waiting_flow')
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(getJob(key)?.phase).toBe('failed')
+    stop()
   } finally {
     vi.useRealTimers()
   }

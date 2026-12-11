@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { useLayout } from '@/app/layout'
 import { flowLimitSec, sawPumpOn } from '@/pond/commands'
-import type { Job, JobKind, StepState } from '@/pond/jobs'
+import { REQUEST_BROKE, type Job, type JobKind, type StepState } from '@/pond/jobs'
 import { usePondLive } from '@/pond/usePondLive'
 import { Card } from '@/ui/Card'
 import { Icon } from '@/ui/Icon'
@@ -33,10 +33,10 @@ function stepsOf(kind: JobKind, job: Job, sawOn: boolean): Array<{ key: StepKey;
   const waiting = job.phase === 'waiting_flow'
   const settled = job.phase === 'done'
   const flowFailed = flow === 'failed'
-  // a failed command that never left the phone fails ส่งคำสั่ง; one the board answered with an error fails บอร์ดรับ
-  const lost = start === 'failed' && job.errorCode === 'rpc_failed'
-  // a guard trip always means the pump ran; a timeout names a step only when the wait was watched whole (open) or the pump was seen on (rise)
-  const riseFailed = flowFailed && (job.errorCode === 'stopped_again' || sawOn)
+  // a failed command that never reached the board (no network, the request broke) fails ส่งคำสั่ง; one the board answered with an error fails บอร์ดรับ
+  const lost = start === 'failed' && (job.errorCode === REQUEST_BROKE || job.errorCode === 'network')
+  // a guard trip always means the pump ran; a timeout names a step only when the wait was watched whole: เปิดปั๊ม if the pump was never seen on, รอน้ำขึ้น if it was
+  const riseFailed = flowFailed && (job.errorCode === 'stopped_again' || (sawOn && !job.gap))
   const openFailed = flowFailed && !riseFailed && !job.gap
   const out: Array<{ key: StepKey; state: StepState }> = []
   if (kind === 'unlock') out.push({ key: 'ack', state: st('ack') })

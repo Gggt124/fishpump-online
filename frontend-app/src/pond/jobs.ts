@@ -28,6 +28,9 @@ export interface Job {
   sawOn?: boolean
   /** the wait was not watched whole: the board went quiet, or no pond page was open for a while (a timeout then proves nothing about which step failed) */
   gap?: boolean
+  /** how long the flow wait lasts, and which timer may end it (a fresh one replaces the old when someone starts watching again) */
+  limitMs?: number
+  timerToken?: number
   /** newest flow / dry-run value time before the job (see baselineOf) */
   baseline: number
 }
@@ -41,6 +44,46 @@ const jobs = new Map<string, Job>()
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 let nextId = 1
+
+/** the code of a command that broke on the phone before any answer came (the session was lost, the request threw) */
+export const REQUEST_BROKE = 'request_broke'
+
+const watchers = new Map<string, number>()
+let nextTimer = 1
+
+/** The wait for water ends in a timeout only while a page of the pond is open to judge it. With nobody watching,
+ *  the job stays waiting (with a gap), and whoever watches next judges it from the live state and starts a fresh limit. */
+function armTimeout(key: string, id: number, ms: number) {
+  const token = nextTimer++
+  patch(key, id, { timerToken: token })
+  setTimeout(() => {
+    const cur = jobs.get(key)
+    if (!cur || cur.id !== id || cur.phase !== 'waiting_flow' || cur.timerToken !== token) return
+    if (watchers.get(key)) settleFlow(key, 'timeout', id)
+    else patch(key, id, { gap: true })
+  }, ms)
+}
+
+/** A page of the pond starts watching this job key; the returned function stops it. Leaving leaves a gap in the watch. */
+export function watchJob(key: string): () => void {
+  watchers.set(key, (watchers.get(key) ?? 0) + 1)
+  return () => {
+    const n = (watchers.get(key) ?? 1) - 1
+    if (n > 0) {
+      watchers.set(key, n)
+      return
+    }
+    watchers.delete(key)
+    const cur = jobs.get(key)
+    if (cur?.phase === 'waiting_flow') markGap(key, cur.id)
+  }
+}
+
+/** Someone is watching again: give a job that is still waiting a fresh limit counted from now. */
+export function rearmJob(key: string) {
+  const cur = jobs.get(key)
+  if (cur?.phase === 'waiting_flow' && cur.limitMs !== undefined) armTimeout(key, cur.id, cur.limitMs)
+}
 
 export const jobKey = (deviceId: string, kind: JobKind) => `${deviceId}/${kind}`
 
@@ -96,10 +139,11 @@ export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: numb
       setStep(key, id, 'start', 'done')
       setStep(key, id, 'flow', 'now')
       patch(key, id, { phase: 'waiting_flow' })
-      setTimeout(() => settleFlow(key, 'timeout', id), flowLimitMs)
+      patch(key, id, { limitMs: flowLimitMs })
+      armTimeout(key, id, flowLimitMs)
     } catch {
       // the session was lost or the request broke: never leave the job "sending"
-      fail(key, id, step, explainError('rpc_failed').text, 'rpc_failed')
+      fail(key, id, step, explainError('rpc_failed').text, REQUEST_BROKE)
     }
   })()
 }

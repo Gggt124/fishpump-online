@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { sawPumpOn, unlockProgress } from './commands'
-import { getJob, jobKey, markGap, markSawOn, settleFlow, useJob, type JobKind } from './jobs'
+import { getJob, jobKey, markGap, markSawOn, rearmJob, settleFlow, useJob, watchJob, type JobKind } from './jobs'
 import { usePondLive } from './usePondLive'
 
 function useSettle(kind: JobKind): void {
@@ -17,10 +17,15 @@ function useSettle(kind: JobKind): void {
     const p = unlockProgress(snapshot, job.baseline, sawOn)
     if (p !== 'waiting') settleFlow(key, p)
   }, [job, snapshot, online, key])
-  // a job already waiting when this mounts was started before anyone was watching here
+  // A job already waiting when this mounts was started before anyone was watching here: the judging above has just read
+  // the live state (done, or stopped again); what is left gets a fresh limit counted from now. Leaving marks a gap.
   useEffect(() => {
     const j = getJob(key)
-    if (j?.phase === 'waiting_flow') markGap(key, j.id)
+    if (j?.phase === 'waiting_flow') {
+      markGap(key, j.id)
+      rearmJob(key)
+    }
+    return watchJob(key)
   }, [key])
 }
 
