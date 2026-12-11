@@ -268,6 +268,17 @@ describe('Segmented', () => {
     expect(screen.getByRole('radio', { name: 'สาม' })).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('value null: nothing is checked, no plate, and both options can be chosen', async () => {
+    const onChange = vi.fn()
+    const { container } = render(<Segmented label="x" value={null} onChange={onChange} options={[{ value: 'a', text: 'ก' }, { value: 'b', text: 'ข' }]} />)
+    for (const r of screen.getAllByRole('radio')) expect(r).toHaveAttribute('aria-checked', 'false')
+    expect(container.querySelector('.spill')).toBeNull()
+    await userEvent.click(screen.getByRole('radio', { name: 'ก' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'ข' }))
+    expect(onChange.mock.calls).toEqual([['a'], ['b']])
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('disabled disables every radio', () => {
     render(<Segmented label="x" value="a" onChange={() => {}} disabled options={[{ value: 'a', text: 'ก' }, { value: 'b', text: 'ข' }]} />)
     for (const r of screen.getAllByRole('radio')) expect(r).toBeDisabled()

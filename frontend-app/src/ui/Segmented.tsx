@@ -2,15 +2,18 @@ import type { CSSProperties } from 'react'
 import { Icon, type IconName, type Tone } from './Icon'
 import { useRoving } from './useRoving'
 
-/** Doc 2 4.5. One choice out of 2 to 5; a radiogroup with a sliding plate under the picked one. */
+/** Doc 2 4.5. One choice out of 2 to 5; a radiogroup with a sliding plate under the picked one.
+ *  `value` null means nothing is picked (the value is unknown): no radio is checked, no plate, and every option can be chosen. */
 export function Segmented<T extends string>({ label, value, options, onChange, disabled }: {
   label: string
-  value: T
+  value: T | null
   options: Array<{ value: T; text: string; icon?: IconName; tone?: Tone }>
   onChange: (v: T) => void
   disabled?: boolean
 }) {
-  const index = Math.max(0, options.findIndex((o) => o.value === value))
+  const found = options.findIndex((o) => o.value === value)
+  const index = Math.max(0, found)
+  const none = found < 0
   const { onKeyDown, ref } = useRoving<HTMLButtonElement>(options.length, index, (i) => onChange(options[i].value))
   return (
     <div
@@ -21,9 +24,9 @@ export function Segmented<T extends string>({ label, value, options, onChange, d
       style={{ '--sn': options.length, '--si': index } as CSSProperties}
       onKeyDown={disabled ? undefined : onKeyDown}
     >
-      <i className="spill" aria-hidden="true" />
+      {!none && <i className="spill" aria-hidden="true" />}
       {options.map((o, i) => {
-        const on = i === index
+        const on = !none && i === index
         const duo = on && !!o.icon && o.tone !== 'off'
         return (
           <button
@@ -32,7 +35,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, d
             type="button"
             role="radio"
             aria-checked={on}
-            tabIndex={on ? 0 : -1}
+            tabIndex={i === index ? 0 : -1}
             disabled={disabled}
             onClick={() => !on && onChange(o.value)}
           >

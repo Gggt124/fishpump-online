@@ -1,9 +1,11 @@
+import { vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import type { RpcResult } from '@/tb/client'
 import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
+import { WAIT_MS } from '@/pond/useCoolingMode'
 import { renderApp } from '@/test/renderApp'
 import { offlineSnapshot, okSnapshot } from '@/test/snapshots'
 
@@ -45,12 +47,91 @@ describe('chiller mode', () => {
     expect(modeOf('อัตโนมัติ')).toBeChecked()
     expect(modeOf('ปิดไว้')).not.toBeChecked()
     await act(async () => d.resolve({ ok: true, reply: { ok: true } }))
-    // the board has not said so yet: still auto
-    await waitFor(() => expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull())
+    // the board said ok but has not reported the mode yet: still auto, still busy, nothing to tap
+    expect(screen.getByText('กำลังส่งไปที่บอร์ด…')).toBeInTheDocument()
     expect(modeOf('อัตโนมัติ')).toBeChecked()
+    for (const r of screen.getAllByRole('radio')) expect(r).toBeDisabled()
     act(() => tb.push('d1', makeSnapshot({ telemetry: { cooling_mode_name: 'force_off', cooling_on: false } }, NOW + 1000)))
     await waitFor(() => expect(modeOf('ปิดไว้')).toBeChecked())
+    expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull()
+    expect(await screen.findByText(phrase('ปิดความเย็นแล้ว'))).toBeInTheDocument()
     expect(tb.rpcCalls).toHaveLength(1)
+  })
+
+  test('auto reported after ok: busy ends with its own Toast', async () => {
+    const tb = createFakeTb({ snapshots: { d1: withConfig({ cooling_mode_name: 'force_off', cooling_on: false }) } })
+    page(tb)
+    await userEvent.click(await screen.findByRole('radio', { name: 'อัตโนมัติ' }))
+    await screen.findByText('กำลังส่งไปที่บอร์ด…')
+    act(() => tb.push('d1', makeSnapshot({ telemetry: { cooling_mode_name: 'auto' } }, NOW + 1000)))
+    expect(await screen.findByText(phrase('เปิดความเย็นอัตโนมัติแล้ว'))).toBeInTheDocument()
+    expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull()
+  })
+
+  test('the board never reports the mode: after the wait it says so and the buttons come back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const tb = createFakeTb({ snapshots: { d1: withConfig({ cooling_mode_name: 'force_off', cooling_on: false }) } })
+      page(tb)
+      await userEvent.click(await screen.findByRole('radio', { name: 'อัตโนมัติ' }))
+      await screen.findByText('กำลังส่งไปที่บอร์ด…')
+      await act(async () => { await vi.advanceTimersByTimeAsync(WAIT_MS + 500) })
+      expect(await screen.findByText(phrase('บอร์ดยังไม่ยืนยัน ลองดูอีกครั้ง'))).toBeInTheDocument()
+      expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull()
+      expect(modeOf('ปิดไว้')).toBeChecked()
+      expect(modeOf('ปิดไว้')).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('the board goes offline after its ok: the wait ends and nothing is claimed', async () => {
+    const tb = createFakeTb({ snapshots: { d1: withConfig() } })
+    page(tb)
+    await userEvent.click(await screen.findByRole('radio', { name: 'ปิดไว้' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ปิดความเย็น' }))
+    await screen.findByText('กำลังส่งไปที่บอร์ด…')
+    act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, NOW + 1000)))
+    await waitFor(() => expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull())
+    expect(screen.queryByText(phrase('ปิดความเย็นแล้ว'))).toBeNull()
+    expect(modeOf('อัตโนมัติ')).toBeChecked()
+  })
+
+  test('older firmware with no mode key: nothing is checked and both options can be chosen', async () => {
+    const s = withConfig()
+    delete s.telemetry.cooling_mode_name
+    const tb = createFakeTb({ snapshots: { d1: s } })
+    page(tb)
+    await screen.findByRole('radio', { name: 'อัตโนมัติ' })
+    for (const r of screen.getAllByRole('radio')) {
+      expect(r).not.toBeChecked()
+      expect(r).toBeEnabled()
+    }
+    await userEvent.click(modeOf('อัตโนมัติ'))
+    expect(tb.rpcCalls).toEqual([{ deviceId: 'd1', method: 'cooling.mode.set', params: { mode: 'auto' } }])
+  })
+
+  test('Esc on the dialog sends nothing and the Drawer stays open on desk', async () => {
+    const tb = createFakeTb({ snapshots: { d1: withConfig() } })
+    const { router } = page(tb, { layout: 'desk' })
+    await userEvent.click(await screen.findByRole('radio', { name: 'ปิดไว้' }))
+    await screen.findByRole('dialog', { name: 'ปิดความเย็น?' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'ปิดความเย็น?' })).toBeNull())
+    expect(screen.getByRole('dialog', { name: 'ชิลเลอร์' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/pond/d1/cooling')
+    expect(tb.rpcCalls).toEqual([])
+  })
+
+  test('the board goes offline while the question is open: confirming sends nothing', async () => {
+    const tb = createFakeTb({ snapshots: { d1: withConfig() } })
+    page(tb)
+    await userEvent.click(await screen.findByRole('radio', { name: 'ปิดไว้' }))
+    const dialog = await screen.findByRole('dialog', { name: 'ปิดความเย็น?' })
+    act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, NOW + 1000)))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'ปิดความเย็น' }))
+    expect(tb.rpcCalls).toEqual([])
+    expect(screen.queryByRole('dialog', { name: 'ปิดความเย็น?' })).toBeNull()
   })
 
   test('cancelling the dialog sends nothing', async () => {
@@ -142,6 +223,74 @@ describe('chiller page content', () => {
     expect(within(now).getByText('ปกติ')).toBeInTheDocument()
     expect(within(now).getByText('26.4°')).toBeInTheDocument()
     expect(within(now).getByText('620 W')).toBeInTheDocument()
+  })
+
+  test('the sensor row has an icon, a word and a colour', async () => {
+    page(createFakeTb({ snapshots: { d1: withConfig() } }))
+    const word = within(await screen.findByRole('region', { name: 'ตอนนี้' })).getByText('ปกติ')
+    expect(word.closest('.sw, [class*="sw"]')).not.toBeNull()
+    expect(word.closest('[class*="sw"]')!.querySelector('svg')).not.toBeNull()
+  })
+
+  describe('the curve and its dot', () => {
+    const dot = (c: HTMLElement) => c.querySelector('.pcrv .pcd')
+    test('live and open: purple curve with a dot', async () => {
+      const { container } = page(createFakeTb({ snapshots: { d1: withConfig() } }))
+      await screen.findByRole('radio', { name: 'อัตโนมัติ' })
+      expect(container.querySelector('.pcrv')).toHaveAttribute('aria-hidden', 'true')
+      expect(container.querySelector('.pcrv')).not.toHaveClass('off')
+      expect(dot(container)).not.toBeNull()
+    })
+    test('offline: grey and no dot', async () => {
+      const s = offlineSnapshot(NOW)
+      s.client.cfg_cooling = withConfig().client.cfg_cooling
+      const { container } = page(createFakeTb({ snapshots: { d1: s } }))
+      await screen.findByText(phrase('บอร์ดออฟไลน์ สั่งความเย็นไม่ได้ตอนนี้ บอร์ดยังคุมความเย็นเองตามโหมดที่ตั้งไว้'))
+      expect(container.querySelector('.pcrv')).toHaveClass('off')
+      expect(dot(container)).toBeNull()
+    })
+    test('sensor dead: grey and no dot', async () => {
+      const s = withConfig({ cooling_on: false, cooling_fault_code: 'read_failed' })
+      s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
+      const { container } = page(createFakeTb({ snapshots: { d1: s } }))
+      await screen.findByText('หยุดอยู่')
+      expect(container.querySelector('.pcrv')).toHaveClass('off')
+      expect(dot(container)).toBeNull()
+    })
+    test('closed by the customer: grey', async () => {
+      const { container } = page(createFakeTb({ snapshots: { d1: withConfig({ cooling_mode_name: 'force_off', cooling_on: false }) } }))
+      await screen.findByText('ปิดไว้', { selector: '[class*="sw"] *, [class*="sw"]' })
+      expect(container.querySelector('.pcrv')).toHaveClass('off')
+      expect(container.querySelector('.pcrv .pcd')?.closest('.pcrv')).toHaveClass('off')
+    })
+  })
+
+  describe('the notes on the ring card', () => {
+    test('closed by the customer: a warning', async () => {
+      page(createFakeTb({ snapshots: { d1: withConfig({ cooling_mode_name: 'force_off', cooling_on: false }) } }))
+      expect(await screen.findByText(phrase('ปิดความเย็นไว้อยู่ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ'))).toBeInTheDocument()
+    })
+    test('dead sensor: a bad Note, "โทรหาช่าง" is plain text without a shop phone', async () => {
+      const s = withConfig({ cooling_on: false, cooling_fault_code: 'read_failed' })
+      s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
+      page(createFakeTb({ snapshots: { d1: s } }))
+      const note = await screen.findByRole('alert')
+      expect(note).toHaveTextContent('ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา')
+      expect(within(note).queryByRole('link')).toBeNull()
+      expect(note).toHaveTextContent('โทรหาช่าง')
+    })
+    test('dead sensor with a shop phone: a tel link', async () => {
+      const s = withConfig({ cooling_on: false, cooling_fault_code: 'read_failed' })
+      s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
+      page(createFakeTb({ snapshots: { d1: s }, shop: { name: 'ร้านปลาสวย', phone: '021234567' } }))
+      expect(await screen.findByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:021234567')
+    })
+    test('the dialog says what closing means; the label โหมด is visible', async () => {
+      page(createFakeTb({ snapshots: { d1: withConfig() } }))
+      expect(await screen.findByText('โหมด')).toBeInTheDocument()
+      await userEvent.click(modeOf('ปิดไว้'))
+      expect(await screen.findByText(phrase('ชิลเลอร์จะไม่ทำความเย็นเลยจนกว่าจะเปลี่ยนกลับเป็นอัตโนมัติ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ'))).toBeInTheDocument()
+    })
   })
 
   test('with no stored curve it says there is none', async () => {
