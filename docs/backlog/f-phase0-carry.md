@@ -8,6 +8,8 @@
 
 ## (a) ทำก่อนหน้าจอแรกของ phase 1
 
+**ตรวจ 2026-12-12 (Task 14) · ทั้ง 8 ข้อทำแล้ว** ดูหลักฐานท้ายแต่ละข้อ: 1 มี `onChangeCapture`/`onInputCapture`/`onBeforeInputCapture` ใน `app/frames.tsx` · 2 BusyFields ใช้ `contains(e.target)` ข้าม Dialog ที่ portal · 3 `leaveTimer` ใน `app/unsaved.tsx` · 4 กฎ z-index เขียนใน `f-design-system.md` (`--z-overlay`, `--z-toast`) · 5 route ซ้อน `/pond/:pondId` + ลูก ใน `routes.tsx` · 6 7 commit `c34e5e0` + `aria-disabled` ของปุ่มใน dialog · 8 Gauge `b===a` → 0.5, `useId` ใน Icon, Stepper ข้าม `e.button>0`, `.ocover::after` `border-radius: inherit`, ล้าง timer ของ toast นอก updater (อ่านโค้ดยืนยัน ไม่ได้ลองบนเครื่องจริง)
+
 1. **ฟอร์มตอนกำลังส่ง ยังพิมพ์แก้ได้บางทาง** (`app/frames.tsx` BusyFields): Thai IME บน Android, Ctrl+Backspace, Ctrl+Z ยังเปลี่ยนค่าได้ → ใส่ `onChangeCapture` / `onInputCapture` กันไว้
 2. **BusyFields กินปุ่มของ Dialog ที่ portal ออกไป** ถ้า Dialog เป็นลูกของ FormFrame (เช่นถามก่อนออกตอนกำลังส่ง) → ข้ามเมื่อ target ไม่อยู่ใน DOM ของ fieldset
 3. **`leave(-1)` ตอนไม่มีหน้าก่อนหน้า** (เปิดลิงก์ตรงในแท็บใหม่) ทำให้ตัวกันออกปิดค้าง → รีเซ็ตหลัง navigate จบ หรือใช้ timeout
@@ -29,5 +31,5 @@
 
 - `e2e/layout.spec.ts`: บนฐานเดิมทำ dev server ตายทั้งไฟล์ ตอนนี้ผ่าน 16 ข้อ แต่ L11 ล้มเมื่อรันทั้งไฟล์ (ค้างที่ /login) และผ่านเมื่อรันเดี่ยว ทั้งบนฐานเดิมและบน branch นี้
 - dev server ของ e2e ตายเงียบเป็นบางครั้ง (เจอใน bench, settings) รันไฟล์นั้นใหม่แล้วผ่าน
-- `screens/pond/details.test.tsx` "pump screen adds up today from history" อ่านนาฬิกาจริง ล้มช่วงเที่ยงคืน → ใช้ fake timers
+- ~~`screens/pond/details.test.tsx` "pump screen adds up today from history" อ่านนาฬิกาจริง ล้มช่วงเที่ยงคืน → ใช้ fake timers~~ **ทำแล้ว** (ตรวจ 2026-12-12: ข้อทดสอบ "today adds up from history" ใช้ `vi.useFakeTimers` + `setSystemTime`)
 - `src/test/setup.ts` stub `getClientRects` ให้ทุก element กว้าง 1×1 แต่ `getBoundingClientRect` ยัง 0×0
