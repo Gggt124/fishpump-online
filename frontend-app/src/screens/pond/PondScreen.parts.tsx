@@ -29,15 +29,18 @@ const WORD_ICON: Record<TileView['level'], IconName> = { ok: 'ok', idle: 'pause'
 /** a state that is not on or in trouble has no colour: a line icon (doc 1 section 9) */
 const WORD_TONE: Record<TileView['level'], Tone | undefined> = { ok: 'guard', idle: undefined, warn: 'warn', bad: 'bad', off: undefined }
 
-function GaugeCard({ title, icon, tone, view, to, aside, onOpen }: {
+function GaugeCard({ title, icon, tone, view: gaugeView, online, to, aside, onOpen }: {
   title: string
   icon: IconName
   tone: Tone
   view: GaugeView
+  online: boolean
   to: string
   aside?: string
   onOpen: (to: string) => void
 }) {
+  // a board that does not answer vouches for nothing: its last value reads as old, the way the desk's Kpi does
+  const view = online ? gaugeView : { ...gaugeView, stale: true }
   const fault = view.value === null && view.fault
   const old = view.value === null || view.stale
   const alarm = view.level === 'warn' && !view.stale
@@ -59,11 +62,11 @@ function GaugeCard({ title, icon, tone, view, to, aside, onOpen }: {
 }
 
 export function TempCard({ view, onOpen }: { view: PondView; onOpen: (to: string) => void }) {
-  return <GaugeCard title="อุณหภูมิน้ำ" icon="temp" tone="temp" view={view.temp} to="water/temp" aside={lastSeen(view)} onOpen={onOpen} />
+  return <GaugeCard title="อุณหภูมิน้ำ" icon="temp" tone="temp" view={view.temp} online={view.online} to="water/temp" aside={lastSeen(view)} onOpen={onOpen} />
 }
 
 export function PhCard({ view, onOpen }: { view: PondView; onOpen: (to: string) => void }) {
-  return <GaugeCard title="ค่า pH" icon="ph" tone="ph" view={view.ph} to="water/ph" aside={lastSeen(view)} onOpen={onOpen} />
+  return <GaugeCard title="ค่า pH" icon="ph" tone="ph" view={view.ph} online={view.online} to="water/ph" aside={lastSeen(view)} onOpen={onOpen} />
 }
 
 /** The pump: its state, the cycle, the switch, and the dry-run guard under them (the guard opens the same page). */

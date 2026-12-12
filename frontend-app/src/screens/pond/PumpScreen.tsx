@@ -142,7 +142,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
           </div>
           {cycleNote && <Note>{cycleNote}</Note>}
           {!job && online && !locked && tile.action === 'stop' && (
-            <Button variant="secondary" icon="powerbtn" busy={cmds.busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={cmds.openStop}>
+            <Button variant="secondary" icon="pause" busy={cmds.busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={cmds.openStop}>
               หยุดปั๊มน้ำ
             </Button>
           )}

@@ -14,6 +14,12 @@ export function agoText(ms: number): string {
   return `${Math.floor(h / 24)} วันที่แล้ว`
 }
 
+/** "อัปเดตเมื่อ 8 วินาทีที่แล้ว", and "อัปเดตเมื่อสักครู่" (never "เมื่อ เมื่อสักครู่") */
+export function updatedText(ms: number): string {
+  const ago = agoText(ms)
+  return ago === 'เมื่อสักครู่' ? `อัปเดต${ago}` : `อัปเดตเมื่อ ${ago}`
+}
+
 /** 760 -> "12:40 นาที", 6300 -> "1 ชม. 45 นาที" */
 export function countdownText(sec: number): string {
   const s = Math.max(0, Math.floor(sec))

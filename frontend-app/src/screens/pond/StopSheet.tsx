@@ -1,6 +1,7 @@
 // Board sheet "หยุดปั๊มนานเท่าไร" (doc 3 6.1): one tap on a row stops the pump for that long. The page sends it.
 import { clockText } from '@/domain/format'
 import type { StopChoice } from '@/pond/commands'
+import { Button } from '@/ui/Button'
 import { OptionRow } from '@/ui/List'
 import { Phrases } from '@/ui/Phrases'
 import { Sheet } from '@/ui/Sheet'
@@ -30,8 +31,8 @@ export function StopSheet({ open, onClose, onChoose, timed = true, now }: {
           MIN.map((m) => (
             <OptionRow
               key={m.choice}
-              icon="pump"
-              tone="pump"
+              icon="timer"
+              tone="blue"
               title={m.label}
               detail={`ปั๊มกลับมาทำงานเองตอน ${clockText(now + m.choice * 60_000)}`}
               selected={false}
@@ -47,6 +48,7 @@ export function StopSheet({ open, onClose, onChoose, timed = true, now }: {
           onSelect={() => onChoose('until_started')}
         />
       </div>
+      <Button variant="quiet" onClick={onClose}>ยกเลิก</Button>
     </Sheet>
   )
 }

@@ -90,6 +90,13 @@ describe('MiniChart', () => {
     expect(container.querySelectorAll('.mc-t > span.num')).toHaveLength(2)
   })
 
+  it('names its two ends: the clock of the start (with เมื่อวาน across midnight) and ตอนนี้, never the same clock twice', () => {
+    const end = new Date(2026, 11, 12, 12, 10).getTime()
+    const { container } = render(<MiniChart {...props} start={end - 24 * 60 * MIN} end={end} />)
+    const ends = [...container.querySelectorAll('.mc-t > span.num')].map((e) => e.textContent)
+    expect(ends).toEqual(['เมื่อวาน 12:10', 'ตอนนี้'])
+  })
+
   it('dashes a gap and does not draw across it', () => {
     const gapped = [pts[0], pts[1], { ts: T0 + 20 * MIN, value: 30 }]
     const { container } = render(<MiniChart {...props} points={gapped} />)

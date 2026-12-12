@@ -1,5 +1,5 @@
 // The words of the pond page on the phone (doc 3 6.1), kept apart from the cards so each file exports only what it is.
-import { agoText, clockText } from '@/domain/format'
+import { clockText, updatedText } from '@/domain/format'
 import { ageMs } from '@/domain/freshness'
 import { DRY_RUN_ALARM_TYPE, type PondView } from '@/domain/pond'
 import type { TbAlarm } from '@/tb/client'
@@ -41,7 +41,7 @@ export function heroText(
     return { title: view.title, detail: lock.since === null ? tried : `${tried} ตั้งแต่ ${clockText(lock.since)}` }
   }
   if (view.level === 'ok') {
-    return { title: 'ปลาปลอดภัย · ทุกค่าปกติ', detail: view.lastTs === null ? '' : `อัปเดตเมื่อ ${agoText(ageMs(view.lastTs, now))}` }
+    return { title: 'ปลาปลอดภัย · ทุกค่าปกติ', detail: view.lastTs === null ? '' : updatedText(ageMs(view.lastTs, now)) }
   }
   return { title: view.title, detail: view.detail }
 }

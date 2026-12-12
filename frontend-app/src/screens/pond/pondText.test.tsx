@@ -28,3 +28,10 @@ test('a board that is offline keeps its offline hero even when the phone link is
   expect(hero.detail).toContain(clockText(NOW - 4000))
   expect(statusLine(view)).toBe('ออฟไลน์')
 })
+
+test('the hero never says "เมื่อ เมื่อสักครู่" when the values are under a second old', () => {
+  const s = okSnapshot(NOW)
+  for (const v of Object.values(s.telemetry)) v.ts = NOW - 200
+  const view = derivePond(s, [], NOW, { linkUp: true })
+  expect(heroText(view, NOW).detail).toBe('อัปเดตเมื่อสักครู่')
+})

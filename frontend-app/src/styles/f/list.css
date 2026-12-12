@@ -186,9 +186,9 @@
 
 /* SectionHeader */
 .f .sh { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2rem; margin: 1.25rem .375rem .5rem; }
-.f .shl { display: flex; flex-direction: column; min-width: 0; }
+.f .shl { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; }
 .f .sht { margin: 0; font-size: .875rem; font-weight: 600; color: var(--ink2); }
-.f .shn { font-size: var(--fs-small); color: var(--ink3); }
+.f .shn { font-size: var(--fs-small); font-weight: 400; color: var(--ink3); text-align: right; }
 
 /* ---------- Avatar (6.4) ---------- */
 .f .av {

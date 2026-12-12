@@ -84,6 +84,18 @@ test('offline: hero off บอร์ดไม่ตอบ, every card says its l
   expect(tb.rpcCalls).toHaveLength(0)
 })
 
+test('a board that just went offline: its fresh-looking gauges read as old values, never "ปกติ"', async () => {
+  const snap = okSnapshot(NOW)
+  snap.server.active = { ts: NOW, value: false }
+  renderApp(pond(snap), '/pond/p1')
+  expect(await screen.findByText(phrase('บอร์ดไม่ตอบ'))).toBeInTheDocument()
+  for (const name of [/^อุณหภูมิน้ำ/, /^ค่า pH/]) {
+    const c = card(name)
+    expect(within(c).getByText('ค่าเก่า')).toBeInTheDocument()
+    expect(within(c).queryByText('ปกติ')).toBeNull()
+  }
+})
+
 test('pump locked: the pump card says ปั๊มถูกล็อก in bad and opens the pump page', async () => {
   const { container, router } = renderApp(pond(lockedSnapshot(NOW)), '/pond/p1')
   expect(await screen.findByText(phrase('ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก'))).toBeInTheDocument()
@@ -197,6 +209,17 @@ test('switch on a running pump opens หยุดปั๊มนานเท่�
   act(() => tb.push('p1', makeSnapshot({ telemetry: { relay1_on: false, pump_phase: 'IDLE', pump_resume_sec: 1800, flow_on: false } }, NOW + 1000)))
   await waitFor(() => expect(pumpSwitch()).not.toBeChecked())
   expect(methods(tb)).toEqual(['pump.control'])
+})
+
+test('the stop sheet has a ยกเลิก that closes it and sends nothing', async () => {
+  const tb = pond()
+  renderApp(tb, '/pond/p1')
+  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  await userEvent.click(pumpSwitch())
+  const sheet = await screen.findByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
+  await userEvent.click(within(sheet).getByRole('button', { name: 'ยกเลิก' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(tb.rpcCalls).toHaveLength(0)
 })
 
 test('switch on a stopped pump starts the job and opens working/start', async () => {

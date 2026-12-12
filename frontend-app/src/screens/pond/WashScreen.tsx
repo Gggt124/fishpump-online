@@ -119,7 +119,7 @@ export function WashScreen() {
             </div>
           </div>
           {online && (state === 'washing' || state === 'waiting') && (
-            <Button variant="secondary" icon="powerbtn" busy={busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={press(wash.stop)}>
+            <Button variant="secondary" icon="pause" busy={busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={press(wash.stop)}>
               หยุดรอบล้างกรอง
             </Button>
           )}

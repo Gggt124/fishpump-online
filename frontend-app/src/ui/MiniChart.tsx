@@ -8,6 +8,13 @@ type TsValue = { ts: number; value: unknown }
 
 const W = 326
 
+/** the left end of a 24 h chart: "เมื่อวาน 21:45" when it is the day before, else the clock */
+function edge(start: number, end: number): string {
+  const a = new Date(start), b = new Date(end)
+  const clock = clockText(start).replace(' น.', '')
+  return a.toDateString() === b.toDateString() ? clock : `เมื่อวาน ${clock}`
+}
+
 /** Doc 2 5.7: 2px accent line over a faint fill, the normal range as a chart-band, time labels at both ends. */
 export function MiniChart({ points, range, gapMs, start, end, label, unit, height = 120, bandLabels }: {
   points: TsValue[]
@@ -87,8 +94,8 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit, heigh
         ))}
       </svg>
       <div className="mc-t">
-        <span className="num">{clockText(start)}</span>
-        <span className="num">{clockText(end)}</span>
+        <span className="num">{edge(start, end)}</span>
+        <span className="num">ตอนนี้</span>
       </div>
     </div>
   )
