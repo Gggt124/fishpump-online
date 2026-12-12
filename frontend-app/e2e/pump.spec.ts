@@ -250,7 +250,10 @@ for (const [name, width, height] of SIZES) {
     // the board is waiting for its next wash round
     await setPump(request, { wash_running: true, wash_phase: 'OFF', wash_countdown_sec: 6300 })
     await signInAny(page)
-    await page.getByRole('button', { name: width < 768 ? 'ล้างกรอง' : 'ดูล้างกรอง', exact: true }).click()
+    await (width < 768
+      ? page.getByRole('button', { name: 'ล้างกรอง', exact: true })
+      : page.getByRole('group', { name: 'อุปกรณ์อื่น' }).getByRole('button', { name: /^ล้างกรอง/ })
+    ).click()
     await expect(page).toHaveURL(/\/wash$/)
     const area = width < 768 ? page : page.getByRole('dialog', { name: 'ล้างกรอง' })
     await area.getByRole('button', { name: 'หยุดรอบล้างกรอง' }).click()
