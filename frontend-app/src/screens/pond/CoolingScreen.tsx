@@ -159,7 +159,7 @@ export function CoolingScreen() {
   const grey = !online || !!aged || sensorDead || mode === 'force_off' || testing || mode === null
 
   return (
-    <DetailFrame title="ชิลเลอร์" state={frame} onRetry={live.reload}>
+    <DetailFrame title="ชิลเลอร์" subtitle={live.name} state={frame} onRetry={live.reload}>
       <div className="pstack">
         <Card>
           <div className="prow2">

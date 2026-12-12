@@ -21,7 +21,7 @@ export function WorkingScreen() {
   if (layout !== 'phone') return <PumpScreen job={kind} />
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   return (
-    <DetailFrame title={kind === 'unlock' ? 'ปลดล็อกปั๊ม' : 'เปิดปั๊ม'} state={frame} onRetry={live.reload}>
+    <DetailFrame title={kind === 'unlock' ? 'ปลดล็อกปั๊ม' : 'เปิดปั๊ม'} subtitle={live.name} state={frame} onRetry={live.reload}>
       <JobSteps kind={kind} job={running} phone={phone} />
     </DetailFrame>
   )

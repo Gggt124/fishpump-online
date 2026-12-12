@@ -120,7 +120,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const trips = num(t.dry_run_trips)
 
   return (
-    <DetailFrame title="ปั๊มน้ำ" state={frame} onRetry={live.reload}>
+    <DetailFrame title="ปั๊มน้ำ" subtitle={live.name} state={frame} onRetry={live.reload}>
       <div className="pstack">
         <Card>
           <div className="prow2">

@@ -287,6 +287,11 @@ describe('shell.css', () => {
     expect(ft).toMatch(/margin-top:\s*1\.25rem/)
   })
 
+  it('a subtitle shows under the title but the heading is still named by the title alone', () => {
+    render(<div className="f"><AppBar title="ปั๊มน้ำ" subtitle="บ่อหน้าบ้าน" /></div>)
+    expect(screen.getByRole('heading', { level: 1, name: 'ปั๊มน้ำ' })).toHaveTextContent('ปั๊มน้ำบ่อหน้าบ้าน')
+  })
+
   it('the AppBar subtitle sits under the title, not beside it', () => {
     expect(css).toMatch(/\.f \.atitle\s*\{[^}]*flex-direction:\s*column/)
   })

@@ -94,7 +94,7 @@ export function WashScreen() {
   const autoWord = view.autoStart === null ? '–' : view.autoStart ? 'เปิด' : 'ปิด'
 
   return (
-    <DetailFrame title="ล้างกรอง" state={frame} onRetry={live.reload}>
+    <DetailFrame title="ล้างกรอง" subtitle={live.name} state={frame} onRetry={live.reload}>
       <div className="pstack">
         <Card>
           <div className="prow2">

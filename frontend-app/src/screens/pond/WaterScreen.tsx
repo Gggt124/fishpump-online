@@ -57,7 +57,7 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
   const chartLabel = `กราฟ${TITLE[kind]} 24 ชั่วโมง${last !== null ? ` ล่าสุด ${fmt(last)}${temp ? ' องศา' : ''}` : ''} ช่วงปกติ ${rangeText}`
 
   return (
-    <DetailFrame title={TITLE[kind]} state={frame} onRetry={live.reload}>
+    <DetailFrame title={TITLE[kind]} subtitle={live.name} state={frame} onRetry={live.reload}>
       <div className="flex flex-col gap-3">
         <Card title="ตอนนี้" icon={temp ? 'temp' : 'ph'} tone={old ? 'off' : temp ? 'temp' : 'ph'} aside={upd} alarm={g.level === 'warn' && !old}>
           <div className="wbig">

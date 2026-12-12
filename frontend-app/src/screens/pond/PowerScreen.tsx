@@ -66,7 +66,7 @@ export function PowerScreen() {
   const today = power.todayKwh === null || power.todayBaht === null ? '—' : `฿ ${power.todayBaht} · ${power.todayKwh.toFixed(1)} kWh`
 
   return (
-    <DetailFrame title="ไฟฟ้า" state={frame} onRetry={live.reload}>
+    <DetailFrame title="ไฟฟ้า" subtitle={live.name} state={frame} onRetry={live.reload}>
       <div className="pstack">
         <Card>
           <div className="ptot2" role="img" aria-label={totalLabel}>
