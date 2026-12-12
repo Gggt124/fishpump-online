@@ -168,10 +168,12 @@ test('the phone SaveBar sits at the bottom of the screen, short form or long (39
   const top = await measure()
   expect(top.fieldBottom).toBeGreaterThan(top.vh) // long: the fields go past the screen
   expect(Math.abs(top.barBottom - top.vh)).toBeLessThanOrEqual(1)
-  await page.locator('.f .shmain').evaluate((m) => m.scrollTo(0, m.scrollHeight))
-  const end = await measure()
-  expect(Math.abs(end.barBottom - end.vh)).toBeLessThanOrEqual(1)
-  expect(end.barTop - end.fieldBottom).toBeGreaterThanOrEqual(15)
+  // scroll to the end and let the layout settle (fonts and the late first paint move the end by a pixel: seen once as 14 against 15)
+  await expect.poll(async () => {
+    await page.locator('.f .shmain').evaluate((m) => m.scrollTo(0, m.scrollHeight))
+    const end = await measure()
+    return Math.abs(end.barBottom - end.vh) <= 1 ? Math.round(end.barTop - end.fieldBottom) : -1
+  }, { message: 'the gap between the last field and the bar at the end of the scroll' }).toBeGreaterThanOrEqual(15)
 })
 
 // candidates only: FP_SHOTS=1 npx playwright test ui-gallery.spec.ts --update-snapshots (images are reviewed before any baseline is committed)

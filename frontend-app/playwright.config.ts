@@ -22,9 +22,9 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: 'node e2e/dev-server.mjs', // Vite behind a forwarder that restarts it if it crashes (see the file)
+      command: 'node e2e/dev-server.mjs', // Vite behind a forwarder, both restarted if node crashes (see the file)
       url: 'http://localhost:5174',
-      env: { FP_TB_URL: 'http://127.0.0.1:18080', FP_E2E: '1' }, // FP_E2E: see customLogger in vite.config.ts
+      env: { FP_TB_URL: 'http://127.0.0.1:18080' },
       reuseExistingServer: false,
     },
   ],
