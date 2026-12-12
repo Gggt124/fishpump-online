@@ -31,6 +31,7 @@
 .f .plink { align-self: flex-end; max-width: 100%; height: auto; white-space: normal; text-align: end; }
 
 /* the stop sheet's caption sits right under the title */
+.f .sheet .btnq.shcancel { width: 100%; justify-content: center; color: var(--ink2); }
 .f .sheet .shcap.first { margin: 0 .625rem .5rem; }
 
 /* the water page: the big value, its status line, and the three numbers under the chart */

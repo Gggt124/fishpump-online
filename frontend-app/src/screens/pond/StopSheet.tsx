@@ -32,7 +32,7 @@ export function StopSheet({ open, onClose, onChoose, timed = true, now }: {
             <OptionRow
               key={m.choice}
               icon="timer"
-              tone="blue"
+              tone="pump"
               title={m.label}
               detail={`ปั๊มกลับมาทำงานเองตอน ${clockText(now + m.choice * 60_000)}`}
               selected={false}
@@ -48,7 +48,7 @@ export function StopSheet({ open, onClose, onChoose, timed = true, now }: {
           onSelect={() => onChoose('until_started')}
         />
       </div>
-      <Button variant="quiet" onClick={onClose}>ยกเลิก</Button>
+      <Button variant="quiet" className="shcancel" onClick={onClose}>ยกเลิก</Button>
     </Sheet>
   )
 }
