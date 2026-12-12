@@ -68,9 +68,12 @@ describe('Gauge', () => {
     expect(screen.getByRole('img')).toHaveAccessibleName(/สูง/)
   })
 
-  it('stale is off and says so; no value shows an empty state, not a 0', () => {
+  it('stale is off and says so with the clock icon; no value shows an empty state, not a 0', () => {
     const { container, rerender } = render(<Gauge name="อุณหภูมิ" view={view({ stale: true })} />)
-    expect(container.querySelector('.sword.off')).toHaveTextContent('ค่าเก่า')
+    const sword = container.querySelector('.sword.off')!
+    expect(sword).toHaveTextContent('ค่าเก่า')
+    expect(sword.querySelector('svg circle[cx="12"][cy="12"][r="10"]')).not.toBeNull()
+    expect(sword.querySelector('svg path[d="M12 8V12L14.5 14.5"]')).not.toBeNull()
     rerender(<Gauge name="อุณหภูมิ" view={view({ value: null, ts: null, fault: true })} />)
     expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('เซนเซอร์ไม่ตอบ')

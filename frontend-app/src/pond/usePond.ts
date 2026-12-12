@@ -25,6 +25,8 @@ export interface PondLive {
   /** read the pond again after a failed first load */
   reload(): void
   reloadAlarms(): void
+  /** live ref to the newest snapshot received for this pond, even across child route swaps */
+  latestSnapshot(): DeviceSnapshot
 }
 
 /** Live values of one pond (WebSocket), its active alarms (every 30 s and when the dry-run state changes), and the derived view. */
@@ -36,18 +38,28 @@ export function usePond(deviceId: string): PondLive {
   const [linkLost, setLinkLost] = useState(false)
   const [readFailed, setReadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const latest = useRef<DeviceSnapshot>(emptySnapshot())
 
   useEffect(() => {
     let live = true
+    latest.current = emptySnapshot()
     setSnap(null)
     setReadFailed(false)
     setLinkUp(false)
     setLinkLost(false)
-    const stop = tb.subscribe(deviceId, (s) => setSnap({ id: deviceId, s }), setLinkUp)
+    const stop = tb.subscribe(deviceId, (s) => {
+      latest.current = s
+      setSnap({ id: deviceId, s })
+    }, setLinkUp)
     // the REST read fills the page at once, and keeps it filled if the socket cannot connect
     void tb.snapshot(deviceId).then(
       (s) => {
-        if (live) setSnap((prev) => (prev && prev.id === deviceId ? prev : { id: deviceId, s }))
+        if (!live) return
+        setSnap((prev) => {
+          if (prev && prev.id === deviceId) return prev
+          latest.current = s
+          return { id: deviceId, s }
+        })
       },
       () => {
         if (live) setReadFailed(true)
@@ -104,5 +116,6 @@ export function usePond(deviceId: string): PondLive {
     loadFailed: readFailed && !(snap && snap.id === deviceId),
     reload: () => setAttempt((a) => a + 1),
     reloadAlarms: () => void refetch(),
+    latestSnapshot: () => latest.current,
   }
 }

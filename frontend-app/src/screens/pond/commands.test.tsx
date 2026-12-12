@@ -659,18 +659,27 @@ describe('a start nobody is watching', () => {
   }
   afterEach(() => vi.useRealTimers())
 
-  test('does not time out into a failure; flow seen on return ends done', async () => {
-    const { tb, router } = await startAndLeave()
+  test('does not time out into a failure; flow seen on return within the start window ends done', async () => {
+    // 100 s away: past the 85 s limit (would have timed out if watched), still within limit + 60 s clock slack
+    const { tb, router } = await startAndLeave(100_000)
     act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON', flow_on: true } }, Date.now())))
     await back(router)
     expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
   })
 
-  test('the guard back in wait on return, with no flow before it, fails at รอน้ำขึ้น', async () => {
-    const { tb, router } = await startAndLeave()
+  test('the guard back in wait on return within the start window, with no flow before it, fails at รอน้ำขึ้น', async () => {
+    const { tb, router } = await startAndLeave(100_000)
     act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'wait', flow_on: false } }, Date.now())))
     await back(router)
     expect(await screen.findByText(phrase('ขั้นที่พลาด · รอน้ำขึ้น'))).toBeInTheDocument()
+  })
+
+  test('flow occurring after limit + slack is ignored and settles as ไม่ทราบผล rather than done', async () => {
+    const { tb, router } = await startAndLeave(200_000)
+    act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON', flow_on: true } }, Date.now())))
+    await back(router)
+    expect(await screen.findByRole('heading', { name: 'ไม่ทราบผล' })).toBeInTheDocument()
+    noFailureShown()
   })
 
   test('back during the rest: the pump ran and water flowed while away, so the start is done', async () => {
@@ -757,6 +766,46 @@ describe('a start nobody is watching', () => {
     act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON', flow_on: true } }, Date.now())))
     expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
   })
+})
+
+test('board reconnect while watched replays history from baseline before judging live state', async () => {
+  const tb = createFakeTb({ snapshots: { d1: stopped() } })
+  renderApp(tb, '/pond/d1/pump')
+  await userEvent.click(await screen.findByRole('button', { name: 'เปิดปั๊มน้ำ' }))
+  await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
+  // pump turns on, then the board goes offline (marks a gap)
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON', dry_run_state: 'monitor' } }, NOW + 1_000)))
+  await waitFor(() => expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'now'))
+  act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, NOW + 2_000)))
+  await screen.findByText(phrase('บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'))
+  // while offline, water flowed before a later trip; at reconnect, live state already shows wait
+  tb.histories.d1 = {
+    relay1_on: [{ ts: NOW + 1_000, value: true }, { ts: NOW + 50_000, value: false }],
+    pump_phase: [{ ts: NOW + 1_000, value: 'ON' }],
+    flow_on: [{ ts: NOW + 15_000, value: true }, { ts: NOW + 50_000, value: false }],
+    dry_run_state: [{ ts: NOW + 50_000, value: 'wait' }],
+  }
+  act(() => tb.push('d1', makeSnapshot({ server: { active: true }, telemetry: { dry_run_state: 'wait', flow_on: false, relay1_on: false } }, NOW + 50_000)))
+  expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
+  expect(screen.queryByText(/ขั้นที่พลาด/)).toBeNull()
+})
+
+test('unlock refreshes baseline right before pump.start so a 30 s locked resend during ack is not treated as stopped_again', async () => {
+  const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) } })
+  const ack = deferred()
+  tb.onRpc('alarms.ack', () => ack.promise)
+  tb.onRpc('alarms.status', { ok: true, reply: { ok: true, active: [{ rule_id: 65001, dry_run: { state: 'locked' } }] } })
+  renderApp(tb, '/pond/d1/pump')
+  await userEvent.click(await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
+  await waitFor(() => expect(step('ปลดล็อก')).toHaveAttribute('data-state', 'now'))
+  // periodic 30 s resend of locked arrives while alarms.ack is still in flight
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { dry_run_state: 'locked', flow_on: false, relay1_on: false } }, NOW + 5_000)))
+  await act(async () => ack.resolve({ ok: true, reply: { ok: true } }))
+  await waitFor(() => expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'now'))
+  expect(screen.queryByRole('heading', { name: 'ยังเปิดปั๊มไม่ได้' })).toBeNull()
+  // now the pump starts and water flows
+  act(() => tb.push('d1', makeSnapshot({ telemetry: { relay1_on: true, pump_phase: 'ON', dry_run_state: 'monitor', flow_on: true } }, NOW + 6_000)))
+  expect(await screen.findByRole('heading', { name: 'ปั๊มทำงานแล้ว' })).toBeInTheDocument()
 })
 
 describe('vibration', () => {

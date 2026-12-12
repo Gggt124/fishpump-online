@@ -280,4 +280,17 @@ describe('desk gauge Kpi in danger and healthy', () => {
     expect(w.querySelector('.kst')).toHaveTextContent('ต่ำเกิน')
     expect(w.querySelector('.kcap')).toHaveTextContent('ช่วงปกติ 24–28°')
   })
+
+  test('stale or offline gauge Kpi shows ค่าเก่า with the clock icon', async () => {
+    const s = okSnapshot(NOW)
+    s.server.active = { ts: NOW, value: false }
+    renderApp(createFakeTb({ ponds: [POND], snapshots: { p1: s }, histories: history() }), '/pond/p1', desk)
+    await screen.findByRole('button', { name: 'อุณหภูมิน้ำ' })
+    for (const title of ['อุณหภูมิน้ำ', 'ค่า pH']) {
+      const sword = widget(title).querySelector('.kst .sword.off')!
+      expect(sword).toHaveTextContent('ค่าเก่า')
+      expect(sword.querySelector('svg circle[cx="12"][cy="12"][r="10"]')).not.toBeNull()
+      expect(sword.querySelector('svg path[d="M12 8V12L14.5 14.5"]')).not.toBeNull()
+    }
+  })
 })

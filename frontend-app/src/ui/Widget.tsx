@@ -59,11 +59,12 @@ export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, 
 
 /** Doc 2 6.5: a big number, its unit, and below it a StatusWord. Out of range, the number turns bad.
  *  `dial` draws the board's small half ring beside it, lit to `frac` (0..1) in the Kpi's own tone. */
-export function Kpi({ value, unit, level, status, caption, dial }: {
+export function Kpi({ value, unit, level, status, statusIcon, caption, dial }: {
   value: string
   unit?: string
   level: StatusLevel
   status: string
+  statusIcon?: IconName
   /** a quiet line under the word, e.g. the normal range */
   caption?: string
   dial?: { frac: number | null; tone: 'temp' | 'ph' }
@@ -77,7 +78,7 @@ export function Kpi({ value, unit, level, status, caption, dial }: {
         {unit && <span className="u">{unit}</span>}
       </span>
       <span className="kst">
-        <StatusWord level={level}><Phrases text={status} /></StatusWord>
+        <StatusWord level={level} icon={statusIcon}><Phrases text={status} /></StatusWord>
       </span>
       {caption && <span className="kcap"><Phrases text={caption} /></span>}
     </>

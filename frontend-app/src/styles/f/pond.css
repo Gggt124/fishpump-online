@@ -43,6 +43,7 @@
 .f .wbig { display: flex; align-items: baseline; gap: .375rem; }
 .f .wbig .pbigv { font-size: 3rem; }
 .f .wbig .pbigv.dash { color: var(--ink3); }
+.f .wbig .pbigv.bad, .f .wsum dd.bad { color: var(--bad); }
 .f .wunit { font-size: 1.125rem; color: var(--ink3); }
 .f .wstat { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; }
 .f .wsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .5rem 0 0; padding: .625rem; border-radius: var(--r-md); box-shadow: var(--shadow-ring-well); text-align: center; }

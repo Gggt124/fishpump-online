@@ -103,10 +103,21 @@ test('wash: old values show no next round, no stopped note and a marked section'
   expect(screen.getByText(/^ค่าเก่า · \d\d:\d\d/)).toBeInTheDocument()
 })
 
-test('every ค่าเก่า word carries the clock icon', async () => {
-  renderApp(tb(withCfg(oldSnap())), '/pond/d1/cooling')
+const expectClockIcon = (sword: Element | null) => {
+  expect(sword?.querySelector('svg circle[cx="12"][cy="12"][r="10"]'), 'clock circle').not.toBeNull()
+  expect(sword?.querySelector('svg path[d="M12 8V12L14.5 14.5"]'), 'clock hands').not.toBeNull()
+}
+
+test('every ค่าเก่า word carries the clock icon (detail and pond gauges)', async () => {
+  const first = renderApp(tb(withCfg(oldSnap())), '/pond/d1/cooling')
   await screen.findByRole('heading', { name: 'ชิลเลอร์' })
   const words = (await screen.findAllByText('ค่าเก่า')).filter((e) => e.closest('.sword'))
   expect(words.length).toBeGreaterThan(0)
-  for (const w of words) expect(w.closest('.sword')?.querySelector('svg'), 'icon').not.toBeNull()
+  for (const w of words) expectClockIcon(w.closest('.sword'))
+  first.unmount()
+
+  renderApp(tb(withCfg(oldSnap())), '/pond/d1')
+  const gaugeWords = (await screen.findAllByText('ค่าเก่า')).filter((e) => e.closest('.sword'))
+  expect(gaugeWords.length).toBeGreaterThanOrEqual(2)
+  for (const w of gaugeWords) expectClockIcon(w.closest('.sword'))
 })

@@ -188,4 +188,7 @@ describe('replayFlow judges a start from stored history, in time order, as a wat
   test('points out of order are put in time order first', () => {
     expect(replayFlow({ flow_on: [at(90_000, true)], dry_run_state: [at(30_000, 'wait')], relay1_on: [at(2_000, true)] }, B).outcome).toBe('stopped_again')
   })
+  test('points after until are ignored', () => {
+    expect(replayFlow({ relay1_on: [at(2_000, true)], flow_on: [at(100_000, true)] }, B, 60_000)).toEqual({ outcome: 'waiting', sawOn: true })
+  })
 })

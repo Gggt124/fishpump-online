@@ -133,13 +133,20 @@ function fail(key: string, id: number, step: StepId, text: string, errorCode?: s
  * Run a start or unlock. A tap while the last one for this pond is still being sent is ignored.
  * flowLimitMs: how long to wait for water before giving up, even with no screen open.
  */
-export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: number, flowLimitMs = DEFAULT_FLOW_LIMIT_MS): void {
+export function runJob(
+  rpc: Rpc,
+  deviceId: string,
+  kind: JobKind,
+  baseline: number | (() => number),
+  flowLimitMs = DEFAULT_FLOW_LIMIT_MS,
+): void {
   const key = jobKey(deviceId, kind)
   if (jobs.get(key)?.phase === 'sending') return
+  const readBaseline = typeof baseline === 'function' ? baseline : () => baseline
   const id = nextId++
   const ids: StepId[] = kind === 'unlock' ? ['ack', 'start', 'flow'] : ['start', 'flow']
   jobs.set(key, {
-    id, key, deviceId, kind, baseline, error: null, phase: 'sending',
+    id, key, deviceId, kind, baseline: readBaseline(), error: null, phase: 'sending',
     steps: ids.map((s, i) => ({ id: s, state: i === 0 ? 'now' : 'todo' })),
   })
   emit()
@@ -157,6 +164,8 @@ export function runJob(rpc: Rpc, deviceId: string, kind: JobKind, baseline: numb
         setStep(key, id, 'ack', 'done')
         setStep(key, id, 'start', 'now')
         step = 'start'
+        // refresh after ack so a periodic 30 s locked resend during ack is not treated as post-start
+        patch(key, id, { baseline: readBaseline() })
       }
       const r = await rpc('pump.start')
       if (!r.ok) return fail(key, id, 'start', explainError(r.error).text, r.error)

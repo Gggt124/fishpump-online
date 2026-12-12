@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
@@ -43,11 +44,51 @@ test('temp: value, range and the 24 h stats', async () => {
   expect(within(day).getByText('สูงสุด')).toBeInTheDocument()
 })
 
-test('ph out of range: the Note says why', async () => {
+test('ph out of range: the Note says why and current value turns bad', async () => {
   renderApp(pond({ water_ph: 8.6 }), '/pond/p1/water/ph')
   const now = await screen.findByRole('group', { name: 'ตอนนี้' })
-  expect(within(now).getByText('8.6')).toBeInTheDocument()
+  expect(within(now).getByText('8.6')).toHaveClass('pbigv', 'bad')
   expect(within(now).getByText(phrase(/^ค่า pH สูงกว่าปกติ · 8\.6 · ช่วงปกติ 7\.0–8\.2$/))).toBeInTheDocument()
+})
+
+test('danger 24 h stats mark only out-of-range numbers as bad; normal and old values stay unmarked', async () => {
+  const css = readFileSync('src/styles/f/pond.css', 'utf8')
+  expect(css).toMatch(/\.f \.wbig \.pbigv\.bad,\s*\.f \.wsum dd\.bad\s*\{\s*color:\s*var\(--bad\)/)
+
+  // max 31.2 (> 28), min 25.0 (in 24–28), avg 27.5 (in 24–28)
+  const start = NOW - 24 * 3_600_000
+  const at = (f: (i: number) => number): Bucket[] => Array.from({ length: 12 }, (_, i) => ({ ts: start + i * 300_000, value: f(i) }))
+  const buckets = {
+    pt100_temp_c: {
+      AVG: at(() => 27.5),
+      MIN: at((i) => (i === 5 ? 25.0 : 27.0)),
+      MAX: at((i) => (i === 10 ? 31.2 : 28.0)),
+    },
+  }
+  const r = renderApp(pond({ pt100_temp_c: 31.2 }, buckets), '/pond/p1/water/temp')
+  const nowCard = await screen.findByRole('group', { name: 'ตอนนี้' })
+  expect(nowCard.querySelector('.wbig .pbigv')).toHaveClass('bad')
+  const day = await screen.findByRole('region', { name: '24 ชม. ที่ผ่านมา' })
+  await waitFor(() => expect(within(day).getByText('31.2')).toBeInTheDocument())
+  expect(within(day).getByText('25.0')).not.toHaveClass('bad')
+  expect(within(day).getByText('27.5')).not.toHaveClass('bad')
+  expect(within(day).getByText('31.2')).toHaveClass('bad')
+  r.unmount()
+
+  // normal value is not bad
+  const r2 = renderApp(pond({ pt100_temp_c: 26.4 }), '/pond/p1/water/temp')
+  const okCard = await screen.findByRole('group', { name: 'ตอนนี้' })
+  expect(okCard.querySelector('.wbig .pbigv')).not.toHaveClass('bad')
+  r2.unmount()
+
+  // old/offline out-of-range value is not bad
+  const offSnap = offlineSnapshot(NOW)
+  offSnap.telemetry.pt100_temp_c = { ts: NOW - 120_000, value: 31.2 }
+  const tb = createFakeTb({ ponds: [POND], snapshots: { p1: offSnap } })
+  tb.buckets = { p1: {} } as typeof tb.buckets
+  renderApp(tb, '/pond/p1/water/temp')
+  const oldCard = await screen.findByRole('group', { name: 'ตอนนี้' })
+  expect(oldCard.querySelector('.wbig .pbigv')).not.toHaveClass('bad')
 })
 
 test('broken sensor: — and เซนเซอร์ไม่ส่งค่า', async () => {

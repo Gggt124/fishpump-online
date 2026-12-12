@@ -60,7 +60,7 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
       <div className="flex flex-col gap-3">
         <Card title="ตอนนี้" icon={temp ? 'temp' : 'ph'} tone={old ? 'off' : temp ? 'temp' : 'ph'} aside={upd} alarm={g.level === 'warn' && !old}>
           <div className="wbig">
-            <span className={`pbigv num${g.value === null ? ' dash' : ''}`}>{g.value === null ? '—' : fmt(g.value)}</span>
+            <span className={`pbigv num${g.value === null ? ' dash' : g.level === 'warn' && !old ? ' bad' : ''}`}>{g.value === null ? '—' : fmt(g.value)}</span>
             {g.value !== null && <span className="wunit">{unit}</span>}
           </div>
           {g.value !== null && (
@@ -97,7 +97,7 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
                     {([['ต่ำสุด', day.stats.min], ['เฉลี่ย', day.stats.avg], ['สูงสุด', day.stats.max]] as const).map(([label, v]) => (
                       <div key={label}>
                         <dt className="pcap">{label}</dt>
-                        <dd className="num">{fmt(v)}</dd>
+                        <dd className={`num${v < lo || v > hi ? ' bad' : ''}`}>{fmt(v)}</dd>
                       </div>
                     ))}
                   </dl>

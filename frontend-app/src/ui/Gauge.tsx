@@ -73,7 +73,7 @@ export function Gauge({ name, view }: { name: string; view: GaugeView }) {
         </>
       )}
       <div className={value === null ? 'gr only' : 'gr'}>
-        {value !== null && <StatusWord level={level}>{word}</StatusWord>}
+        {value !== null && <StatusWord level={level} icon={view.stale && value !== null ? 'clock' : undefined}>{word}</StatusWord>}
         <span className="grr">
           ช่วง <span className="num">{num(lo)}–{num(hi)}{deg}</span>
           {view.rangeSet ? '' : ' · ยังไม่ได้ตั้ง'}

@@ -290,9 +290,9 @@
 .f .sbox { display: flex; align-items: center; gap: .5rem; padding: .625rem; border-radius: .75rem; background: var(--surface); box-shadow: var(--ring-well); }
 .f .sbox .rtx, .f .ub .rtx { flex: 1; display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .f .sbox .rtx b { font-size: .8125rem; font-weight: 600; color: var(--ink); }
-.f .sbox .rtx span, .f .ub .rtx span { font-size: var(--fs-caption); color: var(--ink3); }
+.f .sbox .rtx > span, .f .ub .rtx > span { font-size: var(--fs-caption); color: var(--ink3); }
 /* the account line may cut (an email); the shop's phone number never does: it wraps between phrases */
-.f .ub .rtx span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f .ub .rtx > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .f .ub { display: flex; align-items: center; gap: .625rem; width: 100%; padding: .5rem .625rem; border-radius: .625rem; text-align: left; color: var(--ink); }
 .f .ub .rtx b { font-size: .875rem; font-weight: 600; }
 @media (hover: hover) {

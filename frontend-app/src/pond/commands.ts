@@ -81,10 +81,14 @@ export type FlowSeen = { outcome: ReturnType<typeof unlockProgress>; sawOn: bool
 /**
  * Judge a start from stored history (a stretch nobody watched): replay the values in time order, a moment at a time,
  * through the same checks a watched page makes, and stop at the first end. So water that flowed and a trip hours later
- * is "flowing", as a watched page would have said. Values from before the baseline only set where the replay begins.
+ * is "flowing", as a watched page would have said. Values from before the baseline only set where the replay begins;
+ * values after `until` belong to a later command or run and are ignored.
  */
-export function replayFlow(series: Partial<Record<string, TsValue[]>>, baseline: number): FlowSeen {
-  const points = FLOW_KEYS.flatMap((k) => (series[k] ?? []).map((p) => ({ k, p }))).sort((a, b) => a.p.ts - b.p.ts)
+export function replayFlow(series: Partial<Record<string, TsValue[]>>, baseline: number, until = Infinity): FlowSeen {
+  const points = FLOW_KEYS
+    .flatMap((k) => (series[k] ?? []).map((p) => ({ k, p })))
+    .filter((x) => x.p.ts <= until)
+    .sort((a, b) => a.p.ts - b.p.ts)
   const telemetry: Record<string, TsValue> = {}
   const snap: DeviceSnapshot = { telemetry, client: {}, server: {} }
   let sawOn = false

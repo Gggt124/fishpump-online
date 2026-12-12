@@ -31,7 +31,7 @@ export function usePumpCommands() {
     const now = latest.current
     // the board refuses pump.start while the guard waits (and drops the timed-stop resume first), so never send it then
     if (dryRunState(now.snapshot.telemetry.dry_run_state) === 'wait') return
-    runJob((m, p) => tb.rpc(pondId, m, p), pondId, kind, baselineOf(now.snapshot), flowLimitMs(now.snapshot))
+    runJob((m, p) => tb.rpc(pondId, m, p), pondId, kind, () => baselineOf(now.latestSnapshot()), flowLimitMs(now.snapshot))
     navigate(`/pond/${pondId}/working/${kind}`)
   }
 

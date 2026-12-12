@@ -37,7 +37,7 @@ function gaugeKpi(g: GaugeView, online: boolean) {
   const unit = g.unit === '°C' ? '°C' : undefined
   if (g.value === null) return { value: '–', unit, level: 'off' as const, status: g.fault ? 'เซนเซอร์ไม่ส่งค่า' : 'ยังไม่มีค่า' }
   const value = g.value.toFixed(1)
-  if (!online || g.stale) return { value, unit, level: 'off' as const, status: 'ค่าเก่า' }
+  if (!online || g.stale) return { value, unit, level: 'off' as const, status: 'ค่าเก่า', statusIcon: 'clock' as const }
   // the same words as the phone's dial; the range goes on its own line under the word
   const caption = `ช่วงปกติ ${range(g.range, g.unit === 'pH')}${g.unit === '°C' ? '°' : ''}`
   if (g.level === 'warn') return { value, unit, level: 'bad' as const, status: g.value > g.range[1] ? 'สูงเกิน' : 'ต่ำเกิน', caption }

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { DeviceSnapshot, TsValue } from '@/tb/live'
 import { useTb } from '@/tb/context'
 import { FLOW_KEYS, replayFlow, sawPumpOn, unlockProgress } from './commands'
-import { beginGapCheck, endGapCheck, getJob, jobKey, markGap, markSawOn, settleFlow, useJob, watchJob, type JobKind } from './jobs'
+import { beginGapCheck, DEFAULT_FLOW_LIMIT_MS, endGapCheck, getJob, jobKey, markGap, markSawOn, settleFlow, useJob, watchJob, type JobKind } from './jobs'
 import { usePondLive } from './usePondLive'
 
 // read a little from before the baseline, so the replay starts from the values the board had at the command
@@ -28,6 +28,7 @@ function useSettle(kind: JobKind): void {
   useEffect(() => {
     snap.current = snapshot
   }, [snapshot])
+  const prevOnline = useRef(online)
 
   // A job already waiting when this mounts went unwatched for a while (the pond was left): its gap is judged from the
   // board's history first, never from the newest values alone. Leaving marks a gap.
@@ -39,9 +40,12 @@ function useSettle(kind: JobKind): void {
 
   // Live judging of a watched wait. getJob, not `job`: on mount the gap check above has just begun.
   useEffect(() => {
+    const wasOnline = prevOnline.current
+    prevOnline.current = online
     const j = getJob(key)
     if (!j || j.phase !== 'waiting_flow' || j.checking) return
     if (!online) return markGap(key, j.id)
+    if (!wasOnline && online && j.gap) return beginGapCheck(key, j.id)
     // a rest only counts once the pump was seen on after the command (the ack alone can flip locked to monitor)
     const sawOn = j.sawOn === true || sawPumpOn(snapshot, j.baseline)
     if (sawOn && !j.sawOn) markSawOn(key, j.id)
@@ -49,16 +53,17 @@ function useSettle(kind: JobKind): void {
     if (p !== 'waiting') settleFlow(key, p)
   }, [job, snapshot, online, key])
 
-  // The gap check: the stored values from the baseline to now, replayed in time order. A failed read ends unknown.
+  // The gap check: the stored values from the baseline up to the command's window, replayed in time order. A failed read ends unknown.
   const checkId = job?.phase === 'waiting_flow' && job.checking ? job.id : null
   const ready = !loading || loadFailed
   useEffect(() => {
     const j = getJob(key)
     if (checkId === null || !ready || !j || j.id !== checkId) return
     let gone = false
-    tb.history(pondId, [...FLOW_KEYS], j.baseline - SEED_MS, Date.now() + CLOCK_SLACK_MS).then(
+    const until = Math.max(j.baseline, j.waitingSince ?? Date.now()) + (j.limitMs ?? DEFAULT_FLOW_LIMIT_MS) + CLOCK_SLACK_MS
+    tb.history(pondId, [...FLOW_KEYS], j.baseline - SEED_MS, Math.min(Date.now() + CLOCK_SLACK_MS, until)).then(
       (hist) => {
-        if (!gone) endGapCheck(key, checkId, replayFlow(withLive(hist, snap.current), j.baseline))
+        if (!gone) endGapCheck(key, checkId, replayFlow(withLive(hist, snap.current), j.baseline, until))
       },
       () => {
         if (!gone) endGapCheck(key, checkId, null)
