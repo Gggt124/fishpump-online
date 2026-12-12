@@ -96,6 +96,20 @@ test('a board that just went offline: its fresh-looking gauges read as old value
   }
 })
 
+test('the chiller card draws its strength as a ring; an offline board has no ring, only —', async () => {
+  const snap = okSnapshot(NOW)
+  snap.telemetry.cooling_duty_pct = { ts: NOW - 1000, value: 60 }
+  const { unmount } = renderApp(pond(snap), '/pond/p1')
+  const c = (await screen.findByRole('button', { name: /^ชิลเลอร์/ })).closest('.card') as HTMLElement
+  const ring = within(c).getByRole('img', { name: /^แรงทำความเย็น \d+%$/ })
+  expect(ring.querySelector('circle.pcr-f')).not.toBeNull()
+  unmount()
+  renderApp(pond(offlineSnapshot(NOW)), '/pond/p1')
+  const c2 = (await screen.findByRole('button', { name: /^ชิลเลอร์/ })).closest('.card') as HTMLElement
+  expect(within(c2).queryByRole('img', { name: /แรงทำความเย็น/ })).toBeNull()
+  expect(within(c2).getByText('—')).toBeInTheDocument()
+})
+
 test('pump locked: the pump card says ปั๊มถูกล็อก in bad and opens the pump page', async () => {
   const { container, router } = renderApp(pond(lockedSnapshot(NOW)), '/pond/p1')
   expect(await screen.findByText(phrase('ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก'))).toBeInTheDocument()

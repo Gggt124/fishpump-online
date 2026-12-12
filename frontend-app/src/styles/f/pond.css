@@ -19,11 +19,19 @@
 .f .pbigv { font-size: 2.25rem; font-weight: 500; line-height: 1.1; letter-spacing: -.03em; }
 .f .pdash { display: grid; place-items: center; min-height: 4rem; font-size: 2.25rem; color: var(--ink3); }
 
+/* the chiller card: the ring with the strength in it, the state and the caption centred under it */
+.f .pcenter { display: flex; flex-direction: column; align-items: center; gap: .375rem; text-align: center; }
+.f .pcring { position: relative; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; font-size: 1.125rem; font-weight: 500; }
+.f .pcring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.f .pcr-t { fill: none; stroke: var(--track); stroke-width: 7; }
+.f .pcr-f { fill: none; stroke: var(--tone-cool); stroke-width: 7; stroke-linecap: round; }
+.f .pcr-f.off { stroke: var(--tone-off); }
+
 /* the link under the chart: the whole row is the press area */
 .f .plink { align-self: flex-end; max-width: 100%; height: auto; white-space: normal; text-align: end; }
 
 /* the stop sheet's caption sits right under the title */
-.f .sheet .shcap.top { margin: 0 .625rem .5rem; }
+.f .sheet .shcap.first { margin: 0 .625rem .5rem; }
 
 /* the water page: the big value, its status line, and the three numbers under the chart */
 .f .wbig { display: flex; align-items: baseline; gap: .375rem; }

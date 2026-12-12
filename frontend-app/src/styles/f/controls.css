@@ -61,6 +61,8 @@
 .f .btnsm.btnr { background: var(--danger); color: var(--on-primary); }
 /* the look stays small; the press area reaches 44 */
 .f .btnsm::after, .f .lnk::after { content: ""; position: absolute; inset: -.25rem 0; }
+/* a 1.875rem small button on the phone needs 44 px to press: 1.875rem + 2 x .4375rem */
+.f .btnsm:not(.lnk)::after { inset: -.4375rem 0; }
 .f .btn:active:not(:disabled, [aria-busy="true"]) { transform: scale(.98); }
 .f .btnp:active:not(:disabled, [aria-busy="true"]) { background: var(--primary-hover); }
 .f .btns:active:not(:disabled, [aria-busy="true"]) { background: var(--hover); }

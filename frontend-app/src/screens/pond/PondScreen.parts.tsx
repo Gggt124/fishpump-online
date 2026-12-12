@@ -106,15 +106,31 @@ export function PumpCard({ view, checked, busy, off, why, onSwitch, onOpen }: {
   )
 }
 
+const CRING = 213.6 // the circumference of the card ring (r 34)
+
 export function CoolCard({ view, snapshot, onOpen }: { view: PondView; snapshot: DeviceSnapshot; onOpen: () => void }) {
   const t = view.cool
   const duty = num(snapshot.telemetry.cooling_duty_pct)
   const on = view.online && t.level === 'ok'
+  const known = duty !== null && view.online
+  const pct = known ? Math.round(Math.min(100, Math.max(0, duty))) : 0
   return (
     <Card title="ชิลเลอร์" icon="cool" tone={on ? 'cool' : 'off'} aside={lastSeen(view)} onOpen={onOpen}>
-      <span className="pbigv num">{duty === null || !view.online ? '—' : `${Math.round(duty)}%`}</span>
-      <StatusWord level={WORD[t.level]}>{t.state}</StatusWord>
-      <span className="pcap"><Phrases text={t.sub} /></span>
+      <div className="pcenter">
+        {known ? (
+          <span className="pcring" role="img" aria-label={`แรงทำความเย็น ${pct}%`}>
+            <svg viewBox="0 0 80 80" aria-hidden="true" focusable="false">
+              <circle className="pcr-t" cx="40" cy="40" r="34" />
+              <circle className={on ? 'pcr-f' : 'pcr-f off'} cx="40" cy="40" r="34" style={{ strokeDasharray: CRING, strokeDashoffset: (CRING * (1 - pct / 100)).toFixed(1) }} />
+            </svg>
+            <span className="num" aria-hidden="true">{pct}%</span>
+          </span>
+        ) : (
+          <span className="pbigv num">—</span>
+        )}
+        <StatusWord level={WORD[t.level]}>{t.state}</StatusWord>
+        <span className="pcap"><Phrases text={t.sub} /></span>
+      </div>
     </Card>
   )
 }

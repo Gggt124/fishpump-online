@@ -23,7 +23,7 @@ export function StopSheet({ open, onClose, onChoose, timed = true, now }: {
 }) {
   return (
     <Sheet open={open} onClose={onClose} title="หยุดปั๊มนานเท่าไร">
-      <p className="shcap top">
+      <p className="shcap first">
         <Phrases text={timed ? 'ครบเวลาแล้ว ปั๊มกลับมาทำงานตามรอบเอง' : 'บอร์ดรุ่นนี้ยังตั้งเวลาเปิดกลับไม่ได้'} />
       </p>
       <div role="radiogroup" aria-label="หยุดปั๊มนานเท่าไร">
