@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Skeleton } from './Feedback'
 import { arc } from './Gauge'
 import { Icon, type IconName, type Tone } from './Icon'
+import { Phrases } from './Phrases'
 import { StatusWord, type StatusLevel } from './StatusWord'
 import { useNoNestedControl } from './useNoNestedControl'
 
@@ -74,7 +75,7 @@ export function Kpi({ value, unit, level, status, dial }: {
         {unit && <span className="u">{unit}</span>}
       </span>
       <span className="kst">
-        <StatusWord level={level}>{status}</StatusWord>
+        <StatusWord level={level}><Phrases text={status} /></StatusWord>
       </span>
     </>
   )
