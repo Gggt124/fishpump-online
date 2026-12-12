@@ -79,6 +79,8 @@
 }
 .f.fd .btns { color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair); }
 .f.fd .btnq { min-height: 2.25rem; }
+.f.fd .drw .btn:not(.btnsm):not(.lnk) { min-height: 3rem; }
+.f.fd .drw .btns { color: var(--primary-ink); }
 .f.fd .btnsm { min-height: 1.875rem; padding: 0 .75rem; border-radius: .5rem; }
 .f.fd .btnsm.btnp, .f.fd .btnsm.btns { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair); }
 .f.fd .btnsm::after { inset: 0; }
