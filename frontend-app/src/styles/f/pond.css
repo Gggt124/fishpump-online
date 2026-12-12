@@ -33,8 +33,6 @@
 .f .pwbar { align-self: stretch; display: block; height: .375rem; border-radius: .1875rem; background: var(--track); overflow: hidden; }
 .f .pwbar i { display: block; height: 100%; border-radius: .1875rem; transition: width calc(var(--m) * .6s); }
 
-/* the link under the chart: the whole row is the press area */
-.f .plink { align-self: flex-end; max-width: 100%; height: auto; white-space: normal; text-align: end; }
 
 /* the stop sheet's caption sits right under the title */
 .f .sheet .btnq.shcancel { width: 100%; justify-content: center; color: var(--ink2); }

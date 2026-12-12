@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router'
 import { FRoot } from '@/app/FRoot'
 import { useSession } from '@/app/session'
+import { useUnackedCount } from '@/alerts/useAlerts'
 import { useResolvedTheme } from '@/app/theme'
 import type { ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
@@ -15,10 +16,11 @@ export function CustomerF({ theme }: { theme?: ThemeChoice }) {
   const { display } = useDisplay()
   const { role } = useSession()
   const chrome = useCustomerChrome()
+  const unacked = useUnackedCount()
   const staff = role === 'owner' || role === 'technician'
   return (
     <FRoot theme={useResolvedTheme(theme ?? display.theme)} motion={display.motion}>
-      <ShellProvider kind={staff ? 'shop' : 'customer'} tabs={staff ? STAFF_TABS : CUSTOMER_TABS} role={role ?? undefined} {...chrome}>
+      <ShellProvider kind={staff ? 'shop' : 'customer'} tabs={staff ? STAFF_TABS : CUSTOMER_TABS.map((t) => (t.to === '/alerts' && unacked > 0 ? { ...t, badge: unacked } : t))} role={role ?? undefined} {...chrome}>
         <Outlet />
       </ShellProvider>
     </FRoot>

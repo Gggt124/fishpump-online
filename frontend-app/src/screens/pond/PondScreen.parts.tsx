@@ -212,12 +212,18 @@ export function TempChart({ pondId, view, now }: { pondId: string; view: PondVie
 /** 24 hours of water temperature with the normal band, and a link to the graph page. */
 export function TempChartCard({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
   return (
-    <Card title="อุณหภูมิน้ำ 24 ชม." icon="temp" tone={view.online ? 'temp' : 'off'}>
+    <Card
+      title="อุณหภูมิน้ำ 24 ชม."
+      icon="graph"
+      tone={view.online ? 'blue' : 'off'}
+      aside={
+        <Link className="btn lnk btnsm" to="/graph">
+          ดูกราฟ
+          <Icon name="right" size={16} />
+        </Link>
+      }
+    >
       <TempChart pondId={pondId} view={view} now={now} />
-      <Link className="btn lnk btnsm plink" to="/graph">
-        ดูกราฟ
-        <Icon name="right" size={16} />
-      </Link>
     </Card>
   )
 }

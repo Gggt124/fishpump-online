@@ -64,6 +64,8 @@ test('danger: red hero with the alert title; ดู opens the alert; the wrong v
   expect(container.querySelector('.status.bad')).not.toBeNull()
   const alarms = [...container.querySelectorAll('.card.alarm')]
   expect(alarms).toEqual([card('อุณหภูมิน้ำ')])
+  // the alerts tab carries the count of what is not acknowledged
+  await waitFor(() => expect(container.querySelector('.bcnt')).toHaveTextContent('1'))
   await userEvent.click(screen.getByRole('button', { name: 'ดู' }))
   expect(router.state.location.pathname).toBe('/alerts/a1')
 })
