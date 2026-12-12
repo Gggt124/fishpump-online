@@ -107,7 +107,20 @@ export function PumpCard({ view, checked, busy, off, why, onSwitch, onOpen }: {
   )
 }
 
-const CRING = 213.6 // the circumference of the card ring (r 34)
+const CRING = 213.6 // the circumference of the ring (r 34)
+
+/** The chiller's strength as a ring with the percent in it (the pond card and the computer's device row). */
+export function ChillerRing({ pct, on, small }: { pct: number; on: boolean; small?: boolean }) {
+  return (
+    <span className={small ? 'pcring sm' : 'pcring'} role="img" aria-label={`แรงทำความเย็น ${pct}%`}>
+      <svg viewBox="0 0 80 80" aria-hidden="true" focusable="false">
+        <circle className="pcr-t" cx="40" cy="40" r="34" />
+        <circle className={on ? 'pcr-f' : 'pcr-f off'} cx="40" cy="40" r="34" style={{ strokeDasharray: CRING, strokeDashoffset: (CRING * (1 - pct / 100)).toFixed(1) }} />
+      </svg>
+      <span className="num" aria-hidden="true">{pct}%</span>
+    </span>
+  )
+}
 
 export function CoolCard({ view, snapshot, onOpen }: { view: PondView; snapshot: DeviceSnapshot; onOpen: () => void }) {
   const t = view.cool
@@ -119,13 +132,7 @@ export function CoolCard({ view, snapshot, onOpen }: { view: PondView; snapshot:
     <Card title="ชิลเลอร์" icon="cool" tone={on ? 'cool' : 'off'} aside={lastSeen(view)} onOpen={onOpen}>
       <div className="pcenter">
         {known ? (
-          <span className="pcring" role="img" aria-label={`แรงทำความเย็น ${pct}%`}>
-            <svg viewBox="0 0 80 80" aria-hidden="true" focusable="false">
-              <circle className="pcr-t" cx="40" cy="40" r="34" />
-              <circle className={on ? 'pcr-f' : 'pcr-f off'} cx="40" cy="40" r="34" style={{ strokeDasharray: CRING, strokeDashoffset: (CRING * (1 - pct / 100)).toFixed(1) }} />
-            </svg>
-            <span className="num" aria-hidden="true">{pct}%</span>
-          </span>
+          <ChillerRing pct={pct} on={on} />
         ) : (
           <span className="pbigv num">—</span>
         )}

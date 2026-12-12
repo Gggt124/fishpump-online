@@ -1,21 +1,30 @@
 // The pond overview on narrow and desk (doc 3 6.1 "คอม"): a bento of widgets under the hero. PondScreen passes what it
 // already worked out; this file only lays it out. Every widget opens its page in the Drawer (DetailHost in PondRoute).
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
+import { qk } from '@/app/queryKeys'
 import { usePondAlerts } from '@/alerts/useAlerts'
-import { clockText, durationText } from '@/domain/format'
+import { clockText, countdownText, durationText } from '@/domain/format'
 import type { GaugeView, PondView } from '@/domain/pond'
 import { findRangeRule, rangeOfRule, rulesFrom, type Range } from '@/domain/rules'
 import { pumpFormFrom } from '@/domain/pumpForm'
 import { powerTotal } from '@/domain/power'
 import { num } from '@/domain/values'
+import { spanSeconds } from '@/domain/runs'
+import { washClock, washCycleText, washView } from '@/domain/wash'
+import { usePower } from '@/pond/usePower'
+import { useRuns } from '@/pond/useRuns'
+import { useTb } from '@/tb/context'
 import type { DeviceSnapshot } from '@/tb/live'
 import { Button } from '@/ui/Button'
 import { DataTable, type DataTableColumn } from '@/ui/DataTable'
 import { Empty } from '@/ui/Feedback'
 import { KeyValueRow } from '@/ui/List'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
+import { frac } from '@/ui/Gauge'
+import { LineChart } from '@/ui/LineChart'
 import { DeviceRow, Kpi, Widget } from '@/ui/Widget'
-import { TempChart } from './PondScreen.parts'
+import { ChillerRing } from './PondScreen.parts'
 import { lastSeen } from './pondText'
 
 const RECENT = 5
@@ -46,7 +55,7 @@ function GaugeWidget({ title, icon, tone, g, view, onOpen }: {
   const k = gaugeKpi(g, view.online)
   return (
     <Widget title={title} icon={icon} tone={k.level === 'off' ? 'off' : tone} span={3} note={lastSeen(view)} alarm={k.level === 'bad'} onOpen={onOpen}>
-      <Kpi {...k} />
+      <Kpi {...k} dial={{ frac: g.value === null ? null : frac(g.value, g.scale), tone }} />
     </Widget>
   )
 }
@@ -61,43 +70,132 @@ function PumpWidget({ view, onOpen, onSchedule }: { view: PondView; onOpen: () =
   )
 }
 
-function PowerWidget({ view, onOpen }: { view: PondView; onOpen: () => void }) {
+function PowerWidget({ pondId, now, view, onOpen }: { pondId: string; now: number; view: PondView; onOpen: () => void }) {
   const { pump, chiller } = view.powerW
   const stale = !view.online || view.stale
   const { totalW: total, partial } = powerTotal(pump, chiller)
   const fault = view.powerFault.pump || view.powerFault.chiller
+  const power = usePower(pondId, now)
   const w = (v: number | null) => (v === null ? '–' : `${Math.round(v)} W`)
+  const title = stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'
+  // both meters answering and fresh: the total, today's energy, and the split in bars (the board's power widget)
+  if (total !== null && !stale && !partial) {
+    const scale = Math.max(1200, pump ?? 0, chiller ?? 0)
+    const bar = (name: string, v: number | null, tone: string) => (
+      <span className="kbrow">
+        <span className="kbl"><span>{name}</span><span className="num">{w(v)}</span></span>
+        <span className="pwbar" aria-hidden="true"><i style={{ width: `${Math.min(100, ((v ?? 0) / scale) * 100).toFixed(0)}%`, background: `var(--tone-${tone})` }} /></span>
+      </span>
+    )
+    return (
+      <Widget title={title} icon="power" tone="power" span={3} onOpen={onOpen}>
+        <div className="kpi kd ok">
+          <div className="kl">
+            <span className="kn"><span className="num">{total}</span><span className="u">W</span></span>
+            {power.todayKwh !== null && <span className="pcap kday num">วันนี้ {power.todayKwh.toFixed(1)} kWh</span>}
+          </div>
+          <div className="kbars">
+            {bar('ปั๊มน้ำ', pump, 'pump')}
+            {bar('ชิลเลอร์', chiller, 'cool')}
+          </div>
+        </div>
+      </Widget>
+    )
+  }
   const status = total === null
     ? fault ? 'มิเตอร์ไม่ตอบ' : 'ยังไม่มีค่า'
     : stale
       ? `ค่าเมื่อ ${view.lastTs === null ? '–' : clockText(view.lastTs)}${partial ? ' · เฉพาะที่วัดได้' : ''}`
-      : partial
-        ? 'รวมเฉพาะที่วัดได้'
-        : `ปั๊ม ${w(pump)} · ชิลเลอร์ ${w(chiller)}`
+      : 'รวมเฉพาะที่วัดได้'
   // a meter that does not answer is a warning (warn), none at all or an old value is only unknown (off)
   const level: StatusLevel = total === null || stale ? 'off' : partial && fault ? 'warn' : 'ok'
   return (
-    <Widget title={stale ? 'ไฟฟ้าล่าสุด' : 'ไฟฟ้าตอนนี้'} icon="power" tone={stale ? 'off' : 'power'} span={3} onOpen={onOpen}>
+    <Widget title={title} icon="power" tone={stale ? 'off' : 'power'} span={3} onOpen={onOpen}>
       <Kpi value={total === null ? '–' : String(total)} unit={total === null ? undefined : 'W'} level={level} status={status} />
     </Widget>
   )
 }
 
-function OtherDevices({ view, snapshot, open }: { view: PondView; snapshot: DeviceSnapshot; open: (page: string) => void }) {
+function OtherDevices({ view, snapshot, now, open }: { view: PondView; snapshot: DeviceSnapshot; now: number; open: (page: string) => void }) {
   const duty = num(snapshot.telemetry.cooling_duty_pct)
   const on = view.online
-  const see = (what: string, page: string) => (
-    <Button variant="quiet" size="sm" aria-label={`ดู${what}`} onClick={() => open(page)}>ดู</Button>
-  )
+  const w = washView(snapshot.telemetry, snapshot.client.cfg_pump?.value, now)
+  const counting = on && !view.stale && (w.state === 'washing' || w.state === 'waiting') && w.leftSec !== null
+  const clock = counting ? washClock(w.leftSec as number) : null
+  const cyc = w.onSec !== null && w.offSec !== null ? ` · ${washCycleText(w.onSec, w.offSec)}` : ''
+  const lead = w.state === 'washing' ? 'ล้างเสร็จในอีก' : 'ล้างรอบถัดไปในอีก'
   return (
     <Widget title="อุปกรณ์อื่น" icon="cool" tone="cool" span={4} note="· บอร์ดคุมเอง">
       <DeviceRow
         icon="cool" tone="cool" on={on && view.cool.level === 'ok'} title="ชิลเลอร์"
-        detail={`${view.cool.state}${duty !== null && on ? ` · ${Math.round(duty)}%` : ''}`}
-        control={see('ชิลเลอร์', 'cooling')}
+        detail={`${view.cool.state} · ${view.cool.sub}`}
+        control={duty !== null && on ? <ChillerRing pct={Math.round(Math.min(100, Math.max(0, duty)))} on={view.cool.level === 'ok'} small /> : undefined}
+        onOpen={() => open('cooling')}
       />
-      <DeviceRow icon="wash" tone="wash" on={on && view.wash.level === 'ok'} title="ล้างกรอง" detail={view.wash.state} control={see('ล้างกรอง', 'wash')} />
-      <DeviceRow icon="guard" tone="guard" on={on} title="กันเดินแห้ง" detail={view.guard.state} control={see('กันเดินแห้ง', 'pump')} />
+      <DeviceRow
+        icon="wash" tone="wash" on={on && view.wash.level === 'ok'} title="ล้างกรอง" detail={`${view.wash.state}${cyc}`}
+        control={clock ? (
+          <span className="dvv" role="img" aria-label={`${lead} ${countdownText(w.leftSec as number)}`}>
+            <span className="num" aria-hidden="true"><b>{clock.value}</b> {clock.unit}</span>
+            <span className="pcap" aria-hidden="true">{lead}</span>
+          </span>
+        ) : undefined}
+        onOpen={() => open('wash')}
+      />
+      <DeviceRow icon="guard" tone="guard" on={on} title="กันเดินแห้ง" detail={`${view.guard.state} · ${view.guard.sub}`} onOpen={() => open('pump')} />
+    </Widget>
+  )
+}
+
+const DAY_MS = 24 * 3_600_000
+
+/** The day's temperature on a real chart: value axis, time axis, the normal band and a lane per machine under it. */
+function TempLine({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
+  const tb = useTb()
+  const key = view.tempKey
+  const q = useQuery({
+    queryKey: qk.history(pondId, key),
+    queryFn: () => {
+      const end = Date.now()
+      return tb.history(pondId, [key], end - DAY_MS, end)
+    },
+    refetchInterval: 5 * 60_000,
+  })
+  const { runs } = useRuns(pondId, now)
+  const series = (q.data?.[key] ?? []).filter((p): p is { ts: number; value: number } => typeof p.value === 'number')
+  return (
+    <LineChart
+      series={series} band={view.temp.range} unit="°C" label="อุณหภูมิน้ำ" gapMs={5 * 60_000}
+      runs={runs ? [
+        { label: 'ปั๊มน้ำ', icon: 'pump', tone: 'pump', spans: runs.pump },
+        { label: 'ชิลเลอร์', icon: 'cool', tone: 'cool', spans: runs.chiller },
+        { label: 'ล้างกรอง', icon: 'wash', tone: 'wash', ticks: true, spans: runs.wash },
+      ] : undefined}
+    />
+  )
+}
+
+/** "เครื่องทำงานช่วงนี้ · 24 ชม.": how long each machine ran and when it last changed, from the board's history. */
+function RunsWidget({ pondId, now }: { pondId: string; now: number }) {
+  const { runs, loading } = useRuns(pondId, now)
+  const state = (spans: Array<[number, number]>) => {
+    const l = spans.at(-1)
+    if (!l) return 'ไม่ได้ทำงานในช่วงนี้'
+    return l[1] >= now - 60_000 ? 'ทำงานอยู่ตอนนี้' : `หยุดล่าสุด ${clockText(l[1])}`
+  }
+  return (
+    <Widget title="เครื่องทำงานช่วงนี้" icon="timer" tone="blue" span={4} note="· 24 ชม." loading={loading}>
+      {runs && (
+        <>
+          <DeviceRow icon="pump" tone="pump" on title="ปั๊มน้ำ" detail={state(runs.pump)} control={<span className="num dvv">{durationText(spanSeconds(runs.pump))}</span>} />
+          <DeviceRow icon="cool" tone="cool" on title="ชิลเลอร์" detail={state(runs.chiller)} control={<span className="num dvv">{durationText(spanSeconds(runs.chiller))}</span>} />
+          <DeviceRow
+            icon="wash" tone="wash" on title="ล้างกรอง"
+            detail={runs.wash.length ? `ล่าสุด ${clockText(runs.wash[runs.wash.length - 1][0])}` : 'ยังไม่ได้ล้างในช่วงนี้'}
+            control={<span className="num dvv">{runs.wash.length} ครั้ง</span>}
+          />
+        </>
+      )}
     </Widget>
   )
 }
@@ -176,15 +274,16 @@ export function PondDesk({ pondId, name, view, snapshot, now, cols, open }: {
     <div className="bento" data-cols={cols}>
       <GaugeWidget title="อุณหภูมิน้ำ" icon="temp" tone="temp" g={view.temp} view={view} onOpen={() => open('water/temp')} />
       <GaugeWidget title="ค่า pH" icon="ph" tone="ph" g={view.ph} view={view} onOpen={() => open('water/ph')} />
-      <PowerWidget view={view} onOpen={() => open('power')} />
+      <PowerWidget pondId={pondId} now={now} view={view} onOpen={() => open('power')} />
       <PumpWidget view={view} onOpen={() => open('pump')} onSchedule={() => navigate(`/settings/${pondId}/pump`)} />
       <Widget
-        title="อุณหภูมิน้ำ 24 ชม." icon="temp" tone={view.online ? 'temp' : 'off'} span={8}
+        title="อุณหภูมิน้ำ 24 ชม." icon="temp" tone={view.online ? 'temp' : 'off'} span={8} rows={2}
         link={{ label: 'เปิดหน้ากราฟ อ่านค่าทีละช่วง', onClick: () => navigate('/graph') }}
       >
-        <TempChart pondId={pondId} view={view} now={now} />
+        <TempLine pondId={pondId} view={view} now={now} />
       </Widget>
-      <OtherDevices view={view} snapshot={snapshot} open={open} />
+      <OtherDevices view={view} snapshot={snapshot} now={now} open={open} />
+      <RunsWidget pondId={pondId} now={now} />
       <RecentAlerts pondId={pondId} name={name} />
       <SettingsInUse snapshot={snapshot} onMore={() => navigate('/settings')} />
     </div>

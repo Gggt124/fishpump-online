@@ -131,7 +131,7 @@ test('desk: a locked pump shows the warn-free danger hero and the page has one p
 test.each(['light', 'dark'] as const)('desk: pond overview has no axe violations (%s)', async (theme) => {
   const { container } = renderApp(pond([1, 2, 3].map(alarm)), '/pond/p1', { layout: 'desk', theme })
   await screen.findByRole('grid', { name: /แจ้งเตือนล่าสุด/ })
-  await waitFor(() => expect(container.querySelector('[data-line]')).not.toBeNull())
+  await waitFor(() => expect(container.querySelector('.lc .lc-plot')).not.toBeNull())
   expect(await axe(container)).toHaveNoViolations()
 })
 
@@ -192,4 +192,31 @@ describe('desk power Kpi follows the partial rule', () => {
     expect(widget().querySelector('.kpi.ok')).not.toBeNull()
     expect(within(widget()).queryByText(/เฉพาะที่วัดได้/)).toBeNull()
   })
+})
+
+test('desk: each other-device row opens its page, the wash row reads the countdown, the chiller row its ring', async () => {
+  const snap = okSnapshot(NOW)
+  snap.telemetry.cooling_duty_pct = { ts: NOW - 1000, value: 50 }
+  snap.telemetry.wash_running = { ts: NOW - 1000, value: true }
+  snap.telemetry.wash_phase = { ts: NOW - 1000, value: 'OFF' }
+  snap.telemetry.wash_countdown_sec = { ts: NOW - 1000, value: 9600 }
+  const { router } = renderApp(createFakeTb({ ponds: [POND], snapshots: { p1: snap }, histories: history(), alarms: { p1: [] } }), '/pond/p1', desk)
+  const others = await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
+  expect(within(others).getByRole('img', { name: 'แรงทำความเย็น 50%' })).toBeInTheDocument()
+  expect(within(others).getByRole('img', { name: /^ล้างรอบถัดไปในอีก/ })).toHaveTextContent('2:39')
+  await userEvent.click(within(others).getByRole('button', { name: /ล้างกรอง/ }))
+  expect(router.state.location.pathname).toBe('/pond/p1/wash')
+})
+
+test('desk: เครื่องทำงานช่วงนี้ adds up how long each machine ran from the history', async () => {
+  const h = history()
+  const on = (key: string, value: unknown) => [{ ts: NOW - 5 * 3_600_000, value }, { ts: NOW - 3 * 3_600_000, value: false }].map((p, i) => (i === 0 ? { ...p, value } : p))
+  const tb = createFakeTb({
+    ponds: [POND], snapshots: { p1: okSnapshot(NOW) }, alarms: { p1: [] },
+    histories: { p1: { ...h.p1, relay1_on: on('relay1_on', true), cooling_on: on('cooling_on', true), wash_phase: [] } },
+  })
+  renderApp(tb, '/pond/p1', desk)
+  const runs = await screen.findByRole('group', { name: 'เครื่องทำงานช่วงนี้' })
+  await waitFor(() => expect(within(runs).getAllByText('2 ชม.')).toHaveLength(2)) // pump and chiller: 5 h ago to 3 h ago
+  expect(within(runs).getByText('0 ครั้ง')).toBeInTheDocument()
 })

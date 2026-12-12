@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Skeleton } from './Feedback'
+import { arc } from './Gauge'
 import { Icon, type IconName, type Tone } from './Icon'
 import { StatusWord, type StatusLevel } from './StatusWord'
 import { useNoNestedControl } from './useNoNestedControl'
@@ -55,10 +56,19 @@ export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, 
   )
 }
 
-/** Doc 2 6.5: a big number, its unit, and below it a StatusWord. Out of range, the number turns bad. */
-export function Kpi({ value, unit, level, status }: { value: string; unit?: string; level: StatusLevel; status: string }) {
-  return (
-    <div className={`kpi ${level}`}>
+/** Doc 2 6.5: a big number, its unit, and below it a StatusWord. Out of range, the number turns bad.
+ *  `dial` draws the board's small half ring beside it, lit to `frac` (0..1) in the Kpi's own tone. */
+export function Kpi({ value, unit, level, status, dial }: {
+  value: string
+  unit?: string
+  level: StatusLevel
+  status: string
+  dial?: { frac: number | null; tone: 'temp' | 'ph' }
+}) {
+  const f = dial?.frac ?? null
+  const lit = dial && f !== null && f > 0.004 ? (level === 'bad' ? 'var(--tone-bad)' : level === 'off' ? 'var(--tone-off)' : `var(--tone-${dial.tone})`) : null
+  const text = (
+    <>
       <span className="kn">
         <span className="num">{value}</span>
         {unit && <span className="u">{unit}</span>}
@@ -66,22 +76,36 @@ export function Kpi({ value, unit, level, status }: { value: string; unit?: stri
       <span className="kst">
         <StatusWord level={level}>{status}</StatusWord>
       </span>
+    </>
+  )
+  if (!dial) return <div className={`kpi ${level}`}>{text}</div>
+  return (
+    <div className={`kpi kd ${level}`}>
+      <div className="kl">{text}</div>
+      <svg className="kdial" viewBox="0 -4 140 86" aria-hidden="true" focusable="false">
+        <path className="gt" d={arc(1)} />
+        {f !== null && lit && <path className="gf" d={arc(f)} style={{ stroke: lit }} />}
+      </svg>
     </div>
   )
 }
 
 /** Doc 2 6.5: 64 high; the icon is duo while the device is on and a line while it is off. The switch goes in `control`. */
-export function DeviceRow({ icon, tone, on, title, detail, control }: {
+export function DeviceRow({ icon, tone, on, title, detail, control, onOpen }: {
   icon: IconName
   tone: Tone
   on: boolean
   title: string
   detail: string
+  /** what sits at the right of the row: a value, a ring, a switch */
   control?: ReactNode
+  /** the whole row opens the device's page; a chevron ends it when there is no `control` */
+  onOpen?: () => void
 }) {
   const duo = on && tone !== 'off'
+  const Root = onOpen ? 'button' : 'div'
   return (
-    <div className="dv2">
+    <Root className={onOpen ? 'dv2 act' : 'dv2'} {...(onOpen ? { type: 'button' as const, onClick: onOpen } : {})}>
       <span className={duo ? 'rico' : 'rico idle'}>
         <Icon name={icon} size={22} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />
       </span>
@@ -89,7 +113,7 @@ export function DeviceRow({ icon, tone, on, title, detail, control }: {
         <span className="rt">{title}</span>
         <span className="rd">{detail}</span>
       </span>
-      {control && <span className="rtail">{control}</span>}
-    </div>
+      {control ? <span className="rtail">{control}</span> : onOpen && <span className="rtail"><Icon name="right" size={16} /></span>}
+    </Root>
   )
 }

@@ -8,12 +8,12 @@ const CX = 70
 const CY = 72
 const R = 60
 
-function arc(f: number): string {
+export function arc(f: number): string {
   const a = Math.PI * (1 - f)
   return `M${CX - R},${CY} A${R},${R} 0 0 1 ${(CX + R * Math.cos(a)).toFixed(2)},${(CY - R * Math.sin(a)).toFixed(2)}`
 }
 
-function frac(v: number, [a, b]: [number, number]): number {
+export function frac(v: number, [a, b]: [number, number]): number {
   if (b === a) return 0.5 // a scale with no width: the needle sits in the middle
   return Math.min(1, Math.max(0, (v - a) / (b - a)))
 }

@@ -252,6 +252,24 @@
 .f .kn .u { margin-top: .25rem; font-size: 1rem; color: var(--ink3); }
 .f .kpi.bad .kn .num { color: var(--bad); }
 .f .kst { display: flex; margin-top: .5rem; }
+/* a Kpi with the board's small dial at its right */
+.f .kpi.kd { flex-direction: row; align-items: center; justify-content: space-between; gap: .75rem; }
+.f .kpi .kl { display: flex; flex-direction: column; min-width: 0; }
+.f .kdial { flex: none; width: 5.75rem; height: auto; overflow: visible; }
+.f .kdial .gt, .f .kdial .gf { fill: none; stroke-width: 12; stroke-dasharray: 2.4 3.8032; }
+.f .kdial .gt { stroke: var(--tick-off); }
+.f .kbars { flex: 1; min-width: 0; max-width: 11rem; display: flex; flex-direction: column; gap: .5rem; }
+.f .kbrow { display: flex; flex-direction: column; gap: .25rem; }
+.f .kbl { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--fs-caption); color: var(--ink3); }
+.f .kday { margin-top: .5rem; }
+.f .dvv { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-size: var(--fs-body); font-weight: 500; }
+.f .dvv b { font-size: 1.125rem; font-weight: 500; }
+.f .dvv .pcap { font-weight: 400; }
+.f .dv2.act { cursor: pointer; }
+.f .dv2.act:active { background: var(--hover); }
+@media (hover: hover) {
+  .f.fd .dv2.act:hover { background: var(--hover); }
+}
 
 /* ---------- DataTable (6.6) ---------- */
 .f .tbx { min-width: 0; border-radius: var(--r-card-desk); background: var(--surface); box-shadow: var(--shadow-ring-card); overflow: hidden; }
