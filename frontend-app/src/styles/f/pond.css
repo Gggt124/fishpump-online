@@ -21,7 +21,7 @@
 
 /* the chiller card: the ring with the strength in it, the state and the caption centred under it */
 .f .pcenter { display: flex; flex-direction: column; align-items: center; gap: .375rem; text-align: center; }
-.f .pcring { position: relative; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; font-size: 1.125rem; font-weight: 500; }
+.f .pcring { position: relative; display: grid; place-items: center; width: min(4.5rem, 100%); aspect-ratio: 1; font-size: 1.125rem; font-weight: 500; }
 .f .pcring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .f .pcr-t { fill: none; stroke: var(--track); stroke-width: 7; }
 .f .pcr-f { fill: none; stroke: var(--tone-cool); stroke-width: 7; stroke-linecap: round; }
