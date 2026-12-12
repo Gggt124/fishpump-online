@@ -428,7 +428,7 @@ describe('Widget, Kpi, DeviceRow', () => {
     expect(rule('.f .bento')).toMatch(/repeat\(12/)
   })
 
-  it('Widget with onOpen is one button with the hover ring; a link inside it is a mistake', async () => {
+  it('Widget with onOpen is one button with the hover ring; its head link is allowed above the cover, any other control is a mistake', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const onOpen = vi.fn()
     const { rerender } = render(<Widget title="น้ำ" icon="temp" tone="temp" span={3} onOpen={onOpen}>x</Widget>)
@@ -437,7 +437,11 @@ describe('Widget, Kpi, DeviceRow', () => {
     expect(err).not.toHaveBeenCalled()
     expect(rules('.f.fd .wg.open:not(.alarm):hover')[0].media).toBe('@media (hover: hover)')
     expect(rule('.f.fd .wg.open:not(.alarm):hover')).toMatch(/var\(--card-hover-ring\)/)
+    expect(rule('.f .wg .wlk')).toMatch(/position:\s*relative/)
+    expect(rule('.f .wg .wlk')).toMatch(/z-index:\s*1/)
     rerender(<Widget title="น้ำ" icon="temp" tone="temp" span={3} onOpen={onOpen} link={{ label: 'ดู', onClick: () => {} }}>x</Widget>)
+    expect(err).not.toHaveBeenCalled()
+    rerender(<Widget title="น้ำ" icon="temp" tone="temp" span={3} onOpen={onOpen} link={{ label: 'ดู', onClick: () => {} }}><button type="button">อีกปุ่ม</button></Widget>)
     expect(err).toHaveBeenCalledWith(expect.stringContaining('one button'))
   })
 

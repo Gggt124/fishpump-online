@@ -60,7 +60,7 @@ export function PowerScreen() {
   const { totalW: total, partial } = powerTotal(pumpW, chillerW)
 
   const volts = online ? power.volts : null
-  const voltWord = volts === null ? { level: 'off' as const, text: 'ไม่ทราบ' } : aged ? { level: 'off' as const, text: 'ค่าเก่า' } : volts >= VOLT_LO && volts <= VOLT_HI ? { level: 'ok' as const, text: 'ปกติ' } : { level: 'warn' as const, text: 'นอกช่วง' }
+  const voltWord = volts === null ? { level: 'off' as const, text: 'ไม่ทราบ' } : aged ? { level: 'off' as const, text: 'ค่าเก่า', icon: 'clock' as const } : volts >= VOLT_LO && volts <= VOLT_HI ? { level: 'ok' as const, text: 'ปกติ' } : { level: 'warn' as const, text: 'นอกช่วง' }
 
   const totalLabel = total === null ? 'รวม ไม่ทราบ' : `รวม ${total} วัตต์${partial ? ' เฉพาะที่วัดได้' : ''}`
   const today = power.todayKwh === null || power.todayBaht === null ? '—' : `฿ ${power.todayBaht} · ${power.todayKwh.toFixed(1)} kWh`
@@ -106,7 +106,7 @@ export function PowerScreen() {
               label="แรงดันไฟ"
               value={
                 <span className="pmv">
-                  <StatusWord level={voltWord.level}>{voltWord.text}</StatusWord>
+                  <StatusWord level={voltWord.level} icon={'icon' in voltWord ? voltWord.icon : undefined}>{voltWord.text}</StatusWord>
                   <span className="num">{volts === null ? '—' : `${Math.round(volts)} V`}</span>
                 </span>
               }

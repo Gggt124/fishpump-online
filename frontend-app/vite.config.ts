@@ -20,7 +20,16 @@ export default defineConfig({
   server: {
     host: true,
     proxy: {
-      '/api/ws': { target: tb.replace(/^http/, 'ws'), ws: true, changeOrigin: true },
+      '/api/ws': {
+        target: tb.replace(/^http/, 'ws'),
+        ws: true,
+        changeOrigin: true,
+        // a ThingsBoard that drops the socket (a restarted board, the e2e mock) must never take the dev server down with it
+        configure: (proxy) => {
+          proxy.on('proxyReqWs', (_req, socket) => socket.on('error', () => {}))
+          proxy.on('open', (socket) => socket.on('error', () => {}))
+        },
+      },
       '/api': { target: tb, changeOrigin: true },
     },
     fs: { allow: ['.', '../thingsboard'] },

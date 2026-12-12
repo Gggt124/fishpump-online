@@ -330,7 +330,7 @@ test('B7b pump start with no water, then the schedule rests it: "opened but no f
   expect(await callsOf(request)).toHaveLength(callsBefore) // opening the sheet sends nothing
 })
 
-test('B8 reduced motion: the login page and the locked pond page have nothing moving', async ({ page, request }) => {
+test('B8 reduced motion: the login page and the locked pump page have nothing moving', async ({ page, request }) => {
   const running = (p: Page) =>
     p.evaluate(() =>
       document.getAnimations().filter((a) => a.playState === 'running' && a instanceof CSSAnimation && (a.effect as KeyframeEffect | null)?.target)
@@ -361,13 +361,8 @@ test('B8 reduced motion: the login page and the locked pond page have nothing mo
   await expect(unlock).not.toHaveClass(/\bpulse\b/)
   await expect(page.locator('.pulse')).toHaveCount(0)
   expect(await running(page), 'pump page locked: running animations').toEqual([])
-
-  // a running pump: nothing moves when reduced (the F pond page has no ripple to compare)
-  await push(request, { dry_run_state: 'monitor', flow_on: true, relay1_on: true, pump_is_running: true, pump_phase: 'ON', pump_countdown_sec: 700 })
-  await mock(request, 'device', { id: A, alarms: [] })
-  await page.goto(`/pond/${A}`)
-  await expect(pumpCard(page)).toContainText('ทำงาน')
-  expect(await running(page), 'pond running: running animations').toEqual([])
+  // (the old "running pump keeps no ripple" half is dropped: the F pond page has no looping animation to compare it with
+  //  when motion is allowed, so it could not fail. The pulse above is the control for the whole test.)
 })
 
 test('B8b the wordmark letters rise on the first open when motion is allowed (also in dev, where StrictMode renders twice)', async ({ page }) => {

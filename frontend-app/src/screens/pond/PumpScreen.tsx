@@ -79,10 +79,11 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const inCycle = online && !locked && !timedStop && (phase === 'on' || phase === 'off') && cycleLeft !== null && cycleLeft > 0
   const left = timedStop ? resumeLeft : inCycle ? cycleLeft : null
   // a timed stop sends only the time left, never its length: its ring is full and neutral, with the time in the middle
-  const frac = left === null ? 0 : timedStop ? 1 : cycle ? Math.min(1, left / cycle) : 1
-  const ring = left === null ? { value: '–', unit: locked ? 'ล็อก' : '' } : ringText(left)
+  const frac = aged || left === null ? 0 : timedStop ? 1 : cycle ? Math.min(1, left / cycle) : 1
+  // old values keep no countdown on the ring: digits projected from them would read as now
+  const ring = aged || left === null ? { value: '–', unit: locked && !aged ? 'ล็อก' : '' } : ringText(left)
   const ringTone = aged ? 'off' : locked ? 'bad' : online && tile.level === 'ok' ? 'ok' : 'off'
-  const ringLabel = aged ? `ค่าเก่า ${left === null ? 'ไม่มีเวลานับถอยหลัง' : countdownText(left)}` : locked ? 'ปั๊มล็อกอยู่ ไม่มีเวลานับถอยหลัง' : left === null ? 'ไม่มีเวลานับถอยหลัง' : `${timedStop ? 'เวลาหยุดที่เหลือ' : 'เวลาที่เหลือของรอบ'} ${countdownText(left)}`
+  const ringLabel = aged ? 'ค่าเก่า ไม่มีเวลานับถอยหลัง' : locked ? 'ปั๊มล็อกอยู่ ไม่มีเวลานับถอยหลัง' : left === null ? 'ไม่มีเวลานับถอยหลัง' : `${timedStop ? 'เวลาหยุดที่เหลือ' : 'เวลาที่เหลือของรอบ'} ${countdownText(left)}`
 
   const since = lockedSince(live.alarms)
   const lock = heroText(view, now, { trips: num(t.dry_run_trips), since })
@@ -158,6 +159,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
         ) : (
           locked && (
             <Card title="ปั๊มถูกล็อก" icon="lock" tone="bad" alarm>
+              {aged && <span className="pcap"><Phrases text={`ค่าเก่า · ${aged}`} /></span>}
               <p className="plock">
                 <Phrases
                   text={`${trips ? `กันเดินแห้งตัดปั๊ม ${trips} ครั้งติด` : 'กันเดินแห้งตัดปั๊มหลายครั้งติด'}เพราะน้ำไม่ไหลผ่านปั๊ม บอร์ดเลยล็อกไว้ไม่ให้ปั๊มพัง ก่อนปลดล็อก ดูให้แน่ใจว่า`}

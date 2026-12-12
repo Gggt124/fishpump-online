@@ -115,14 +115,14 @@ export function CoolingScreen() {
   const stopped = online && !aged && mode === 'auto' && sensorDead
   const tile = view.cool
 
-  let word: { level: StatusLevel; text: string }
+  let word: { level: StatusLevel; text: string; icon?: 'clock' }
   let head: string
   let sub = ''
   if (!online) {
     word = { level: 'off', text: 'ไม่ทราบ' }
     head = view.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ค่าล่าสุด ${clockText(view.lastTs)}`
   } else if (aged) {
-    word = { level: 'off', text: 'ค่าเก่า' }
+    word = { level: 'off', text: 'ค่าเก่า', icon: 'clock' }
     head = aged
   } else if (testing) {
     word = { level: 'warn', text: 'ช่างกำลังทดสอบ' }
@@ -154,7 +154,7 @@ export function CoolingScreen() {
   const ends = curveEnds(pts)
   const restMin = stored?.minOffSec != null ? Math.max(1, Math.round(stored.minOffSec / 60)) : null
   const chillerW = view.powerW.chiller
-  const sensorWord: { level: StatusLevel; text: string } = !online ? { level: 'off', text: 'ไม่ทราบ' } : aged ? { level: 'off', text: 'ค่าเก่า' } : sensor === 'ok' ? { level: 'ok', text: 'ปกติ' } : sensor === 'fault' ? { level: 'bad', text: 'เสีย' } : { level: 'off', text: 'ไม่ทราบ' }
+  const sensorWord: { level: StatusLevel; text: string; icon?: 'clock' } = !online ? { level: 'off', text: 'ไม่ทราบ' } : aged ? { level: 'off', text: 'ค่าเก่า', icon: 'clock' } : sensor === 'ok' ? { level: 'ok', text: 'ปกติ' } : sensor === 'fault' ? { level: 'bad', text: 'เสีย' } : { level: 'off', text: 'ไม่ทราบ' }
   // grey while this is not the live, working, open chiller
   const grey = !online || !!aged || sensorDead || mode === 'force_off' || testing || mode === null
 
@@ -174,7 +174,7 @@ export function CoolingScreen() {
               </div>
             </div>
             <div className="ptx2">
-              <StatusWord level={word.level}>{word.text}</StatusWord>
+              <StatusWord level={word.level} icon={word.icon}>{word.text}</StatusWord>
               <b className="phead"><Phrases text={head} /></b>
               {sub && <span className="pcap"><Phrases text={sub} sep=" · " /></span>}
             </div>
@@ -223,7 +223,7 @@ export function CoolingScreen() {
         <section aria-label="ตอนนี้">
           <SectionHeader title="ตอนนี้" note={aged ? (view.lastTs === null ? 'ค่าเก่า' : `ค่าเก่า · ${clockText(view.lastTs)}`) : undefined} />
           <List>
-            <KeyValueRow label="เซนเซอร์" value={<StatusWord level={sensorWord.level}>{sensorWord.text}</StatusWord>} />
+            <KeyValueRow label="เซนเซอร์" value={<StatusWord level={sensorWord.level} icon={sensorWord.icon}>{sensorWord.text}</StatusWord>} />
             <KeyValueRow label="อุณหภูมิน้ำ" value={online && temp !== null ? `${temp.toFixed(1)}°` : '–'} numeric />
             <KeyValueRow label="ไฟที่ชิลเลอร์ใช้" value={online && chillerW !== null ? `${Math.round(chillerW)} W` : '–'} numeric />
           </List>

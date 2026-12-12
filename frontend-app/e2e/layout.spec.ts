@@ -1,13 +1,15 @@
 // A real phone at 360 px with a board that has no sensors and no meters (bench 2026-11-30):
 // nothing sticks out of a card, the page never scrolls sideways, and phrases are not broken in the middle.
 import { expect, test, type Page } from '@playwright/test'
-import { accounts, BARE_BOARD, HOUR_MS, loginButton, meterHistory, mock, resetMock, seedBoard, seedShop, series, setHistory, signInAny, watchErrors } from './helpers'
+import { accounts, BARE_BOARD, HOUR_MS, loginButton, meterHistory, mock, resetMock, seedBoard, expectNoSideScroll, seedShop, series, setHistory, signInAny, watchErrors } from './helpers'
 
 const A = 'pond-a'
 
 
 // plan 3b screens: each one needs the device state seeded in beforeEach, so it shows its real content and not a load error
 // `shows` is text only that screen has with the seeded board: a route that fell back to an error card fails on it
+/** the routes of the four tabs: their bar must exist */
+const TABBED = [`/pond/${A}`, '/graph', '/alerts', '/settings']
 const ROUTES: Array<{ route: string; shows: string }> = [
   { route: `/pond/${A}`, shows: 'อุณหภูมิน้ำ' },
   { route: `/pond/${A}/water/temp`, shows: '24 ชม. ที่ผ่านมา' },
@@ -63,11 +65,6 @@ async function open(page: Page, route: string, fontSize: string | null, shows?: 
   await expect(page.getByText('กำลังโหลด…')).toHaveCount(0)
   if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f }, fontSize)
   await page.evaluate(() => document.fonts.ready)
-}
-
-async function expectNoSideScroll(page: Page) {
-  const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
-  expect(m.sw, 'horizontal scroll width').toBeLessThanOrEqual(m.cw)
 }
 
 /** Every descendant of a card or tile lies inside it (1 px tolerance). Parts of an svg are clipped by the svg itself. */
@@ -157,8 +154,11 @@ test('L5 at 200% the tab labels stay on one line and the last section can be scr
   for (const { route, shows } of ROUTES) {
     await open(page, route, '200%', shows)
     const bar = page.locator('nav.nav, nav.tabs').first()
-    // a detail page has no tab bar
-    if ((await bar.count()) === 0) continue
+    // a detail page has no tab bar; the top-level pages must have one, so a missing bar cannot hide a failure
+    if ((await bar.count()) === 0) {
+      expect(TABBED.includes(route), `${route} has no tab bar but should`).toBe(false)
+      continue
+    }
     const labels = await bar.locator('.tab').evaluateAll((els) => els.map((e) => {
       const cs = getComputedStyle(e)
       const pill = e.querySelector('.pill') ?? e.closest('nav')!.querySelector('.pill')

@@ -4,7 +4,7 @@ const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [ro
 
 /**
  * Doc 2 6.1 and section 9: a part that is itself one button (Card/Widget onOpen, ListRow onClick) holds no other control.
- * The open control itself (`data-open`) is allowed, and so is a pump switch when `allowSwitch` (Card only). Dev only: after mount it looks for one and says so once. Returns a callback ref for the part's root.
+ * The open control itself (`data-open`) is allowed, so is a Widget's head link (`data-link`, it sits above the cover), and so is a pump switch when `allowSwitch` (Card only). Dev only: after mount it looks for one and says so once. Returns a callback ref for the part's root.
  */
 export function useNoNestedControl(who: string, enabled: boolean, allowSwitch = false) {
   const el = useRef<HTMLElement | null>(null)
@@ -12,7 +12,7 @@ export function useNoNestedControl(who: string, enabled: boolean, allowSwitch = 
   useEffect(() => {
     if (!import.meta.env.DEV || !enabled || said.current) return
     const bad = Array.from(el.current?.querySelectorAll(CONTROLS) ?? []).filter(
-      (c) => !c.hasAttribute('data-open') && !(allowSwitch && c.getAttribute('role') === 'switch'),
+      (c) => !c.hasAttribute('data-open') && !c.hasAttribute('data-link') && !(allowSwitch && c.getAttribute('role') === 'switch'),
     )
     if (bad.length) {
       said.current = true

@@ -83,10 +83,18 @@ export const MOCK_DEVICE = 'pond-a'
 export const callsOf = (request: APIRequestContext) =>
   mockGet<Array<{ id: string; method: string; params: Record<string, unknown> }>>(request, 'calls')
 
-/** The page never scrolls sideways, at any window width. */
+/** The page never scrolls sideways, at any window width. The F shell clips the document (height 100dvh, overflow hidden) and scrolls
+ *  inside `main.shmain`, so a sideways overflow there never shows in the document's own scrollWidth: check both. */
 export async function expectNoSideScroll(page: Page) {
-  const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
+  const m = await page.evaluate(() => {
+    const doc = document.documentElement
+    const inner = [...document.querySelectorAll<HTMLElement>('main.shmain, main.body, .shell, .shcol')].map((el) => ({
+      who: `${el.tagName.toLowerCase()}.${el.className}`, sw: el.scrollWidth, cw: el.clientWidth,
+    }))
+    return { sw: doc.scrollWidth, cw: doc.clientWidth, inner }
+  })
   expect(m.sw, 'horizontal scroll width').toBeLessThanOrEqual(m.cw)
+  for (const i of m.inner) expect(i.sw, `horizontal scroll width of ${i.who}`).toBeLessThanOrEqual(i.cw)
 }
 
 // what the bench board sends: no sensors, no meters, pump stopped, the guard watching

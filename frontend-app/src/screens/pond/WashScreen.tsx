@@ -47,15 +47,16 @@ export function WashScreen() {
   // a wash or rest whose countdown ran out with no new report since: the board has moved on, we do not know to what
   const ranOut = online && (state === 'washing' || state === 'waiting') && leftSec === null && num(live.snapshot.telemetry.wash_countdown_sec) !== null
   const aged = oldLine(pond, phoneOnline, ranOut)
-  const left = online ? leftSec : null
+  // old values keep no countdown: a clock projected from them would read as now
+  const left = online && !aged ? leftSec : null
 
-  let word: { level: StatusLevel; text: string; icon?: 'pause' }
+  let word: { level: StatusLevel; text: string; icon?: 'pause' | 'clock' }
   let head: string
   if (!online) {
     word = { level: 'off', text: 'ไม่ทราบ' }
     head = pond.lastTs === null ? 'ยังไม่เคยได้รับข้อมูลจากบอร์ด' : `ค่าล่าสุด ${clockText(pond.lastTs)}`
   } else if (aged && state !== 'unknown') {
-    word = { level: 'off', text: 'ค่าเก่า' }
+    word = { level: 'off', text: 'ค่าเก่า', icon: 'clock' }
     head = aged
   } else if (state === 'washing') {
     word = { level: 'ok', text: 'กำลังล้าง' }
@@ -78,7 +79,7 @@ export function WashScreen() {
   const ringTone = !aged && left !== null && total !== null ? 'wash' : 'off'
   const ringLabel =
     left === null
-      ? state === 'stopped' ? 'ไม่ได้ล้างตามรอบ ไม่มีเวลานับถอยหลัง' : 'ไม่มีเวลานับถอยหลัง'
+      ? aged ? 'ค่าเก่า ไม่มีเวลานับถอยหลัง' : state === 'stopped' ? 'ไม่ได้ล้างตามรอบ ไม่มีเวลานับถอยหลัง' : 'ไม่มีเวลานับถอยหลัง'
       : `${aged ? 'ค่าเก่า ' : ''}${state === 'washing' ? 'เวลาล้างที่เหลือ' : 'เวลาถึงรอบถัดไป'} ${countdownText(left)}`
 
   const sendOff = !phoneOnline
@@ -89,7 +90,8 @@ export function WashScreen() {
 
   // ---- รอบล้าง ----
   const next =
-    state === 'stopped' ? 'หยุดอยู่'
+    aged ? '–'
+      : state === 'stopped' ? 'หยุดอยู่'
       : state === 'waiting' && left !== null ? `${clockText(now + left * 1000)} · อีก ${countdownText(left)}`
         : state === 'washing' && left !== null && offSec !== null ? clockText(now + (left + offSec) * 1000)
           : '–'
@@ -129,17 +131,19 @@ export function WashScreen() {
               {view.startPhase !== null && onSec !== null && offSec !== null && (
                 <span className="pcap"><Phrases text={washStartText(view.startPhase, onSec, offSec)} /></span>
               )}
+              {!aged && (
               <Note>
                 <span className="pbr"><Phrases text="ระหว่างหยุด บอร์ดไม่ล้างกรองตามรอบ จนกว่าจะกดเริ่มรอบอีกครั้ง" /></span>
                 {view.autoStart === true && <span className="pbr"><Phrases text="ถ้าไฟดับแล้วกลับมา บอร์ดเริ่มรอบเอง" /></span>}
               </Note>
+              )}
             </>
           )}
           {!online && <Note>{OFFLINE_NOTE}</Note>}
         </Card>
 
         <section aria-label="รอบล้าง">
-          <SectionHeader title="รอบล้าง" />
+          <SectionHeader title="รอบล้าง" note={aged ? (pond.lastTs === null ? 'ค่าเก่า' : `ค่าเก่า · ${clockText(pond.lastTs)}`) : undefined} />
           <List>
             <KeyValueRow label="ล้างครั้งละ" value={onSec === null ? '–' : washDuration(onSec)} numeric />
             <KeyValueRow label="เว้นระหว่างรอบ" value={offSec === null ? '–' : washDuration(offSec)} numeric />

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { createFakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
-import { okSnapshot } from '@/test/snapshots'
+import { lockedSnapshot, okSnapshot } from '@/test/snapshots'
 
 const NOW = Date.now()
 const OLD = NOW - 120_000 // TB says active; the latest value is 2 minutes old
@@ -23,10 +23,12 @@ function withCfg(s: ReturnType<typeof okSnapshot>) {
   return s
 }
 const tb = (s: ReturnType<typeof okSnapshot>) => createFakeTb({ snapshots: { d1: s } })
+/** the word beside the ring: the page's one live state word */
+const heroWord = () => document.querySelector('.prow2 .sword')?.textContent ?? null
 const AT = /^ข้อมูลล่าสุดเมื่อ \d\d:\d\d น\.$/
 
 const PAGES: Array<[string, string, string, Record<string, unknown>, string[]]> = [
-  ['pump', '/pond/d1/pump', 'ปั๊มน้ำ', {}, ['กำลังทำงาน', 'เปิดอยู่']],
+  ['pump', '/pond/d1/pump', 'ปั๊มน้ำ', {}, ['ทำงาน']],
   ['cooling', '/pond/d1/cooling', 'ชิลเลอร์', {}, ['ทำงาน']],
   ['wash', '/pond/d1/wash', 'ล้างกรอง', { wash_running: true, wash_phase: 'ON', wash_countdown_sec: 160 }, ['กำลังล้าง', 'รอรอบถัดไป']],
   ['power', '/pond/d1/power', 'ไฟฟ้า', {}, ['ปกติ']],
@@ -41,6 +43,7 @@ describe('values over 90 s old while ThingsBoard says active', () => {
     expect((await screen.findAllByText('ค่าเก่า')).length).toBeGreaterThan(0)
     expect(screen.getByText(phrase(AT))).toBeInTheDocument()
     for (const w of live) expect(screen.queryByText(w)).toBeNull()
+    if (_k !== 'power') expect(heroWord()).toBe('ค่าเก่า')
   })
 })
 
@@ -52,6 +55,7 @@ describe('the phone has lost its link, values are fresh', () => {
     expect((await screen.findAllByText('ค่าเก่า')).length).toBeGreaterThan(0)
     expect(screen.getByText(phrase(AT))).toBeInTheDocument()
     for (const w of live) expect(screen.queryByText(w)).toBeNull()
+    if (_k !== 'power') expect(heroWord()).toBe('ค่าเก่า')
   })
 })
 
@@ -71,4 +75,38 @@ test('pump: the old watts keep their number and read as old', async () => {
   await screen.findByRole('heading', { name: 'ปั๊มน้ำ' })
   const row = screen.getByText('กำลังไฟล่าสุด').closest('.kv') as HTMLElement
   expect(within(row).getByText('182 W')).toBeInTheDocument()
+})
+
+test('pump: old values keep no countdown on the ring', async () => {
+  renderApp(tb(withCfg(oldSnap({ pump_phase: 'ON', pump_countdown_sec: 700, pump_cycle_sec: 900 }))), '/pond/d1/pump')
+  await screen.findByRole('heading', { name: 'ปั๊มน้ำ' })
+  expect(screen.getByRole('img', { name: 'ค่าเก่า ไม่มีเวลานับถอยหลัง' })).toBeInTheDocument()
+  expect(document.querySelector('.prng .rvl .num')?.textContent).toBe('–')
+})
+
+test('pump: a lock seen in old values says so inside the lock card, and keeps the unlock button', async () => {
+  const s = withCfg(lockedSnapshot(NOW))
+  for (const v of Object.values(s.telemetry)) v.ts = OLD
+  renderApp(tb(s), '/pond/d1/pump')
+  const card = (await screen.findByText('ปั๊มถูกล็อก')).closest('.card') as HTMLElement
+  expect(within(card).getByText(phrase(/^ค่าเก่า · ข้อมูลล่าสุดเมื่อ \d\d:\d\d น\.$/))).toBeInTheDocument()
+  expect(within(card).getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toBeInTheDocument()
+})
+
+test('wash: old values show no next round, no stopped note and a marked section', async () => {
+  renderApp(tb(withCfg(oldSnap({ wash_running: false, wash_phase: 'IDLE' }))), '/pond/d1/wash')
+  await screen.findByRole('heading', { name: 'ล้างกรอง' })
+  const row = screen.getByText('รอบถัดไป').closest('.kv') as HTMLElement
+  expect(within(row).getByText('–')).toBeInTheDocument()
+  expect(screen.queryByText('หยุดอยู่')).toBeNull()
+  expect(screen.queryByText(phrase('ระหว่างหยุด บอร์ดไม่ล้างกรองตามรอบ จนกว่าจะกดเริ่มรอบอีกครั้ง'))).toBeNull()
+  expect(screen.getByText(/^ค่าเก่า · \d\d:\d\d/)).toBeInTheDocument()
+})
+
+test('every ค่าเก่า word carries the clock icon', async () => {
+  renderApp(tb(withCfg(oldSnap())), '/pond/d1/cooling')
+  await screen.findByRole('heading', { name: 'ชิลเลอร์' })
+  const words = (await screen.findAllByText('ค่าเก่า')).filter((e) => e.closest('.sword'))
+  expect(words.length).toBeGreaterThan(0)
+  for (const w of words) expect(w.closest('.sword')?.querySelector('svg'), 'icon').not.toBeNull()
 })

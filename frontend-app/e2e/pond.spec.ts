@@ -144,3 +144,13 @@ for (const [name, width, height] of [['390', 390, 844], ['768', 768, 900], ['144
     await expect(safeHeading(page)).toBeVisible()
   })
 }
+
+for (const [name, width] of [['768', 768], ['1440', 1440]] as const) {
+  test(`P20 ${name} px desk: the pump widget's "ตั้งเวลา" link follows the link, it does not open the Drawer`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await signIn(page)
+    await page.getByRole('button', { name: 'ตั้งเวลา', exact: true }).click()
+    await expect(page).toHaveURL(/\/settings\/pond-[a-z]+\/pump$/)
+    await expect(page.getByRole('dialog', { name: 'ปั๊มน้ำ' })).toHaveCount(0)
+  })
+}

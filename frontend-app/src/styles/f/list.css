@@ -59,6 +59,7 @@
 .f .wh .ocover { flex: 0 1 auto; min-width: 0; font-weight: 600; }
 /* a pump Switch in an open card sits above the cover, in its own press area (doc 2 6.1) */
 .f .card.open [role="switch"] { position: relative; z-index: 1; }
+.f .wg .wlk { position: relative; z-index: 1; } /* the head link sits above the open cover, in its own press area */
 .f .card.open [role="switch"]::before { content: ""; position: absolute; inset: -.625rem -.375rem; }
 .f .cgo { display: inline-flex; flex: none; color: var(--ink3); }
 .f .cload { display: flex; flex-direction: column; gap: .5rem; }

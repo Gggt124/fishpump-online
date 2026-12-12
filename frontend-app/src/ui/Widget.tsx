@@ -32,7 +32,7 @@ export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, 
       )}
       {note && <span className="mut">{note}</span>}
       {link && (
-        <button type="button" className="wlk" onClick={link.onClick}>
+        <button type="button" data-link className="wlk" onClick={link.onClick}>
           {link.label}
           <Icon name="right" size={16} />
         </button>

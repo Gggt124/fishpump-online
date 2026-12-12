@@ -24,9 +24,9 @@ const GAP_MS = 10 * 60_000
 const TITLE: Record<WaterKind, string> = { temp: 'อุณหภูมิน้ำ', ph: 'ค่า pH' }
 
 /** the status word of a gauge, worded as the pond page's dial words it */
-function wordOf(g: GaugeView, old: boolean): { level: StatusLevel; text: string } {
+function wordOf(g: GaugeView, old: boolean): { level: StatusLevel; text: string; icon?: 'clock' } {
   if (g.value === null) return { level: 'off', text: g.fault ? 'เซนเซอร์ไม่ส่งค่า' : 'ไม่มีข้อมูล' }
-  if (old) return { level: 'off', text: 'ค่าเก่า' }
+  if (old) return { level: 'off', text: 'ค่าเก่า', icon: 'clock' }
   if (g.level === 'warn') return { level: 'bad', text: g.value > g.range[1] ? 'สูงเกิน' : 'ต่ำเกิน' }
   return { level: 'ok', text: 'ปกติ' }
 }
@@ -65,7 +65,7 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
             {g.value !== null && <span className="wunit">{unit}</span>}
           </div>
           <div className="wstat">
-            <StatusWord level={word.level}>{word.text}</StatusWord>
+            <StatusWord level={word.level} icon={word.icon}>{word.text}</StatusWord>
             <span className="pcap">ช่วงปกติ <span className="num">{rangeText}</span></span>
           </div>
           {reason && <Note level="warn">{`${reason} · ช่วงปกติ ${rangeText}`}</Note>}
