@@ -108,6 +108,18 @@ describe('MiniChart', () => {
     expect(container.querySelector('polyline')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('ยังไม่มีข้อมูล')
   })
+
+  it('draws a red clipped line outside the normal range and none when all points are inside', () => {
+    const hot = [...pts, { ts: T0 + 20 * MIN, value: 30 }]
+    const { container, rerender } = render(<MiniChart {...props} points={hot} />)
+    const hotLine = container.querySelector('[data-hot]')
+    expect(hotLine).toHaveClass('ln', 'hot')
+    expect(hotLine?.getAttribute('clip-path')).toMatch(/^url\(#.+hot\)$/)
+    expect(container.querySelectorAll('clipPath rect')).toHaveLength(2)
+    expect(rule('.f .mc .ln.hot')).toMatch(/stroke:\s*var\(--bad\)/)
+    rerender(<MiniChart {...props} points={pts} />)
+    expect(container.querySelector('[data-hot]')).toBeNull()
+  })
 })
 
 describe('BarChart', () => {
@@ -217,6 +229,25 @@ describe('LineChart', () => {
     const { container } = render(<LineChart series={[]} unit="°C" label="อุณหภูมิ" />)
     expect(container.querySelector('polyline')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('ยังไม่มีข้อมูล')
+  })
+
+  it('turns the out-of-range line and reading red (bad), and clears b.bad when stepping into range', () => {
+    const hot = [...series, { ts: T0 + 20 * MIN, value: 31.2 }]
+    const { container, rerender } = render(<LineChart series={hot} band={[24, 28]} unit="°C" label="อุณหภูมิ" />)
+    expect(container.querySelector('.lc-rv b')).toHaveClass('bad')
+    expect(container.querySelector('.lc-rv b')).toHaveTextContent('31.2')
+    const hotLine = container.querySelector('.lc-line.hot')
+    expect(hotLine).not.toBeNull()
+    expect(hotLine?.getAttribute('clip-path')).toMatch(/^url\(#lchot/)
+    expect(container.querySelectorAll('clipPath rect')).toHaveLength(2)
+    expect(rule('.f .lc .lc-line.hot')).toMatch(/stroke:\s*var\(--bad\)/)
+    expect(rule('.f .lc .lc-rv b.bad')).toMatch(/color:\s*var\(--bad\)/)
+    fireEvent.click(screen.getByRole('button', { name: 'ก่อนหน้า' }))
+    expect(container.querySelector('.lc-rv b')).toHaveTextContent('28')
+    expect(container.querySelector('.lc-rv b')).not.toHaveClass('bad')
+    rerender(<LineChart series={series} band={[24, 28]} unit="°C" label="อุณหภูมิ" />)
+    expect(container.querySelector('.lc-line.hot')).toBeNull()
+    expect(container.querySelector('.lc-rv b')).not.toHaveClass('bad')
   })
 })
 

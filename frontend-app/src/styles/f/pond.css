@@ -10,8 +10,8 @@
 .f .pword.off { color: var(--ink2); }
 .f .pcap { font-size: var(--fs-small); color: var(--ink3); }
 .f .pwhy { margin: 0; font-size: var(--fs-small); color: var(--ink2); }
-/* the dry-run guard under the switch: a hairline, not a grey box */
-.f .pguard { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding-top: .625rem; border-top: 1px solid var(--line); font-size: var(--fs-small); }
+/* the dry-run guard under the switch: an inset well with a hairline ring, not a grey fill */
+.f .pguard { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .625rem .75rem; border-radius: var(--r-md); box-shadow: var(--shadow-ring-well); font-size: var(--fs-small); }
 .f .pgn { color: var(--ink2); }
 .f .pgs { flex: 1 1 8rem; min-width: 0; color: var(--ink3); font-size: var(--fs-caption); }
 

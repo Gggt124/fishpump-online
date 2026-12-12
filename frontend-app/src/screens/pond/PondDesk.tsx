@@ -30,7 +30,7 @@ import { lastSeen } from './pondText'
 const RECENT = 5
 const TILE: Record<PondView['pump']['level'], StatusLevel> = { ok: 'ok', idle: 'off', warn: 'warn', bad: 'bad', off: 'off' }
 
-const range = (r: Range) => `${r[0]}–${r[1]}`
+const range = (r: Range, ph = false) => `${ph ? r[0].toFixed(1) : r[0]}–${ph ? r[1].toFixed(1) : r[1]}`
 
 /** The Kpi of a gauge: out of range the number turns bad; an old, missing or broken value is `off` and says so. */
 function gaugeKpi(g: GaugeView, online: boolean) {
@@ -38,10 +38,10 @@ function gaugeKpi(g: GaugeView, online: boolean) {
   if (g.value === null) return { value: '–', unit, level: 'off' as const, status: g.fault ? 'เซนเซอร์ไม่ส่งค่า' : 'ยังไม่มีค่า' }
   const value = g.value.toFixed(1)
   if (!online || g.stale) return { value, unit, level: 'off' as const, status: 'ค่าเก่า' }
-  if (g.level === 'warn') {
-    return { value, unit, level: 'bad' as const, status: `${g.value > g.range[1] ? 'สูงกว่า' : 'ต่ำกว่า'}ช่วงปกติ ${range(g.range)}` }
-  }
-  return { value, unit, level: 'ok' as const, status: `ปกติ · ช่วง ${range(g.range)}${g.unit === '°C' ? '°' : ''}` }
+  // the same words as the phone's dial; the range goes on its own line under the word
+  const caption = `ช่วงปกติ ${range(g.range, g.unit === 'pH')}${g.unit === '°C' ? '°' : ''}`
+  if (g.level === 'warn') return { value, unit, level: 'bad' as const, status: g.value > g.range[1] ? 'สูงเกิน' : 'ต่ำเกิน', caption }
+  return { value, unit, level: 'ok' as const, status: 'ปกติ', caption }
 }
 
 function GaugeWidget({ title, icon, tone, g, view, onOpen }: {
@@ -54,7 +54,7 @@ function GaugeWidget({ title, icon, tone, g, view, onOpen }: {
 }) {
   const k = gaugeKpi(g, view.online)
   return (
-    <Widget title={title} icon={icon} tone={k.level === 'off' ? 'off' : tone} span={3} note={lastSeen(view)} alarm={k.level === 'bad'} onOpen={onOpen}>
+    <Widget title={title} icon={icon} tone={k.level === 'off' ? 'off' : k.level === 'bad' ? 'bad' : tone} span={3} note={lastSeen(view)} alarm={k.level === 'bad'} onOpen={onOpen}>
       <Kpi {...k} dial={{ frac: g.value === null ? null : frac(g.value, g.scale), tone }} />
     </Widget>
   )
@@ -252,7 +252,7 @@ function SettingsInUse({ snapshot, onMore }: { snapshot: DeviceSnapshot; onMore:
   return (
     <Widget title="ค่าที่บ่อนี้ใช้อยู่" icon="tune" tone="blue" span={4} link={{ label: 'ตั้งค่า', onClick: onMore }}>
       <KeyValueRow label="ช่วงอุณหภูมิ" value={t ? `${range(t)} °C` : '—'} numeric />
-      <KeyValueRow label="ช่วง pH" value={ph ? range(ph) : '—'} numeric />
+      <KeyValueRow label="ช่วง pH" value={ph ? range(ph, true) : '—'} numeric />
       <KeyValueRow label="รอบปั๊ม" value={f ? `เปิด ${durationText(f.set1On)} · พัก ${durationText(f.set1Off)}` : '—'} />
       <KeyValueRow label="ล้างกรอง" value={f?.washOn != null && f.washOff != null ? `ล้าง ${durationText(f.washOn)} · พัก ${durationText(f.washOff)}` : '—'} />
       <KeyValueRow label="กันเดินแห้ง" value={guard?.enabled === false ? 'ปิดอยู่' : trip !== null ? `ตัดที่ ${durationText(trip)}` : guard ? 'เปิดอยู่' : '—'} />

@@ -37,6 +37,8 @@
 .f .mc .fl { stroke: none; }
 .f .mc .mc-s1 { stop-color: var(--accent); stop-opacity: .24; }
 .f .mc .mc-s2 { stop-color: var(--accent); stop-opacity: 0; }
+.f .mc .ln.hot, .f .lc .lc-line.hot { stroke: var(--bad); }
+.f .lc .lc-rv b.bad { color: var(--bad); }
 .f .mc .pt { fill: var(--accent); }
 .f .mc .gp { stroke: var(--off-line); stroke-width: 2px; stroke-dasharray: 4 6; vector-effect: non-scaling-stroke; }
 .f .mc .mc-t { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .25rem; font-size: var(--fs-caption); color: var(--ink3); }

@@ -151,7 +151,8 @@ export function WashCard({ view, onOpen }: { view: PondView; onOpen: () => void 
   const counting = view.online && !view.stale && (w.state === 'washing' || w.state === 'waiting') && w.leftSec !== null
   const total = w.state === 'washing' ? w.onSec : w.offSec
   const clock = counting ? washClock(w.leftSec as number) : null
-  const frac = counting && total ? Math.min(1, (w.leftSec as number) / total) : null
+  // the bar fills with the time gone, against the length of this phase when it is known
+  const frac = counting && total ? Math.min(1, Math.max(0, 1 - (w.leftSec as number) / total)) : null
   return (
     <Card title="ล้างกรอง" icon="wash" tone={view.online && t.level === 'ok' ? 'wash' : 'off'} aside={lastSeen(view)} onOpen={onOpen}>
       {clock ? (

@@ -244,3 +244,40 @@ test('desk: the page header offers ช่วงปกติ and the menu calls t
   await userEvent.click(await screen.findByRole('button', { name: 'ช่วงปกติ' }))
   expect(router.state.location.pathname).toBe('/settings/p1/safe')
 })
+
+describe('desk gauge Kpi in danger and healthy', () => {
+  const widget = (name: string) => screen.getByRole('button', { name }).closest('.wg') as HTMLElement
+
+  test('high temperature turns the widget alarm + red icon/dial and splits สูงเกิน from ช่วงปกติ 24–28°', async () => {
+    const tb = createFakeTb({
+      ponds: [POND],
+      snapshots: { p1: okSnapshot(NOW, { pt100_temp_c: 31.2 }) },
+      histories: history(),
+      alarms: { p1: [{ ...alarm(9), severity: 'CRITICAL', name: 'น้ำร้อนเกิน' }] },
+    })
+    renderApp(tb, '/pond/p1', desk)
+    await screen.findByRole('button', { name: 'อุณหภูมิน้ำ' })
+    const w = widget('อุณหภูมิน้ำ')
+    expect(w).toHaveClass('alarm')
+    expect(w.querySelector('.wh svg')).toHaveClass('t-bad')
+    expect(w.querySelector('.kpi.bad')).not.toBeNull()
+    expect(w.querySelector('.kst')).toHaveTextContent('สูงเกิน')
+    expect(w.querySelector('.kcap')).toHaveTextContent('ช่วงปกติ 24–28°')
+    expect(w.querySelector<SVGPathElement>('.kdial .gf')?.style.stroke).toBe('var(--tone-bad)')
+    expect(widget('ค่า pH').querySelector('.kcap')).toHaveTextContent('ช่วงปกติ 7.0–8.2')
+  })
+
+  test('low temperature reads ต่ำเกิน with ช่วงปกติ 24–28° on its own line', async () => {
+    const tb = createFakeTb({
+      ponds: [POND],
+      snapshots: { p1: okSnapshot(NOW, { pt100_temp_c: 22.1 }) },
+      histories: history(),
+    })
+    renderApp(tb, '/pond/p1', desk)
+    await screen.findByRole('button', { name: 'อุณหภูมิน้ำ' })
+    const w = widget('อุณหภูมิน้ำ')
+    expect(w).toHaveClass('alarm')
+    expect(w.querySelector('.kst')).toHaveTextContent('ต่ำเกิน')
+    expect(w.querySelector('.kcap')).toHaveTextContent('ช่วงปกติ 24–28°')
+  })
+})

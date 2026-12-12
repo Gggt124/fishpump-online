@@ -23,7 +23,9 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
 }) {
   const pts = useMemo(() => finitePoints(series), [series])
   const [sel, setSel] = useState<number | null>(null)
-  const fillId = `lcfill${useId().replace(/:/g, '')}`
+  const uid = useId().replace(/:/g, '')
+  const fillId = `lcfill${uid}`
+  const hotId = `lchot${uid}`
   if (pts.length === 0) return <Empty icon="chart" tone="off" title="ยังไม่มีข้อมูล" />
 
   const t0 = pts[0].ts
@@ -41,6 +43,9 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
   const idx = sel === null ? null : Math.min(sel, pts.length - 1)
   const cur = idx === null ? null : pts[idx]
   const shown = cur ?? last
+  // out of the normal range: the value reads red, and so does the line where it is out
+  const out = !!band && (shown.value > band[1] || shown.value < band[0])
+  const anyOut = !!band && pts.some((p) => p.value > band[1] || p.value < band[0])
   const step = (d: number) => setSel(Math.min(pts.length - 1, Math.max(0, (idx ?? pts.length - 1) + d)))
 
   const readAt = (e: { clientX: number; currentTarget: Element }) => {
@@ -66,7 +71,7 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
       <div className="lc-top">
         <div className="lc-read" aria-live="polite">
           <span className="lc-rv">
-            <b className="num">{fmtNum(shown.value)}</b> <small>{unit}</small>
+            <b className={out ? 'num bad' : 'num'}>{fmtNum(shown.value)}</b> <small>{unit}</small>
           </span>
           <span className="lc-rt num">{cur ? stampText(cur.ts, tSpan) : `ล่าสุด ${stampText(last.ts, tSpan)}`}</span>
         </div>
@@ -105,6 +110,12 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
                 <stop offset="1" className="lc-fs1" />
               </linearGradient>
             </defs>
+            {band && anyOut && (
+              <clipPath id={hotId}>
+                <rect x="0" y="0" width={W} height={Math.max(0, fy(band[1]) * H)} />
+                <rect x="0" y={fy(band[0]) * H} width={W} height={Math.max(0, H - fy(band[0]) * H)} />
+              </clipPath>
+            )}
             <g key={`${pts.length}:${last.ts}:${last.value}`} className="draw">
               {segments.map((seg, i) =>
                 seg.length > 1 ? (
@@ -118,6 +129,11 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
                 ) : (
                   <circle key={i} className="lc-one" cx={fx(seg[0].ts) * W} cy={fy(seg[0].value) * H} r="4" />
                 ),
+              )}
+              {band && anyOut && segments.map((seg, i) =>
+                seg.length > 1 ? (
+                  <polyline key={`h${i}`} className="lc-line hot" clipPath={`url(#${hotId})`} points={seg.map(point).join(' ')} />
+                ) : null,
               )}
             </g>
             {cur && <line className="lc-cross" x1={fx(cur.ts) * W} x2={fx(cur.ts) * W} y1="0" y2={H} />}

@@ -31,6 +31,7 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit, heigh
   bandLabels?: [string, string]
 }) {
   const gid = useId()
+  const hotId = `${gid.replace(/:/g, '')}hot`
   const H = height
   const pts = finitePoints(points)
   if (pts.length === 0) return <Empty icon="chart" tone="off" title="ยังไม่มีข้อมูล" />
@@ -55,6 +56,7 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit, heigh
   const bandText = bandLabels ? `${bandLabels[0]}–${bandLabels[1]}` : `${fmtNum(range[0])}–${fmtNum(range[1])} ${unit}`
   const name = `${label} ล่าสุด ${fmtNum(last.value)} ${unit} ช่วงปกติ ${bandText}`
   const line = (seg: typeof pts) => seg.map((p) => `${x(p.ts).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')
+  const anyOut = pts.some((p) => p.value > range[1] || p.value < range[0])
   const sig = `${pts.length}:${last.ts}:${last.value}`
 
   return (
@@ -76,6 +78,12 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit, heigh
             <stop offset="1" className="mc-s2" />
           </linearGradient>
         </defs>
+        {anyOut && (
+          <clipPath id={hotId}>
+            <rect x="0" y="0" width={W} height={Math.max(0, y(range[1]))} />
+            <rect x="0" y={y(range[0])} width={W} height={Math.max(0, H - y(range[0]))} />
+          </clipPath>
+        )}
         <rect className="bd" x="0" y={y(range[1])} width={W} height={Math.max(0, y(range[0]) - y(range[1]))} />
         <g key={sig} className="draw">
           {segments.map((seg, i) =>
@@ -83,6 +91,7 @@ export function MiniChart({ points, range, gapMs, start, end, label, unit, heigh
               <g key={i}>
                 <polygon className="fl" points={`${x(seg[0].ts).toFixed(1)},${H} ${line(seg)} ${x(seg[seg.length - 1].ts).toFixed(1)},${H}`} fill={`url(#${gid})`} />
                 <polyline className="ln" data-line="" points={line(seg)} />
+                {anyOut && <polyline className="ln hot" data-hot="" clipPath={`url(#${hotId})`} points={line(seg)} />}
               </g>
             ) : (
               <circle key={i} className="pt" data-dot="" cx={x(seg[0].ts)} cy={y(seg[0].value)} r="2" />

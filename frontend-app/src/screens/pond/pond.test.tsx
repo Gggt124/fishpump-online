@@ -113,14 +113,31 @@ test('the chiller card draws its strength as a ring; an offline board has no rin
 })
 
 test('the wash card reads the countdown big with a bar; stopped it says หยุด with no clock', async () => {
-  const snap = okSnapshot(NOW)
-  snap.telemetry.wash_running = { ts: NOW - 1000, value: true }
-  snap.telemetry.wash_phase = { ts: NOW - 1000, value: 'OFF' }
-  snap.telemetry.wash_countdown_sec = { ts: NOW - 1000, value: 9600 }
+  const t = Date.now()
+  const snap = okSnapshot(t)
+  snap.client.cfg_pump = { ts: t - 1000, value: { wash_on: 120, wash_off: 14400 } }
+  snap.telemetry.wash_running = { ts: t - 1000, value: true }
+  snap.telemetry.wash_phase = { ts: t - 1000, value: 'OFF' }
+  snap.telemetry.wash_countdown_sec = { ts: t - 1000, value: 9600 }
   const { unmount } = renderApp(pond(snap), '/pond/p1')
   const c = (await screen.findByRole('button', { name: /^ล้างกรอง/ })).closest('.card') as HTMLElement
   expect(within(c).getByRole('img', { name: /^ล้างรอบถัดไปในอีก/ })).toHaveTextContent('2:39')
+  // 9600 s left out of 14400 s (4 h rest) = 1/3 elapsed (33%)
+  expect(c.querySelector<HTMLElement>('.pwbar i')?.style.width).toBe('33%')
   unmount()
+  const t2 = Date.now()
+  const washing = okSnapshot(t2)
+  washing.client.cfg_pump = { ts: t2 - 1000, value: { wash_on: 120, wash_off: 14400 } }
+  washing.telemetry.wash_running = { ts: t2 - 1000, value: true }
+  washing.telemetry.wash_phase = { ts: t2 - 1000, value: 'ON' }
+  washing.telemetry.wash_countdown_sec = { ts: t2 - 1000, value: 30 }
+  const wView = renderApp(pond(washing), '/pond/p1')
+  const cw = (await screen.findByRole('button', { name: /^ล้างกรอง/ })).closest('.card') as HTMLElement
+  // 30 s left out of 120 s (2 min wash) = 75% elapsed (never 25% remaining)
+  const pct = parseInt(cw.querySelector<HTMLElement>('.pwbar i')?.style.width ?? '', 10)
+  expect(pct).toBeGreaterThanOrEqual(75)
+  expect(pct).toBeLessThan(85)
+  wView.unmount()
   renderApp(pond(okSnapshot(NOW)), '/pond/p1')
   const c2 = (await screen.findByRole('button', { name: /^ล้างกรอง/ })).closest('.card') as HTMLElement
   expect(within(c2).getByText('หยุด')).toBeInTheDocument()

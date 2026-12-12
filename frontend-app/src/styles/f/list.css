@@ -252,6 +252,7 @@
 .f .kn .u { margin-top: .25rem; font-size: 1rem; color: var(--ink3); }
 .f .kpi.bad .kn .num { color: var(--bad); }
 .f .kst { display: flex; margin-top: .5rem; }
+.f .kcap { margin-top: .125rem; font-size: var(--fs-caption); color: var(--ink3); }
 /* a Kpi with the board's small dial at its right */
 .f .kpi.kd { flex-direction: row; align-items: center; justify-content: space-between; gap: .75rem; }
 .f .kpi .kl { display: flex; flex-direction: column; min-width: 0; }
