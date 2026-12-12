@@ -14,6 +14,7 @@ export type ShellValue = {
   navSections?: ShellProps['navSections']
   navFooter?: ShellProps['navFooter']
   railPonds?: RailPond[]
+  search?: ShellProps['search']
 }
 
 const ShellContext = createContext<ShellValue | null>(null)

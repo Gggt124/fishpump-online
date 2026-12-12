@@ -8,7 +8,7 @@ import { IconButton } from '@/ui/IconButton'
 import { SideNav, SideRail, type NavItemProps, type RailPond } from '@/ui/SideNav'
 import type { SearchField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
-import { TopBar } from '@/ui/TopBar'
+import { TopBar, type SearchResult } from '@/ui/TopBar'
 import type { NavTab } from './nav'
 
 const MAIN_ID = 'main-content'
@@ -38,7 +38,7 @@ export type ShellProps = {
   /** computer TopBar crumbs (the last is the page); default: just the title */
   crumbs?: Array<{ text: string; onClick?: () => void }>
   /** computer TopBar search (Ctrl K) */
-  search?: ComponentProps<typeof SearchField>
+  search?: ComponentProps<typeof SearchField> & { results?: SearchResult[] }
   /** computer sidebar sections under เมนู, e.g. บ่อของฉัน with each pond's state */
   navSections?: ComponentProps<typeof SideNav>['sections']
   /** computer sidebar footer, e.g. the shop card and the account */
@@ -62,7 +62,7 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
   const go = (t: NavTab) => (locked(t) ? toast.show('เฉพาะเจ้าของร้าน') : navigate(t.to))
   const items: NavItemProps[] = tabs.map((t) => ({
     icon: t.icon,
-    text: t.label,
+    text: layout === 'desk' && t.deskLabel ? t.deskLabel : t.label,
     current: t === current,
     count: t.badge,
     locked: locked(t),

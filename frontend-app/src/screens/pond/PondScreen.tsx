@@ -5,6 +5,9 @@ import { PageFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { useCustomerBell, useOtherPondDanger } from '@/app/shells/customerChrome'
+import { useShopContact } from '@/pond/useShopPhone'
+import { Button } from '@/ui/Button'
+import { CallShop } from './CallShop'
 import { useOnline } from '@/app/useOnline'
 import type { PondView } from '@/domain/pond'
 import { num } from '@/domain/values'
@@ -40,6 +43,7 @@ export function PondScreen() {
   const { bell, popover } = useCustomerBell()
   const other = useOtherPondDanger(pondId)
   const cmds = usePumpCommands()
+  const shop = useShopContact()
   const [picking, setPicking] = useState(false)
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
@@ -59,8 +63,16 @@ export function PondScreen() {
       description={frame === 'ready' || frame === 'phoneOffline' ? statusLine(view) : undefined}
       onTitle={() => setPicking(true)}
       bell={bell}
-      // only the desk menu has a footer with the account (CustomerF); phone and narrow need it here, desk would show two
-      account={layout === 'desk' ? undefined : { name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') }}
+      account={{ name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') }}
+      crumbs={[{ text: name, onClick: () => setPicking(true) }, { text: 'ภาพรวม' }]}
+      actions={
+        layout === 'phone' ? undefined : (
+          <>
+            <CallShop phone={shop.phone ?? null} label="โทรหาร้าน" />
+            <Button variant="secondary" icon="tune" onClick={() => navigate(`/settings/${pondId}/safe`)}>ช่วงปกติ</Button>
+          </>
+        )
+      }
       state={frame}
       onRetry={live.reload}
     >

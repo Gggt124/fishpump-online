@@ -13,6 +13,7 @@ import { Empty } from '@/ui/Feedback'
 import { Icon, type IconName, type Tone } from '@/ui/Icon'
 import { Popover } from '@/ui/Popover'
 import { SideFooter, type NavItemProps, type RailPond } from '@/ui/SideNav'
+import type { SearchResult } from '@/ui/TopBar'
 import type { ShellProps } from './AppShell'
 import type { ShellValue } from './ShellContext'
 
@@ -45,7 +46,24 @@ function useCurrentPondId(): string | null {
 }
 
 /** Called once in CustomerF: the parts of the computer menu that every customer F page shares. */
-export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter' | 'railPonds'> {
+const PAGES: Array<{ to: string; label: string; icon: IconName; words: string }> = [
+  { to: '', label: 'ภาพรวมบ่อ', icon: 'pond', words: 'ภาพรวม บ่อ สถานะ' },
+  { to: '/water/temp', label: 'อุณหภูมิน้ำ', icon: 'temp', words: 'อุณหภูมิ น้ำ ร้อน เย็น' },
+  { to: '/water/ph', label: 'ค่า pH', icon: 'ph', words: 'ph กรด ด่าง' },
+  { to: '/pump', label: 'ปั๊มน้ำ', icon: 'pump', words: 'ปั๊ม น้ำ หยุด เปิด ปลดล็อก กันเดินแห้ง' },
+  { to: '/cooling', label: 'ชิลเลอร์', icon: 'cool', words: 'ชิลเลอร์ ความเย็น' },
+  { to: '/wash', label: 'ล้างกรอง', icon: 'wash', words: 'ล้างกรอง กรอง' },
+  { to: '/power', label: 'ไฟฟ้า', icon: 'power', words: 'ไฟ ไฟฟ้า วัตต์ ค่าไฟ' },
+]
+const TABS: Array<{ to: string; label: string; icon: IconName }> = [
+  { to: '/graph', label: 'กราฟ', icon: 'chart' },
+  { to: '/alerts', label: 'แจ้งเตือน', icon: 'bell' },
+  { to: '/settings', label: 'ตั้งค่า', icon: 'gear' },
+]
+
+export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter' | 'railPonds' | 'search'> {
+  const [query, setQuery] = useState('')
+  const { active } = useActiveAlerts()
   const { ponds } = usePonds()
   const { user } = useSession()
   const shop = useShopContact()
@@ -76,7 +94,24 @@ export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter
       account={{ name, detail: `เจ้าของบ่อ · ${user.email}`, onClick: () => navigate('/settings') }}
     />
   ) : undefined
+  // what the box finds: the ponds, the pages of the pond on screen, the tabs, and the alerts that are on now
+  const q = query.trim().toLowerCase()
+  const go = (to: string) => () => {
+    setQuery('')
+    navigate(to)
+  }
+  const hits = (text: string) => text.toLowerCase().includes(q)
+  const results: SearchResult[] = !q
+    ? []
+    : [
+        ...sorted.filter((p) => hits(pondName(p))).map((p) => ({ key: `p${p.id}`, icon: pondLook(p).icon, label: pondName(p), detail: pondLook(p).line, onSelect: go(`/pond/${p.id}`) })),
+        ...(current ? PAGES.filter((g) => hits(`${g.label} ${g.words}`)).map((g) => ({ key: `g${g.to}`, icon: g.icon, label: g.label, detail: 'หน้าของบ่อนี้', onSelect: go(`/pond/${current}${g.to}`) })) : []),
+        ...TABS.filter((t) => hits(t.label)).map((t) => ({ key: `t${t.to}`, icon: t.icon, label: t.label, onSelect: go(t.to) })),
+        ...active.filter((a) => hits(`${a.title} ${a.pondName}`)).map((a) => ({ key: `a${a.id}`, icon: ITEM[a.level].icon, label: a.title, detail: `แจ้งเตือน · ${a.pondName}`, onSelect: go(`/alerts/${a.id}`) })),
+      ].slice(0, 8)
+  const search = { label: 'ค้นหา', value: query, onChange: setQuery, onClear: () => setQuery(''), placeholder: 'ค้นหาบ่อ เรื่องแจ้ง หรือหน้า', results }
   return {
+    search,
     navSections: items.length ? [{ title: 'บ่อของฉัน', count: items.length, items }] : undefined,
     navFooter,
     railPonds,

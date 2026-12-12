@@ -91,7 +91,8 @@ test('desk footer: the shop box with a โทร link and the account', async ()
   renderApp(twoPonds({ shop: { name: 'ร้านปลาสวย', phone: '021234567' } }), '/pond/p1', { layout: 'desk' })
   expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:021234567')
-  expect(screen.getByRole('button', { name: /สมชาย/ })).toBeInTheDocument()
+  // the account is in the menu's footer and in the top bar, as on the board
+  expect(screen.getAllByRole('button', { name: /สมชาย/ })).toHaveLength(2)
 })
 
 test('narrow rail shows the ponds too', async () => {

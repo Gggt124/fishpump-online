@@ -395,7 +395,13 @@
 .f .crumb button { color: var(--ink3); min-height: 1.5rem; }
 .f .crumb .sl { color: var(--ink3); }
 .f .tfill { flex: 1; }
-.f .tbsrch { width: 18.75rem; }
+.f .tbsrch { position: relative; width: 18.75rem; }
+.f .tbres { position: absolute; z-index: 5; top: calc(100% + .375rem); left: 0; right: 0; max-height: 20rem; overflow-y: auto; margin: 0; padding: .375rem; list-style: none; border-radius: var(--r-md); background: var(--popover); box-shadow: var(--shadow-pop); }
+.f .tbhit { display: flex; align-items: center; gap: .625rem; box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .375rem .625rem; border-radius: var(--r-sm); text-align: start; }
+@media (hover: hover) {
+  .f .tbhit:hover { background: var(--hover); }
+}
+.f .tbnone { padding: .625rem; font-size: var(--fs-small); color: var(--ink3); }
 .f .tbsrch .srch { box-shadow: none; }
 .f .shell[data-kind="shop"] .tbsrch { width: 20rem; }
 .f .acct { display: grid; place-items: center; min-width: 2rem; min-height: 2rem; border-radius: var(--r-sm); }

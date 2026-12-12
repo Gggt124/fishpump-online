@@ -18,7 +18,7 @@ import { useShell } from './shells/ShellContext'
 export type FrameState = 'loading' | 'loadError' | 'phoneOffline' | 'boardOffline' | 'ready'
 
 /** The AppBar/TopBar slots a frame passes on to AppShell (doc 2 7.1, 7.6). */
-type Chrome = Pick<ShellProps, 'subtitle' | 'onTitle' | 'bell' | 'account'>
+type Chrome = Pick<ShellProps, 'subtitle' | 'onTitle' | 'bell' | 'account' | 'crumbs'>
 
 /** Set by DetailHost around the child route in its Drawer: a frame there drops its own AppBar and BottomNav
  *  and gives its title to the Drawer header. */

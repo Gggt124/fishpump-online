@@ -189,7 +189,8 @@ describe('AppShell navigation', () => {
   it.each<Layout>(['phone', 'narrow', 'desk'])('the active tab has aria-current=page (%s)', (layout) => {
     setup({ layout, path: '/graph' })
     expect(screen.getByRole('button', { name: 'กราฟ' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('button', { name: 'บ่อ' })).not.toHaveAttribute('aria-current')
+    // the computer menu calls the first customer tab ภาพรวม, as the board does
+    expect(screen.getByRole('button', { name: layout === 'desk' ? 'ภาพรวม' : 'บ่อ' })).not.toHaveAttribute('aria-current')
   })
 
   it('a deeper path keeps its tab current, and /shop is not current on /shop/customers', () => {

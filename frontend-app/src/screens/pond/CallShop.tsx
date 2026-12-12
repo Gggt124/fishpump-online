@@ -3,14 +3,14 @@ import { telOf } from '@/app/shells/customerChrome'
 import { Icon } from '@/ui/Icon'
 
 /** "โทรหาช่าง": a tel: link to the shop that looks after the pond. With no phone it is not there at all (never an empty tel:). */
-export function CallShop({ phone }: { phone: string | null }) {
+export function CallShop({ phone, label = 'โทรหาช่าง' }: { phone: string | null; label?: string }) {
   const full = useLayout() === 'phone'
   const tel = phone ? telOf(phone) : ''
   if (!tel) return null
   return (
     <a className={full ? 'btn btns full' : 'btn btns'} href={`tel:${tel}`}>
       <Icon name="phone" size={20} />
-      โทรหาช่าง
+      {label}
     </a>
   )
 }

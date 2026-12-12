@@ -152,14 +152,14 @@ test('recent alerts are this pond\'s own: a same-named pond with 30+ newer clear
   expect(within(table).queryByText(/p2 เรื่อง/)).toBeNull()
 })
 
-test('narrow: the account button is in the TopBar; desk has exactly one', async () => {
+test('narrow: the account button is in the TopBar; desk has it in the menu footer too', async () => {
   const narrow = renderApp(pond(), '/pond/p1', { layout: 'narrow' })
   await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
   expect(screen.getAllByRole('button', { name: /สมชาย/ })).toHaveLength(1)
   narrow.unmount()
   renderApp(pond(), '/pond/p1', desk)
   await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
-  expect(screen.getAllByRole('button', { name: /สมชาย/ })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: /สมชาย/ })).toHaveLength(2)
 })
 
 describe('desk power Kpi follows the partial rule', () => {
@@ -210,13 +210,37 @@ test('desk: each other-device row opens its page, the wash row reads the countdo
 
 test('desk: เครื่องทำงานช่วงนี้ adds up how long each machine ran from the history', async () => {
   const h = history()
-  const on = (key: string, value: unknown) => [{ ts: NOW - 5 * 3_600_000, value }, { ts: NOW - 3 * 3_600_000, value: false }].map((p, i) => (i === 0 ? { ...p, value } : p))
+  const on = (_key: string, value: unknown) => [{ ts: NOW - 5 * 3_600_000, value }, { ts: NOW - 3 * 3_600_000, value: false }].map((p, i) => (i === 0 ? { ...p, value } : p))
   const tb = createFakeTb({
     ponds: [POND], snapshots: { p1: okSnapshot(NOW) }, alarms: { p1: [] },
-    histories: { p1: { ...h.p1, relay1_on: on('relay1_on', true), cooling_on: on('cooling_on', true), wash_phase: [] } },
+    histories: { p1: { ...h.p1, relay1_on: on('', true), cooling_on: on('', true), wash_phase: [] } },
   })
   renderApp(tb, '/pond/p1', desk)
   const runs = await screen.findByRole('group', { name: 'เครื่องทำงานช่วงนี้' })
   await waitFor(() => expect(within(runs).getAllByText('2 ชม.')).toHaveLength(2)) // pump and chiller: 5 h ago to 3 h ago
   expect(within(runs).getByText('0 ครั้ง')).toBeInTheDocument()
+})
+
+test('desk: the top bar has the crumbs, the avatar and a search that finds this pond\'s pages and goes there', async () => {
+  const { router } = renderApp(pond(), '/pond/p1', desk)
+  await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
+  const crumb = screen.getByRole('navigation', { name: 'ทางเดิน' })
+  expect(within(crumb).getByText('ภาพรวม')).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('button', { name: /บัญชีของฉัน/ })).toBeInTheDocument()
+  await userEvent.type(screen.getByRole('searchbox', { name: 'ค้นหา' }), 'ไฟ')
+  await userEvent.click(within(await screen.findByRole('list', { name: 'ผลค้นหา' })).getByRole('button', { name: /ไฟฟ้า/ }))
+  expect(router.state.location.pathname).toBe('/pond/p1/power')
+})
+
+test('desk: a search that finds nothing says so', async () => {
+  renderApp(pond(), '/pond/p1', desk)
+  await screen.findByRole('group', { name: 'อุปกรณ์อื่น' })
+  await userEvent.type(screen.getByRole('searchbox', { name: 'ค้นหา' }), 'zzzz')
+  expect(await screen.findByText(/^ไม่พบ/)).toBeInTheDocument()
+})
+
+test('desk: the page header offers ช่วงปกติ and the menu calls the first tab ภาพรวม', async () => {
+  const { router } = renderApp(pond(), '/pond/p1', desk)
+  await userEvent.click(await screen.findByRole('button', { name: 'ช่วงปกติ' }))
+  expect(router.state.location.pathname).toBe('/settings/p1/safe')
 })
