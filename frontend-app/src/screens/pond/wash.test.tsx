@@ -286,7 +286,7 @@ describe('offline', () => {
 })
 
 describe('the cycle and today', () => {
-  test('รอบล้าง rows read the cfg and the board; the cycle settings row is not here yet', async () => {
+  test('รอบล้าง rows read the cfg and the board; the schedule row is below them', async () => {
     page(createFakeTb({ snapshots: { d1: withWash() } }))
     const cycle = await screen.findByRole('region', { name: 'รอบล้าง' })
     const row = (label: string) => within(cycle).getByText(label).closest('.kv') as HTMLElement
@@ -295,7 +295,7 @@ describe('the cycle and today', () => {
     expect(row('เริ่มรอบด้วย')).toHaveTextContent('เว้นก่อน')
     expect(row('เริ่มรอบเองเมื่อไฟกลับมา')).toHaveTextContent('เปิด')
     expect(row('รอบถัดไป')).toHaveTextContent(/น\. · อีก 1 ชม\. \d+ นาที/)
-    expect(screen.queryByText('ตั้งเวลาล้างกรอง')).toBeNull()
+    expect(screen.getByRole('button', { name: /ตั้งเวลาล้างกรอง/ })).toBeInTheDocument()
   })
 
   test('stopped: the next round says it is stopped; with no cfg the rows are –', async () => {

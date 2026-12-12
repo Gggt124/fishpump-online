@@ -2,7 +2,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { qk } from '@/app/queryKeys'
-import { clockText } from '@/domain/format'
+import { clockText, countdownText } from '@/domain/format'
+import { washCycleText, washClock, washView } from '@/domain/wash'
 import type { GaugeView, PondView } from '@/domain/pond'
 import type { TileView } from '@/domain/tiles'
 import { num } from '@/domain/values'
@@ -137,10 +138,36 @@ export function CoolCard({ view, snapshot, onOpen }: { view: PondView; snapshot:
 
 export function WashCard({ view, onOpen }: { view: PondView; onOpen: () => void }) {
   const t = view.wash
+  const live = usePondLive()
+  const w = washView(live.snapshot.telemetry, live.snapshot.client.cfg_pump?.value, live.now)
+  // a countdown only when the board answers and the report is fresh: an old one would read as now
+  const counting = view.online && !view.stale && (w.state === 'washing' || w.state === 'waiting') && w.leftSec !== null
+  const total = w.state === 'washing' ? w.onSec : w.offSec
+  const clock = counting ? washClock(w.leftSec as number) : null
+  const frac = counting && total ? Math.min(1, (w.leftSec as number) / total) : null
   return (
     <Card title="ล้างกรอง" icon="wash" tone={view.online && t.level === 'ok' ? 'wash' : 'off'} aside={lastSeen(view)} onOpen={onOpen}>
-      <StatusWord level={WORD[t.level]}>{t.state}</StatusWord>
-      <span className="pcap"><Phrases text={t.sub} /></span>
+      {clock ? (
+        <div className="pwash">
+          <span className="pcap">{w.state === 'washing' ? 'ล้างเสร็จในอีก' : 'ล้างรอบถัดไปในอีก'}</span>
+          <span className="pwbig" role="img" aria-label={`${w.state === 'washing' ? 'ล้างเสร็จในอีก' : 'ล้างรอบถัดไปในอีก'} ${countdownText(w.leftSec as number)}`}>
+            <span className="pbigv num" aria-hidden="true">{clock.value}</span>
+            <span className="wunit" aria-hidden="true">{clock.unit}</span>
+          </span>
+          {frac !== null && (
+            <span className="pwbar" aria-hidden="true">
+              <i style={{ width: `${(frac * 100).toFixed(0)}%`, background: w.state === 'washing' ? 'var(--tone-wash)' : 'var(--tone-wash-duo)' }} />
+            </span>
+          )}
+          <StatusWord level={WORD[t.level]}>{t.state}</StatusWord>
+          {w.onSec !== null && w.offSec !== null && <span className="pcap"><Phrases text={washCycleText(w.onSec, w.offSec)} /></span>}
+        </div>
+      ) : (
+        <>
+          <StatusWord level={WORD[t.level]}>{t.state}</StatusWord>
+          <span className="pcap"><Phrases text={t.sub} /></span>
+        </>
+      )}
     </Card>
   )
 }

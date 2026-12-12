@@ -110,6 +110,21 @@ test('the chiller card draws its strength as a ring; an offline board has no rin
   expect(within(c2).getByText('—')).toBeInTheDocument()
 })
 
+test('the wash card reads the countdown big with a bar; stopped it says หยุด with no clock', async () => {
+  const snap = okSnapshot(NOW)
+  snap.telemetry.wash_running = { ts: NOW - 1000, value: true }
+  snap.telemetry.wash_phase = { ts: NOW - 1000, value: 'OFF' }
+  snap.telemetry.wash_countdown_sec = { ts: NOW - 1000, value: 9600 }
+  const { unmount } = renderApp(pond(snap), '/pond/p1')
+  const c = (await screen.findByRole('button', { name: /^ล้างกรอง/ })).closest('.card') as HTMLElement
+  expect(within(c).getByRole('img', { name: /^ล้างรอบถัดไปในอีก/ })).toHaveTextContent('2:39')
+  unmount()
+  renderApp(pond(okSnapshot(NOW)), '/pond/p1')
+  const c2 = (await screen.findByRole('button', { name: /^ล้างกรอง/ })).closest('.card') as HTMLElement
+  expect(within(c2).getByText('หยุด')).toBeInTheDocument()
+  expect(c2.querySelector('.pwbig')).toBeNull()
+})
+
 test('pump locked: the pump card says ปั๊มถูกล็อก in bad and opens the pump page', async () => {
   const { container, router } = renderApp(pond(lockedSnapshot(NOW)), '/pond/p1')
   expect(await screen.findByText(phrase('ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก'))).toBeInTheDocument()

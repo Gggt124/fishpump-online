@@ -38,6 +38,13 @@ export function washView(t: Tel, cfg: unknown, now: number): WashView {
   return { state: phase === 'on' ? 'washing' : 'waiting', leftSec: left !== null && left > 0 ? left : null, ...rest }
 }
 
+/** the countdown as a big clock and its unit: 9600 -> 2:40 ชม., 165 -> 2:45 นาที */
+export function washClock(sec: number): { value: string; unit: string } {
+  const s = Math.max(0, Math.floor(sec))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return s < 3600 ? { value: `${Math.floor(s / 60)}:${pad(s % 60)}`, unit: 'นาที' } : { value: `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}`, unit: 'ชม.' }
+}
+
 /** 180 -> "3 นาที", 14400 -> "4 ชั่วโมง", 5400 -> "1 ชั่วโมง 30 นาที": the wash words spell the hour out (durationText says ชม.) */
 export function washDuration(sec: number): string {
   const s = Math.max(0, Math.round(sec))

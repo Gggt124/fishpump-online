@@ -1,10 +1,11 @@
 // Doc 3 6.6: the filter wash in detail. The board loops by itself (washes `wash_on`, rests `wash_off`); this page shows
 // where it is and starts or stops that loop. Everything shown is what the board reports, never what was asked.
 // On the phone a page of its own; on narrow and desk the Drawer over the overview.
+import { useNavigate } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
 import { clockText, countdownText } from '@/domain/format'
-import { washCycleText, washDuration, washStartText } from '@/domain/wash'
+import { washClock, washCycleText, washDuration, washStartText } from '@/domain/wash'
 import { num } from '@/domain/values'
 import { usePondLive } from '@/pond/usePondLive'
 import { useWash } from '@/pond/useWash'
@@ -13,7 +14,7 @@ import { buzz, useDisplay } from '@/settings/useDisplay'
 import { Button } from '@/ui/Button'
 import { Card } from '@/ui/Card'
 import { Icon } from '@/ui/Icon'
-import { KeyValueRow, List, SectionHeader } from '@/ui/List'
+import { KeyValueRow, List, ListRow, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
@@ -22,13 +23,6 @@ import { oldLine } from './pondText'
 const RING = 320.4 // the circumference of the ring (r 51)
 
 const OFFLINE_NOTE = 'บอร์ดออฟไลน์ สั่งไม่ได้ตอนนี้ บอร์ดยังล้างตามรอบเอง'
-const pad = (n: number) => String(n).padStart(2, '0')
-
-/** "2:40" and its unit, the way the ring's middle reads */
-function ringText(sec: number): { value: string; unit: string } {
-  const s = Math.max(0, Math.floor(sec))
-  return s < 3600 ? { value: `${Math.floor(s / 60)}:${pad(s % 60)}`, unit: 'นาที' } : { value: `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}`, unit: 'ชม.' }
-}
 
 export function WashScreen() {
   const live = usePondLive()
@@ -36,6 +30,7 @@ export function WashScreen() {
   const wash = useWash(pondId)
   const phoneOnline = useOnline()
   const { display } = useDisplay()
+  const navigate = useNavigate()
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const online = pond.online
@@ -75,7 +70,7 @@ export function WashScreen() {
   // the fill is against the length of the phase it counts down, and only when that length is known
   const total = state === 'washing' ? onSec : state === 'waiting' ? offSec : null
   const frac = left === null ? 0 : total !== null ? Math.min(1, left / total) : 1
-  const ring = left === null ? { value: '–', unit: '' } : ringText(left)
+  const ring = left === null ? { value: '–', unit: '' } : washClock(left)
   const ringTone = !aged && left !== null && total !== null ? 'wash' : 'off'
   const ringLabel =
     left === null
@@ -150,6 +145,9 @@ export function WashScreen() {
             <KeyValueRow label="เริ่มรอบด้วย" value={startWord} />
             <KeyValueRow label="เริ่มรอบเองเมื่อไฟกลับมา" value={autoWord} />
             <KeyValueRow label="รอบถัดไป" value={next} numeric />
+          </List>
+          <List>
+            <ListRow icon="timer" tone="wash" title="ตั้งเวลาล้างกรอง" detail="ล้างครั้งละกี่นาที เว้นนานเท่าไร" trailing="chevron" onClick={() => navigate(`/settings/${pondId}/pump`)} />
           </List>
         </section>
 

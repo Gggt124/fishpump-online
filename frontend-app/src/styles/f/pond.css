@@ -27,6 +27,12 @@
 .f .pcr-f { fill: none; stroke: var(--tone-cool); stroke-width: 7; stroke-linecap: round; }
 .f .pcr-f.off { stroke: var(--tone-off); }
 
+/* the wash card: the countdown to the next wash big, a bar of how far through the rest it is, and the cycle under it */
+.f .pwash { display: flex; flex-direction: column; align-items: flex-start; gap: .375rem; }
+.f .pwbig { display: flex; align-items: baseline; gap: .375rem; }
+.f .pwbar { align-self: stretch; display: block; height: .375rem; border-radius: .1875rem; background: var(--track); overflow: hidden; }
+.f .pwbar i { display: block; height: 100%; border-radius: .1875rem; transition: width calc(var(--m) * .6s); }
+
 /* the link under the chart: the whole row is the press area */
 .f .plink { align-self: flex-end; max-width: 100%; height: auto; white-space: normal; text-align: end; }
 
