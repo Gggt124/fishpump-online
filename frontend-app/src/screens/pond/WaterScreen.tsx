@@ -1,8 +1,8 @@
 // Doc 3 6.2: one water value (temperature or pH) in full: now, the last 24 hours, and the way to its range.
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
-import { agoText, clockText } from '@/domain/format'
+import { clockText, updatedText } from '@/domain/format'
 import { ageMs } from '@/domain/freshness'
 import { gaugeReason, type GaugeView } from '@/domain/pond'
 import { findRangeRule, rulesFrom } from '@/domain/rules'
@@ -10,8 +10,7 @@ import { useWaterDay } from '@/pond/useWaterDay'
 import { usePondLive } from '@/pond/usePondLive'
 import { Button } from '@/ui/Button'
 import { Card } from '@/ui/Card'
-import { Icon } from '@/ui/Icon'
-import { List, ListRow } from '@/ui/List'
+import { List, ListRow, SectionHeader } from '@/ui/List'
 import { MiniChart } from '@/ui/MiniChart'
 import { Note } from '@/ui/Note'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
@@ -52,7 +51,7 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
   const fmt = (n: number) => n.toFixed(1)
   const [lo, hi] = g.range
   const rangeText = temp ? `${lo}–${hi}°` : `${lo.toFixed(1)}–${hi.toFixed(1)}`
-  const upd = g.ts === null ? undefined : old ? `ค่าล่าสุด ${clockText(g.ts)}` : `อัปเดต ${agoText(ageMs(g.ts, now))}`
+  const upd = g.ts === null ? undefined : old ? `ค่าล่าสุด ${clockText(g.ts)}` : updatedText(ageMs(g.ts, now))
   const last = g.value
   const chartLabel = `กราฟ${TITLE[kind]} 24 ชั่วโมง${last !== null ? ` ล่าสุด ${fmt(last)}${temp ? ' องศา' : ''}` : ''} ช่วงปกติ ${rangeText}`
 
@@ -64,6 +63,17 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
             <span className={`pbigv num${g.value === null ? ' dash' : ''}`}>{g.value === null ? '—' : fmt(g.value)}</span>
             {g.value !== null && <span className="wunit">{unit}</span>}
           </div>
+          {g.value !== null && (
+            <div className="wscale">
+              <span className="wtrack" aria-hidden="true">
+                <i className={old ? 'off' : g.level === 'warn' ? 'bad' : kind} style={{ width: `${(Math.min(1, Math.max(0, (g.value - g.scale[0]) / (g.scale[1] - g.scale[0] || 1))) * 100).toFixed(0)}%` }} />
+              </span>
+              <span className="wends num" aria-hidden="true">
+                <span>{g.scale[0]}{temp ? '°' : ''}</span>
+                <span>{g.scale[1]}{temp ? '°' : ''}</span>
+              </span>
+            </div>
+          )}
           <div className="wstat">
             <StatusWord level={word.level} icon={word.icon}>{word.text}</StatusWord>
             <span className="pcap">ช่วงปกติ <span className="num">{rangeText}</span></span>
@@ -71,36 +81,36 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
           {reason && <Note level="warn">{`${reason} · ช่วงปกติ ${rangeText}`}</Note>}
         </Card>
 
-        <Card title="24 ชม. ที่ผ่านมา" icon="chart" tone="blue" loading={day.loading}>
-          {day.error ? (
-            <div className="flex flex-col gap-3">
-              <Note level="bad">โหลดข้อมูลไม่สำเร็จ</Note>
-              <Button variant="secondary" onClick={day.retry}>ลองใหม่</Button>
-            </div>
-          ) : (
-            <>
-              <MiniChart points={day.points} range={g.range} gapMs={GAP_MS} start={now - DAY_MS} end={now} label={chartLabel} unit={temp ? '°' : ''} />
-              {day.stats && (
-                <dl className="wsum">
-                  {([['ต่ำสุด', day.stats.min], ['เฉลี่ย', day.stats.avg], ['สูงสุด', day.stats.max]] as const).map(([label, v]) => (
-                    <div key={label}>
-                      <dt className="pcap">{label}</dt>
-                      <dd className="num">{fmt(v)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-              <Link className="btn lnk btnsm plink" to={`/graph?k=${kind}&r=7d`}>
-                ดูกราฟ 7 วัน / 30 วัน
-                <Icon name="right" size={16} />
-              </Link>
-            </>
-          )}
-        </Card>
+        <section aria-label="24 ชม. ที่ผ่านมา">
+          <SectionHeader title="24 ชม. ที่ผ่านมา" />
+          <Card loading={day.loading}>
+            {day.error ? (
+              <div className="flex flex-col gap-3">
+                <Note level="bad">โหลดข้อมูลไม่สำเร็จ</Note>
+                <Button variant="secondary" onClick={day.retry}>ลองใหม่</Button>
+              </div>
+            ) : (
+              <>
+                <MiniChart points={day.points} range={g.range} gapMs={GAP_MS} start={now - DAY_MS} end={now} label={chartLabel} unit={temp ? '°' : ''} />
+                {day.stats && (
+                  <dl className="wsum">
+                    {([['ต่ำสุด', day.stats.min], ['เฉลี่ย', day.stats.avg], ['สูงสุด', day.stats.max]] as const).map(([label, v]) => (
+                      <div key={label}>
+                        <dt className="pcap">{label}</dt>
+                        <dd className="num">{fmt(v)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </>
+            )}
+          </Card>
+        </section>
 
         <List>
+          <ListRow icon="graph" tone="blue" title="ดูกราฟ 7 วัน / 30 วัน" trailing="chevron" onClick={() => navigate(`/graph?k=${kind}&r=7d`)} />
           <ListRow
-            icon="bell"
+            icon="tune"
             tone="blue"
             title="ช่วงปกติและการแจ้งเตือน"
             detail={`${rangeText} · แจ้งเมื่อออกนอกช่วง${delayMin > 0 ? `นาน ${delayMin} นาที` : ''}`}

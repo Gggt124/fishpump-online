@@ -44,7 +44,15 @@
 .f .wbig .pbigv.dash { color: var(--ink3); }
 .f .wunit { font-size: 1.125rem; color: var(--ink3); }
 .f .wstat { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; }
-.f .wsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 0; text-align: center; }
+.f .wsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .5rem 0 0; padding: .625rem; border-radius: var(--r-md); box-shadow: var(--shadow-ring-well); text-align: center; }
+.f .wscale { display: flex; flex-direction: column; gap: .25rem; }
+.f .wtrack { display: block; height: .375rem; border-radius: .1875rem; background: var(--track); overflow: hidden; }
+.f .wtrack i { display: block; height: 100%; border-radius: .1875rem; background: var(--accent); }
+.f .wtrack i.temp { background: var(--tone-temp); }
+.f .wtrack i.ph { background: var(--tone-ph); }
+.f .wtrack i.bad { background: var(--bad); }
+.f .wtrack i.off { background: var(--tone-off); }
+.f .wends { display: flex; justify-content: space-between; font-size: var(--fs-caption); color: var(--ink3); }
 .f .wsum dt { margin: 0; }
 .f .wsum dd { margin: 0; font-size: 1.25rem; font-weight: 500; }
 

@@ -30,7 +30,11 @@ test('temp: value, range and the 24 h stats', async () => {
   expect(within(now).getByText('°C')).toBeInTheDocument()
   expect(within(now).getByText('ปกติ')).toBeInTheDocument()
   expect(within(now).getByText(/24–28/)).toBeInTheDocument()
-  const day = await screen.findByRole('group', { name: '24 ชม. ที่ผ่านมา' })
+  // the bar under the value: where 26.4 sits between the ends of the dial, ends named under it
+  const fill = now.querySelector('.wtrack i') as HTMLElement
+  const [lo, hi] = [...now.querySelectorAll('.wends span')].map((e) => parseFloat(e.textContent ?? ''))
+  expect(parseFloat(fill.style.width)).toBeCloseTo(((26.4 - lo) / (hi - lo)) * 100, -1)
+  const day = await screen.findByRole('region', { name: '24 ชม. ที่ผ่านมา' })
   await waitFor(() => expect(within(day).getByText('25.7')).toBeInTheDocument()) // min 26 - 0.3
   expect(within(day).getByText('26.0')).toBeInTheDocument() // avg
   expect(within(day).getByText('26.3')).toBeInTheDocument() // max
@@ -65,14 +69,15 @@ test('broken sensor, as the board really sends it: the old pH stays on ThingsBoa
 })
 
 test('graph link carries k and r', async () => {
-  renderApp(pond(), '/pond/p1/water/ph')
-  const link = await screen.findByRole('link', { name: /ดูกราฟ 7 วัน \/ 30 วัน/ })
-  expect(link).toHaveAttribute('href', '/graph?k=ph&r=7d')
+  const { router } = renderApp(pond(), '/pond/p1/water/ph')
+  await userEvent.click(await screen.findByRole('button', { name: /ดูกราฟ 7 วัน \/ 30 วัน/ }))
+  expect(router.state.location.pathname + router.state.location.search).toBe('/graph?k=ph&r=7d')
 })
 
 test('the temp page links the graph with k=temp', async () => {
-  renderApp(pond(), '/pond/p1/water/temp')
-  expect(await screen.findByRole('link', { name: /ดูกราฟ 7 วัน/ })).toHaveAttribute('href', '/graph?k=temp&r=7d')
+  const { router } = renderApp(pond(), '/pond/p1/water/temp')
+  await userEvent.click(await screen.findByRole('button', { name: /ดูกราฟ 7 วัน/ }))
+  expect(router.state.location.search).toBe('?k=temp&r=7d')
 })
 
 test('the rule row goes to /settings/:id/safe', async () => {
@@ -86,7 +91,7 @@ test('history fails: the chart card says โหลดข้อมูลไม่
   const real = tb.aggHistory
   tb.aggHistory = async () => { throw new Error('boom') }
   renderApp(tb, '/pond/p1/water/temp')
-  const day = await screen.findByRole('group', { name: '24 ชม. ที่ผ่านมา' })
+  const day = await screen.findByRole('region', { name: '24 ชม. ที่ผ่านมา' })
   expect(await within(day).findByText('โหลดข้อมูลไม่สำเร็จ')).toBeInTheDocument()
   expect(within(screen.getByRole('group', { name: 'ตอนนี้' })).getByText('26.4')).toBeInTheDocument()
   tb.aggHistory = real
@@ -156,7 +161,7 @@ test('a wrong kind goes back to the pond page', async () => {
 
 test.each(['light', 'dark'] as const)('no axe violations (%s)', async (theme) => {
   const { container } = renderApp(pond({ water_ph: 8.6 }), '/pond/p1/water/ph', { theme })
-  const day = await screen.findByRole('group', { name: '24 ชม. ที่ผ่านมา' })
+  const day = await screen.findByRole('region', { name: '24 ชม. ที่ผ่านมา' })
   await within(day).findByText('ต่ำสุด')
   expect(await axe(container)).toHaveNoViolations()
 })
