@@ -30,7 +30,7 @@ function brokenMeter(tb: ReturnType<typeof createFakeTb>, meter: 'pump' | 'chill
   return tb
 }
 const page = (tb: ReturnType<typeof createFakeTb>, opts: Parameters<typeof renderApp>[2] = {}) => renderApp(tb, '/pond/d1/power', opts)
-const row = (label: string) => screen.getByText(label).closest('.kv') as HTMLElement
+const row = (label: string) => screen.getByText(label).closest('.kv, .pmrow, .ptile') as HTMLElement
 
 describe('the numbers', () => {
   test('total and split; today kWh and baht at the unit price', async () => {
@@ -42,7 +42,7 @@ describe('the numbers', () => {
     expect(screen.getByText(phrase('มิเตอร์วัดไฟของปั๊มน้ำกับชิลเลอร์ ส่วนล้างกรองไม่มีมิเตอร์'))).toBeInTheDocument()
     expect(screen.getByText('ค่าไฟโดยประมาณ')).toBeInTheDocument()
     expect(screen.getByText('฿ 5 ต่อหน่วย')).toBeInTheDocument()
-    await waitFor(() => expect(within(row('วันนี้')).getByText('฿ 31 · 6.2 kWh')).toBeInTheDocument())
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 316\.2 kWh/))
     expect(screen.queryByText(/เฉพาะที่วัดได้/)).toBeNull()
   })
 
@@ -80,7 +80,7 @@ describe('the numbers', () => {
 
   test('only the pump has energy today: the figure is partial and says so', async () => {
     page(tbWith({}, { pump_energy_wh: series(1000, 3000) }))
-    await waitFor(() => expect(within(row('วันนี้')).getByText('฿ 10 · 2.0 kWh')).toBeInTheDocument())
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 102\.0 kWh/))
     expect(screen.getByText(phrase('วันนี้นับเฉพาะมิเตอร์ที่มีข้อมูล'))).toBeInTheDocument()
   })
 
@@ -94,14 +94,14 @@ describe('the numbers', () => {
   test('a meter counter that restarts mid-day: the new reading counts as used, only the gap is lost', async () => {
     page(tbWith({}, { pump_energy_wh: series(1000, 3000, 100, 600), chiller_energy_wh: series(0, 500) }))
     // pump 2000 + 100 + 500, chiller 500 = 3.1 kWh
-    await waitFor(() => expect(within(row('วันนี้')).getByText('฿ 16 · 3.1 kWh')).toBeInTheDocument())
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 163\.1 kWh/))
   })
 
   test('the last reading just before midnight is the baseline: the stretch to the first reading of the day counts', async () => {
     const before = (v: number) => ({ ts: MIDNIGHT - 60_000, value: v })
     page(tbWith({}, { pump_energy_wh: [before(1000), ...series(1500)], chiller_energy_wh: [before(200), ...series(400)] }))
     // pump 500 + chiller 200 = 0.7 kWh
-    await waitFor(() => expect(within(row('วันนี้')).getByText('฿ 4 · 0.7 kWh')).toBeInTheDocument())
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 40\.7 kWh/))
   })
 
   test('the board is offline: values are — and the note says why', async () => {
@@ -166,7 +166,7 @@ describe('the rows', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeNull())
     expect(tb.savedSettings.at(-1)).toEqual({ fishpump: expect.objectContaining({ unitPrice: 5.5 }) })
     expect(screen.getByText('฿ 5.5 ต่อหน่วย')).toBeInTheDocument()
-    await waitFor(() => expect(within(row('วันนี้')).getByText('฿ 34 · 6.2 kWh')).toBeInTheDocument())
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 346\.2 kWh/))
   })
 
   test('the stepper stops at 1 and 15', async () => {
