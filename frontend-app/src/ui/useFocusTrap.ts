@@ -52,6 +52,13 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
+// How the person last touched the page: the first focus of an overlay shows its ring only after a key (doc 2 2.6)
+let byKey = false
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', () => { byKey = true }, true)
+  document.addEventListener('pointerdown', () => { byKey = false }, true)
+}
+
 /** Doc 2 2.6, for everything that floats over the page. While `active`: focus moves inside (to the element marked
  *  `data-autofocus`, else the first focusable, else the box itself), Tab and Shift+Tab stay inside, Esc calls
  *  `onEscape`, and when it stops being active or unmounts, focus goes back to the element that had it before.
@@ -68,7 +75,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     if (!root) return
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const target = root.querySelector<HTMLElement>('[data-autofocus]') ?? focusables(root)[0] ?? root
-    target.focus()
+    target.focus({ focusVisible: byKey } as FocusOptions)
     const trap: Trap = { root: () => ref.current, escape: () => escape.current() }
     if (stack.length === 0) document.addEventListener('keydown', onKeyDown)
     stack.push(trap)
