@@ -144,6 +144,92 @@ describe('ไฟบ้าน', () => {
     expect(within(v).getByText('—')).toBeInTheDocument()
     expect(v.querySelector('.sword.off')).toHaveTextContent('ไม่ทราบ')
   })
+
+  test('reads voltage band from alarm_rules (e.g. 195–240 V) and classifies voltage against it', async () => {
+    const customRules = [
+      { id: 3, name: 'ไฟบ้านผิดช่วง', signal: 'pump_voltage_v', condition: 'outside', lo: 195, hi: 240, enabled: true },
+    ]
+    const tb = tbWith({ pump_voltage_v: 198 })
+    tb.snapshots.d1.client.alarm_rules = { ts: NOW - 4000, value: customRules }
+    const { unmount } = page(tb)
+    await screen.findByRole('heading', { name: 'ไฟฟ้า' })
+    expect(within(row('ช่วงที่บอร์ดเตือน')).getByText('195–240 V')).toBeInTheDocument()
+    expect(row('แรงดันไฟ').querySelector('.sword.ok')).toHaveTextContent('ปกติ')
+    unmount()
+
+    const tbWarn = tbWith({ pump_voltage_v: 242 })
+    tbWarn.snapshots.d1.client.alarm_rules = { ts: NOW - 4000, value: customRules }
+    page(tbWarn)
+    await screen.findByRole('heading', { name: 'ไฟฟ้า' })
+    expect(within(row('ช่วงที่บอร์ดเตือน')).getByText('195–240 V')).toBeInTheDocument()
+    expect(row('แรงดันไฟ').querySelector('.sword.warn')).toHaveTextContent('นอกช่วง')
+  })
+})
+
+describe('เดือนนี้ถึงวันนี้', () => {
+  test('renders monthly cumulative kWh & estimated baht across multiple days in the month', async () => {
+    const fixedNow = new Date(2026, 11, 5, 14, 0).getTime()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(fixedNow)
+    try {
+      const days = [1, 2, 3, 4, 5].map((d) => new Date(2026, 11, d, 0, 0).getTime())
+      const tb = createFakeTb({
+        snapshots: { d1: okSnapshot(fixedNow, { pump_power_w: 182, chiller_power_w: 640, pump_voltage_v: 231 }) },
+        histories: {
+          d1: {
+            pump_energy_wh: [{ ts: days[4] + 1000, value: 4000 }, { ts: days[4] + 2000, value: 4500 }],
+            chiller_energy_wh: [{ ts: days[4] + 1000, value: 6000 }, { ts: days[4] + 2000, value: 7500 }],
+          },
+        },
+      })
+      tb.buckets = {
+        d1: {
+          pump_energy_wh: {
+            MIN: days.map((ts, i) => ({ ts, value: i * 1000 })),
+            MAX: days.map((ts, i) => ({ ts, value: i * 1000 + 500 })),
+          },
+          chiller_energy_wh: {
+            MIN: days.map((ts, i) => ({ ts, value: i * 2000 })),
+            MAX: days.map((ts, i) => ({ ts, value: i * 2000 + 1500 })),
+          },
+        },
+      }
+      page(tb)
+      await screen.findByRole('heading', { name: 'ไฟฟ้า' })
+      // 5 days * (500 + 1500) Wh = 10.0 kWh * ฿5 = ฿ 50
+      await waitFor(() => expect(row('เดือนนี้ถึงวันนี้')).toHaveTextContent(/฿ 5010\.0 kWh/))
+      expect(screen.queryByText(/เดือนนี้นับเฉพาะ/)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('marks monthly figure as partial when one meter is missing or faulted', async () => {
+    const fixedNow = new Date(2026, 11, 5, 14, 0).getTime()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(fixedNow)
+    try {
+      const days = [1, 2, 3, 4, 5].map((d) => new Date(2026, 11, d, 0, 0).getTime())
+      const tb = createFakeTb({
+        snapshots: { d1: okSnapshot(fixedNow, { pump_power_w: null, pump_meter_fault: true, chiller_power_w: 640 }) },
+      })
+      tb.buckets = {
+        d1: {
+          chiller_energy_wh: {
+            MIN: days.map((ts, i) => ({ ts, value: i * 2000 })),
+            MAX: days.map((ts, i) => ({ ts, value: i * 2000 + 1000 })),
+          },
+        },
+      }
+      page(tb)
+      await screen.findByRole('heading', { name: 'ไฟฟ้า' })
+      // 5 days * 1000 Wh = 5.0 kWh * ฿5 = ฿ 25
+      await waitFor(() => expect(row('เดือนนี้ถึงวันนี้')).toHaveTextContent(/฿ 255\.0 kWh/))
+      expect(screen.getByText(/เดือนนี้นับเฉพาะ/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('the rows', () => {

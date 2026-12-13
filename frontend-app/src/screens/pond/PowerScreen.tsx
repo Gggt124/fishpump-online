@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
 import { powerTotal } from '@/domain/power'
+import { findVoltageRange, rulesFrom } from '@/domain/rules'
 import { usePondLive } from '@/pond/usePondLive'
 import { usePower } from '@/pond/usePower'
 import { Card } from '@/ui/Card'
@@ -16,10 +17,6 @@ import { Phrases } from '@/ui/Phrases'
 import { oldLine } from './pondText'
 import { StatusWord } from '@/ui/StatusWord'
 import { UnitPriceSheet } from './UnitPriceSheet'
-
-// the band the board warns outside of (doc 3 6.7)
-const VOLT_LO = 200
-const VOLT_HI = 245
 
 const watts = (w: number | null) => (w === null ? '—' : `${Math.round(w)} W`)
 
@@ -74,8 +71,9 @@ export function PowerScreen() {
   const chillerW = online ? power.chillerW : null
   const { totalW: total, partial } = powerTotal(pumpW, chillerW)
 
+  const [voltLo, voltHi] = findVoltageRange(rulesFrom(live.snapshot.client.alarm_rules?.value) ?? [])
   const volts = online ? power.volts : null
-  const voltWord = volts === null ? { level: 'off' as const, text: 'ไม่ทราบ' } : aged ? { level: 'off' as const, text: 'ค่าเก่า', icon: 'clock' as const } : volts >= VOLT_LO && volts <= VOLT_HI ? { level: 'ok' as const, text: 'ปกติ' } : { level: 'warn' as const, text: 'นอกช่วง' }
+  const voltWord = volts === null ? { level: 'off' as const, text: 'ไม่ทราบ' } : aged ? { level: 'off' as const, text: 'ค่าเก่า', icon: 'clock' as const } : volts >= voltLo && volts <= voltHi ? { level: 'ok' as const, text: 'ปกติ' } : { level: 'warn' as const, text: 'นอกช่วง' }
 
   const totalLabel = total === null ? 'รวม ไม่ทราบ' : `รวม ${total} วัตต์${partial ? ' เฉพาะที่วัดได้' : ''}`
   const scale = Math.max(1200, pumpW ?? 0, chillerW ?? 0)
@@ -105,12 +103,20 @@ export function PowerScreen() {
 
         <section aria-label="ค่าไฟโดยประมาณ">
           <SectionHeader title="ค่าไฟโดยประมาณ" note={`฿ ${power.unitPrice} ต่อหน่วย`} />
-          <div className="ptile">
-            <span className="pcap">วันนี้</span>
-            <span className="ptb num">{power.todayBaht === null ? '—' : `฿ ${power.todayBaht}`}</span>
-            {power.todayKwh !== null && <span className="pcap num">{power.todayKwh.toFixed(1)} kWh</span>}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="ptile">
+              <span className="pcap">วันนี้</span>
+              <span className="ptb num">{power.todayBaht === null ? '—' : `฿ ${power.todayBaht}`}</span>
+              {power.todayKwh !== null && <span className="pcap num">{power.todayKwh.toFixed(1)} kWh</span>}
+            </div>
+            <div className="ptile">
+              <span className="pcap">เดือนนี้ถึงวันนี้</span>
+              <span className="ptb num">{power.monthBaht === null ? '—' : `฿ ${power.monthBaht}`}</span>
+              {power.monthKwh !== null && <span className="pcap num">{power.monthKwh.toFixed(1)} kWh</span>}
+            </div>
           </div>
           {power.todayPartial && <p className="pcap pnote"><Phrases text="วันนี้นับเฉพาะมิเตอร์ที่มีข้อมูล" /></p>}
+          {power.monthPartial && <p className="pcap pnote"><Phrases text="เดือนนี้นับเฉพาะมิเตอร์หรือวันที่มีข้อมูล" /></p>}
         </section>
 
         <section aria-label="ไฟบ้าน">
@@ -125,7 +131,7 @@ export function PowerScreen() {
                 </span>
               }
             />
-            <KeyValueRow label="ช่วงที่บอร์ดเตือน" value={`${VOLT_LO}–${VOLT_HI} V`} numeric />
+            <KeyValueRow label="ช่วงที่บอร์ดเตือน" value={`${voltLo}–${voltHi} V`} numeric />
           </List>
         </section>
 

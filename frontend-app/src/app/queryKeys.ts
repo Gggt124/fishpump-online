@@ -7,7 +7,15 @@ export const qk = {
   alarms: (pondId: string) => ['alarms', pondId] as const,
   alarmsCleared: (pondId: string) => ['alarms-cleared', pondId] as const,
   graph: (pondId: string, range: string, kind: string) => ['graph', pondId, range, kind] as const,
+  /** shared water series query key for PondDesk, /graph, and /graph/full */
+  graphSeries: (pondId: string, range: string, kind: string, key: string) => ['graph', pondId, range, kind, key] as const,
+  /** 24h raw runs reuses the overview's runs24 key; 7d/30d store daily AVG runs under graph */
+  graphRuns: (pondId: string, range: string) =>
+    range === '24h'
+      ? (['today', pondId, 'runs24', 0] as const)
+      : (['graph', pondId, range, 'runsDaily'] as const),
   today: (pondId: string, what: string, midnight: number) => ['today', pondId, what, midnight] as const,
+  monthEnergy: (pondId: string, monthStart: number) => ['today', pondId, 'month-energy', monthStart] as const,
   history: (pondId: string, key: string) => ['history', pondId, key, 'day'] as const,
   /** the water page's 24 h at 5 minutes (AVG, MIN, MAX); under the 'history' root so one invalidation covers both */
   waterDay: (pondId: string, key: string) => ['history', pondId, key, 'water-day'] as const,
