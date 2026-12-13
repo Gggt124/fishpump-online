@@ -1,4 +1,4 @@
-import { DEFAULT_RANGES, findRangeRule, rangeChanges, rangeFormFrom, rangeRuleRequests, rulesFrom, stepRange, type AlarmRule } from './rules'
+import { DEFAULT_RANGES, DEFAULT_VOLTAGE_RANGE, findRangeRule, findVoltageRange, rangeChanges, rangeFormFrom, rangeRuleRequests, rulesFrom, stepRange, type AlarmRule } from './rules'
 
 const PH: AlarmRule = { id: 1, name: 'pH ผิดช่วง', enabled: false, signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8.5, hysteresis: 0.1, delay_sec: 60, severity: 'warning', latch: false }
 const HOT: AlarmRule = { id: 2, name: 'น้ำร้อนเกิน', enabled: false, signal: 'pt100_temp_c', condition: 'above', threshold: 32, hysteresis: 0.5, delay_sec: 60, severity: 'warning', latch: false }
@@ -121,4 +121,26 @@ test('a new temperature rule is made on the signal the gauge reads', () => {
   // an existing rule stays on its own signal
   const [e] = rangeRuleRequests([PH, TEMP], form, { temp: true, ph: false }, 'water_temp_c')
   expect(e.signal).toBe('pt100_temp_c')
+})
+
+test('findVoltageRange prefers enabled pump/chiller voltage outside rules, falls back to disabled, then DEFAULT_VOLTAGE_RANGE', () => {
+  expect(DEFAULT_VOLTAGE_RANGE).toEqual([200, 245])
+  expect(findVoltageRange([])).toEqual([200, 245])
+  expect(findVoltageRange([PH, TEMP])).toEqual([200, 245])
+
+  const pumpDisabled: AlarmRule = {
+    id: 40, name: 'ไฟปั๊ม', enabled: false, signal: 'pump_voltage_v', condition: 'outside', lo: 195, hi: 240, severity: 'warning',
+  }
+  const chillerEnabled: AlarmRule = {
+    id: 41, name: 'ไฟชิลเลอร์', enabled: true, signal: 'chiller_voltage_v', condition: 'outside', lo: 205, hi: 250, severity: 'warning',
+  }
+  const pumpEnabled: AlarmRule = { ...pumpDisabled, id: 42, enabled: true, lo: 190, hi: 238 }
+  const invalidRule: AlarmRule = { ...pumpEnabled, id: 43, lo: 250, hi: 200 }
+  const aboveRule: AlarmRule = { ...pumpEnabled, id: 44, condition: 'above', threshold: 250 }
+
+  expect(findVoltageRange([pumpDisabled])).toEqual([195, 240])
+  expect(findVoltageRange([pumpDisabled, chillerEnabled])).toEqual([205, 250])
+  expect(findVoltageRange([chillerEnabled, pumpEnabled])).toEqual([190, 238])
+  expect(findVoltageRange([invalidRule, aboveRule])).toEqual([200, 245])
+  expect(findVoltageRange([invalidRule, pumpDisabled])).toEqual([195, 240])
 })

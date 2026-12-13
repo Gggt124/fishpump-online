@@ -7,20 +7,21 @@ const at = (d: number, h = 0, m = 0) => new Date(2026, 10, d, h, m).getTime()
 const b = (ts: number, value: number) => ({ ts, value })
 
 test('RANGES describe the three windows', () => {
-  expect(RANGES['6h']).toEqual({ label: '6 ชม.', spanMs: 6 * H, bucketMs: 5 * 60_000, energyBucketMs: H })
-  expect(RANGES['24h']).toEqual({ label: '24 ชม.', spanMs: 24 * H, bucketMs: 15 * 60_000, energyBucketMs: H })
-  expect(RANGES['7d']).toEqual({ label: '7 วัน', spanMs: 7 * 24 * H, bucketMs: H, energyBucketMs: 24 * H })
+  expect(RANGES['24h']).toEqual({ label: '24 ชม.', spanMs: 24 * H, bucketMs: 5 * 60_000, gapMs: 15 * 60_000, energyBucketMs: H })
+  expect(RANGES['7d']).toEqual({ label: '7 วัน', spanMs: 7 * 24 * H, bucketMs: H, gapMs: 3 * H, energyBucketMs: 24 * H })
+  expect(RANGES['30d']).toEqual({ label: '30 วัน', spanMs: 30 * 24 * H, bucketMs: 24 * H, gapMs: 2 * 24 * H, energyBucketMs: 24 * H })
 })
 
-test('6h and 24h windows end now', () => {
+test('24h window ends now', () => {
   const now = at(25, 15, 12)
-  expect(rangeWindow('6h', now)).toEqual({ start: now - 6 * H, end: now })
   expect(rangeWindow('24h', now)).toEqual({ start: now - 24 * H, end: now })
 })
 
-test('7d window starts at midnight six days ago', () => {
+test('7d and 30d windows start at local midnight 6 or 29 days ago', () => {
   const now = at(25, 15, 12)
   expect(rangeWindow('7d', now)).toEqual({ start: at(19), end: now })
+  expect(rangeWindow('30d', at(30, 15, 12))).toEqual({ start: at(1), end: at(30, 15, 12) })
+  expect(rangeWindow('30d', now)).toEqual({ start: new Date(2026, 9, 27, 0, 0).getTime(), end: now })
 })
 
 test('seriesStats is null with no buckets and ignores missing buckets', () => {

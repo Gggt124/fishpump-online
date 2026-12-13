@@ -33,6 +33,7 @@ export const RANGE_LIMITS = {
 } as const
 
 export const DEFAULT_RANGES: { temp: [24, 28]; ph: [7.0, 8.2] } = { temp: [24, 28], ph: [7.0, 8.2] }
+export const DEFAULT_VOLTAGE_RANGE: Range = [200, 245]
 
 /** After this long outside the range the board raises the alert (seconds). */
 const DELAY_SEC = 300
@@ -45,6 +46,7 @@ export function rulesFrom(attr: unknown): AlarmRule[] | null {
 }
 
 const SIGNALS: Record<RangeKind, string[]> = { temp: ['pt100_temp_c', 'water_temp_c'], ph: ['water_ph'] }
+const VOLTAGE_SIGNALS = ['pump_voltage_v', 'chiller_voltage_v'] as const
 
 /** The "outside" rule of a range: the PT100 rule before the pH head's for temperature; an enabled rule before a disabled one. */
 export function findRangeRule(rules: AlarmRule[], kind: RangeKind): AlarmRule | null {
@@ -54,6 +56,21 @@ export function findRangeRule(rules: AlarmRule[], kind: RangeKind): AlarmRule | 
     if (hit) return hit
   }
   return null
+}
+
+/** Safe voltage range from enabled pump/chiller voltage "outside" rules, falling back to disabled rules, then DEFAULT_VOLTAGE_RANGE. */
+export function findVoltageRange(rules: AlarmRule[]): Range {
+  for (const enabledOnly of [true, false]) {
+    for (const signal of VOLTAGE_SIGNALS) {
+      for (const r of rules) {
+        if (r.signal !== signal || r.condition !== 'outside') continue
+        if (enabledOnly && r.enabled === false) continue
+        const range = rangeOfRule(r)
+        if (range) return range
+      }
+    }
+  }
+  return [...DEFAULT_VOLTAGE_RANGE]
 }
 
 /** lo..hi of a rule when it holds a real range. */

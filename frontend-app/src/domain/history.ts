@@ -6,19 +6,20 @@ import { startOfToday } from './today'
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
 
-export type RangeId = '6h' | '24h' | '7d'
+export type RangeId = '24h' | '7d' | '30d'
 
-export const RANGES: Record<RangeId, { label: string; spanMs: number; bucketMs: number; energyBucketMs: number }> = {
-  '6h': { label: '6 ชม.', spanMs: 6 * HOUR, bucketMs: 5 * 60_000, energyBucketMs: HOUR },
-  '24h': { label: '24 ชม.', spanMs: DAY, bucketMs: 15 * 60_000, energyBucketMs: HOUR },
-  '7d': { label: '7 วัน', spanMs: 7 * DAY, bucketMs: HOUR, energyBucketMs: DAY },
+export const RANGES: Record<RangeId, { label: string; spanMs: number; bucketMs: number; gapMs: number; energyBucketMs: number }> = {
+  '24h': { label: '24 ชม.', spanMs: 24 * HOUR, bucketMs: 5 * 60_000, gapMs: 15 * 60_000, energyBucketMs: HOUR },
+  '7d': { label: '7 วัน', spanMs: 7 * DAY, bucketMs: HOUR, gapMs: 3 * HOUR, energyBucketMs: DAY },
+  '30d': { label: '30 วัน', spanMs: 30 * DAY, bucketMs: DAY, gapMs: 2 * DAY, energyBucketMs: DAY },
 }
 
-/** 6h and 24h look back from now; 7d starts at local midnight six days ago so daily bars match real days. */
+/** 24h looks back from now; 7d and 30d start at local midnight (6 or 29 days ago) so daily bars match real days. */
 export function rangeWindow(id: RangeId, now: number): { start: number; end: number } {
-  if (id === '7d') {
+  if (id === '7d' || id === '30d') {
+    const daysBack = id === '7d' ? 6 : 29
     const d = new Date(startOfToday(now))
-    d.setDate(d.getDate() - 6)
+    d.setDate(d.getDate() - daysBack)
     return { start: d.getTime(), end: now }
   }
   return { start: now - RANGES[id].spanMs, end: now }
