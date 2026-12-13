@@ -6,7 +6,7 @@ import type { TbAlarm } from '@/tb/client'
 import { createFakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
-import { lockedSnapshot, okSnapshot } from '@/test/snapshots'
+import { lockedSnapshot, offlineSnapshot, okSnapshot } from '@/test/snapshots'
 
 const NOW = Date.now()
 const POND = { id: 'p1', name: 'fishpump-000001', label: 'บ่อ ก' }
@@ -293,4 +293,60 @@ describe('desk gauge Kpi in danger and healthy', () => {
       expect(sword.querySelector('svg path[d="M12 8V12L14.5 14.5"]')).not.toBeNull()
     }
   })
+})
+
+test('desk: clicking the round pump button when running opens StopSheet dialog and sends stop RPC', async () => {
+  const tb = pond()
+  renderApp(tb, '/pond/p1', desk)
+  const btn = await screen.findByRole('button', { name: 'ปั๊มน้ำ ทำงานอยู่ แตะเพื่อหยุด' })
+  expect(btn).toHaveClass('pbtn', 'on')
+  expect(btn).toHaveAttribute('aria-pressed', 'true')
+  const wg = btn.closest('.wg') as HTMLElement
+  expect(within(wg).getByText('กันเดินแห้ง')).toBeInTheDocument()
+  expect(within(wg).getByText('เฝ้าอยู่')).toBeInTheDocument()
+  await userEvent.click(btn)
+  const sheet = await screen.findByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
+  await userEvent.click(within(sheet).getByRole('radio', { name: /^30 นาที/ }))
+  expect(tb.rpcCalls).toEqual([{ deviceId: 'p1', method: 'pump.control', params: { system: 'water', action: 'stop', resume_after_min: 30 } }])
+})
+
+test('desk: clicking the round pump button when stopped starts pump job and opens Pump Drawer on working step', async () => {
+  const tb = createFakeTb({
+    ponds: [POND],
+    snapshots: { p1: okSnapshot(NOW, { relay1_on: false, pump_phase: 'IDLE', flow_on: false }) },
+    histories: history(),
+  })
+  const { router } = renderApp(tb, '/pond/p1', desk)
+  const btn = await screen.findByRole('button', { name: 'ปั๊มน้ำ หยุดอยู่ แตะเพื่อเปิด' })
+  expect(btn).toHaveClass('pbtn', 'off')
+  expect(btn).toHaveAttribute('aria-pressed', 'false')
+  await userEvent.click(btn)
+  await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1/working/start'))
+  const drawer = await screen.findByRole('dialog', { name: 'ปั๊มน้ำ' })
+  expect(within(drawer).getByRole('heading', { name: 'กำลังเปิดปั๊มน้ำ' })).toBeInTheDocument()
+  expect(tb.rpcCalls.map((c) => c.method)).toEqual(['pump.start'])
+})
+
+test('desk: clicking the round pump button when locked opens the Pump Drawer', async () => {
+  const tb = createFakeTb({ ponds: [POND], snapshots: { p1: lockedSnapshot(NOW) }, histories: history() })
+  const { router } = renderApp(tb, '/pond/p1', desk)
+  const btn = await screen.findByRole('button', { name: 'ปั๊มถูกล็อก แตะเพื่อดูวิธีปลดล็อก' })
+  expect(btn).toHaveClass('pbtn', 'locked')
+  expect(btn).toBeEnabled()
+  await userEvent.click(btn)
+  await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1/pump'))
+  expect(await screen.findByRole('dialog', { name: 'ปั๊มน้ำ' })).toBeInTheDocument()
+  expect(tb.rpcCalls).toHaveLength(0)
+})
+
+test('desk: offline board disables the round pump button on desktop and shows why', async () => {
+  const tb = createFakeTb({ ponds: [POND], snapshots: { p1: offlineSnapshot(NOW) }, histories: history() })
+  renderApp(tb, '/pond/p1', desk)
+  const btn = await screen.findByRole('button', { name: 'ปั๊มน้ำ สั่งไม่ได้ตอนนี้' })
+  expect(btn).toHaveClass('pbtn', 'dead')
+  expect(btn).toBeDisabled()
+  expect(screen.getByText(phrase('บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'))).toBeInTheDocument()
+  await userEvent.click(btn)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(tb.rpcCalls).toHaveLength(0)
 })

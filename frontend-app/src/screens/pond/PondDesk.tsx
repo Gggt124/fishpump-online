@@ -19,11 +19,15 @@ import type { DeviceSnapshot } from '@/tb/live'
 import { Button } from '@/ui/Button'
 import { DataTable, type DataTableColumn } from '@/ui/DataTable'
 import { Empty } from '@/ui/Feedback'
+import { Icon } from '@/ui/Icon'
 import { KeyValueRow } from '@/ui/List'
+import { Phrases } from '@/ui/Phrases'
+import { PumpButton } from '@/ui/PumpButton'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
 import { frac } from '@/ui/Gauge'
 import { LineChart } from '@/ui/LineChart'
 import { DeviceRow, Kpi, Widget } from '@/ui/Widget'
+import type { PumpControlView } from './PondScreen'
 import { ChillerRing } from './PondScreen.parts'
 import { lastSeen } from './pondText'
 
@@ -60,12 +64,30 @@ function GaugeWidget({ title, icon, tone, g, view, onOpen }: {
   )
 }
 
-function PumpWidget({ view, onOpen, onSchedule }: { view: PondView; onOpen: () => void; onSchedule: () => void }) {
+function PumpWidget({ view, pump, onOpen, onSchedule }: {
+  view: PondView
+  pump: PumpControlView
+  onOpen: () => void
+  onSchedule: () => void
+}) {
   const t = view.pump
+  const g = view.guard
   const lit = view.online && t.level === 'ok'
   return (
     <Widget title="ปั๊มน้ำ" icon="pump" tone={lit ? 'pump' : 'off'} span={3} alarm={view.dryRunLocked} note={lastSeen(view)} link={{ label: 'ตั้งเวลา', onClick: onSchedule }} onOpen={onOpen}>
-      <Kpi value={view.dryRunLocked ? 'ล็อกอยู่' : t.state} level={TILE[t.level]} status={t.sub} />
+      <div className="prun">
+        <span className="ptxt">
+          <span className={`pword ${TILE[t.level]}`}>{view.dryRunLocked ? 'ล็อกอยู่' : t.state}</span>
+          <span className="pcap"><Phrases text={t.sub} /></span>
+        </span>
+        <PumpButton state={pump.state} label={pump.label} onClick={pump.onTap} />
+      </div>
+      {pump.why && pump.state !== 'locked' && <p className="pwhy"><Phrases text={pump.why} /></p>}
+      <div className="pguard-dk">
+        <Icon name={g.level === 'bad' ? 'bad' : 'guard'} size={16} style={view.online ? 'duo' : 'line'} tone={view.online ? (g.level === 'bad' ? 'bad' : 'guard') : undefined} />
+        <span>กันเดินแห้ง</span>
+        <b className={TILE[g.level]}>{g.state}</b>
+      </div>
     </Widget>
   )
 }
@@ -260,13 +282,14 @@ function SettingsInUse({ snapshot, onMore }: { snapshot: DeviceSnapshot; onMore:
   )
 }
 
-export function PondDesk({ pondId, name, view, snapshot, now, cols, open }: {
+export function PondDesk({ pondId, name, view, snapshot, now, cols, pump, open }: {
   pondId: string
   name: string
   view: PondView
   snapshot: DeviceSnapshot
   now: number
   cols: 6 | 12
+  pump: PumpControlView
   open: (page: string) => void
 }) {
   const navigate = useNavigate()
@@ -275,7 +298,7 @@ export function PondDesk({ pondId, name, view, snapshot, now, cols, open }: {
       <GaugeWidget title="อุณหภูมิน้ำ" icon="temp" tone="temp" g={view.temp} view={view} onOpen={() => open('water/temp')} />
       <GaugeWidget title="ค่า pH" icon="ph" tone="ph" g={view.ph} view={view} onOpen={() => open('water/ph')} />
       <PowerWidget pondId={pondId} now={now} view={view} onOpen={() => open('power')} />
-      <PumpWidget view={view} onOpen={() => open('pump')} onSchedule={() => navigate(`/settings/${pondId}/pump`)} />
+      <PumpWidget view={view} pump={pump} onOpen={() => open('pump')} onSchedule={() => navigate(`/settings/${pondId}/pump`)} />
       <Widget
         title="อุณหภูมิน้ำ 24 ชม." icon="temp" tone={view.online ? 'temp' : 'off'} span={8} rows={2}
         link={{ label: 'เปิดหน้ากราฟ อ่านค่าทีละช่วง', onClick: () => navigate('/graph') }}

@@ -104,7 +104,7 @@ test('the shop menu has no axe violations', async () => {
 test('shop staff keep the shop tabs on the F pond page, with บ่อ current', async () => {
   width(false)
   renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/pond/d1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  await screen.findByRole('button', { name: /^ปั๊ม.*(ทำงานอยู่|หยุดอยู่|สั่งไม่ได้|ถูกล็อก)|กำลังส่งคำสั่งปั๊มน้ำ/ })
   const nav = screen.getByRole('navigation', { name: 'เมนู' })
   expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(STAFF_TABS)
   expect(within(nav).getByRole('button', { name: 'บ่อ' })).toHaveAttribute('aria-current', 'page')

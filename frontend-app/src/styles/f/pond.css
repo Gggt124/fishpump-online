@@ -1,19 +1,25 @@
 /* The pond page on the phone (doc 3 6.1): the small parts inside its cards. Sizes in rem; every rule starts with .f. */
 
-/* pump card: state and cycle on the left, the switch on the right */
+/* pump card & desk pump widget: state and cycle on the left, the round pump button on the right */
 .f .prun { display: flex; align-items: center; gap: 1rem; margin-top: .25rem; }
 .f .ptxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .125rem; }
-.f .pword { display: flex; align-items: center; gap: .375rem; font-size: 1.375rem; font-weight: 600; line-height: 1.25; }
+.f .pword { display: flex; align-items: center; gap: .375rem; font-size: 1.5rem; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
 .f .pword.ok { color: var(--ok); }
 .f .pword.warn { color: var(--warn); }
 .f .pword.bad { color: var(--bad); }
 .f .pword.off { color: var(--ink2); }
 .f .pcap { font-size: var(--fs-small); color: var(--ink3); }
 .f .pwhy { margin: 0; font-size: var(--fs-small); color: var(--ink2); }
-/* the dry-run guard under the switch: an inset well with a hairline ring, not a grey fill */
+/* the dry-run guard under the button: an inset well on phone, a compact status line on desktop */
 .f .pguard { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .625rem .75rem; border-radius: var(--r-md); box-shadow: var(--shadow-ring-well); font-size: var(--fs-small); }
 .f .pgn { color: var(--ink2); }
 .f .pgs { flex: 1 1 8rem; min-width: 0; color: var(--ink3); font-size: var(--fs-caption); }
+.f .pguard-dk { display: flex; align-items: center; gap: .375rem; margin-top: .25rem; font-size: var(--fs-caption); color: var(--ink3); white-space: nowrap; }
+.f .pguard-dk b { font-weight: 600; }
+.f .pguard-dk b.ok { color: var(--ok); }
+.f .pguard-dk b.bad { color: var(--bad); }
+.f .pguard-dk b.warn { color: var(--warn); }
+.f .pguard-dk b.off { color: var(--ink2); }
 
 /* chiller percent, and a gauge card whose sensor sends nothing */
 .f .pbigv { font-size: 2.25rem; font-weight: 500; line-height: 1.1; letter-spacing: -.03em; }

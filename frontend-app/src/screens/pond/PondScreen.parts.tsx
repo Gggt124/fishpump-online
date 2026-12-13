@@ -17,8 +17,9 @@ import { Icon, type IconName, type Tone } from '@/ui/Icon'
 import { MiniChart } from '@/ui/MiniChart'
 import { Phrases } from '@/ui/Phrases'
 import { PowerCard } from '@/ui/PowerCard'
+import { PumpButton } from '@/ui/PumpButton'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
-import { Switch } from '@/ui/Switch'
+import type { PumpControlView } from './PondScreen'
 import { lastSeen } from './pondText'
 
 const DAY_MS = 24 * 3_600_000
@@ -70,15 +71,10 @@ export function PhCard({ view, onOpen }: { view: PondView; onOpen: (to: string) 
   return <GaugeCard title="ค่า pH" icon="ph" tone="ph" view={view.ph} online={view.online} to="water/ph" aside={lastSeen(view)} onOpen={onOpen} />
 }
 
-/** The pump: its state, the cycle, the switch, and the dry-run guard under them (the guard opens the same page). */
-export function PumpCard({ view, checked, busy, off, why, onSwitch, onOpen }: {
+/** The pump: its state, the cycle, the round power button, and the dry-run guard under them (the guard opens the same page). */
+export function PumpCard({ view, pump, onOpen }: {
   view: PondView
-  checked: boolean
-  busy: boolean
-  /** no command can be sent: the switch is disabled and `why` says so under it */
-  off: boolean
-  why: string | null
-  onSwitch: () => void
+  pump: PumpControlView
   onOpen: () => void
 }) {
   const t = view.pump
@@ -94,9 +90,9 @@ export function PumpCard({ view, checked, busy, off, why, onSwitch, onOpen }: {
           </span>
           <span className="pcap"><Phrases text={t.sub} /></span>
         </span>
-        <Switch label="ปั๊มน้ำ" checked={checked} busy={busy} disabled={off} onChange={onSwitch} />
+        <PumpButton state={pump.state} label={pump.label} onClick={pump.onTap} />
       </div>
-      {why && <p className="pwhy"><Phrases text={why} /></p>}
+      {pump.why && <p className="pwhy"><Phrases text={pump.why} /></p>}
       <div className="pguard">
         <Icon name="guard" size={20} style={view.online ? 'duo' : 'line'} tone={view.online ? 'guard' : undefined} />
         <span className="pgn">กันเดินแห้ง</span>

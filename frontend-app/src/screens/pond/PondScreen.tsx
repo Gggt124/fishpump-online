@@ -15,6 +15,7 @@ import { usePondLive } from '@/pond/usePondLive'
 import { usePonds } from '@/pond/usePonds'
 import { usePumpCommands } from '@/pond/usePumpCommands'
 import { AlertStrip } from '@/ui/AlertStrip'
+import type { PumpButtonState } from '@/ui/PumpButton'
 import { StatusHero } from '@/ui/StatusHero'
 import { CoolCard, PhCard, PowerCardPond, PumpCard, TempCard, TempChartCard, WashCard } from './PondScreen.parts'
 import { PondDesk } from './PondDesk'
@@ -22,7 +23,22 @@ import { PondPicker } from './PondPicker'
 import { heroText, lockedSince, statusLine } from './pondText'
 import { StopSheet } from './StopSheet'
 
-/** Why the pump switch cannot be pressed, or null when it can. The card shows it under the switch. */
+export interface PumpControlView {
+  state: PumpButtonState
+  label: string
+  why: string | null
+  onTap: () => void
+}
+
+const PUMP_LABEL: Record<PumpButtonState, string> = {
+  busy: 'กำลังส่งคำสั่งปั๊มน้ำ',
+  dead: 'ปั๊มน้ำ สั่งไม่ได้ตอนนี้',
+  locked: 'ปั๊มถูกล็อก แตะเพื่อดูวิธีปลดล็อก',
+  on: 'ปั๊มน้ำ ทำงานอยู่ แตะเพื่อหยุด',
+  off: 'ปั๊มน้ำ หยุดอยู่ แตะเพื่อเปิด',
+}
+
+/** Why the pump button cannot be pressed, or null when it can. The card shows it under the button. */
 function whyOff(view: PondView, phoneOnline: boolean): string | null {
   if (!view.online) return 'บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'
   if (!phoneOnline) return 'มือถือไม่มีอินเทอร์เน็ต สั่งปั๊มไม่ได้ตอนนี้'
@@ -30,6 +46,37 @@ function whyOff(view: PondView, phoneOnline: boolean): string | null {
   if (view.noData) return 'รอข้อมูลจากบอร์ด'
   if (view.pump.action === 'open') return 'ปั๊มรอลองใหม่เอง สั่งเปิดตอนนี้ไม่ได้'
   return null
+}
+
+function pumpControlFor(
+  view: PondView,
+  phoneOnline: boolean,
+  cmds: ReturnType<typeof usePumpCommands>,
+  openPump: () => void,
+): PumpControlView {
+  const hereOff = whyOff(view, phoneOnline)
+  const state: PumpButtonState = cmds.busy
+    ? 'busy'
+    : !view.online || !phoneOnline || view.noData
+      ? 'dead'
+      : view.dryRunLocked
+        ? 'locked'
+        : view.pump.action === 'open'
+          ? 'dead'
+          : view.pump.action === 'stop'
+            ? 'on'
+            : 'off'
+  const onTap = state === 'locked'
+    ? openPump
+    : view.pump.action === 'stop'
+      ? cmds.openStop
+      : () => cmds.startJob('start')
+  return {
+    state,
+    label: PUMP_LABEL[state],
+    why: cmds.busy ? 'กำลังส่งไปที่บอร์ด…' : hereOff,
+    onTap,
+  }
 }
 
 export function PondScreen() {
@@ -53,8 +100,7 @@ export function PondScreen() {
   const hero = heroText(view, live.now, { trips: num(live.snapshot.telemetry.dry_run_trips), since })
   // a locked pump's "ดู" goes to the pump page (where the unlock is), even when another alarm is critical too
   const seeAlarm = view.online && view.level === 'bad' && !view.dryRunLocked ? view.dangerAlarm : null
-  const hereOff = whyOff(view, phoneOnline)
-  const why = cmds.busy ? 'กำลังส่งไปที่บอร์ด…' : hereOff
+  const pumpControl = pumpControlFor(view, phoneOnline, cmds, () => open('pump'))
 
   return (
     <PageFrame
@@ -104,15 +150,7 @@ export function PondScreen() {
               <div className="flex"><TempCard view={view} onOpen={open} /></div>
               <div className="flex"><PhCard view={view} onOpen={open} /></div>
               <div className="col-span-2 flex">
-                <PumpCard
-                  view={view}
-                  checked={view.pump.action === 'stop'}
-                  busy={cmds.busy}
-                  off={hereOff !== null}
-                  why={why}
-                  onSwitch={() => (view.pump.action === 'stop' ? cmds.openStop() : cmds.startJob('start'))}
-                  onOpen={() => open('pump')}
-                />
+                <PumpCard view={view} pump={pumpControl} onOpen={() => open('pump')} />
               </div>
               <div className="flex"><CoolCard view={view} snapshot={live.snapshot} onOpen={() => open('cooling')} /></div>
               <div className="flex"><WashCard view={view} onOpen={() => open('wash')} /></div>
@@ -121,7 +159,7 @@ export function PondScreen() {
             <TempChartCard pondId={pondId} view={view} now={live.now} />
           </>
         ) : (
-          <PondDesk pondId={pondId} name={name} view={view} snapshot={live.snapshot} now={live.now} cols={layout === 'desk' ? 12 : 6} open={open} />
+          <PondDesk pondId={pondId} name={name} view={view} snapshot={live.snapshot} now={live.now} cols={layout === 'desk' ? 12 : 6} pump={pumpControl} open={open} />
         )}
       </div>
       {popover}

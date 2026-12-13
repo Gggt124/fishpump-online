@@ -37,7 +37,9 @@ function deferred() {
 
 const methods = (tb: FakeTb) => tb.rpcCalls.map((c) => c.method)
 const card = (name: string | RegExp) => screen.getByRole('button', { name }).closest('.card') as HTMLElement
-const pumpSwitch = () => screen.getByRole('switch', { name: 'ปั๊มน้ำ' })
+const PUMP_BTN_NAME = /^ปั๊ม.*(ทำงานอยู่|หยุดอยู่|สั่งไม่ได้|ถูกล็อก)|กำลังส่งคำสั่งปั๊มน้ำ/
+const pumpBtn = () => screen.getByRole('button', { name: PUMP_BTN_NAME })
+const findPumpBtn = () => screen.findByRole('button', { name: PUMP_BTN_NAME })
 
 test('healthy: green hero ปลาปลอดภัย · ทุกค่าปกติ and อัปเดตเมื่อ', async () => {
   const { container } = renderApp(pond(), '/pond/p1')
@@ -79,9 +81,9 @@ test('offline: hero off บอร์ดไม่ตอบ, every card says its l
   // temperature, pH, pump, chiller and wash say "ล่าสุด 15:12 น."; the power card says its own
   expect(screen.getAllByText(/^ล่าสุด \d\d:\d\d น\.$/)).toHaveLength(5)
   expect(within(card(/^ไฟฟ้า/)).getByText(phrase(/^ค่าเมื่อ \d\d:\d\d น\.$/))).toBeInTheDocument()
-  expect(pumpSwitch()).toBeDisabled()
+  expect(pumpBtn()).toBeDisabled()
   expect(screen.getByText(phrase('บอร์ดออฟไลน์ สั่งปั๊มไม่ได้ตอนนี้ บอร์ดยังคุมปั๊มเองตามรอบ'))).toBeInTheDocument()
-  await userEvent.click(pumpSwitch())
+  await userEvent.click(pumpBtn())
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(tb.rpcCalls).toHaveLength(0)
 })
@@ -151,9 +153,10 @@ test('pump locked: the pump card says ปั๊มถูกล็อก in bad a
   expect(pump.querySelector('.pword')).toHaveTextContent('ปั๊มถูกล็อก')
   expect(pump.querySelector('.pword')).toHaveClass('bad')
   expect(pump).toHaveClass('alarm')
-  expect(pumpSwitch()).toBeDisabled()
+  expect(pumpBtn()).toHaveClass('pbtn', 'locked')
+  expect(pumpBtn()).toBeEnabled()
   expect(container.querySelectorAll('.card.alarm')).toHaveLength(2) // the pump, and the temperature that is out of range in this sample
-  await userEvent.click(within(pump).getByRole('button', { name: 'ปั๊มน้ำ' }))
+  await userEvent.click(pumpBtn())
   expect(router.state.location.pathname).toBe('/pond/p1/pump')
 })
 
@@ -163,7 +166,7 @@ test('sensor broken, as the board really sends it: the old temperature stays on 
   snap.telemetry.water_sensor_fault.ts = NOW - 1000
   snap.telemetry.pt100_fault.ts = NOW - 1000
   renderApp(pond(snap), '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  await findPumpBtn()
   const temp = card('อุณหภูมิน้ำ')
   expect(within(temp).getByText('—')).toBeInTheDocument()
   expect(within(temp).getByText('เซนเซอร์ไม่ส่งค่า')).toBeInTheDocument()
@@ -173,7 +176,7 @@ test('sensor broken, as the board really sends it: the old temperature stays on 
 test('sensor broken: that gauge shows — and เซนเซอร์ไม่ส่งค่า', async () => {
   const tb = pond(okSnapshot(NOW, { pt100_temp_c: null, water_temp_c: null, pt100_fault: true }))
   renderApp(tb, '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  await findPumpBtn()
   const temp = card('อุณหภูมิน้ำ')
   expect(within(temp).getByText('—')).toBeInTheDocument()
   expect(within(temp).getByText('เซนเซอร์ไม่ส่งค่า')).toBeInTheDocument()
@@ -188,7 +191,7 @@ test('loading: skeleton, AppBar and BottomNav already there', async () => {
   await waitFor(() => expect(screen.getByRole('banner')).toHaveTextContent('บ่อ ก'))
   expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
   expect(screen.getByRole('navigation', { name: 'เมนู' })).toBeInTheDocument()
-  expect(screen.queryByRole('switch')).toBeNull()
+  expect(screen.queryByRole('button', { name: PUMP_BTN_NAME })).toBeNull()
 })
 
 test('another pond in danger: strip with ดู that switches pond', async () => {
@@ -201,7 +204,7 @@ test('another pond in danger: strip with ดู that switches pond', async () =>
   expect(within(strip).getByText(phrase('บ่อ ข มีเรื่องอันตราย'))).toBeInTheDocument()
   await userEvent.click(within(strip).getByRole('button', { name: 'ดู' }))
   expect(router.state.location.pathname).toBe('/pond/p2')
-  expect(await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })).toBeInTheDocument()
+  expect(await findPumpBtn()).toBeInTheDocument()
 })
 
 describe('phone offline', () => {
@@ -213,11 +216,11 @@ describe('phone offline', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
     const tb = pond()
     renderApp(tb, '/pond/p1')
-    await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+    await findPumpBtn()
     expect(document.querySelector('.strip.off')).toHaveTextContent('มือถือไม่มีอินเทอร์เน็ต')
-    expect(pumpSwitch()).toBeDisabled()
+    expect(pumpBtn()).toBeDisabled()
     expect(screen.getByText(phrase('มือถือไม่มีอินเทอร์เน็ต สั่งปั๊มไม่ได้ตอนนี้'))).toBeInTheDocument()
-    await userEvent.click(pumpSwitch())
+    await userEvent.click(pumpBtn())
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(tb.rpcCalls).toHaveLength(0)
     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
@@ -225,7 +228,7 @@ describe('phone offline', () => {
       window.dispatchEvent(new Event('online'))
     })
     await waitFor(() => expect(document.querySelector('.strip.off')).toBeNull())
-    expect(pumpSwitch()).toBeEnabled()
+    expect(pumpBtn()).toBeEnabled()
   })
 })
 
@@ -234,36 +237,36 @@ test('switch on a running pump opens หยุดปั๊มนานเท่�
   const d = deferred()
   tb.onRpc('pump.control', () => d.promise)
   renderApp(tb, '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
-  expect(pumpSwitch()).toBeChecked()
-  await userEvent.click(pumpSwitch())
+  await findPumpBtn()
+  expect(pumpBtn()).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(pumpBtn())
   const sheet = await screen.findByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
   expect(within(sheet).getByText(phrase('ครบเวลาแล้ว ปั๊มกลับมาทำงานตามรอบเอง'))).toBeInTheDocument()
   expect(within(sheet).getAllByRole('radio').map((r) => r.textContent?.replace(/ปั๊มกลับมา.*|ระวัง.*/, ''))).toEqual(['15 นาที', '30 นาที', '1 ชั่วโมง', 'จนกว่าจะสั่งเปิด'])
   await userEvent.click(within(sheet).getByRole('radio', { name: /^30 นาที/ }))
   expect(tb.rpcCalls).toEqual([{ deviceId: 'p1', method: 'pump.control', params: { system: 'water', action: 'stop', resume_after_min: 30 } }])
-  // waiting: the switch is busy and has not moved
+  // waiting: the button is busy and has not changed state
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(pumpSwitch()).toHaveAttribute('aria-busy', 'true')
-  expect(pumpSwitch()).toBeChecked()
+  expect(pumpBtn()).toHaveAttribute('aria-busy', 'true')
+  expect(pumpBtn()).toHaveAttribute('aria-pressed', 'false')
   expect(screen.getByText(phrase('กำลังส่งไปที่บอร์ด…'))).toBeInTheDocument()
   expect(screen.queryByText(/หยุดปั๊มน้ำแล้ว/)).toBeNull()
   await act(async () => d.resolve({ ok: true, reply: { ok: true } }))
   expect(await screen.findByText(phrase(/^หยุดปั๊มน้ำแล้ว จะเปิดเองเวลา \d\d:\d\d น\.$/))).toBeInTheDocument()
-  expect(pumpSwitch()).not.toHaveAttribute('aria-busy')
+  expect(pumpBtn()).not.toHaveAttribute('aria-busy')
   expect(screen.queryByText(phrase('กำลังส่งไปที่บอร์ด…'))).toBeNull()
   // the command went through but the board has not said so yet
-  expect(pumpSwitch()).toBeChecked()
+  expect(pumpBtn()).toHaveAttribute('aria-pressed', 'true')
   act(() => tb.push('p1', makeSnapshot({ telemetry: { relay1_on: false, pump_phase: 'IDLE', pump_resume_sec: 1800, flow_on: false } }, NOW + 1000)))
-  await waitFor(() => expect(pumpSwitch()).not.toBeChecked())
+  await waitFor(() => expect(pumpBtn()).toHaveAttribute('aria-pressed', 'false'))
   expect(methods(tb)).toEqual(['pump.control'])
 })
 
 test('the stop sheet has a ยกเลิก that closes it and sends nothing', async () => {
   const tb = pond()
   renderApp(tb, '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
-  await userEvent.click(pumpSwitch())
+  await findPumpBtn()
+  await userEvent.click(pumpBtn())
   const sheet = await screen.findByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
   await userEvent.click(within(sheet).getByRole('button', { name: 'ยกเลิก' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -273,9 +276,9 @@ test('the stop sheet has a ยกเลิก that closes it and sends nothing',
 test('switch on a stopped pump starts the job and opens working/start', async () => {
   const tb = pond(okSnapshot(NOW, { relay1_on: false, pump_phase: 'IDLE', flow_on: false }))
   const { router } = renderApp(tb, '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
-  expect(pumpSwitch()).not.toBeChecked()
-  await userEvent.click(pumpSwitch())
+  await findPumpBtn()
+  expect(pumpBtn()).toHaveAttribute('aria-pressed', 'false')
+  await userEvent.click(pumpBtn())
   await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1/working/start'))
   expect(methods(tb)).toEqual(['pump.start'])
 })
@@ -285,8 +288,8 @@ test('double tap on the switch sends one command', async () => {
   const d = deferred()
   tb.onRpc('pump.start', () => d.promise)
   renderApp(tb, '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
-  await userEvent.dblClick(pumpSwitch())
+  await findPumpBtn()
+  await userEvent.dblClick(pumpBtn())
   expect(methods(tb)).toEqual(['pump.start'])
   await act(async () => d.resolve({ ok: true, reply: { ok: true } }))
 })
@@ -296,8 +299,8 @@ test('double tap on a running pump\'s switch and a double tap on a time still se
   const d = deferred()
   tb.onRpc('pump.control', () => d.promise)
   renderApp(tb, '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
-  await userEvent.dblClick(pumpSwitch())
+  await findPumpBtn()
+  await userEvent.dblClick(pumpBtn())
   const sheet = await screen.findByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
   await userEvent.dblClick(within(sheet).getByRole('radio', { name: /^15 นาที/ }))
   expect(methods(tb)).toEqual(['pump.control'])
@@ -328,7 +331,7 @@ test('a pond with no data says so and offers no switch to press', async () => {
   const text = container.textContent ?? ''
   expect(text).not.toContain('NaN')
   expect(text).not.toMatch(/(^|[^0-9.])0(\.0)?°/)
-  expect(pumpSwitch()).toBeDisabled()
+  expect(pumpBtn()).toBeDisabled()
   expect(screen.getAllByText('ยังไม่มีข้อมูล').length).toBeGreaterThanOrEqual(2)
 })
 
@@ -337,7 +340,7 @@ test('old values while the board is still active keep the switch enabled and say
   expect((await screen.findAllByText('ค่าเก่า')).length).toBeGreaterThanOrEqual(2)
   expect(screen.getByText(phrase(/^ค่าเมื่อ \d\d:\d\d น\.$/))).toBeInTheDocument()
   expect(document.querySelector('.status.warn')).not.toBeNull()
-  expect(pumpSwitch()).toBeEnabled()
+  expect(pumpBtn()).toBeEnabled()
 })
 
 function okParts() {
@@ -357,12 +360,12 @@ test('the pump card of an owner-stopped pump in a dry-run wait promises no retry
   const snap = okSnapshot(NOW, { relay1_on: false, pump_phase: 'IDLE', pump_is_running: false, pump_resume_sec: 0, dry_run_state: 'wait', dry_run_wait_sec: 600, dry_run_trips: 1 })
   const tb = pond(snap)
   const { router } = renderApp(tb, '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  await findPumpBtn()
   const pump = card('ปั๊มน้ำ')
   expect(pump).toHaveTextContent('หยุดอยู่')
   expect(pump).toHaveTextContent(/เปิดได้หลัง \d{2}:\d{2} น\./)
   expect(pump).not.toHaveTextContent('จะลองเปิดเอง')
-  expect(pumpSwitch()).toBeDisabled()
+  expect(pumpBtn()).toBeDisabled()
   await userEvent.click(within(pump).getByRole('button', { name: 'ปั๊มน้ำ' }))
   expect(router.state.location.pathname).toBe('/pond/p1/pump')
   expect(tb.rpcCalls).toHaveLength(0)
@@ -370,7 +373,7 @@ test('the pump card of an owner-stopped pump in a dry-run wait promises no retry
 
 test.each(['light', 'dark'] as const)('pond page has no axe violations (%s)', async (theme) => {
   const { container } = renderApp(pond(), '/pond/p1', { theme })
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  await findPumpBtn()
   expect(container.querySelector(`.f[data-theme="${theme}"]`)).not.toBeNull()
   expect(await axe(container)).toHaveNoViolations()
 })
@@ -380,7 +383,7 @@ test('pond page has no axe violations with the stop sheet open and when in dange
   const { container } = renderApp(tb, '/pond/p1')
   await screen.findByText(phrase('ต้องแก้ตอนนี้: น้ำร้อนเกิน'))
   expect(await axe(container)).toHaveNoViolations()
-  await userEvent.click(pumpSwitch())
+  await userEvent.click(pumpBtn())
   await screen.findByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
   expect(await axe(document.body)).toHaveNoViolations()
 })
@@ -389,7 +392,7 @@ test('numbers tick from the old value, not from 0, and a pushed value does not r
   setReducedMotion(false)
   const tb = pond()
   const { container } = renderApp(tb, '/pond/p1')
-  await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+  await findPumpBtn()
   const big = () => container.querySelector('.pbig')!
   await waitFor(() => expect(big().textContent).toBe('800'))
   const el = big()
@@ -425,7 +428,7 @@ describe('a locked pump', () => {
 
   test('has no axe violations', async () => {
     const { container } = renderApp(pond(lockedSnapshot(NOW), { alarms: { p1: [lockAlarm] } }), '/pond/p1')
-    await screen.findByRole('switch', { name: 'ปั๊มน้ำ' })
+    await findPumpBtn()
     expect(await axe(container)).toHaveNoViolations()
   })
 })
