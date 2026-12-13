@@ -1,6 +1,5 @@
-// Pure maths for the history graphs: ranges, stats, out-of-range spans and energy per bucket.
+// Pure maths for the history graphs: ranges, stats, out-of-range spans and energy re-exports.
 import type { Bucket } from '@/tb/queries'
-import { clockText } from './format'
 import { startOfToday } from './today'
 
 export const HOUR = 3_600_000
@@ -66,83 +65,13 @@ export function outOfRange(min: Bucket[], max: Bucket[], range: [number, number]
   return spans
 }
 
-/** The most the PZEM can measure, in watts; no bucket can hold more energy than this running flat out. */
-const METER_MAX_W = 23000
-
-/**
- * Wh used in one bucket of a cumulative meter, or null when it cannot be told.
- * min >= prevMax: no reset, the seam is counted. max < prevMax: reset before the bucket's first point.
- * min < prevMax <= max: reset inside the bucket, energy cannot be split. Beyond what the meter can measure: a swap.
- */
-export function bucketEnergyWh(prevMax: number | null, min: number, max: number, bucketMs: number): number | null {
-  let wh: number
-  if (prevMax === null) wh = max - min
-  else if (min >= prevMax) wh = max - prevMax
-  else if (max < prevMax) wh = max - min
-  else return null
-  if (wh > (METER_MAX_W * bucketMs) / 3_600_000) return null
-  return Math.max(0, wh)
-}
-
-export interface EnergyBar { ts: number; pumpWh: number | null; chillerWh: number | null }
-
-function meterWh(ts: number, bucketMs: number, m: { min: Bucket[]; max: Bucket[] }): number | null {
-  const mn = m.min.find((x) => x.ts === ts)
-  const mx = m.max.find((x) => x.ts === ts)
-  if (!mn || !mx) return null
-  const prev = m.max.find((x) => x.ts === ts - bucketMs)
-  return bucketEnergyWh(prev ? prev.value : null, mn.value, mx.value, bucketMs)
-}
-
-/** One bar per bucket from start to end; null where that meter sent nothing. */
-export function energyBars(
-  start: number, end: number, bucketMs: number,
-  pump: { min: Bucket[]; max: Bucket[] }, chiller: { min: Bucket[]; max: Bucket[] },
-): EnergyBar[] {
-  const bars: EnergyBar[] = []
-  for (let ts = start; ts < end; ts += bucketMs) {
-    bars.push({ ts, pumpWh: meterWh(ts, bucketMs, pump), chillerWh: meterWh(ts, bucketMs, chiller) })
-  }
-  return bars
-}
-
-/**
- * True when a meter that sent data in either window has an empty bar in either window. A meter with no data at all
- * (no chiller on this pond) is not a hole.
- */
-export function hasGaps(...windows: EnergyBar[][]): boolean {
-  const all = windows.flat()
-  return (['pumpWh', 'chillerWh'] as const).some((part) => {
-    const got = all.filter((b) => b[part] !== null).length
-    return got > 0 && got < all.length
-  })
-}
-
-export function totalKwh(bars: EnergyBar[]): number | null {
-  let wh = 0
-  let any = false
-  for (const bar of bars) {
-    for (const v of [bar.pumpWh, bar.chillerWh]) if (v !== null) { wh += v; any = true }
-  }
-  return any ? wh / 1000 : null
-}
-
-export function costBaht(kwh: number, unitPrice: number): number {
-  return Math.round(kwh * unitPrice)
-}
-
-export function compareText(now: number | null, before: number | null): { text: string; level: 'ok' | 'warn' } | null {
-  if (now === null || before === null || before === 0) return null
-  const pct = (Math.abs(now - before) / before) * 100
-  if (pct < 1) return { text: 'เท่าเดิม', level: 'ok' }
-  const whole = Math.round(pct)
-  return now < before ? { text: `น้อยลง ${whole}%`, level: 'ok' } : { text: `มากขึ้น ${whole}%`, level: 'warn' }
-}
-
-const DAY_NAMES = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.']
-
-/** Daily bars get a Thai day name, hourly bars the clock time. */
-export function barLabel(ts: number, bucketMs: number): string {
-  if (bucketMs >= DAY) return DAY_NAMES[new Date(ts).getDay()]
-  return clockText(ts).replace(' น.', '')
-}
+export {
+  barLabel,
+  bucketEnergyWh,
+  compareText,
+  costBaht,
+  energyBars,
+  hasGaps,
+  totalKwh,
+  type EnergyBar,
+} from './energy'
