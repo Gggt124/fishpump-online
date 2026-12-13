@@ -246,7 +246,7 @@ test("an alert's graph link opens the graph of the alert's own pond, not the pon
   renderApp(tb, '/alerts')
   const card = await screen.findByRole('region', { name: 'น้ำอุ่นกว่าปกติ' })
   await userEvent.click(within(card).getByRole('link', { name: 'ดูกราฟ' }))
-  expect(await screen.findByRole('button', { name: /บ่อหน้าบ้าน มี 2 บ่อ/ })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /กราฟ.*บ่อหน้าบ้าน/ })).toBeInTheDocument()
 })
 
 test('the alerts tab badge counts unacknowledged alarms of every pond', async () => {
@@ -256,7 +256,7 @@ test('the alerts tab badge counts unacknowledged alarms of every pond', async ()
     alarms: { d1: [alarm({ id: 'a' }), alarm({ id: 'b', acknowledged: true })], d2: [alarm({ id: 'c', deviceId: 'd2' })] },
   })
   renderApp(tb, '/graph')
-  expect(await screen.findByRole('link', { name: 'แจ้งเตือน 2 เรื่องที่ยังไม่รับทราบ' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /^แจ้งเตือน\s*2$/ })).toBeInTheDocument()
 })
 
 test('the bell on the pond page counts the alerts of every pond and its box opens the alerts', async () => {

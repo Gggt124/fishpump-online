@@ -1,106 +1,345 @@
-// Board ค1 and ค2: the graph tab. One screen with two views (water quality, power) and a time range.
 import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { PageFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
+import { useSession } from '@/app/session'
+import { useCustomerBell } from '@/app/shells/customerChrome'
+import { useOnline } from '@/app/useOnline'
 import { RANGES, type RangeId } from '@/domain/history'
 import { askedPond, useCurrentPond } from '@/pond/useCurrentPond'
-import { useSession } from '@/app/session'
+import { useGraphData, type GraphKind } from '@/pond/useGraphData'
+import { statusLine } from '@/screens/pond/pondText'
+import { useDisplay } from '@/settings/useDisplay'
 import { pondName } from '@/tb/queries'
-import { LoadError, Splash } from '@/app/theme'
-import { BottomNav } from '@/ui/legacy/BottomNav'
-import { Button } from '@/ui/legacy/Button'
-import { Icon } from '@/ui/legacy/Icon'
+import { Button } from '@/ui/Button'
+import { Card } from '@/ui/Card'
+import { Empty } from '@/ui/Feedback'
+import { Icon } from '@/ui/Icon'
 import { Phrases } from '@/ui/Phrases'
-import { PondSwitch } from '@/screens/legacy/pond/PondSwitch'
-import { PowerGraph } from './PowerGraph'
-import { WaterGraph } from './WaterGraph'
+import { Segmented } from '@/ui/Segmented'
+import { StatusWord } from '@/ui/StatusWord'
+import { Kpi, Widget } from '@/ui/Widget'
+import {
+  fmtBand,
+  GRAPH_META,
+  GraphChartContent,
+  METRIC_OPTIONS,
+  OutOfRangeContent,
+  parseKind,
+  PondSwitchSheet,
+  PowerDetailsRows,
+  RANGE_OPTIONS,
+  resolveRange,
+  RunsContent,
+  saveRange,
+  WaterStatsStrip,
+} from './GraphViews'
 
-const RANGE_KEY = 'fp.range'
-const RANGE_IDS = Object.keys(RANGES) as RangeId[]
-
-function savedRange(): RangeId {
-  try {
-    const r = sessionStorage.getItem(RANGE_KEY)
-    return RANGE_IDS.find((id) => id === r) ?? '24h'
-  } catch {
-    return '24h'
-  }
-}
-
-export function GraphScreen({ kind }: { kind: 'water' | 'power' }) {
-  const { pathname, state } = useLocation()
-  const { pond, ponds, loading, error, retry, choose } = useCurrentPond(askedPond(state))
-  const { signOut } = useSession()
+export function GraphScreen() {
+  const { state } = useLocation()
   const navigate = useNavigate()
-  const [range, setRange] = useState<RangeId>(savedRange)
-  const [switching, setSwitching] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const kind = parseKind(searchParams.get('k'))
+  const range = resolveRange(searchParams.get('r'))
+  const { pond, ponds, loading: pondsLoading, error: pondsError, retry: pondsRetry, choose } = useCurrentPond(askedPond(state))
+  const { signOut, user } = useSession()
+  const { display } = useDisplay()
+  const layout = useLayout()
+  const phone = layout === 'phone'
+  const phoneOnline = useOnline()
+  const { bell, popover } = useCustomerBell()
+  const [picking, setPicking] = useState(false)
 
-  const pick = (id: RangeId) => {
-    setRange(id)
-    try {
-      sessionStorage.setItem(RANGE_KEY, id)
-    } catch {
-      // the choice is just not remembered
-    }
+  const pickKind = (next: GraphKind) => {
+    setSearchParams({ k: next, r: range })
   }
 
-  if (error) return <main className="body" style={{ flex: 1 }}><LoadError title="โหลดรายการบ่อไม่สำเร็จ" onRetry={retry} /></main>
-  if (loading) return <Splash />
+  const pickRange = (next: RangeId) => {
+    saveRange(next)
+    setSearchParams({ k: kind, r: next })
+  }
+
+  const view = pond?.view ?? null
+  const band = kind === 'temp' ? view?.temp.range : kind === 'ph' ? view?.ph.range : undefined
+  const rangeSet = kind === 'temp' ? (view?.temp.rangeSet ?? true) : kind === 'ph' ? (view?.ph.rangeSet ?? true) : true
+  const data = useGraphData(pond?.id ?? '', kind, range, {
+    tempKey: view?.tempKey,
+    band,
+    unitPrice: display.unitPrice,
+    enabled: !!pond && !pondsLoading && !pondsError,
+  })
+
+  const frameState: FrameState = pondsError ? 'loadError' : pondsLoading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
+
+  if (pondsError || pondsLoading) {
+    return (
+      <PageFrame title="กราฟ" state={frameState} onRetry={pondsRetry} bell={bell}>
+        {popover}
+      </PageFrame>
+    )
+  }
+
   if (!pond) {
     return (
-      <>
-        <main className="body" style={{ flex: 1 }}>
-          <div className="empty">
-            <h2>ยังไม่มีบ่อในบัญชีนี้ ติดต่อผู้ติดตั้ง</h2>
-            <p>เมื่อผู้ติดตั้งผูกบ่อกับบัญชีของคุณแล้ว บ่อจะขึ้นที่นี่เอง</p>
-            <Button variant="secondary" onClick={signOut}>ออกจากระบบ</Button>
-          </div>
-        </main>
-        <BottomNav current="graph" />
-      </>
+      <PageFrame
+        title="กราฟ"
+        state={frameState}
+        bell={bell}
+        actions={<Button variant="link" icon="logout" onClick={signOut}>ออกจากระบบ</Button>}
+      >
+        <Empty
+          icon="pond"
+          tone="blue"
+          title="ยังไม่มีบ่อในบัญชีนี้"
+          detail="เมื่อผู้ติดตั้งผูกบ่อกับบัญชีของคุณแล้ว บ่อจะขึ้นที่นี่เอง"
+          action={{ label: 'ออกจากระบบ', onClick: signOut }}
+        />
+        {popover}
+      </PageFrame>
     )
   }
 
   const name = pondName(pond)
+  const meta = GRAPH_META[kind]
+  const tone = view && !view.online ? ('off' as const) : meta.tone
+  const metricPicker = <Segmented label="เลือกค่าที่ดู" value={kind} options={METRIC_OPTIONS} onChange={pickKind} />
+  const rangePicker = <Segmented label="ช่วงเวลา" value={range} options={RANGE_OPTIONS} onChange={pickRange} />
+  const fullHref = `/graph/full?k=${kind}&r=${range}`
+  const fullLink = (
+    <Link className="btn lnk btnsm" to={fullHref}>
+      เต็มจอ
+      <Icon name="right" size={16} />
+    </Link>
+  )
+
+  const powerMissing = kind === 'power' && !data.loading && !data.error && (!data.energy || data.energy.totalKwh === null)
+  const waterStatus = kind !== 'power' && !data.loading && !data.error
+    ? !data.stats
+      ? { level: 'off' as const, text: 'ยังไม่มีข้อมูลช่วงนี้' }
+      : data.outEvents.length === 0
+        ? { level: 'ok' as const, text: `ปกติตลอด ${RANGES[range].label}` }
+        : { level: 'warn' as const, text: `ออกนอกช่วง ${data.outEvents.length} ครั้ง` }
+    : null
+
   return (
-    <>
-      <header className="top">
-        <div className="nm">
-          <b role="heading" aria-level={1}>กราฟ</b>
-          {ponds.length > 1 ? (
-            <button
-              type="button"
-              onClick={() => setSwitching(true)}
-              aria-label={`${name} มี ${ponds.length} บ่อในบัญชี แตะเพื่อเลือกบ่อ`}
-              style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: 48, fontSize: '.9375rem', color: 'var(--ink2)', textAlign: 'left' }}
+    <PageFrame
+      title={phone ? 'กราฟ' : `กราฟบ่อ ${name}`}
+      subtitle={phone ? name : undefined}
+      description={!phone && view ? statusLine(view) : undefined}
+      onTitle={phone ? () => setPicking(true) : undefined}
+      crumbs={!phone ? [{ text: name, onClick: () => setPicking(true) }, { text: 'กราฟ' }] : undefined}
+      actions={!phone ? (
+        <div className="gr-acts">
+          {metricPicker}
+          <div className="ghd-sm">{rangePicker}</div>
+        </div>
+      ) : undefined}
+      bell={bell}
+      account={{ name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') }}
+      state={frameState}
+      onRetry={pondsRetry}
+    >
+      {phone ? (
+        <div className="gr-stack">
+          {metricPicker}
+          {rangePicker}
+
+          {kind === 'power' && data.energy && data.energy.totalKwh !== null && !data.loading && !data.error && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="ptile">
+                <span className="pcap">ค่าไฟช่วงนี้ประมาณ</span>
+                <span className="ptb num">{data.energy.costBaht} บาท</span>
+                <span className="pcap num">หน่วยละ {display.unitPrice.toFixed(2)} บาท</span>
+              </div>
+              <div className="ptile">
+                <span className="pcap">ใช้ไฟรวม</span>
+                <span className="ptb num">{data.energy.totalKwh.toFixed(1)} kWh</span>
+                <span className="pcap num">
+                  {`ปั๊มน้ำ ${data.energy.pumpKwh !== null ? data.energy.pumpKwh.toFixed(1) : '–'} · ชิลเลอร์ ${data.energy.chillerKwh !== null ? data.energy.chillerKwh.toFixed(1) : '–'} kWh`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <Card
+            title={meta.title}
+            icon={meta.icon}
+            tone={tone}
+            aside={!data.loading && !data.error && !powerMissing ? fullLink : undefined}
+          >
+            {waterStatus && (
+              <div className="gr-status">
+                <StatusWord level={waterStatus.level}>
+                  <Phrases text={waterStatus.text} />
+                </StatusWord>
+                {band && !rangeSet && (
+                  <span className="pcap">
+                    <Phrases text={`ช่วงปกติ ${fmtBand(kind as 'temp' | 'ph', band)} · ยังไม่ได้ตั้ง`} />
+                  </span>
+                )}
+              </div>
+            )}
+            <GraphChartContent
+              kind={kind}
+              range={range}
+              data={data}
+              band={band}
+              unitPrice={display.unitPrice}
+              extraBelow={
+                kind === 'power' && data.energy && data.energy.totalKwh !== null ? (
+                  <PowerDetailsRows range={range} energy={data.energy} bars={data.bars} unitPrice={display.unitPrice} />
+                ) : kind !== 'power' ? (
+                  <WaterStatsStrip kind={kind} stats={data.stats} band={band} />
+                ) : undefined
+              }
+            />
+          </Card>
+
+          {kind !== 'power' && !data.loading && !data.error && (
+            <Card
+              title="ช่วงที่ออกนอกปกติ"
+              icon="warn"
+              tone={!data.stats ? 'off' : data.outEvents.length > 0 ? 'warn' : 'guard'}
             >
-              <span><Phrases text={name} /></span>
-              <Icon name="chevd" size={22} />
-            </button>
-          ) : (
-            <small><Phrases text={name} /></small>
+              <OutOfRangeContent kind={kind} range={range} stats={data.stats} outEvents={data.outEvents} />
+            </Card>
+          )}
+
+          {!data.loading && !data.error && (
+            <Card title="เครื่องทำงานช่วงนี้" icon="timer" tone="blue" aside={RANGES[range].label}>
+              <RunsContent range={range} runs24={data.runs24} dailyRuns={data.dailyRuns} now={data.end} />
+            </Card>
           )}
         </div>
-      </header>
-      <main className="body">
-        <div className="seg" role="tablist" aria-label="เลือกข้อมูล">
-          <button type="button" role="tab" aria-selected={kind === 'water'} className={kind === 'water' ? 'on' : undefined} onClick={() => navigate('/graph', { state: { pondId: pond.id } })}>
-            <Icon name="drop" size={20} />คุณภาพน้ำ
-          </button>
-          <button type="button" role="tab" aria-selected={kind === 'power'} className={kind === 'power' ? 'on' : undefined} onClick={() => navigate('/graph/power', { state: { pondId: pond.id } })}>
-            <Icon name="zap" size={20} />ไฟฟ้า
-          </button>
+      ) : (
+        <div className="gr-desk">
+          {!data.loading && !data.error && !powerMissing && (
+            <div className="bento">
+              {kind === 'power' && data.energy && data.energy.totalKwh !== null ? (
+                <>
+                  <Widget title="ค่าไฟช่วงนี้ประมาณ" icon="wallet" tone="power" span={3}>
+                    <Kpi
+                      value={String(data.energy.costBaht ?? 0)}
+                      unit="บาท"
+                      level="ok"
+                      status={`หน่วยละ ${display.unitPrice.toFixed(2)} บาท`}
+                    />
+                  </Widget>
+                  <Widget title="ใช้ไฟรวม" icon="power" tone="power" span={3}>
+                    <Kpi
+                      value={data.energy.totalKwh.toFixed(1)}
+                      unit="kWh"
+                      level={data.energy.compare?.level ?? 'off'}
+                      status={data.energy.compare ? data.energy.compare.text : 'ข้อมูลไม่ครบบางช่วง'}
+                    />
+                  </Widget>
+                  <Widget title="ปั๊มน้ำ" icon="pump" tone={data.energy.pumpKwh !== null ? 'pump' : 'off'} span={3}>
+                    <Kpi
+                      value={data.energy.pumpKwh !== null ? data.energy.pumpKwh.toFixed(1) : '–'}
+                      unit={data.energy.pumpKwh !== null ? 'kWh' : undefined}
+                      level={data.energy.pumpKwh !== null ? 'ok' : 'off'}
+                      status={data.energy.pumpKwh !== null ? RANGES[range].label : 'ไม่มีข้อมูล'}
+                    />
+                  </Widget>
+                  <Widget title="ชิลเลอร์" icon="cool" tone={data.energy.chillerKwh !== null ? 'cool' : 'off'} span={3}>
+                    <Kpi
+                      value={data.energy.chillerKwh !== null ? data.energy.chillerKwh.toFixed(1) : '–'}
+                      unit={data.energy.chillerKwh !== null ? 'kWh' : undefined}
+                      level={data.energy.chillerKwh !== null ? 'ok' : 'off'}
+                      status={data.energy.chillerKwh !== null ? RANGES[range].label : 'ไม่มีข้อมูล'}
+                    />
+                  </Widget>
+                </>
+              ) : kind !== 'power' ? (
+                <>
+                  {(['min', 'avg', 'max'] as const).map((statKey) => {
+                    const statLabel = statKey === 'min' ? 'ต่ำสุด' : statKey === 'avg' ? 'เฉลี่ย' : 'สูงสุด'
+                    const v = data.stats?.[statKey]
+                    const out = v !== undefined && band !== undefined && (v < band[0] || v > band[1])
+                    return (
+                      <Widget key={statKey} title={statLabel} icon={meta.icon} tone={v === undefined ? 'off' : out ? 'bad' : meta.tone} span={3}>
+                        <Kpi
+                          value={v === undefined ? '–' : v.toFixed(1)}
+                          unit={v === undefined ? undefined : meta.unit}
+                          level={v === undefined ? 'off' : out ? 'bad' : 'ok'}
+                          status={v === undefined ? 'ยังไม่มีข้อมูล' : out ? 'ออกนอกช่วง' : 'ปกติ'}
+                          caption={band ? `ช่วงปกติ ${fmtBand(kind, band)}` : undefined}
+                        />
+                      </Widget>
+                    )
+                  })}
+                  <Widget
+                    title="ออกนอกช่วงปกติ"
+                    icon="warn"
+                    tone={!data.stats ? 'off' : data.outEvents.length === 0 ? 'guard' : 'bad'}
+                    span={3}
+                  >
+                    <Kpi
+                      value={data.stats ? String(data.outEvents.length) : '–'}
+                      unit={data.stats ? 'ครั้ง' : undefined}
+                      level={!data.stats ? 'off' : data.outEvents.length === 0 ? 'ok' : 'bad'}
+                      status={!data.stats ? 'ยังไม่มีข้อมูล' : data.outEvents.length === 0 ? `ปกติตลอด ${RANGES[range].label}` : 'พบช่วงออกนอกปกติ'}
+                    />
+                  </Widget>
+                </>
+              ) : null}
+            </div>
+          )}
+
+          <div className="bento">
+            <section className="wg c8 fcol" role="group" aria-label={meta.title} aria-busy={data.loading ? 'true' : undefined}>
+              <div className="wh">
+                <Icon name={meta.icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
+                <span className="wt">{meta.title}</span>
+                <span className="mut">· {RANGES[range].label}</span>
+                {!data.loading && !data.error && !powerMissing && (
+                  <Link className="wlk" to={fullHref}>
+                    เต็มจอ
+                    <Icon name="right" size={16} />
+                  </Link>
+                )}
+              </div>
+              <GraphChartContent kind={kind} range={range} data={data} band={band} unitPrice={display.unitPrice} />
+            </section>
+
+            <div className="gr-side">
+              <Widget title="เครื่องทำงานช่วงนี้" icon="timer" tone="blue" span={4} note={`· ${RANGES[range].label}`} loading={data.loading}>
+                {!data.loading && !data.error && (
+                  <RunsContent range={range} runs24={data.runs24} dailyRuns={data.dailyRuns} now={data.end} />
+                )}
+              </Widget>
+
+              {kind === 'power' ? (
+                !data.loading && !data.error && data.energy && data.energy.totalKwh !== null && (
+                  <Widget title="รายละเอียดมิเตอร์" icon="wallet" tone="power" span={4}>
+                    <PowerDetailsRows range={range} energy={data.energy} bars={data.bars} unitPrice={display.unitPrice} />
+                  </Widget>
+                )
+              ) : (
+                !data.loading && !data.error && (
+                  <Widget
+                    title="ช่วงที่ออกนอกปกติ"
+                    icon="warn"
+                    tone={!data.stats ? 'off' : data.outEvents.length > 0 ? 'warn' : 'guard'}
+                    span={4}
+                  >
+                    <OutOfRangeContent kind={kind} range={range} stats={data.stats} outEvents={data.outEvents} />
+                  </Widget>
+                )
+              )}
+            </div>
+          </div>
         </div>
-        <div className="chips" role="radiogroup" aria-label="ช่วงเวลา">
-          {RANGE_IDS.map((id) => (
-            <button key={id} type="button" role="radio" aria-checked={id === range} className={id === range ? 'chip2 on' : 'chip2'} onClick={() => pick(id)}>
-              {RANGES[id].label}
-            </button>
-          ))}
-        </div>
-        {kind === 'water' ? <WaterGraph deviceId={pond.id} range={range} /> : <PowerGraph deviceId={pond.id} range={range} />}
-      </main>
-      <BottomNav current="graph" />
-      <PondSwitch open={switching} onClose={() => setSwitching(false)} ponds={ponds} current={pond.id} to={() => pathname} onPick={choose} />
-    </>
+      )}
+
+      {popover}
+      <PondSwitchSheet
+        open={picking}
+        onClose={() => setPicking(false)}
+        ponds={ponds}
+        current={pond.id}
+        onPick={choose}
+      />
+    </PageFrame>
   )
 }

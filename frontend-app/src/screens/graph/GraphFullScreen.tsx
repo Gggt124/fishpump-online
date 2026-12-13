@@ -1,0 +1,129 @@
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { RANGES, type RangeId } from '@/domain/history'
+import { askedPond, useCurrentPond } from '@/pond/useCurrentPond'
+import { useGraphData } from '@/pond/useGraphData'
+import { useDisplay } from '@/settings/useDisplay'
+import { pondName } from '@/tb/queries'
+import { Button } from '@/ui/Button'
+import { Empty, Skeleton } from '@/ui/Feedback'
+import { Icon } from '@/ui/Icon'
+import { IconButton } from '@/ui/IconButton'
+import { Note } from '@/ui/Note'
+import { Segmented } from '@/ui/Segmented'
+import {
+  GRAPH_META,
+  GraphChartContent,
+  parseKind,
+  RANGE_OPTIONS,
+  resolveRange,
+  saveRange,
+} from './GraphViews'
+
+export function GraphFullScreen() {
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const kind = parseKind(searchParams.get('k'))
+  const range = resolveRange(searchParams.get('r'))
+  const { pond, loading: pondsLoading, error: pondsError, retry: pondsRetry } = useCurrentPond(askedPond(state))
+  const { display } = useDisplay()
+
+  const meta = GRAPH_META[kind]
+  const backTo = `/graph?k=${kind}&r=${range}`
+
+  const pickRange = (next: RangeId) => {
+    saveRange(next)
+    setSearchParams({ k: kind, r: next })
+  }
+
+  const header = (subtitle?: string) => (
+    <header className="gfull-hd">
+      <div className="gfull-title">
+        <Icon name={meta.icon} size={22} style="duo" tone={meta.tone} />
+        <div className="gfull-txt">
+          <h1>{meta.title}</h1>
+          {subtitle && <span className="pcap">{subtitle}</span>}
+        </div>
+      </div>
+      <IconButton icon="close" label="ปิด" onClick={() => navigate(backTo)} />
+    </header>
+  )
+
+  if (pondsError) {
+    return (
+      <div className="gfull">
+        {header()}
+        <main className="gfull-bd">
+          <Note level="bad">โหลดข้อมูลไม่สำเร็จ</Note>
+          <Button variant="secondary" onClick={pondsRetry}>ลองใหม่</Button>
+        </main>
+      </div>
+    )
+  }
+
+  if (pondsLoading) {
+    return (
+      <div className="gfull">
+        {header()}
+        <main className="gfull-bd" aria-busy="true">
+          <Skeleton w="100%" h={280} r={14} />
+        </main>
+      </div>
+    )
+  }
+
+  if (!pond) {
+    return (
+      <div className="gfull">
+        {header()}
+        <main className="gfull-bd">
+          <Empty icon="pond" tone="blue" title="ยังไม่มีบ่อในบัญชีนี้" />
+        </main>
+      </div>
+    )
+  }
+
+  return <GraphFullBody pondId={pond.id} pondLabel={pondName(pond)} view={pond.view} kind={kind} range={range} unitPrice={display.unitPrice} onRange={pickRange} header={header} />
+}
+
+function GraphFullBody({ pondId, pondLabel, view, kind, range, unitPrice, onRange, header }: {
+  pondId: string
+  pondLabel: string
+  view: ReturnType<typeof useCurrentPond>['pond'] extends infer P ? P extends { view: infer V } ? V : never : never
+  kind: ReturnType<typeof parseKind>
+  range: RangeId
+  unitPrice: number
+  onRange: (r: RangeId) => void
+  header: (subtitle?: string) => React.ReactNode
+}) {
+  const band = kind === 'temp' ? view?.temp.range : kind === 'ph' ? view?.ph.range : undefined
+  const data = useGraphData(pondId, kind, range, {
+    tempKey: view?.tempKey,
+    band,
+    unitPrice,
+  })
+
+  return (
+    <div className="gfull">
+      {header(`${pondLabel} · ${RANGES[range].label}`)}
+      <main className="gfull-bd">
+        <div className="gfull-pick">
+          <Segmented label="ช่วงเวลา" value={range} options={RANGE_OPTIONS} onChange={onRange} />
+        </div>
+        <div className="gfull-chart">
+          <GraphChartContent
+            kind={kind}
+            range={range}
+            data={data}
+            band={band}
+            unitPrice={unitPrice}
+            table={false}
+            showPowerHeader
+          />
+        </div>
+      </main>
+    </div>
+  )
+}
+
+export default GraphFullScreen

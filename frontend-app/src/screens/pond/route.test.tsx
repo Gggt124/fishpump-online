@@ -25,11 +25,11 @@ test('the pond page sits in the F root, never inside .ph', async () => {
   expect(container.querySelector('.f')!.closest('.ph')).toBeNull()
 })
 
-test('graph and settings still render in the old look', async () => {
+test('graph renders in F while settings still render in the old look', async () => {
   const { container, router } = renderApp(twoPonds(), '/graph')
-  expect(await screen.findByRole('tab', { name: 'คุณภาพน้ำ', selected: true })).toBeInTheDocument()
-  expect(container.querySelector('.ph')).not.toBeNull()
-  expect(container.querySelector('.f')).toBeNull()
+  expect(await screen.findByRole('radiogroup', { name: 'เลือกค่าที่ดู' })).toBeInTheDocument()
+  expect(container.querySelector('.f')).not.toBeNull()
+  expect(container.querySelector('.ph')).toBeNull()
 
   await act(() => router.navigate('/settings'))
   expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeInTheDocument()
@@ -49,7 +49,7 @@ test('a pond missing from a stale cached list waits for the refetch before sayin
   const { router } = renderApp(tb, '/pond/p1')
   await waitFor(() => expect(lastPond()).toBe('p1'))
   await act(() => router.navigate('/graph'))
-  expect(await screen.findByRole('tab', { name: 'คุณภาพน้ำ', selected: true })).toBeInTheDocument()
+  expect(await screen.findByRole('radiogroup', { name: 'เลือกค่าที่ดู' })).toBeInTheDocument()
   tb.ponds = [...tb.ponds, { id: 'p3', name: 'fishpump-000003', label: 'บ่อ ค' }]
   tb.snapshots.p3 = okSnapshot(NOW)
   // the cached list is past its 10 s staleTime, so opening the pond page refetches it in the background

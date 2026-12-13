@@ -113,8 +113,8 @@ test('/settings opens the settings screen with its tab current', async () => {
 
 test('/graph opens the graph screen with its tab current', async () => {
   renderApp(createFakeTb({ snapshots: { d1: healthy() } }), '/graph')
-  expect(await screen.findByRole('tab', { name: 'คุณภาพน้ำ', selected: true })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'กราฟ' })).toHaveAttribute('aria-current', 'page')
+  expect(await screen.findByRole('radiogroup', { name: 'เลือกค่าที่ดู' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'กราฟ' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('sign out clears tokens and returns to login', async () => {

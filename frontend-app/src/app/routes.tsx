@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { createBrowserRouter, createMemoryRouter, createRoutesFromElements, Navigate, Outlet, Route, type RouteObject } from 'react-router'
 import { LoginScreen } from '@/screens/login/LoginScreen'
 import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
@@ -31,6 +31,8 @@ import { ShopSettingsScreen } from '@/screens/shop/ShopSettingsScreen'
 import { SessionProvider, useSession } from '@/app/session'
 import { CustomerF } from '@/app/shells/CustomerF'
 import { LoadError, Splash, ThemeProvider } from '@/app/theme'
+
+const GraphFullScreen = lazy(() => import('@/screens/graph/GraphFullScreen'))
 
 export type AppRouter = ReturnType<typeof createBrowserRouter>
 
@@ -128,6 +130,16 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             <Route path="wash" element={<WashScreen />} />
             <Route path="power" element={<PowerScreen />} />
           </Route>
+          <Route path="/graph" element={<GraphScreen />} />
+          <Route
+            path="/graph/full"
+            element={
+              <Suspense fallback={<div className="empty" role="status"><p>กำลังโหลดกราฟ…</p></div>}>
+                <GraphFullScreen />
+              </Suspense>
+            }
+          />
+          <Route path="/graph/power" element={<Navigate to="/graph?k=power" replace />} />
         </Route>
         <Route element={<OldLook theme={theme} />}>
           <Route path="/" element={<HomeRedirect />} />
@@ -142,8 +154,6 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
           <Route element={<RequireShop ownerOnly />}>
             <Route path="/shop/settings" element={<ShopSettingsScreen />} />
           </Route>
-          <Route path="/graph" element={<GraphScreen kind="water" />} />
-          <Route path="/graph/power" element={<GraphScreen kind="power" />} />
           <Route path="/alerts" element={<AlertsScreen />} />
           <Route path="/alerts/:alarmId" element={<AlertDetailScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
