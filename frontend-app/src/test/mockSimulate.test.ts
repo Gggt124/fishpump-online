@@ -96,6 +96,107 @@ describe('mock-tb simulate mode', () => {
       expect(t.cooling_mode_name).toBe('auto')
       expect(t.pump_phase).toBe('ON')
       expect(t.wash_running).toBe(false)
+
+      // No 30d simulated history or pump_voltage_v rule when simulate=false
+      const now = Date.now()
+      const day = 24 * 3_600_000
+      const histRes = await fetch(
+        `${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=pt100_temp_c,water_ph,pump_energy_wh,relay1_on&startTs=${now - 30 * day}&endTs=${now}&interval=${day}&intervalType=MILLISECONDS&agg=AVG&limit=1000`,
+        { headers: { 'x-authorization': `Bearer ${token}` } },
+      )
+      expect(histRes.status).toBe(200)
+      expect(await histRes.json()).toEqual({})
+
+      const attrRes = await fetch(`${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/attributes/CLIENT_SCOPE`, {
+        headers: { 'x-authorization': `Bearer ${token}` },
+      })
+      const attrs = (await attrRes.json()) as Array<{ key: string; value: unknown }>
+      const rules = attrs.find((a) => a.key === 'alarm_rules')?.value as Array<{ signal: string }>
+      expect(rules.some((r) => r.signal === 'pump_voltage_v')).toBe(false)
+    } finally {
+      await srv.stop()
+    }
+  })
+
+  test('MOCK_TB_SIMULATE=1 seeds 30d+ aggregated history, 24h run spans, and pump_voltage_v alarm rule', async () => {
+    const srv = await startServer(18093, true)
+    try {
+      const token = await loginCustomer(srv.base)
+      const now = Date.now()
+      const day = 24 * 3_600_000
+
+      // 1. alarm_rules includes pump_voltage_v (200-245 V)
+      const attrRes = await fetch(`${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/attributes/CLIENT_SCOPE`, {
+        headers: { 'x-authorization': `Bearer ${token}` },
+      })
+      const attrs = (await attrRes.json()) as Array<{ key: string; value: unknown }>
+      const rules = attrs.find((a) => a.key === 'alarm_rules')?.value as Array<{ signal: string; condition: string; lo: number; hi: number; enabled: boolean }>
+      expect(rules.find((r) => r.signal === 'pump_voltage_v')).toMatchObject({
+        signal: 'pump_voltage_v',
+        condition: 'outside',
+        lo: 200,
+        hi: 245,
+        enabled: true,
+      })
+
+      // 2. 30d daily aggregated series for water, energy, and boolean run fractions
+      const aggUrl = (keys: string, agg: string, days = 30) =>
+        `${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=${keys}&startTs=${now - days * day}&endTs=${now}&interval=${day}&intervalType=MILLISECONDS&agg=${agg}&limit=1000`
+
+      const avgRes = await fetch(aggUrl('pt100_temp_c,water_ph,relay1_on,cooling_on,wash_running', 'AVG'), {
+        headers: { 'x-authorization': `Bearer ${token}` },
+      })
+      expect(avgRes.status).toBe(200)
+      const avg = (await avgRes.json()) as Record<string, Array<{ ts: number; value: string }>>
+      for (const k of ['pt100_temp_c', 'water_ph', 'relay1_on', 'cooling_on', 'wash_running']) {
+        expect(avg[k]?.length, `${k} 30d AVG count`).toBeGreaterThanOrEqual(29)
+      }
+      for (const k of ['relay1_on', 'cooling_on', 'wash_running']) {
+        const vals = avg[k].map((r) => Number(r.value))
+        expect(vals.every((v) => Number.isFinite(v) && v >= 0 && v <= 1), `${k} AVG in 0..1`).toBe(true)
+        expect(vals.some((v) => v > 0 && v < 1), `${k} has mixed on/off hours`).toBe(true)
+      }
+
+      const maxTempRes = await fetch(aggUrl('pt100_temp_c', 'MAX'), {
+        headers: { 'x-authorization': `Bearer ${token}` },
+      })
+      const maxTemp = (await maxTempRes.json()) as { pt100_temp_c: Array<{ value: string }> }
+      expect(maxTemp.pt100_temp_c.some((r) => Number(r.value) > 28.5)).toBe(true)
+
+      // 3. 60d energy MIN/MAX covers both 30d current and 30d prior comparison windows
+      const [eMinRes, eMaxRes] = await Promise.all([
+        fetch(aggUrl('pump_energy_wh,chiller_energy_wh', 'MIN', 60), { headers: { 'x-authorization': `Bearer ${token}` } }),
+        fetch(aggUrl('pump_energy_wh,chiller_energy_wh', 'MAX', 60), { headers: { 'x-authorization': `Bearer ${token}` } }),
+      ])
+      const eMin = (await eMinRes.json()) as Record<string, Array<{ ts: number; value: string }>>
+      const eMax = (await eMaxRes.json()) as Record<string, Array<{ ts: number; value: string }>>
+      for (const k of ['pump_energy_wh', 'chiller_energy_wh']) {
+        expect(eMin[k]?.length, `${k} 60d MIN`).toBeGreaterThanOrEqual(59)
+        expect(eMax[k]?.length, `${k} 60d MAX`).toBeGreaterThanOrEqual(59)
+        const lastIdx = eMax[k].length - 1
+        expect(Number(eMax[k][lastIdx].value)).toBeGreaterThan(Number(eMin[k][0].value))
+      }
+
+      // 4. 24h raw runs history has transitions for relay1_on, cooling_on, wash_phase
+      const runsRes = await fetch(
+        `${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=relay1_on,cooling_on,wash_phase&startTs=${now - 30 * 3_600_000}&endTs=${now}&limit=10000&orderBy=ASC&useStrictDataTypes=false`,
+        { headers: { 'x-authorization': `Bearer ${token}` } },
+      )
+      const runs = (await runsRes.json()) as Record<string, Array<{ ts: number; value: string }>>
+      expect(runs.relay1_on.some((p) => p.value === 'true')).toBe(true)
+      expect(runs.relay1_on.some((p) => p.value === 'false')).toBe(true)
+      expect(runs.cooling_on.some((p) => p.value === 'true')).toBe(true)
+      expect(runs.cooling_on.some((p) => p.value === 'false')).toBe(true)
+      expect(runs.wash_phase.some((p) => p.value === 'ON')).toBe(true)
+      expect(runs.wash_phase.some((p) => p.value === 'OFF')).toBe(true)
+
+      // 5. /__mock/reset re-seeds cleanly when simulate=true
+      const resetRes = await fetch(`${srv.base}/__mock/reset`, { method: 'POST', body: '{}' })
+      expect(resetRes.status).toBe(200)
+      const token2 = await loginCustomer(srv.base)
+      const afterReset = await fetch(aggUrl('pt100_temp_c', 'AVG'), { headers: { 'x-authorization': `Bearer ${token2}` } })
+      const afterJson = (await afterReset.json()) as { pt100_temp_c?: unknown[] }
+      expect(afterJson.pt100_temp_c?.length).toBeGreaterThanOrEqual(29)
     } finally {
       await srv.stop()
     }

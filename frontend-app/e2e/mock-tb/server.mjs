@@ -81,6 +81,9 @@ const WIFI_SIM = {
   ssid: 'Home-Net', ip: '192.168.1.20', auto: true,
   profiles: [{ ssid: 'Home-Net', connected: true }, { ssid: 'Old-Shed', connected: false }],
 }
+const SIM_VOLTAGE_RULE = {
+  id: 3, name: 'แรงดันไฟผิดปกติ', signal: 'pump_voltage_v', condition: 'outside', lo: 200, hi: 245, enabled: true,
+}
 
 function isNum(v) {
   return typeof v === 'number' && Number.isFinite(v)
@@ -90,12 +93,96 @@ function entries(obj) {
   return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, { value: structuredClone(v), ts: null }]))
 }
 
+/** Seed 32d water/runs + 62d cumulative energy history for interactive dev:mock simulate mode only. */
+function seedSimulateHistory(dev, variant, endTs) {
+  if (Object.keys(dev.history).length > 0) return
+  const MIN = 60_000
+  const HOUR = 60 * MIN
+  const DAY = 24 * HOUR
+
+  const tempPts = []
+  const phPts = []
+  const start32 = endTs - 32 * DAY
+  const denseFrom = endTs - 48 * HOUR
+  for (let ts = start32; ts <= endTs; ts += ts < denseFrom ? HOUR : 5 * MIN) {
+    const age = endTs - ts
+    const hourOfDay = new Date(ts).getHours() + new Date(ts).getMinutes() / 60
+    const wave = Math.sin(((hourOfDay - 8) / 24) * Math.PI * 2)
+    let temp = 26.3 - variant * 0.3 + wave * 0.85
+    if (age >= 9.5 * HOUR && age <= 10.5 * HOUR) temp = 29.1 - variant * 0.2
+    else if (age >= 96 * HOUR && age <= 98 * HOUR) temp = 28.9 - variant * 0.2
+    if (ts === endTs) temp = HEALTHY.pt100_temp_c
+    tempPts.push([ts, Math.round(temp * 100) / 100])
+
+    let ph = 7.55 - variant * 0.1 + Math.sin(((hourOfDay - 6) / 24) * Math.PI * 2) * 0.18
+    if (ts === endTs) ph = HEALTHY.water_ph
+    phPts.push([ts, Math.round(ph * 100) / 100])
+  }
+
+  const pumpEnergyPts = []
+  const chillerEnergyPts = []
+  const start62 = endTs - 62 * DAY
+  const energyDenseFrom = endTs - 72 * HOUR
+  let pumpWh = 1000
+  let chillerWh = 1000
+  let prevEnergyTs = start62
+  for (let ts = start62; ts <= endTs; ts += ts < energyDenseFrom ? HOUR : 15 * MIN) {
+    const dtHours = (ts - prevEnergyTs) / HOUR
+    if (dtHours > 0) {
+      const pumpW = (135 - variant * 15) * (0.9 + 0.2 * Math.sin(ts / (3 * DAY)))
+      const chillerW = (320 - variant * 40) * (0.85 + 0.25 * Math.sin(ts / (4 * DAY) + 1))
+      pumpWh += pumpW * dtHours
+      chillerWh += chillerW * dtHours
+    }
+    pumpEnergyPts.push([ts, Math.round(pumpWh)])
+    chillerEnergyPts.push([ts, Math.round(chillerWh)])
+    prevEnergyTs = ts
+  }
+
+  const relayPts = []
+  const coolingPts = []
+  const washRunPts = []
+  const washPhasePts = []
+  for (let ts = start32; ts <= endTs; ts += ts < denseFrom ? 30 * MIN : 5 * MIN) {
+    const atEnd = ts === endTs
+    const elapsed = ts - start32
+    const pumpOn = atEnd ? HEALTHY.relay1_on : elapsed % HOUR < 45 * MIN
+    const coolOn = atEnd ? HEALTHY.cooling_on : elapsed % (3 * HOUR) < 2 * HOUR
+    const washOn = atEnd ? HEALTHY.wash_running : elapsed % (8 * HOUR) < 30 * MIN
+    relayPts.push([ts, pumpOn])
+    coolingPts.push([ts, coolOn])
+    washRunPts.push([ts, washOn])
+    washPhasePts.push([ts, 'OFF'])
+  }
+  // Insert short 3-minute filter wash spans inside the last 48h without colliding with 5-minute grid ticks
+  for (let t = denseFrom + 2 * HOUR; t < endTs - 10 * MIN; t += 6 * HOUR) {
+    washPhasePts.push([t + MIN, 'ON'], [t + 4 * MIN, 'OFF'])
+  }
+  washPhasePts.sort((a, b) => a[0] - b[0])
+
+  dev.history = {
+    pt100_temp_c: tempPts,
+    water_ph: phPts,
+    pump_energy_wh: pumpEnergyPts,
+    chiller_energy_wh: chillerEnergyPts,
+    relay1_on: relayPts,
+    cooling_on: coolingPts,
+    wash_running: washRunPts,
+    wash_phase: washPhasePts,
+  }
+  dev.telemetry.pump_energy_wh = { value: Math.round(pumpWh), ts: null }
+  dev.telemetry.chiller_energy_wh = { value: Math.round(chillerWh), ts: null }
+  dev.telemetry.pump_voltage_v = { value: 228 - variant * 2, ts: null }
+}
+
 function makeDevice(id, label, simulate = false) {
-  return {
+  const alarmRules =
+    simulate && !RULES.some((r) => r.signal === 'pump_voltage_v') ? [...RULES, SIM_VOLTAGE_RULE] : RULES
+  const dev = {
     id, name: id, label, type: 'fishpump', customerId: CUSTOMER_ID, active: true, ageSec: 0, firmwareId: null, server: {},
     telemetry: entries(HEALTHY),
     client: entries({
-      alarm_rules: RULES,
+      alarm_rules: alarmRules,
       contract_version: 2,
       cfg_protection: CFG_PROTECTION,
       ...(simulate ? { cfg_pump: CFG_PUMP_SIM, cfg_cooling: CFG_COOLING_SIM, wifi: WIFI_SIM, tb_link: { fw_version: '0.5.0', device_name: id } } : {}),
@@ -104,6 +191,8 @@ function makeDevice(id, label, simulate = false) {
     history: {}, // key -> [[ts, value], ...] for the aggregated queries, set through /__mock/history
     createdTime: 1_760_000_000_000,
   }
+  if (simulate) seedSimulateHistory(dev, id === 'pond-b' ? 1 : 0, Date.now())
+  return dev
 }
 
 /** like CE 4.3.1 (bench 2026-12-03): an attribute written as digits-only text is stored as a number ("0812" -> 812) */
@@ -309,6 +398,13 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
   }
 
   const historyRows = (dev, key, startTs, endTs, limit, desc) => {
+    if (simulate && Array.isArray(dev.history[key])) {
+      return dev.history[key]
+        .filter(([ts]) => ts >= startTs && ts <= endTs)
+        .sort((a, b) => (desc ? b[0] - a[0] : a[0] - b[0]))
+        .slice(0, limit)
+        .map(([ts, value]) => ({ ts, value: fmt(value) }))
+    }
     const e = dev.telemetry[key]
     if (!e) return []
     const to = Math.min(endTs, tsOf(e, dev))
@@ -330,7 +426,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
   const aggRows = (dev, key, startTs, endTs, interval, agg, limit) => {
     const buckets = new Map()
     for (const [ts, value] of dev.history[key] ?? []) {
-      if (ts < startTs || ts >= endTs || !isNum(Number(value))) continue
+      if (ts < startTs || ts >= endTs || value === null || value === undefined || value === '' || !isNum(Number(value))) continue
       const i = Math.floor((ts - startTs) / interval)
       if (!buckets.has(i)) buckets.set(i, [])
       buckets.get(i).push(Number(value))

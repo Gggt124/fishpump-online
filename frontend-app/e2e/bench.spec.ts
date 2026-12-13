@@ -492,7 +492,7 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
 
   // the screens that send nothing: graphs, the guard, display choices and the password
   await page.goto('/graph')
-  await expect(page.getByRole('heading', { name: 'อุณหภูมิน้ำ' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'อุณหภูมิน้ำ' })).toBeVisible()
   await page.goto('/graph/power')
   await expect(page.getByText('ยังไม่มีข้อมูลไฟฟ้าช่วงนี้', { exact: false })).toBeVisible()
   await page.goto('/settings/pond-a/guard')
