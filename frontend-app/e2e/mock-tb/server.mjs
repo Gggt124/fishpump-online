@@ -63,6 +63,24 @@ const CFG_PROTECTION = {
   limits: { prime_sec: [5, 120], dry_trip_sec: [3, 30], retry_wait_min: [1, 60], max_retries: [0, 5] },
   pump: { enabled: true, prime_sec: 15, dry_trip_sec: 10, retry_wait_min: 5, retry_backoff: true, max_retries: 3 },
 }
+const CFG_PUMP_SIM = {
+  water_set1_on: 1800, water_set1_off: 1800, water_set2_on: 1800, water_set2_off: 900,
+  water_set1_start_phase: 'on', water_set2_start_phase: 'on', water_auto_start: true,
+  wash_on: 180, wash_off: 14400, wash_start_phase: 'on', wash_auto_start: true,
+}
+const CFG_COOLING_SIM = {
+  points: [
+    { temp_c: 26, temp_c_x10: 260, output_mv: 0, output_volts: 0 },
+    { temp_c: 27, temp_c_x10: 270, output_mv: 4950, output_volts: 4.95 },
+    { temp_c: 28, temp_c_x10: 280, output_mv: 10000, output_volts: 10 },
+  ],
+  curve_type: 'linear', auto_enable: true, min_off_sec: 180, test_timeout_sec: 60, mode: 'auto', cooling_relay_polarity: 'active_low',
+  limits: { min_off_sec_min: 120, min_off_sec_max: 86400, min_points: 2, max_points: 8, max_output_mv: 10000 },
+}
+const WIFI_SIM = {
+  ssid: 'Home-Net', ip: '192.168.1.20', auto: true,
+  profiles: [{ ssid: 'Home-Net', connected: true }, { ssid: 'Old-Shed', connected: false }],
+}
 
 function isNum(v) {
   return typeof v === 'number' && Number.isFinite(v)
@@ -72,11 +90,16 @@ function entries(obj) {
   return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, { value: structuredClone(v), ts: null }]))
 }
 
-function makeDevice(id, label) {
+function makeDevice(id, label, simulate = false) {
   return {
     id, name: id, label, type: 'fishpump', customerId: CUSTOMER_ID, active: true, ageSec: 0, firmwareId: null, server: {},
     telemetry: entries(HEALTHY),
-    client: entries({ alarm_rules: RULES, contract_version: 2, cfg_protection: CFG_PROTECTION }),
+    client: entries({
+      alarm_rules: RULES,
+      contract_version: 2,
+      cfg_protection: CFG_PROTECTION,
+      ...(simulate ? { cfg_pump: CFG_PUMP_SIM, cfg_cooling: CFG_COOLING_SIM, wifi: WIFI_SIM, tb_link: { fw_version: '0.5.0', device_name: id } } : {}),
+    }),
     alarms: [],
     history: {}, // key -> [[ts, value], ...] for the aggregated queries, set through /__mock/history
     createdTime: 1_760_000_000_000,
@@ -87,12 +110,12 @@ function makeDevice(id, label) {
 const castLikeTb = (b) =>
   Object.fromEntries(Object.entries(b).map(([k, v]) => [k, typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v]))
 
-function freshState() {
+function freshState(simulate = false) {
   const shop = { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678' } // what the customer reads about the shop
   return {
     devices: new Map([
-      ['pond-a', makeDevice('pond-a', 'บ่อหน้าบ้าน')],
-      ['pond-b', makeDevice('pond-b', 'บ่อหลังบ้าน')],
+      ['pond-a', makeDevice('pond-a', 'บ่อหน้าบ้าน', simulate)],
+      ['pond-b', makeDevice('pond-b', 'บ่อหลังบ้าน', simulate)],
     ]),
     scenario: { down: false, slowMs: 0, http500: false, html502: false, jwtTtlSec: DEFAULT_JWT_TTL_SEC, refreshFails: null },
     rpcModes: new Map(),
@@ -134,8 +157,8 @@ function freshState() {
 const b64url = (x) => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url')
 const fmt = (v) => (typeof v === 'string' ? v : v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v))
 
-export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
-  let state = freshState()
+export async function startMock({ port = 18080, host = '127.0.0.1', simulate = process.env.MOCK_TB_SIMULATE === '1' } = {}) {
+  let state = freshState(simulate)
   const sockets = new Set() // { ws, user, subs: Map<cmdId, sub> }
   const hung = new Set() // responses that never answer (rpc hang)
   let alarmSeq = 0
@@ -483,7 +506,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
       dropHung()
       dropTimers()
       wifiBusy.clear()
-      state = freshState()
+      state = freshState(simulate)
       return send(res, 200, { ok: true })
     }
     if (path === '/__mock/scenario') {
@@ -782,15 +805,63 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
     return policy.dangerous_cooling_modes.includes(params?.mode)
   }
 
+  const simulateBoardAction = (dev, method, params) => {
+    if (method === 'pump.stop' || (method === 'pump.control' && params?.system === 'water' && params?.action === 'stop')) {
+      const resumeSec = isNum(params?.resume_after_min) ? Math.round(params.resume_after_min * 60) : 0
+      later(150, () => applyPush(dev, {
+        telemetry: { relay1_on: false, pump_is_running: false, pump_phase: 'IDLE', pump_countdown_sec: 0, pump_resume_sec: resumeSec, flow_on: false, pump_power_w: 0 },
+      }))
+      return
+    }
+    if (method === 'pump.start' || (method === 'pump.control' && params?.system === 'water' && params?.action === 'start')) {
+      later(150, () => {
+        for (const a of dev.alarms) {
+          if (a.type === 'rule_65001' && !a.cleared) {
+            a.cleared = true
+            a.clearTs = now()
+          }
+        }
+        applyPush(dev, {
+          telemetry: { relay1_on: true, pump_is_running: true, pump_phase: 'ON', pump_resume_sec: 0, pump_countdown_sec: 1800, dry_run_state: 'monitor', dry_run_trips: 0, flow_on: false, pump_power_w: 180 },
+        })
+      })
+      later(450, () => applyPush(dev, { telemetry: { flow_on: true } }))
+      return
+    }
+    if (method === 'cooling.mode.set') {
+      if (params?.mode === 'force_off') {
+        later(150, () => applyPush(dev, { telemetry: { cooling_mode_name: 'force_off', cooling_on: false, cooling_duty_pct: 0, chiller_power_w: 0 } }))
+      } else if (params?.mode === 'auto') {
+        later(150, () => applyPush(dev, { telemetry: { cooling_mode_name: 'auto', cooling_on: true, cooling_duty_pct: 60, chiller_power_w: 620 } }))
+      } else if (params?.mode === 'test_on') {
+        later(150, () => applyPush(dev, { telemetry: { cooling_mode_name: 'test', cooling_on: true, cooling_duty_pct: 100, chiller_power_w: 980 } }))
+      }
+      return
+    }
+    if (method === 'pump.control' && params?.system === 'wash') {
+      const cfg = attrValue(dev, 'cfg_pump')
+      const onSec = isNum(cfg?.wash_on) ? cfg.wash_on : 180
+      const offSec = isNum(cfg?.wash_off) ? cfg.wash_off : 14400
+      const startPhase = cfg?.wash_start_phase === 'off' ? 'OFF' : 'ON'
+      if (params?.action === 'start') {
+        later(150, () => applyPush(dev, { telemetry: { wash_running: true, wash_phase: startPhase, wash_countdown_sec: startPhase === 'ON' ? onSec : offSec } }))
+      } else if (params?.action === 'stop') {
+        later(150, () => applyPush(dev, { telemetry: { wash_running: false, wash_phase: 'IDLE', wash_countdown_sec: 0 } }))
+      }
+    }
+  }
+
   /** what the board answers to one command, and what the test asked to happen after a good answer */
   const runBoard = (dev, method, params, mode) => {
     const custom = typeof mode === 'object' && mode
-    const board = custom ? null : boardMethods[method]?.(dev, params)
+    const blockedWait = !custom && simulate && method === 'pump.start' && dev.telemetry.dry_run_state?.value === 'wait'
+    const board = custom ? null : blockedWait ? fail('dry_run_waiting') : boardMethods[method]?.(dev, params)
     const answer = custom ? mode : board ?? { status: 200, body: { ok: true } }
     const after = () => {
       if ((answer.status ?? 200) !== 200 || answer.body?.ok !== true) return
       const effect = state.effects.get(`${dev.id}|${method}`)
       if (effect) applyPush(dev, { telemetry: effect })
+      else if (simulate) simulateBoardAction(dev, method, params)
     }
     return { answer, after }
   }
@@ -1336,7 +1407,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1' } = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const port = Number(process.env.MOCK_TB_PORT) || 18080
+  const port = process.env.MOCK_TB_PORT !== undefined ? Number(process.env.MOCK_TB_PORT) : 18080
   const mock = await startMock({ port })
   console.log(`mock ThingsBoard on http://127.0.0.1:${mock.port}`)
   const stop = () => void mock.close().then(() => process.exit(0))

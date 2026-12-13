@@ -41,7 +41,7 @@ async function main() {
 
   let mock
   try {
-    mock = await startMock({ port: mockPort })
+    mock = await startMock({ port: mockPort, simulate: true })
   } catch (err) {
     const code = err && typeof err === 'object' && 'code' in err ? err.code : undefined
     if (code === 'EADDRINUSE') {
@@ -54,7 +54,8 @@ async function main() {
 
   const accounts = JSON.parse(readFileSync(new URL('../e2e/mock-tb/accounts.json', import.meta.url), 'utf8'))
   const extra = process.argv.slice(2)
-  const viteArgs = buildViteArgs(extra)
+  const hasClearScreen = extra.some((arg) => arg === '--clearScreen' || arg.startsWith('--clearScreen='))
+  const viteArgs = hasClearScreen ? buildViteArgs(extra) : [...buildViteArgs(extra), '--clearScreen', 'false']
   const viteUrl = `http://localhost:${readVitePort(extra)}`
 
   const vite = spawn(process.execPath, viteArgs, {

@@ -1,0 +1,161 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import accounts from '../../e2e/mock-tb/accounts.json'
+
+function startServer(port: number, simulate: boolean): Promise<{ base: string; stop: () => Promise<void> }> {
+  return new Promise((resolve, reject) => {
+    const child: ChildProcess = spawn(process.execPath, ['e2e/mock-tb/server.mjs'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        MOCK_TB_PORT: String(port),
+        ...(simulate ? { MOCK_TB_SIMULATE: '1' } : {}),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let out = ''
+    let err = ''
+    const stop = () =>
+      new Promise<void>((done) => {
+        if (child.exitCode !== null || child.killed) return done()
+        child.once('exit', () => done())
+        child.kill()
+      })
+    child.stdout?.on('data', (chunk) => {
+      out += chunk.toString()
+      const m = /mock ThingsBoard on (http:\/\/127\.0\.0\.1:\d+)/.exec(out)
+      if (m) resolve({ base: m[1], stop })
+    })
+    child.stderr?.on('data', (chunk) => {
+      err += chunk.toString()
+    })
+    child.once('exit', (code) => {
+      if (!/mock ThingsBoard on/.test(out)) reject(new Error(`mock-tb exited (${code}): ${err || out}`))
+    })
+  })
+}
+
+async function loginCustomer(base: string) {
+  const res = await fetch(`${base}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: accounts.customer.email, password: accounts.customer.password }),
+  })
+  expect(res.status).toBe(200)
+  const { token } = (await res.json()) as { token: string }
+  return token
+}
+
+async function rpc(base: string, token: string, method: string, params: Record<string, unknown> = {}) {
+  const res = await fetch(`${base}/api/plugins/rpc/twoway/pond-a`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-authorization': `Bearer ${token}` },
+    body: JSON.stringify({ method, params }),
+  })
+  expect(res.status).toBe(200)
+  return res.json()
+}
+
+function parseVal(v: string) {
+  try {
+    return JSON.parse(v)
+  } catch {
+    return v
+  }
+}
+
+async function telemetry(base: string, token: string) {
+  const res = await fetch(`${base}/api/plugins/telemetry/DEVICE/pond-a/values/timeseries`, {
+    headers: { 'x-authorization': `Bearer ${token}` },
+  })
+  expect(res.status).toBe(200)
+  const raw = (await res.json()) as Record<string, Array<{ value: string }>>
+  return Object.fromEntries(Object.entries(raw).map(([k, arr]) => [k, parseVal(arr[0].value)]))
+}
+
+async function waitUntil<T>(fn: () => Promise<T>, pred: (v: T) => boolean, timeoutMs = 2500): Promise<T> {
+  const start = Date.now()
+  let last = await fn()
+  while (!pred(last)) {
+    if (Date.now() - start > timeoutMs) throw new Error(`Timed out; last=${JSON.stringify(last)}`)
+    await new Promise((r) => setTimeout(r, 50))
+    last = await fn()
+  }
+  return last
+}
+
+describe('mock-tb simulate mode', () => {
+  test('default mode (simulate=false) leaves telemetry untouched on control RPCs for E2E determinism', async () => {
+    const srv = await startServer(18091, false)
+    try {
+      const token = await loginCustomer(srv.base)
+      await rpc(srv.base, token, 'cooling.mode.set', { mode: 'force_off' })
+      await rpc(srv.base, token, 'pump.stop')
+      await rpc(srv.base, token, 'pump.control', { system: 'wash', action: 'start' })
+      await new Promise((r) => setTimeout(r, 250))
+      const t = await telemetry(srv.base, token)
+      expect(t.cooling_mode_name).toBe('auto')
+      expect(t.pump_phase).toBe('ON')
+      expect(t.wash_running).toBe(false)
+    } finally {
+      await srv.stop()
+    }
+  })
+
+  test('MOCK_TB_SIMULATE=1 drives pump stop/start, chiller off/auto, wash start/stop, and seeds board attrs', async () => {
+    const srv = await startServer(18092, true)
+    try {
+      const token = await loginCustomer(srv.base)
+
+      // 1. Seeded client attributes exist (wash/cooling/wifi pages work out of the box)
+      const attrRes = await fetch(`${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/attributes/CLIENT_SCOPE`, {
+        headers: { 'x-authorization': `Bearer ${token}` },
+      })
+      const attrs = (await attrRes.json()) as Array<{ key: string }>
+      expect(attrs.map((a) => a.key)).toEqual(expect.arrayContaining(['cfg_pump', 'cfg_cooling', 'wifi']))
+
+      // 2. Timed pump stop -> stopped telemetry; plain start -> running flow telemetry; plain stop -> until_started
+      await rpc(srv.base, token, 'pump.control', { system: 'water', action: 'stop', resume_after_min: 30 })
+      const paused = await waitUntil(() => telemetry(srv.base, token), (t) => t.pump_phase === 'IDLE')
+      expect(paused.pump_is_running).toBe(false)
+      expect(paused.pump_resume_sec).toBe(1800)
+      expect(paused.relay1_on).toBe(false)
+      expect(paused.pump_power_w).toBe(0)
+
+      await rpc(srv.base, token, 'pump.start')
+      const started = await waitUntil(() => telemetry(srv.base, token), (t) => t.pump_phase === 'ON' && t.flow_on === true)
+      expect(started.pump_is_running).toBe(true)
+      expect(started.relay1_on).toBe(true)
+      expect(started.pump_power_w).toBe(180)
+
+      await rpc(srv.base, token, 'pump.stop')
+      const stopped = await waitUntil(() => telemetry(srv.base, token), (t) => t.pump_phase === 'IDLE')
+      expect(stopped.pump_resume_sec).toBe(0)
+
+      // 3. Chiller force_off -> off telemetry; auto -> running telemetry
+      await rpc(srv.base, token, 'cooling.mode.set', { mode: 'force_off' })
+      const coolOff = await waitUntil(() => telemetry(srv.base, token), (t) => t.cooling_mode_name === 'force_off')
+      expect(coolOff.cooling_on).toBe(false)
+      expect(coolOff.cooling_duty_pct).toBe(0)
+      expect(coolOff.chiller_power_w).toBe(0)
+
+      await rpc(srv.base, token, 'cooling.mode.set', { mode: 'auto' })
+      const coolOn = await waitUntil(() => telemetry(srv.base, token), (t) => t.cooling_mode_name === 'auto')
+      expect(coolOn.cooling_on).toBe(true)
+      expect(coolOn.cooling_duty_pct).toBe(60)
+      expect(coolOn.chiller_power_w).toBe(620)
+
+      // 4. Filter wash start -> washing telemetry; stop -> stopped telemetry
+      await rpc(srv.base, token, 'pump.control', { system: 'wash', action: 'start' })
+      const washing = await waitUntil(() => telemetry(srv.base, token), (t) => t.wash_running === true)
+      expect(washing.wash_phase).toBe('ON')
+      expect(washing.wash_countdown_sec).toBe(180)
+
+      await rpc(srv.base, token, 'pump.control', { system: 'wash', action: 'stop' })
+      const washStopped = await waitUntil(() => telemetry(srv.base, token), (t) => t.wash_running === false)
+      expect(washStopped.wash_phase).toBe('IDLE')
+      expect(washStopped.wash_countdown_sec).toBe(0)
+    } finally {
+      await srv.stop()
+    }
+  })
+})
