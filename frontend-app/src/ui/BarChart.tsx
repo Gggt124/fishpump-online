@@ -4,7 +4,7 @@ import { Empty } from './Feedback'
 
 const W = 326
 const H = 160
-const AX_H = 18
+const AX_H = 22
 const TOP = 6
 const GAP = 2
 const DAY_MS = 24 * 3_600_000
@@ -54,7 +54,7 @@ export function BarChart({ bars, label, rangeId }: { bars: EnergyBar[]; label: s
             const anchor = bars.length > 1 && cx < 16 ? 'start' : bars.length > 1 && cx > W - 16 ? 'end' : 'middle'
             const tx = anchor === 'start' ? Math.max(0, x) : anchor === 'end' ? Math.min(W, x + barW) : cx
             return (
-              <text key={b.ts} className="bc-lbl" x={tx} y={H + 13} textAnchor={anchor}>
+              <text key={b.ts} className="bc-lbl" x={tx} y={H + 15} textAnchor={anchor}>
                 {barLabel(b.ts, bucketMs, effectiveRange)}
               </text>
             )

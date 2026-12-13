@@ -147,6 +147,10 @@ describe('BarChart', () => {
     expect(container.querySelectorAll('svg g[data-bar-col]')).toHaveLength(7)
     const labels = [...container.querySelectorAll('.bc-lbl')].map((el) => el.textContent)
     expect(labels).toHaveLength(7)
+    const svg = container.querySelector('svg')!
+    const [, , , vbH] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number)
+    const firstLblY = Number(container.querySelector('.bc-lbl')?.getAttribute('y'))
+    expect(vbH - firstLblY).toBeGreaterThanOrEqual(6)
   })
 
   it('renders all 24 bar groups and thins crowded X-axis labels for 24h', () => {
@@ -298,10 +302,43 @@ describe('LineChart', () => {
     fireEvent.click(details.querySelector('summary')!)
     const btn = screen.getByRole('button', { name: 'ดูทั้งหมด (25 แถว)' })
     expect(btn).toHaveClass('lc-more')
+    expect(btn).toHaveAttribute('aria-expanded', 'false')
+    const tableId = details.querySelector('table')?.getAttribute('id')
+    expect(tableId).toBeTruthy()
+    expect(btn).toHaveAttribute('aria-controls', tableId!)
     fireEvent.click(btn)
     expect(details.querySelectorAll('tbody tr')).toHaveLength(25)
     const collapseBtn = screen.getByRole('button', { name: 'ย่อตาราง' })
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(collapseBtn)
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(12)
+  })
+
+  it('preserves expanded table on same-span telemetry refetch and collapses when switching span or metric', () => {
+    const pts25 = Array.from({ length: 25 }, (_, i) => ({ ts: T0 + i * 5 * MIN, value: 25 + (i % 4) }))
+    const { container, rerender } = render(<LineChart series={pts25} unit="°C" label="อุณหภูมิ" />)
+    const details = container.querySelector('details.lc-tbl')!
+    fireEvent.click(details.querySelector('summary')!)
+    fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งหมด (25 แถว)' }))
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(25)
+
+    // Same metric & similar span (e.g. background refetch adds 1 point) preserves expanded state
+    const pts26 = [...pts25, { ts: T0 + 25 * 5 * MIN, value: 26 }]
+    rerender(<LineChart series={pts26} unit="°C" label="อุณหภูมิ" />)
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(26)
+    expect(screen.getByRole('button', { name: 'ย่อตาราง' })).toHaveAttribute('aria-expanded', 'true')
+
+    // Switching range (span changes significantly, e.g. 24h -> 7d) collapses back to 12 rows
+    const HOUR = 3_600_000
+    const pts7d = Array.from({ length: 25 }, (_, i) => ({ ts: T0 + i * 7 * HOUR, value: 26 }))
+    rerender(<LineChart series={pts7d} unit="°C" label="อุณหภูมิ" />)
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(12)
+    expect(screen.getByRole('button', { name: 'ดูทั้งหมด (25 แถว)' })).toHaveAttribute('aria-expanded', 'false')
+
+    // Expand again, then switch metric/label -> collapses back to 12 rows
+    fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งหมด (25 แถว)' }))
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(25)
+    rerender(<LineChart series={pts7d} unit="pH" label="ค่า pH" />)
     expect(details.querySelectorAll('tbody tr')).toHaveLength(12)
   })
 

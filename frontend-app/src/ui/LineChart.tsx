@@ -24,16 +24,27 @@ export function LineChart({ series, band, unit, label, runs, gapMs, table = true
   table?: boolean
 }) {
   const pts = useMemo(() => finitePoints(series), [series])
+  const t0 = pts.length > 0 ? pts[0].ts : 0
+  const t1 = pts.length > 0 ? pts[pts.length - 1].ts : 0
+  const tSpan = pts.length > 0 ? (t1 - t0 || 1) : 0
   const [sel, setSel] = useState<number | null>(null)
   const [showAll, setShowAll] = useState(false)
+  const [viewAnchor, setViewAnchor] = useState(() => ({ label, unit, span: tSpan }))
+  let expanded = showAll
+  const spanChanged =
+    pts.length > 0 && viewAnchor.span > 0 && Math.abs(tSpan - viewAnchor.span) > viewAnchor.span * 0.1
+  if (label !== viewAnchor.label || unit !== viewAnchor.unit || spanChanged) {
+    setViewAnchor({ label, unit, span: tSpan })
+    if (showAll) setShowAll(false)
+    expanded = false
+  } else if (pts.length > 0 && viewAnchor.span === 0 && tSpan > 0) {
+    setViewAnchor({ label, unit, span: tSpan })
+  }
   const uid = useId().replace(/:/g, '')
   const fillId = `lcfill${uid}`
   const hotId = `lchot${uid}`
+  const tblId = `lctbl${uid}`
   if (pts.length === 0) return <Empty icon="chart" tone="off" title="ยังไม่มีข้อมูล" />
-
-  const t0 = pts[0].ts
-  const t1 = pts[pts.length - 1].ts
-  const tSpan = t1 - t0 || 1
   const vals = pts.map((p) => p.value)
   // round-number axis (the board: 30 28 26 24); its ends are the outer ticks
   const axis = niceAxis(Math.min(...vals, ...(band ?? [])), Math.max(...vals, ...(band ?? [])))
@@ -68,7 +79,7 @@ export function LineChart({ series, band, unit, label, runs, gapMs, table = true
   const bandText = band ? `${fmtNum(band[0])}–${fmtNum(band[1])} ${unit}` : ''
   const name = `${label} ล่าสุด ${fmtNum(last.value)} ${unit}${band ? ` ช่วงปกติ ${bandText}` : ''}`
   const point = (p: { ts: number; value: number }) => `${(fx(p.ts) * W).toFixed(1)},${(fy(p.value) * H).toFixed(1)}`
-  const tableRows = showAll || pts.length <= 12 ? pts : pts.slice(-12)
+  const tableRows = expanded || pts.length <= 12 ? pts : pts.slice(-12)
 
   return (
     <div className="lc">
@@ -186,7 +197,7 @@ export function LineChart({ series, band, unit, label, runs, gapMs, table = true
       {table && (
         <details className="lc-tbl">
           <summary>ตารางค่า</summary>
-          <table>
+          <table id={tblId}>
             <thead>
               <tr>
                 <th scope="col">เวลา</th>
@@ -203,8 +214,14 @@ export function LineChart({ series, band, unit, label, runs, gapMs, table = true
             </tbody>
           </table>
           {pts.length > 12 && (
-            <button type="button" className="lc-more" onClick={() => setShowAll((v) => !v)}>
-              {showAll ? 'ย่อตาราง' : `ดูทั้งหมด (${pts.length} แถว)`}
+            <button
+              type="button"
+              className="lc-more"
+              aria-expanded={expanded}
+              aria-controls={tblId}
+              onClick={() => setShowAll((v) => !v)}
+            >
+              {expanded ? 'ย่อตาราง' : `ดูทั้งหมด (${pts.length} แถว)`}
             </button>
           )}
         </details>
