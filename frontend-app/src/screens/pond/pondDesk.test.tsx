@@ -8,7 +8,10 @@ import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { lockedSnapshot, offlineSnapshot, okSnapshot } from '@/test/snapshots'
 
-const NOW = Date.now()
+let NOW = Date.now()
+beforeEach(() => {
+  NOW = Date.now()
+})
 const POND = { id: 'p1', name: 'fishpump-000001', label: 'บ่อ ก' }
 
 function history() {
