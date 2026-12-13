@@ -30,6 +30,7 @@ import { Phrases } from '@/ui/Phrases'
 import { OverlayLayerContext } from '@/ui/overlayLayer'
 import { Popover } from '@/ui/Popover'
 import { PowerCard } from '@/ui/PowerCard'
+import { PumpButton } from '@/ui/PumpButton'
 import { SaveBar } from '@/ui/SaveBar'
 import { Segmented } from '@/ui/Segmented'
 import { SettingsCard, SettingsLayout, SettingsNav } from '@/ui/SettingsLayout'
@@ -558,6 +559,32 @@ function Switches() {
   )
 }
 
+function PumpButtonDemo() {
+  const [on, setOn] = useState(true)
+  return (
+    <PumpButton
+      state={on ? 'on' : 'off'}
+      label={on ? 'ปั๊มน้ำ ทำงานอยู่ แตะเพื่อหยุด' : 'ปั๊มน้ำ หยุดอยู่ แตะเพื่อเปิด'}
+      onClick={() => setOn((v) => !v)}
+    />
+  )
+}
+
+function PumpButtons() {
+  return (
+    <Blk title="ปุ่มเปิดปิดปั๊ม" code="PumpButton" note="มือถือ 78×78 · คอม 64×64 · แตะสลับเปิด/ปิด · รอบอร์ด (busy) ยังโฟกัสได้แต่ไม่ส่งซ้ำ · ล็อก (locked) แตะดูวิธีปลดล็อกได้ · ออฟไลน์ (dead) กดไม่ได้">
+      <Grid n={6} phone={3}>
+        <Cell lab="แตะลองสลับ"><PumpButtonDemo /></Cell>
+        <Cell lab="เปิด (on)"><PumpButton state="on" label="ปั๊มน้ำ ทำงานอยู่ แตะเพื่อหยุด" onClick={noop} /></Cell>
+        <Cell lab="ปิด (off)"><PumpButton state="off" label="ปั๊มน้ำ หยุดอยู่ แตะเพื่อเปิด" onClick={noop} /></Cell>
+        <Cell lab="รอบอร์ด (busy)"><PumpButton state="busy" label="กำลังส่งคำสั่งปั๊มน้ำ" onClick={noop} /></Cell>
+        <Cell lab="ล็อก (locked)"><PumpButton state="locked" label="ปั๊มถูกล็อก แตะเพื่อดูวิธีปลดล็อก" onClick={noop} /></Cell>
+        <Cell lab="ออฟไลน์ (dead)"><PumpButton state="dead" label="ออฟไลน์ สั่งปั๊มไม่ได้" onClick={noop} /></Cell>
+      </Grid>
+    </Blk>
+  )
+}
+
 function Segs() {
   const [range, setRange] = useState('24h')
   const [kind, setKind] = useState<'temp' | 'ph' | 'power'>('ph')
@@ -989,6 +1016,7 @@ function PhoneParts() {
     <Sec title="ชิ้นส่วนมือถือ ทุกสถานะ" lead="ใช้บนมือถือทั้งแอปลูกค้าและแอปร้าน · ชิ้นที่ใช้ทั้งคู่ (ป้าย สวิตช์ ช่องกรอก) บนคอมใช้หน้าตาเดียวกัน">
       <Buttons />
       <Switches />
+      <PumpButtons />
       <Segs />
       <Adjust />
       <Fields />
