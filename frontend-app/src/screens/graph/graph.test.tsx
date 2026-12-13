@@ -321,10 +321,17 @@ describe('/graph desktop layout', () => {
 })
 
 describe('empty, incomplete, and error states', () => {
-  test('missing water sensor renders Empty message and never 0.0', async () => {
+  test('missing water sensor renders Empty message, omits เต็มจอ link, and never 0.0', async () => {
     const { container } = renderApp(pondTb({}), '/graph?k=temp&r=24h')
     expect(await screen.findByText(phrase('ยังไม่มีข้อมูลช่วงนี้ จึงยังบอกไม่ได้ว่ามีช่วงไหนออกนอกช่วงปกติ'))).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /เต็มจอ/ })).toBeNull()
     expect(container.textContent).not.toMatch(/\b0\.0\b/)
+  })
+
+  test('empty 7d/30d runs omit daily breakdown details', async () => {
+    const { container } = renderApp(pondTb(steady('pt100_temp_c', 26)), '/graph?k=temp&r=7d')
+    await waitFor(() => expect(screen.getByText('เครื่องทำงานช่วงนี้')).toBeInTheDocument())
+    expect(container.querySelector('details.gr-days')).toBeNull()
   })
 
   test('missing power meters renders Empty message and never 0.0, บาท, or kWh', async () => {
@@ -402,6 +409,35 @@ describe('multi-pond support and accessibility', () => {
     renderApp(tb, '/graph')
     await waitFor(() => expect(tb.aggCalls.length).toBeGreaterThan(0))
     expect(tb.aggCalls.every((c) => c.deviceId === 'd2')).toBe(true)
+  })
+
+  test('navigating /graph -> /graph/full -> /graph preserves selected pondId in route state', async () => {
+    const tb = createFakeTb({
+      ponds: TWO_PONDS,
+      snapshots: { d1: okSnapshot(NOW), d2: okSnapshot(NOW) },
+    })
+    tb.buckets = {
+      d1: steady('pt100_temp_c', 26),
+      d2: steady('pt100_temp_c', 25),
+    } as typeof tb.buckets
+    rememberPond('d1')
+    const { router } = renderApp(tb, '/graph?k=temp&r=24h')
+
+    const switcher = await screen.findByRole('button', { name: /กราฟ.*บ่อหน้าบ้าน/ })
+    await userEvent.click(switcher)
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'เลือกบ่อ' })).getByRole('radio', { name: /บ่อหลังบ้าน/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /กราฟ.*บ่อหลังบ้าน/ })).toBeInTheDocument())
+
+    const fullLink = await screen.findByRole('link', { name: /เต็มจอ/ })
+    await userEvent.click(fullLink)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/graph/full'))
+    expect(router.state.location.state).toEqual({ pondId: 'd2' })
+    expect(await screen.findByText(/บ่อหลังบ้าน/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /ปิด/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/graph'))
+    expect(router.state.location.state).toEqual({ pondId: 'd2' })
+    expect(await screen.findByRole('button', { name: /กราฟ.*บ่อหลังบ้าน/ })).toBeInTheDocument()
   })
 
   test('graph screens have no axe violations on phone and desktop', async () => {

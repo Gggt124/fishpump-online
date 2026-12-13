@@ -12,12 +12,12 @@ import { Note } from '@/ui/Note'
 import { Segmented } from '@/ui/Segmented'
 import {
   GRAPH_META,
-  GraphChartContent,
   parseKind,
   RANGE_OPTIONS,
   resolveRange,
   saveRange,
-} from './GraphViews'
+} from './graphHelpers'
+import { GraphChartContent } from './GraphViews'
 
 export function GraphFullScreen() {
   const { state } = useLocation()
@@ -36,7 +36,7 @@ export function GraphFullScreen() {
     setSearchParams({ k: kind, r: next })
   }
 
-  const header = (subtitle?: string) => (
+  const header = (subtitle?: string, onClose?: () => void) => (
     <header className="gfull-hd">
       <div className="gfull-title">
         <Icon name={meta.icon} size={22} style="duo" tone={meta.tone} />
@@ -45,7 +45,7 @@ export function GraphFullScreen() {
           {subtitle && <span className="pcap">{subtitle}</span>}
         </div>
       </div>
-      <IconButton icon="close" label="ปิด" onClick={() => navigate(backTo)} />
+      <IconButton icon="close" label="ปิด" onClick={onClose ?? (() => navigate(backTo))} />
     </header>
   )
 
@@ -83,10 +83,22 @@ export function GraphFullScreen() {
     )
   }
 
-  return <GraphFullBody pondId={pond.id} pondLabel={pondName(pond)} view={pond.view} kind={kind} range={range} unitPrice={display.unitPrice} onRange={pickRange} header={header} />
+  return (
+    <GraphFullBody
+      pondId={pond.id}
+      pondLabel={pondName(pond)}
+      view={pond.view}
+      kind={kind}
+      range={range}
+      unitPrice={display.unitPrice}
+      onRange={pickRange}
+      onClose={() => navigate(backTo, { state: { pondId: pond.id } })}
+      header={header}
+    />
+  )
 }
 
-function GraphFullBody({ pondId, pondLabel, view, kind, range, unitPrice, onRange, header }: {
+function GraphFullBody({ pondId, pondLabel, view, kind, range, unitPrice, onRange, onClose, header }: {
   pondId: string
   pondLabel: string
   view: ReturnType<typeof useCurrentPond>['pond'] extends infer P ? P extends { view: infer V } ? V : never : never
@@ -94,7 +106,8 @@ function GraphFullBody({ pondId, pondLabel, view, kind, range, unitPrice, onRang
   range: RangeId
   unitPrice: number
   onRange: (r: RangeId) => void
-  header: (subtitle?: string) => React.ReactNode
+  onClose: () => void
+  header: (subtitle?: string, onClose?: () => void) => React.ReactNode
 }) {
   const band = kind === 'temp' ? view?.temp.range : kind === 'ph' ? view?.ph.range : undefined
   const data = useGraphData(pondId, kind, range, {
@@ -105,7 +118,7 @@ function GraphFullBody({ pondId, pondLabel, view, kind, range, unitPrice, onRang
 
   return (
     <div className="gfull">
-      {header(`${pondLabel} · ${RANGES[range].label}`)}
+      {header(`${pondLabel} · ${RANGES[range].label}`, onClose)}
       <main className="gfull-bd">
         <div className="gfull-pick">
           <Segmented label="ช่วงเวลา" value={range} options={RANGE_OPTIONS} onChange={onRange} />

@@ -1,0 +1,93 @@
+import { barLabel } from '@/domain/energy'
+import { clockText } from '@/domain/format'
+import { DAY, RANGES, type RangeId } from '@/domain/history'
+import type { DailyRunHours } from '@/domain/runs'
+import type { GraphData, GraphKind } from '@/pond/useGraphData'
+import type { Runs } from '@/pond/useRuns'
+import type { IconName, Tone } from '@/ui/Icon'
+
+export const RANGE_KEY = 'fp.range'
+const RANGE_IDS = Object.keys(RANGES) as RangeId[]
+
+export const GRAPH_META: Record<GraphKind, { title: string; icon: 'temp' | 'ph' | 'power'; tone: 'temp' | 'ph' | 'power'; unit: string }> = {
+  temp: { title: 'อุณหภูมิน้ำ', icon: 'temp', tone: 'temp', unit: '°C' },
+  ph: { title: 'ค่า pH', icon: 'ph', tone: 'ph', unit: 'pH' },
+  power: { title: 'ไฟฟ้า', icon: 'power', tone: 'power', unit: 'kWh' },
+}
+
+export const METRIC_OPTIONS: Array<{ value: GraphKind; text: string; icon: IconName; tone: Tone }> = [
+  { value: 'temp', text: 'อุณหภูมิ', icon: 'temp', tone: 'temp' },
+  { value: 'ph', text: 'pH', icon: 'ph', tone: 'ph' },
+  { value: 'power', text: 'ไฟฟ้า', icon: 'power', tone: 'power' },
+]
+
+export const RANGE_OPTIONS: Array<{ value: RangeId; text: string }> = RANGE_IDS.map((id) => ({
+  value: id,
+  text: RANGES[id].label,
+}))
+
+export function parseKind(raw: string | null): GraphKind {
+  if (raw === 'ph' || raw === 'power' || raw === 'temp') return raw
+  return 'temp'
+}
+
+export function parseRange(raw: string | null): RangeId | null {
+  return RANGE_IDS.find((id) => id === raw) ?? null
+}
+
+export function savedRange(): RangeId {
+  try {
+    return parseRange(sessionStorage.getItem(RANGE_KEY)) ?? '24h'
+  } catch {
+    return '24h'
+  }
+}
+
+export function saveRange(id: RangeId): void {
+  try {
+    sessionStorage.setItem(RANGE_KEY, id)
+  } catch {
+    // private mode or blocked storage: range still updates in URL
+  }
+}
+
+export function resolveRange(param: string | null): RangeId {
+  return parseRange(param) ?? savedRange()
+}
+
+export function fmtMetric(kind: 'temp' | 'ph', value: number): string {
+  return kind === 'temp' ? `${value.toFixed(1)}°` : value.toFixed(1)
+}
+
+export function fmtBand(kind: 'temp' | 'ph', band: [number, number]): string {
+  return kind === 'temp' ? `${band[0]}–${band[1]}°` : `${band[0].toFixed(1)}–${band[1].toFixed(1)}`
+}
+
+export function whenText(ts: number, range: RangeId): string {
+  if (range === '24h') return clockText(ts)
+  return `${barLabel(ts, DAY, range)} ${clockText(ts)}`
+}
+
+export function toRunsLanes(runs24: Runs | null, range: RangeId) {
+  if (range !== '24h' || !runs24) return undefined
+  return [
+    { label: 'ปั๊มน้ำ', icon: 'pump' as const, tone: 'pump' as const, spans: runs24.pump },
+    { label: 'ชิลเลอร์', icon: 'cool' as const, tone: 'cool' as const, spans: runs24.chiller },
+    { label: 'ล้างกรอง', icon: 'wash' as const, tone: 'wash' as const, ticks: true, spans: runs24.wash },
+  ]
+}
+
+export function finiteSeries(points: GraphData['points']): Array<{ ts: number; value: number }> {
+  return points.filter((p): p is { ts: number; value: number } => typeof p.value === 'number' && Number.isFinite(p.value))
+}
+
+export function summarizeDailyRuns(days: DailyRunHours[], key: 'pumpHrs' | 'chillerHrs' | 'washHrs') {
+  const valid = days.map((d) => d[key]).filter((v): v is number => v !== null && Number.isFinite(v))
+  if (valid.length === 0) return null
+  const total = valid.reduce((a, b) => a + b, 0)
+  return { avg: total / valid.length, total, days: valid.length }
+}
+
+export function formatHours(hrs: number | null): string {
+  return hrs === null ? '–' : `${hrs.toFixed(1)} ชม.`
+}

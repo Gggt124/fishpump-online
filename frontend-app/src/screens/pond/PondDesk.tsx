@@ -15,6 +15,13 @@ import { washClock, washCycleText, washView } from '@/domain/wash'
 import { useGraphData, type GraphKind } from '@/pond/useGraphData'
 import { usePower } from '@/pond/usePower'
 import { useRuns } from '@/pond/useRuns'
+import {
+  finiteSeries,
+  GRAPH_META,
+  METRIC_OPTIONS,
+  RANGE_OPTIONS,
+  toRunsLanes,
+} from '@/screens/graph/graphHelpers'
 import { useDisplay } from '@/settings/useDisplay'
 import type { DeviceSnapshot } from '@/tb/live'
 import { BarChart } from '@/ui/BarChart'
@@ -172,30 +179,12 @@ function OtherDevices({ view, snapshot, now, open }: { view: PondView; snapshot:
   )
 }
 
-const CHART_META: Record<GraphKind, { title: string; icon: 'temp' | 'ph' | 'power'; tone: 'temp' | 'ph' | 'power'; unit: string }> = {
-  temp: { title: 'อุณหภูมิน้ำ', icon: 'temp', tone: 'temp', unit: '°C' },
-  ph: { title: 'ค่า pH', icon: 'ph', tone: 'ph', unit: 'pH' },
-  power: { title: 'ไฟฟ้า', icon: 'power', tone: 'power', unit: 'kWh' },
-}
-
-const METRIC_OPTIONS: Array<{ value: GraphKind; text: string }> = [
-  { value: 'temp', text: 'อุณหภูมิ' },
-  { value: 'ph', text: 'pH' },
-  { value: 'power', text: 'ไฟฟ้า' },
-]
-
-const RANGE_OPTIONS: Array<{ value: RangeId; text: string }> = [
-  { value: '24h', text: RANGES['24h'].label },
-  { value: '7d', text: RANGES['7d'].label },
-  { value: '30d', text: RANGES['30d'].label },
-]
-
 /** Overview 8-col chart widget with metric (temp/pH/power) and range (24h/7d/30d) pickers plus link to /graph. */
 function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
   const [kind, setKind] = useState<GraphKind>('temp')
   const [range, setRange] = useState<RangeId>('24h')
   const { display } = useDisplay()
-  const meta = CHART_META[kind]
+  const meta = GRAPH_META[kind]
   const tone = view.online ? meta.tone : ('off' as const)
   const band = kind === 'temp' ? view.temp.range : kind === 'ph' ? view.ph.range : undefined
   const data = useGraphData(pondId, kind, range, {
@@ -205,13 +194,7 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
     now,
   })
 
-  const runs = range === '24h' && data.runs24
-    ? [
-        { label: 'ปั๊มน้ำ', icon: 'pump' as const, tone: 'pump' as const, spans: data.runs24.pump },
-        { label: 'ชิลเลอร์', icon: 'cool' as const, tone: 'cool' as const, spans: data.runs24.chiller },
-        { label: 'ล้างกรอง', icon: 'wash' as const, tone: 'wash' as const, ticks: true, spans: data.runs24.wash },
-      ]
-    : undefined
+  const runs = toRunsLanes(data.runs24, range)
 
   return (
     <section className="wg c8 r2 fcol" role="group" aria-label={meta.title} aria-busy={data.loading ? 'true' : undefined}>
@@ -257,7 +240,7 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
         </div>
       ) : (
         <LineChart
-          series={data.points.filter((p): p is { ts: number; value: number } => typeof p.value === 'number')}
+          series={finiteSeries(data.points)}
           band={band}
           unit={meta.unit}
           label={meta.title}

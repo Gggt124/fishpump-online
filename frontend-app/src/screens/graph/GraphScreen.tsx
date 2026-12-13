@@ -20,18 +20,21 @@ import { Segmented } from '@/ui/Segmented'
 import { StatusWord } from '@/ui/StatusWord'
 import { Kpi, Widget } from '@/ui/Widget'
 import {
+  finiteSeries,
   fmtBand,
   GRAPH_META,
-  GraphChartContent,
   METRIC_OPTIONS,
-  OutOfRangeContent,
   parseKind,
-  PondSwitchSheet,
-  PowerDetailsRows,
   RANGE_OPTIONS,
   resolveRange,
-  RunsContent,
   saveRange,
+} from './graphHelpers'
+import {
+  GraphChartContent,
+  OutOfRangeContent,
+  PondSwitchSheet,
+  PowerDetailsRows,
+  RunsContent,
   WaterStatsStrip,
 } from './GraphViews'
 
@@ -106,13 +109,14 @@ export function GraphScreen() {
   const rangePicker = <Segmented label="ช่วงเวลา" value={range} options={RANGE_OPTIONS} onChange={pickRange} />
   const fullHref = `/graph/full?k=${kind}&r=${range}`
   const fullLink = (
-    <Link className="btn lnk btnsm" to={fullHref}>
+    <Link className="btn lnk btnsm" to={fullHref} state={{ pondId: pond.id }}>
       เต็มจอ
       <Icon name="right" size={16} />
     </Link>
   )
 
   const powerMissing = kind === 'power' && !data.loading && !data.error && (!data.energy || data.energy.totalKwh === null)
+  const hasChartData = !data.loading && !data.error && (kind === 'power' ? !powerMissing : finiteSeries(data.points).length > 0)
   const waterStatus = kind !== 'power' && !data.loading && !data.error
     ? !data.stats
       ? { level: 'off' as const, text: 'ยังไม่มีข้อมูลช่วงนี้' }
@@ -165,7 +169,7 @@ export function GraphScreen() {
             title={meta.title}
             icon={meta.icon}
             tone={tone}
-            aside={!data.loading && !data.error && !powerMissing ? fullLink : undefined}
+            aside={hasChartData ? fullLink : undefined}
           >
             {waterStatus && (
               <div className="gr-status">
@@ -292,8 +296,8 @@ export function GraphScreen() {
                 <Icon name={meta.icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
                 <span className="wt">{meta.title}</span>
                 <span className="mut">· {RANGES[range].label}</span>
-                {!data.loading && !data.error && !powerMissing && (
-                  <Link className="wlk" to={fullHref}>
+                {hasChartData && (
+                  <Link className="wlk" to={fullHref} state={{ pondId: pond.id }}>
                     เต็มจอ
                     <Icon name="right" size={16} />
                   </Link>

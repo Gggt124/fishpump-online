@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { pondLook } from '@/app/shells/customerChrome'
 import { barLabel, costBaht, type EnergyBar, type RangeEnergySummary } from '@/domain/energy'
 import { clockText, durationText } from '@/domain/format'
-import { DAY, RANGES, type RangeId, type SeriesStats, type Span as OutSpan } from '@/domain/history'
+import { RANGES, type RangeId, type SeriesStats, type Span as OutSpan } from '@/domain/history'
 import { spanSeconds, type DailyRunHours } from '@/domain/runs'
 import type { GraphData, GraphKind } from '@/pond/useGraphData'
 import { sortedPonds, type PondItem } from '@/pond/usePonds'
@@ -11,7 +11,7 @@ import { pondName } from '@/tb/queries'
 import { BarChart } from '@/ui/BarChart'
 import { Button } from '@/ui/Button'
 import { Empty, Skeleton } from '@/ui/Feedback'
-import { Icon, type IconName, type Tone } from '@/ui/Icon'
+import { Icon } from '@/ui/Icon'
 import { LineChart } from '@/ui/LineChart'
 import { KeyValueRow, List, OptionRow } from '@/ui/List'
 import { Note } from '@/ui/Note'
@@ -19,81 +19,15 @@ import { Phrases } from '@/ui/Phrases'
 import { Sheet } from '@/ui/Sheet'
 import { StatusWord } from '@/ui/StatusWord'
 import { DeviceRow } from '@/ui/Widget'
-
-export const RANGE_KEY = 'fp.range'
-const RANGE_IDS = Object.keys(RANGES) as RangeId[]
-
-export const GRAPH_META: Record<GraphKind, { title: string; icon: 'temp' | 'ph' | 'power'; tone: 'temp' | 'ph' | 'power'; unit: string }> = {
-  temp: { title: 'อุณหภูมิน้ำ', icon: 'temp', tone: 'temp', unit: '°C' },
-  ph: { title: 'ค่า pH', icon: 'ph', tone: 'ph', unit: 'pH' },
-  power: { title: 'ไฟฟ้า', icon: 'power', tone: 'power', unit: 'kWh' },
-}
-
-export const METRIC_OPTIONS: Array<{ value: GraphKind; text: string; icon: IconName; tone: Tone }> = [
-  { value: 'temp', text: 'อุณหภูมิ', icon: 'temp', tone: 'temp' },
-  { value: 'ph', text: 'pH', icon: 'ph', tone: 'ph' },
-  { value: 'power', text: 'ไฟฟ้า', icon: 'power', tone: 'power' },
-]
-
-export const RANGE_OPTIONS: Array<{ value: RangeId; text: string }> = RANGE_IDS.map((id) => ({
-  value: id,
-  text: RANGES[id].label,
-}))
-
-export function parseKind(raw: string | null): GraphKind {
-  if (raw === 'ph' || raw === 'power' || raw === 'temp') return raw
-  return 'temp'
-}
-
-export function parseRange(raw: string | null): RangeId | null {
-  return RANGE_IDS.find((id) => id === raw) ?? null
-}
-
-export function savedRange(): RangeId {
-  try {
-    return parseRange(sessionStorage.getItem(RANGE_KEY)) ?? '24h'
-  } catch {
-    return '24h'
-  }
-}
-
-export function saveRange(id: RangeId): void {
-  try {
-    sessionStorage.setItem(RANGE_KEY, id)
-  } catch {
-    // private mode or blocked storage: range still updates in URL
-  }
-}
-
-export function resolveRange(param: string | null): RangeId {
-  return parseRange(param) ?? savedRange()
-}
-
-export function fmtMetric(kind: 'temp' | 'ph', value: number): string {
-  return kind === 'temp' ? `${value.toFixed(1)}°` : value.toFixed(1)
-}
-
-export function fmtBand(kind: 'temp' | 'ph', band: [number, number]): string {
-  return kind === 'temp' ? `${band[0]}–${band[1]}°` : `${band[0].toFixed(1)}–${band[1].toFixed(1)}`
-}
-
-export function whenText(ts: number, range: RangeId): string {
-  if (range === '24h') return clockText(ts)
-  return `${barLabel(ts, DAY, range)} ${clockText(ts)}`
-}
-
-export function toRunsLanes(runs24: Runs | null, range: RangeId) {
-  if (range !== '24h' || !runs24) return undefined
-  return [
-    { label: 'ปั๊มน้ำ', icon: 'pump' as const, tone: 'pump' as const, spans: runs24.pump },
-    { label: 'ชิลเลอร์', icon: 'cool' as const, tone: 'cool' as const, spans: runs24.chiller },
-    { label: 'ล้างกรอง', icon: 'wash' as const, tone: 'wash' as const, ticks: true, spans: runs24.wash },
-  ]
-}
-
-export function finiteSeries(points: GraphData['points']): Array<{ ts: number; value: number }> {
-  return points.filter((p): p is { ts: number; value: number } => typeof p.value === 'number' && Number.isFinite(p.value))
-}
+import {
+  finiteSeries,
+  fmtMetric,
+  formatHours,
+  GRAPH_META,
+  summarizeDailyRuns,
+  toRunsLanes,
+  whenText,
+} from './graphHelpers'
 
 /** Pond switcher modal/sheet that keeps the user on /graph and updates the selected pond. */
 export function PondSwitchSheet({ open, onClose, ponds, current, onPick }: {
@@ -209,17 +143,6 @@ export function OutOfRangeContent({ kind, range, stats, outEvents }: {
   )
 }
 
-function summarizeDaily(days: DailyRunHours[], key: 'pumpHrs' | 'chillerHrs' | 'washHrs') {
-  const valid = days.map((d) => d[key]).filter((v): v is number => v !== null && Number.isFinite(v))
-  if (valid.length === 0) return null
-  const total = valid.reduce((a, b) => a + b, 0)
-  return { avg: total / valid.length, total, days: valid.length }
-}
-
-function fmtHours(hrs: number | null): string {
-  return hrs === null ? '–' : `${hrs.toFixed(1)} ชม.`
-}
-
 /** Machine runs summary: 24h spans/wash counts, or 7d/30d daily run hours per machine. */
 export function RunsContent({ range, runs24, dailyRuns, now }: {
   range: RangeId
@@ -250,9 +173,10 @@ export function RunsContent({ range, runs24, dailyRuns, now }: {
     )
   }
 
-  const pump = summarizeDaily(dailyRuns, 'pumpHrs')
-  const chiller = summarizeDaily(dailyRuns, 'chillerHrs')
-  const wash = summarizeDaily(dailyRuns, 'washHrs')
+  const pump = summarizeDailyRuns(dailyRuns, 'pumpHrs')
+  const chiller = summarizeDailyRuns(dailyRuns, 'chillerHrs')
+  const wash = summarizeDailyRuns(dailyRuns, 'washHrs')
+  const anyDaily = Boolean(pump || chiller || wash)
 
   return (
     <>
@@ -280,14 +204,14 @@ export function RunsContent({ range, runs24, dailyRuns, now }: {
         detail={wash ? `รวม ${wash.total.toFixed(1)} ชม. (${wash.days} วัน)` : 'ยังไม่มีข้อมูลช่วงนี้'}
         control={<span className="num dvv">{wash ? `${wash.avg.toFixed(1)} ชม./วัน` : '—'}</span>}
       />
-      {dailyRuns.length > 0 && (
+      {anyDaily && (
         <details className="gr-days">
           <summary>ดูรายวัน ({dailyRuns.length} วัน)</summary>
           <div className="gr-daylist">
             {[...dailyRuns].reverse().map((d) => (
               <div key={d.ts} className="gr-dayrow num">
                 <span>{d.label}</span>
-                <span>ปั๊ม {fmtHours(d.pumpHrs)} · ชิลเลอร์ {fmtHours(d.chillerHrs)} · ล้าง {fmtHours(d.washHrs)}</span>
+                <span>ปั๊ม {formatHours(d.pumpHrs)} · ชิลเลอร์ {formatHours(d.chillerHrs)} · ล้าง {formatHours(d.washHrs)}</span>
               </div>
             ))}
           </div>
