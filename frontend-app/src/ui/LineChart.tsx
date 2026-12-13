@@ -9,7 +9,7 @@ const H = 200
 
 /** Doc 2 5.7, the full chart: value axis, time axis and the normal band; touch or point to read a value (crosshair + box)
  *  or step with the arrows; run bars under it on the same time axis; a table of every value is always there. */
-export function LineChart({ series, band, unit, label, runs, gapMs }: {
+export function LineChart({ series, band, unit, label, runs, gapMs, table = true }: {
   series: { ts: number; value: number }[]
   /** normal range, drawn as a chart-band */
   band?: [number, number]
@@ -20,9 +20,12 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
   runs?: { label: string; icon?: IconName; tone?: Tone; ticks?: boolean; spans: [number, number][] }[]
   /** two points further apart than this are a gap: the line breaks there */
   gapMs?: number
+  /** show collapsible raw value table below the chart (default true; pass false in overview widgets) */
+  table?: boolean
 }) {
   const pts = useMemo(() => finitePoints(series), [series])
   const [sel, setSel] = useState<number | null>(null)
+  const [showAll, setShowAll] = useState(false)
   const uid = useId().replace(/:/g, '')
   const fillId = `lcfill${uid}`
   const hotId = `lchot${uid}`
@@ -65,6 +68,7 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
   const bandText = band ? `${fmtNum(band[0])}–${fmtNum(band[1])} ${unit}` : ''
   const name = `${label} ล่าสุด ${fmtNum(last.value)} ${unit}${band ? ` ช่วงปกติ ${bandText}` : ''}`
   const point = (p: { ts: number; value: number }) => `${(fx(p.ts) * W).toFixed(1)},${(fy(p.value) * H).toFixed(1)}`
+  const tableRows = showAll || pts.length <= 12 ? pts : pts.slice(-12)
 
   return (
     <div className="lc">
@@ -179,25 +183,32 @@ export function LineChart({ series, band, unit, label, runs, gapMs }: {
         ))}
       </div>
 
-      <details className="lc-tbl">
-        <summary>ตารางค่า</summary>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">เวลา</th>
-              <th scope="col">ค่า ({unit})</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pts.map((p) => (
-              <tr key={p.ts}>
-                <td className="num">{stampText(p.ts, tSpan)}</td>
-                <td className="num">{fmtNum(p.value)}</td>
+      {table && (
+        <details className="lc-tbl">
+          <summary>ตารางค่า</summary>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">เวลา</th>
+                <th scope="col">ค่า ({unit})</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+            </thead>
+            <tbody>
+              {tableRows.map((p) => (
+                <tr key={p.ts}>
+                  <td className="num">{stampText(p.ts, tSpan)}</td>
+                  <td className="num">{fmtNum(p.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {pts.length > 12 && (
+            <button type="button" className="lc-more" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? 'ย่อตาราง' : `ดูทั้งหมด (${pts.length} แถว)`}
+            </button>
+          )}
+        </details>
+      )}
     </div>
   )
 }

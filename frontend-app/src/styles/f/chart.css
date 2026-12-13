@@ -48,6 +48,7 @@
 /* ---------- BarChart ---------- */
 .f .bc svg { display: block; width: 100%; height: auto; }
 .f .bc .ax { stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.f .bc .bc-lbl { fill: var(--ink3); font-size: 10px; font-variant-numeric: tabular-nums; }
 .f .bc .b1 { fill: var(--tone-power); }
 .f .bc .b2 { fill: var(--tone-power-duo); }
 .f .bc .bc-k { display: flex; gap: .875rem; margin-top: .375rem; font-size: var(--fs-caption); color: var(--ink3); }
@@ -109,3 +110,16 @@
 .f .lc .lc-tbl table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
 .f .lc .lc-tbl th { text-align: left; font-weight: 500; color: var(--ink3); background: var(--th-bg); padding: .375rem .5rem; }
 .f .lc .lc-tbl td { padding: .375rem .5rem; border-top: 1px solid var(--line); color: var(--ink); }
+.f .lc .lc-more {
+  margin-top: .5rem;
+  padding: .375rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  color: var(--primary-ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  cursor: pointer;
+}
+.f .lc .lc-more:hover { background: var(--hover); }

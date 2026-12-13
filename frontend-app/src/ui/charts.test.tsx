@@ -139,6 +139,41 @@ describe('BarChart', () => {
     expect(container.querySelector('[data-bar]')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('ยังไม่มีข้อมูล')
   })
+
+  it('shows all 7 X-axis labels for 7d bars', () => {
+    const DAY = 24 * 3_600_000
+    const bars7 = Array.from({ length: 7 }, (_, i) => ({ ts: T0 + i * DAY, pumpWh: 800, chillerWh: 1200 }))
+    const { container } = render(<BarChart bars={bars7} label="ไฟฟ้า 7 วัน" rangeId="7d" />)
+    expect(container.querySelectorAll('svg g[data-bar-col]')).toHaveLength(7)
+    const labels = [...container.querySelectorAll('.bc-lbl')].map((el) => el.textContent)
+    expect(labels).toHaveLength(7)
+  })
+
+  it('renders all 24 bar groups and thins crowded X-axis labels for 24h', () => {
+    const HOUR = 3_600_000
+    const bars24 = Array.from({ length: 24 }, (_, i) => ({ ts: T0 + i * HOUR, pumpWh: 500, chillerWh: 900 }))
+    const { container } = render(<BarChart bars={bars24} label="ไฟฟ้า 24 ชม." rangeId="24h" />)
+    expect(container.querySelectorAll('svg g[data-bar-col]')).toHaveLength(24)
+    const labels = container.querySelectorAll('.bc-lbl')
+    expect(labels.length).toBeGreaterThanOrEqual(4)
+    expect(labels.length).toBeLessThanOrEqual(8)
+    expect(labels[0]).toHaveAttribute('text-anchor', 'start')
+    expect(labels[labels.length - 1]).toHaveAttribute('text-anchor', 'end')
+  })
+
+  it('renders all 30 bar groups and thins crowded X-axis labels for 30d without clipping', () => {
+    const DAY = 24 * 3_600_000
+    const bars30 = Array.from({ length: 30 }, (_, i) => ({ ts: T0 + i * DAY, pumpWh: 900, chillerWh: 1500 }))
+    const { container } = render(<BarChart bars={bars30} label="ไฟฟ้า 30 วัน" rangeId="30d" />)
+    expect(container.querySelectorAll('svg g[data-bar-col]')).toHaveLength(30)
+    const labels = [...container.querySelectorAll('.bc-lbl')]
+    expect(labels.length).toBeGreaterThanOrEqual(4)
+    expect(labels.length).toBeLessThanOrEqual(8)
+    expect(labels[0]).toHaveAttribute('text-anchor', 'start')
+    expect(labels[labels.length - 1]).toHaveAttribute('text-anchor', 'end')
+    expect(labels[0].textContent).toMatch(/^\d+\/\d+$/)
+    expect(labels[labels.length - 1].textContent).toMatch(/^\d+\/\d+$/)
+  })
 })
 
 describe('LineChart', () => {
@@ -251,6 +286,46 @@ describe('LineChart', () => {
     rerender(<LineChart series={series} band={[24, 28]} unit="°C" label="อุณหภูมิ" />)
     expect(container.querySelector('.lc-line.hot')).toBeNull()
     expect(container.querySelector('.lc-rv b')).not.toHaveClass('bad')
+  })
+
+  it('collapses table beyond 12 rows and expands/collapses on button click', () => {
+    const pts25 = Array.from({ length: 25 }, (_, i) => ({ ts: T0 + i * 5 * MIN, value: 25 + (i % 4) }))
+    const { container } = render(<LineChart series={pts25} unit="°C" label="อุณหภูมิ" />)
+    const details = container.querySelector('details.lc-tbl')!
+    expect(details).not.toBeNull()
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(12)
+
+    fireEvent.click(details.querySelector('summary')!)
+    const btn = screen.getByRole('button', { name: 'ดูทั้งหมด (25 แถว)' })
+    expect(btn).toHaveClass('lc-more')
+    fireEvent.click(btn)
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(25)
+    const collapseBtn = screen.getByRole('button', { name: 'ย่อตาราง' })
+    fireEvent.click(collapseBtn)
+    expect(details.querySelectorAll('tbody tr')).toHaveLength(12)
+  })
+
+  it('omits the value table when table={false}', () => {
+    const { container } = render(<LineChart series={series} unit="°C" label="อุณหภูมิ" table={false} />)
+    expect(container.querySelector('details.lc-tbl')).toBeNull()
+  })
+
+  it('renders all rows without a toggle button when points <= 12', () => {
+    const pts12 = Array.from({ length: 12 }, (_, i) => ({ ts: T0 + i * 5 * MIN, value: 26 }))
+    const { container } = render(<LineChart series={pts12} unit="°C" label="อุณหภูมิ" />)
+    expect(container.querySelectorAll('details.lc-tbl tbody tr')).toHaveLength(12)
+    expect(container.querySelector('.lc-more')).toBeNull()
+  })
+
+  it('formats dates cleanly on axis and table when spanning > 48h', () => {
+    const HOUR = 3_600_000
+    const pts72h = Array.from({ length: 10 }, (_, i) => ({ ts: T0 + i * 8 * HOUR, value: 26 + (i % 2) }))
+    const { container } = render(<LineChart series={pts72h} unit="°C" label="อุณหภูมิ" />)
+    const axisLabels = [...container.querySelectorAll('.lc-x span')].map((el) => el.textContent ?? '')
+    expect(axisLabels.length).toBeGreaterThanOrEqual(2)
+    axisLabels.forEach((txt) => expect(txt).toMatch(/^\d+\/\d+ \d{2}:\d{2} น\.$/))
+    const firstCell = container.querySelector('details.lc-tbl tbody tr td')?.textContent ?? ''
+    expect(firstCell).toMatch(/^\d+\/\d+ \d{2}:\d{2} น\.$/)
   })
 })
 
