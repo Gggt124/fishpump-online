@@ -90,3 +90,10 @@ test('every rule in styles/f starts with .f', () => {
     for (const s of sels) expect(s, `${f}: ${s}`).toMatch(/^\.f([\s.:[>+~]|$)/)
   }
 })
+
+test('pump button tokens exist in generated css', () => {
+  const css = renderTokensCss()
+  expect(css).toContain('--pump-off-bg:')
+  expect(css).toContain('--shadow-pump-off:')
+  expect(css).toContain('--shadow-pump-on:')
+})

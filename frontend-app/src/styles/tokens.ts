@@ -85,6 +85,7 @@ const COLOURS = {
   'ai-warn': t('#FFF0D9', 'rgba(255,185,102,.16)'),
   'ai-blue': t('#E2EEFF', 'rgba(74,157,255,.16)'),
   'ai-off': t('#E1E7F0', '#252D3C'),
+  'pump-off-bg': t('#F3F5F8', '#1C2330'),
 } as const
 
 export type FToken = keyof typeof COLOURS
@@ -116,6 +117,8 @@ const SHADOW = {
   drawer: '-20px 0 50px -20px rgba(16,24,40,.35)',
   sheet: '0 -10px 40px -12px rgba(16,24,40,.3)',
   modal: '0 0 0 1px var(--hair), 0 30px 60px -20px rgba(16,24,40,.45)',
+  'pump-off': '0 0 0 1px #E1E5EC',
+  'pump-on': '0 1px 2px rgba(16,24,40,.08), 0 8px 18px -8px rgba(26,124,245,.6)',
 }
 
 export const F_SCALE = {
@@ -131,7 +134,11 @@ export const F_SCALE = {
   } as Record<string, string>,
   // doc 1 8; `dark` replaces the same name in dark mode
   shadow: SHADOW as Record<string, string>,
-  shadowDark: { 'ring-card': '0 0 0 1px rgba(255,255,255,.07)' } as Record<string, string>,
+  shadowDark: {
+    'ring-card': '0 0 0 1px rgba(255,255,255,.07)',
+    'pump-off': '0 0 0 1px rgba(255,255,255,.08)',
+    'pump-on': '0 8px 18px -8px rgba(74,157,255,.55)',
+  } as Record<string, string>,
   // doc 1 10: full transition strings, every duration times --m
   motion: {
     fast: 'calc(var(--m) * .18s) ease-out',

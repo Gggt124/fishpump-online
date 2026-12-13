@@ -57,8 +57,10 @@
 .f .ocover:focus-visible { outline: none; }
 .f .ocover:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .f .wh .ocover { flex: 0 1 auto; min-width: 0; font-weight: 600; }
-/* a pump Switch in an open card sits above the cover, in its own press area (doc 2 6.1) */
-.f .card.open [role="switch"] { position: relative; z-index: 1; }
+/* a pump Switch or card action in an open card/widget sits above the cover, in its own press area (doc 2 6.1) */
+.f .card.open [role="switch"],
+.f .card.open [data-card-action],
+.f .wg.open [data-card-action] { position: relative; z-index: 1; }
 .f .wg .wlk { position: relative; z-index: 1; } /* the head link sits above the open cover, in its own press area */
 .f .card.open [role="switch"]::before { content: ""; position: absolute; inset: -.625rem -.375rem; }
 .f .cgo { display: inline-flex; flex: none; color: var(--ink3); }

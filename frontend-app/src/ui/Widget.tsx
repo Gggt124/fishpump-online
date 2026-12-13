@@ -20,7 +20,7 @@ export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, 
   rows?: 1 | 2
   children?: ReactNode
 }) {
-  const track = useNoNestedControl('Widget with onOpen', !!onOpen)
+  const track = useNoNestedControl('Widget with onOpen', !!onOpen, true)
   const cls = ['wg', `c${span}`, rows === 2 ? 'r2' : '', onOpen ? 'open' : '', alarm ? 'alarm' : ''].filter(Boolean).join(' ')
   const head = (
     <span className="wh">

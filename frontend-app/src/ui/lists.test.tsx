@@ -671,3 +671,16 @@ describe('row and key-value divider', () => {
     expect(rules('.f.fd .row + .kv::before').length).toBeGreaterThan(0)
   })
 })
+
+test('Widget with onOpen allows a button marked data-card-action without dev error', () => {
+  const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(
+    <Widget title="ปั๊มน้ำ" icon="pump" tone="pump" span={3} onOpen={() => {}}>
+      <button type="button" data-card-action>
+        action
+      </button>
+    </Widget>,
+  )
+  expect(err).not.toHaveBeenCalled()
+  err.mockRestore()
+})

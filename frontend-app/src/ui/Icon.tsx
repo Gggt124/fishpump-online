@@ -14,7 +14,7 @@ export const NEUTRAL_ICONS: ReadonlySet<IconName> = new Set<IconName>(['lock', '
 
 export function Icon({ name, size = 22, style = 'line', tone }: {
   name: IconName
-  size?: 16 | 18 | 20 | 22 | 24 | 28 | 34
+  size?: 16 | 18 | 20 | 22 | 24 | 26 | 28 | 30 | 34
   style?: 'duo' | 'line'
   tone?: Tone
 }) {
