@@ -19,8 +19,8 @@ const FAILED = 'ยังเปิดปั๊มไม่ได้'
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 /** the pond hero is a status line (F), not a heading */
 const hero = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text })
-const pumpSwitch = (page: Page) => page.getByRole('switch', { name: 'ปั๊มน้ำ' })
-const pumpCard = (page: Page) => page.locator('.card', { has: pumpSwitch(page) })
+const pumpButton = (page: Page) => page.locator('[data-card-action]')
+const pumpCard = (page: Page) => page.locator('.card', { has: pumpButton(page) })
 const backToPond = (page: Page) => page.getByRole('link', { name: 'กลับหน้าบ่อ' })
 /** the hero's "ดู" while the pump is locked: it opens the pump page, where the unlock is */
 const seeLock = (page: Page) => page.getByRole('status').getByRole('button', { name: 'ดู' })
@@ -239,7 +239,7 @@ test.describe('B6 the board is unplugged, the whole sequence', () => {
     await page.reload()
     await expect(hero(page, OLD)).toBeVisible({ timeout: 10_000 })
     await expect(pumpCard(page)).toContainText('ค่าเก่า ·')
-    await expect(pumpSwitch(page)).toBeEnabled()
+    await expect(pumpButton(page)).toBeEnabled()
     await expect(page.getByText(SAFE)).toHaveCount(0)
 
     // 2. a start while stale: ThingsBoard answers 409, 408 or 504 (which one is unconfirmed on the real one)
@@ -256,7 +256,7 @@ test.describe('B6 the board is unplugged, the whole sequence', () => {
         if (r.method() === 'POST' && r.url().includes('/api/plugins/rpc/') && r.postData()?.includes('pump.start')) fromPage += 1
       }
       page.on('request', count)
-      await pumpSwitch(page).click()
+      await pumpButton(page).click()
       const t0 = Date.now()
       await expect(page.getByRole('alert').filter({ hasText: copy })).toBeVisible({ timeout: 8000 })
       say('B6', `${label}: "${copy}" after ${secs(t0)}`)
@@ -273,23 +273,23 @@ test.describe('B6 the board is unplugged, the whole sequence', () => {
       expect(fromPage, `${label}: starts the page sent for one tap`).toBe(1)
       page.off('request', count)
       await backToPond(page).click()
-      await expect(pumpSwitch(page)).toBeEnabled({ timeout: 2000 })
+      await expect(pumpButton(page)).toBeEnabled({ timeout: 2000 })
       await expect(pumpCard(page)).toContainText('หยุดอยู่')
       await expect(pumpCard(page)).not.toContainText('ทำงาน')
-      await expect(pumpSwitch(page)).not.toHaveAttribute('aria-busy', /.+/)
+      await expect(pumpButton(page)).not.toHaveAttribute('aria-busy', /.+/)
     }
 
     // 3. ThingsBoard marks the board inactive
     await mock(request, 'push', { id: A, telemetry: {}, active: false })
     await expect(hero(page, GONE)).toBeVisible({ timeout: 5000 })
-    await expect(pumpSwitch(page)).toBeDisabled() // an offline board cannot be commanded
+    await expect(pumpButton(page)).toBeDisabled() // an offline board cannot be commanded
     await expect(page.getByText(SAFE)).toHaveCount(0)
 
     // 4. plugged back in
     await mock(request, 'rpc', { id: A, mode: 'ok' })
     await mock(request, 'push', { id: A, telemetry: BARE_BOARD, active: true })
     await expect(hero(page, WATCH)).toBeVisible({ timeout: 5000 })
-    await expect(pumpSwitch(page)).toBeEnabled()
+    await expect(pumpButton(page)).toBeEnabled()
     await expect(pumpCard(page)).not.toContainText('ค่าเก่า')
     await expect(page.getByRole('button', { name: 'ชิลเลอร์', exact: true })).toBeEnabled()
   })
@@ -302,7 +302,7 @@ test('B7 pump start with water on the bench config: working page, then the tile 
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING_FLOW })
   await openPondA(page)
   await expect(pumpCard(page)).toContainText('หยุดอยู่')
-  await pumpSwitch(page).click()
+  await pumpButton(page).click()
   // the mock answers at once, so the steps may already be done: the working page is the sign
   await expect(page).toHaveURL(/\/working\/start$/)
   await expect(heading(page, DONE)).toBeVisible({ timeout: 10_000 })
@@ -314,17 +314,17 @@ test('B7b pump start with no water, then the schedule rests it: "opened but no f
   await push(request, BARE_BOARD)
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: { relay1_on: true, pump_is_running: true, pump_phase: 'ON', flow_on: false } })
   await openPondA(page)
-  await pumpSwitch(page).click()
+  await pumpButton(page).click()
   await expect(heading(page, 'กำลังเปิดปั๊มน้ำ')).toBeVisible()
   await page.waitForTimeout(1500) // the job sees the relay on
   await push(request, { relay1_on: false, pump_phase: 'OFF', pump_is_running: true, dry_run_state: 'monitor' })
   await expect(heading(page, 'ปั๊มเปิดแล้ว แต่ยังไม่เห็นน้ำไหล')).toBeVisible({ timeout: 10_000 })
   await backToPond(page).click()
   await expect(pumpCard(page)).toContainText('พัก')
-  // resting between rounds still means "on": the switch offers the stop
-  await expect(pumpSwitch(page)).toBeChecked()
+  // resting between rounds still means "on": the round button offers the stop
+  await expect(pumpButton(page)).toHaveAttribute('aria-pressed', 'true')
   const callsBefore = (await callsOf(request)).length
-  await pumpSwitch(page).click()
+  await pumpButton(page).click()
   await expect(page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })).toBeVisible()
   await expect(page).toHaveURL(/\/pond\/pond-a$/)
   expect(await callsOf(request)).toHaveLength(callsBefore) // opening the sheet sends nothing
@@ -437,7 +437,7 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
   // stop with each choice (one tap on a row sends it)
   for (const label of ['15 นาที', '30 นาที', '1 ชั่วโมง', 'จนกว่าจะสั่งเปิด']) {
     await expect(pumpCard(page)).toContainText('ทำงาน')
-    await pumpSwitch(page).click()
+    await pumpButton(page).click()
     const sheet = page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
     await sheet.getByRole('radio', { name: new RegExp(`^${label}`) }).click()
     await expect(sheet).toHaveCount(0, { timeout: 5000 })
@@ -450,7 +450,7 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
   await push(request, { relay1_on: false, pump_is_running: false, pump_phase: 'IDLE', flow_on: false })
   await page.goto(`/pond/${A}`)
   await expect(pumpCard(page)).toContainText('หยุดอยู่')
-  await pumpSwitch(page).click()
+  await pumpButton(page).click()
   await expect(heading(page, DONE)).toBeVisible({ timeout: 10_000 })
 
   // cooling page: switch between the two modes

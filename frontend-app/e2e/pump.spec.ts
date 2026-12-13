@@ -4,9 +4,9 @@ import { accounts, callsOf, expectNoSideScroll, mock, mainOf, resetMock, safeHer
 const A = 'pond-a'
 const DONE = 'ปั๊มทำงานแล้ว'
 const FAILED = 'ยังเปิดปั๊มไม่ได้'
-const pumpSwitch = (page: Page) => page.getByRole('switch', { name: 'ปั๊มน้ำ' })
+const pumpButton = (page: Page) => page.locator('[data-card-action]')
 /** the pump card of the phone's pond page */
-const pumpCard = (page: Page) => page.locator('.card', { has: pumpSwitch(page) })
+const pumpCard = (page: Page) => page.locator('.card', { has: pumpButton(page) })
 const done = (page: Page) => page.getByRole('heading', { name: DONE })
 const failed = (page: Page) => page.getByRole('heading', { name: FAILED })
 const backToPond = (page: Page) => page.getByRole('link', { name: 'กลับหน้าบ่อ' })
@@ -43,7 +43,8 @@ test('P7 dry-run lock: the hero leads to the unlock, unlock sends exactly the ri
   await lockPond(request)
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
   await signInAny(page)
-  await expect(pumpSwitch(page)).toBeDisabled()
+  await expect(pumpButton(page)).toHaveClass(/locked/)
+  await expect(pumpButton(page)).toBeEnabled()
   await seeLock(page).click()
   await expect(page).toHaveURL(/\/pump$/)
   const card = page.getByRole('group', { name: 'ปั๊มถูกล็อก' })
@@ -94,7 +95,7 @@ test('P9 start: relay and flow on show success; a double tap sends one start', a
   await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
   await signInAny(page)
   await expect(pumpCard(page)).toContainText('หยุดอยู่')
-  await pumpSwitch(page).dblclick()
+  await pumpButton(page).dblclick()
   await expect(done(page)).toBeVisible({ timeout: 10_000 })
   await page.waitForTimeout(500)
   const starts = (await callsOf(request)).filter((c) => c.method === 'pump.start')
@@ -105,13 +106,13 @@ test('P10 start with no reply from the board: message, settles, nothing says it 
   await setPump(request, STOPPED)
   await mock(request, 'rpc', { id: A, mode: 'timeout' })
   await signInAny(page)
-  await pumpSwitch(page).click()
+  await pumpButton(page).click()
   await expect(page.getByRole('alert').filter({ hasText: 'บอร์ดยังไม่ตอบ ยังไม่ได้ทำ' })).toBeVisible({ timeout: 6000 })
   await expect(failed(page)).toBeVisible()
   await expect(page.getByRole('heading', { name: DONE })).toHaveCount(0)
   await backToPond(page).click()
-  await expect(pumpSwitch(page)).toBeEnabled({ timeout: 2000 })
-  await expect(pumpSwitch(page)).not.toHaveAttribute('aria-busy', /.+/)
+  await expect(pumpButton(page)).toBeEnabled({ timeout: 2000 })
+  await expect(pumpButton(page)).not.toHaveAttribute('aria-busy', /.+/)
   await expect(pumpCard(page)).toContainText('หยุดอยู่')
   await expect(pumpCard(page)).not.toContainText('ทำงาน')
 })
@@ -121,13 +122,13 @@ test('P11 start while the request hangs: the app gives up by itself with a messa
   await setPump(request, STOPPED)
   await mock(request, 'rpc', { id: A, mode: 'hang' })
   await signInAny(page)
-  await pumpSwitch(page).click()
+  await pumpButton(page).click()
   await expect(page.getByRole('heading', { name: 'กำลังเปิดปั๊มน้ำ' })).toBeVisible()
   await expect(page.getByRole('alert').filter({ hasText: /\S/ }).first()).toBeVisible({ timeout: 26_000 })
   await expect(failed(page)).toBeVisible()
   await expect(page.getByRole('heading', { name: DONE })).toHaveCount(0)
   await backToPond(page).click()
-  await expect(pumpSwitch(page)).toBeEnabled({ timeout: 2000 })
+  await expect(pumpButton(page)).toBeEnabled({ timeout: 2000 })
 })
 
 test('P12 stop sheet: every choice sends one stop with its params; cancel sends nothing', async ({ page, request }) => {
@@ -141,7 +142,7 @@ test('P12 stop sheet: every choice sends one stop with its params; cancel sends 
   ]
   let n = 0
   for (const [label, method, params] of expected) {
-    await pumpSwitch(page).click()
+    await pumpButton(page).click()
     const sheet = page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
     await expect(sheet).toBeVisible()
     await expectNoSideScroll(page)
@@ -156,7 +157,7 @@ test('P12 stop sheet: every choice sends one stop with its params; cancel sends 
     await expect(page.getByRole('status').filter({ hasText: 'หยุดปั๊มน้ำแล้ว' }).last()).toBeVisible()
   }
   // cancel
-  await pumpSwitch(page).click()
+  await pumpButton(page).click()
   await expect(page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -207,7 +208,7 @@ test('P14 no side scroll at 375 px on pond, water, pump, cooling, wash, power, w
 test('P16 after a stop, the pond switcher is not under the stop toast: every pond link is clickable and nothing starts the pump', async ({ page, request }) => {
   await signInAny(page, accounts.customer)
   await expect(pumpCard(page)).toContainText('ทำงาน')
-  await pumpSwitch(page).click()
+  await pumpButton(page).click()
   await page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' }).getByRole('radio', { name: /^15 นาที/ }).click()
   await expect(page.getByRole('status').filter({ hasText: 'หยุดปั๊มน้ำแล้ว' }).last()).toBeVisible()
   await page.locator('button.atbtn').click()
@@ -221,7 +222,7 @@ test('P16 after a stop, the pond switcher is not under the stop toast: every pon
 // ---- F phase 1: the three window sizes ------------------------------------------------------------------------------
 const SIZES = [['390', 390, 844], ['768', 768, 900], ['1440', 1440, 900]] as const
 
-/** The pump's own page: the switch on the phone, the widget's Drawer on narrow and desk. Returns the area to look in. */
+/** The pump's own page: the round button on the phone, the widget's Drawer on narrow and desk. Returns the area to look in. */
 async function openPumpPage(page: Page, width: number) {
   if (width < 768) return page
   await page.getByRole('button', { name: 'ปั๊มน้ำ', exact: true }).click()
@@ -236,7 +237,7 @@ for (const [name, width, height] of SIZES) {
     await setPump(request, STOPPED)
     await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
     await signInAny(page)
-    if (width < 768) await pumpSwitch(page).click()
+    if (width < 768) await pumpButton(page).click()
     else {
       const area = await openPumpPage(page, width)
       await area.getByRole('button', { name: 'เปิดปั๊มน้ำ' }).click()
@@ -272,3 +273,41 @@ for (const [name, width, height] of SIZES) {
     ])
   })
 }
+
+test('P18b 1440 px: desktop round pump button handles stop sheet, start drawer, and locked drawer', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signInAny(page)
+
+  // 1. running -> StopSheet -> 30 นาที
+  await expect(pumpButton(page)).toHaveAttribute('aria-pressed', 'true')
+  await pumpButton(page).click()
+  const sheet = page.getByRole('dialog', { name: 'หยุดปั๊มนานเท่าไร' })
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('radio', { name: /^30 นาที/ }).click()
+  await expect(sheet).toHaveCount(0, { timeout: 5000 })
+  await expect.poll(async () => (await callsOf(request)).length).toBe(1)
+  const stopCall = (await callsOf(request))[0]
+  expect(stopCall.method).toBe('pump.control')
+  expect(stopCall.params).toEqual({ system: 'water', action: 'stop', resume_after_min: 30 })
+
+  // 2. stopped -> pump.start + Drawer shows ปั๊มทำงานแล้ว
+  await setPump(request, STOPPED)
+  await mock(request, 'rpcEffect', { id: A, method: 'pump.start', telemetry: RUNNING })
+  await expect(pumpButton(page)).toHaveAttribute('aria-pressed', 'false')
+  await pumpButton(page).click()
+  const drawer = page.getByRole('dialog', { name: 'ปั๊มน้ำ' })
+  await expect(drawer).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: DONE })).toBeVisible({ timeout: 10_000 })
+  expect((await callsOf(request)).filter((c) => c.method === 'pump.start')).toHaveLength(1)
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+
+  // 3. locked -> opens Pump Drawer on /pond/pond-a/pump without sending pump.start
+  await lockPond(request)
+  await expect(pumpButton(page)).toHaveClass(/locked/)
+  await expect(pumpButton(page)).toBeEnabled()
+  await pumpButton(page).click()
+  await expect(page).toHaveURL(/\/pond\/pond-a\/pump$/)
+  await expect(page.getByRole('dialog', { name: 'ปั๊มน้ำ' })).toBeVisible()
+  expect((await callsOf(request)).filter((c) => c.method === 'pump.start')).toHaveLength(1)
+})

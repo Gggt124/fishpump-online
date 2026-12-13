@@ -176,6 +176,23 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 - **พื้นที่กด:** ทั้งแถบ 48 รอบสวิตช์ (เดิมทำไว้แล้ว ให้คงไว้) ส่วนบนมือถือขยายเพิ่มด้วย `::after inset:-7px -2px`
 - **สั่งบอร์ด (`busy`):** สวิตช์ที่สั่งบอร์ดต้องไม่เปลี่ยนสถานะเองก่อนบอร์ดยืนยัน ระหว่างรอใส่ `busy` ให้ตัวกลมเป็นวงหมุน
 
+### 4.3b PumpButton · ทำใหม่ (canvas .pbtn)
+
+```ts
+export type PumpButtonState = 'on' | 'off' | 'busy' | 'locked' | 'dead'
+export interface PumpButtonProps { state: PumpButtonState; label: string; onClick(): void }
+```
+
+- **ใช้ที่:** การ์ดปั๊มน้ำบนหน้าบ่อของมือถือ (`PumpCard`) และกล่องปั๊มน้ำบนหน้าบ่อของคอม (`PumpWidget`) — `<button type="button" data-card-action className={`pbtn ${state}`}>`
+- **ขนาด:** มือถือ 78×78 px (ไอคอน 30 px) · คอม `.fd` 64×64 px (ไอคอน 26 px) ควบคุมด้วย CSS `.f .pbtn` และ `.f.fd .pbtn`
+- **5 สถานะ:**
+  - `on`: พื้น `primary` เงา `pump-on` ไอคอน `powerbtn` สี `on-primary` + วงคลื่น `.rip` 3 ชั้น (เวลาคูณ `--m`, หยุดเมื่อปิดภาพขยับ) · `aria-pressed="true"`
+  - `off`: พื้น `pump-off-bg` เงา `pump-off` ไอคอน `powerbtn` สี `ink3` · `aria-pressed="false"`
+  - `busy`: พื้น `pump-off-bg` ไอคอน `powerbtn` สี `primary` + วงแหวนหมุน `.pbtn-spin` รอบปุ่ม (เวลาคูณ `--m`) · ใช้ `aria-busy="true"` และ `aria-disabled="true"` (ไม่ `disabled` เพื่อไม่ให้โฟกัสหลุด และเพิกเฉยต่อการกดซ้ำ)
+  - `locked`: พื้น `pump-off-bg` ขอบ 2px `bad` ไอคอน `lock` (แบบเส้นตามกฎ `NEUTRAL_ICONS`) สี `bad` · กดได้ เปิดหน้ารายละเอียด/Drawer ปั๊มเพื่อปลดล็อก
+  - `dead`: พื้น `pump-off-bg` ความทึบ .55 `disabled` ใช้เมื่อบอร์ดออฟไลน์ มือถือ/เครื่องไม่มีเน็ต รอข้อมูล หรือรอลองใหม่เอง
+- **การวางในการ์ดที่เปิดหน้าลึก (`onOpen`):** ใส่ `data-card-action` ให้อยู่ที่ `z-index: 1` เหนือ `.ocover::after` ของ `Card` / `Widget` เพื่อแยกพื้นที่กดจากการเปิดหน้ารายละเอียด
+
 ### 4.4 Checkbox · ทำใหม่ (canvas `.cbx`)
 
 ```ts
@@ -398,7 +415,7 @@ FilterTile { level: 'bad' | 'warn' | 'off' | 'ok'; count: number; text: string; 
   - ระยะใน 14 บนมือถือ (การ์ดหน้าบ่อ) หรือ 16 (กล่องทั่วไป)
   - หัวการ์ด: ไอคอนหมวดสีเสมอ 20 + ชื่อ 14/500 `ink2` + ลูกศรขวาถ้า `onOpen`
 - **`alarm`:** วงแหวน 1.5px `bad` และเงาแดงจาง
-- **`onOpen`:** การ์ดทั้งใบเป็นปุ่มเดียว ห้ามมีปุ่มอื่นซ้อนข้างใน ยกเว้นสวิตช์ปั๊มซึ่งต้องแยกพื้นที่กดให้ชัด
+- **`onOpen`:** การ์ดทั้งใบเป็นปุ่มเดียว ห้ามมีปุ่มอื่นซ้อนข้างใน ยกเว้น `Switch` หรือ `PumpButton` (`data-card-action`) ที่แยกพื้นที่กดชัดเจนและวางอยู่ที่ `z-index: 1` เหนือ `.ocover::after`
 - **ห้ามการ์ดซ้อนการ์ด:** ของข้างในใช้กล่องขอบเรียบ (`ring-well`)
 
 ### 6.2 PowerCard · แก้ของเดิม
@@ -445,8 +462,8 @@ DeviceRow { icon; tone; on: boolean; title; detail; control?: ReactNode }   // t
 - **Widget:**
   - มุม 14 ระยะใน 16×18 · หัว 14/600 + `note` 13 `ink3` + ลิงก์ขวา
   - `span` คือคอลัมน์ใน bento 12 คอลัมน์ (6 คอลัมน์ที่ 768–1023px ซึ่งค่าที่เกิน 6 ให้ลดเป็น 6)
-  - `onOpen` = การ์ดทั้งใบกดได้ ชี้แล้วขอบ `#C9D3E1` ต้องเพิ่ม token `card-hover-ring` (โหมดมืด `rgba(255,255,255,.16)`)
-- **Kpi:** ตัวเลข Prompt 34/500 + หน่วย 15 `ink3` · ถ้าเกินช่วงตัวเลขเป็น `bad` · ใต้ตัวเลขเป็น `StatusWord`
+  - `onOpen` = การ์ดทั้งใบกดได้ ชี้แล้วขอบ `#C9D3E1` ต้องเพิ่ม token `card-hover-ring` (โหมดมืด `rgba(255,255,255,.16)`) · อนุญาตเฉพาะปุ่มควบคุมที่มี `data-card-action` (เช่น `PumpButton` ในกล่องปั๊มน้ำ) วางที่ `z-index: 1` เหนือ `.ocover::after`
+- **Kpi:** ตัวเลข Prompt 34/500 + หน่วย 15 `ink3` · ถ้าเกินช่วงตัวเลขเป็น `bad` · ใต้ตัวเลขเป็น `StatusWord` (กล่องปั๊มน้ำใช้ `PumpButton` 64×64 คู่สถานะและสถานะกันเดินแห้งแทน Kpi)
 - **DeviceRow:** สูง 64 ไอคอน duo ตอน `on` และเส้นตอนปิด
 
 ### 6.6 DataTable · ทำใหม่ (คอม `.tbx .tr .grp`)
@@ -651,7 +668,7 @@ Drawer    { open; onClose(); title: string; children; footer?: ReactNode; dirty?
 - **หน้าคอม:** `AppShell` → `SideNav`/`SideRail` + `TopBar` → `PageHeader` → bento ของ `Widget` หรือ `DataTable` + `Inspector`
 - **กล่องเดียว:** ห้ามมีปุ่มหลักเกิน 1 ปุ่มในการ์ดเดียวหรือในแผงเดียว
 - **ห้ามการ์ดในการ์ด:** ของซ้อนใช้ `List` ขอบเรียบ หรือ `KeyValueRow`
-- **ห้ามปุ่มซ้อนในปุ่ม:** `Card onOpen` และ `ListRow onClick` ต้องไม่มีปุ่มอื่นอยู่ข้างใน ยกเว้นสวิตช์ที่แยกพื้นที่กดชัดเจน
+- **ห้ามปุ่มซ้อนในปุ่ม:** `Card onOpen`, `Widget onOpen` และ `ListRow onClick` ต้องไม่มีปุ่มอื่นอยู่ข้างใน ยกเว้น `Switch` หรือ `PumpButton` (`data-card-action`) ที่แยกพื้นที่กดชัดเจน (`z-index: 1`)
 
 ## 10. Token ที่ต้องเพิ่มจากฉบับที่ 1
 
