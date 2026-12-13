@@ -1,10 +1,10 @@
 // The pond overview on narrow and desk (doc 3 6.1 "คอม"): a bento of widgets under the hero. PondScreen passes what it
 // already worked out; this file only lays it out. Every widget opens its page in the Drawer (DetailHost in PondRoute).
-import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
-import { qk } from '@/app/queryKeys'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { usePondAlerts } from '@/alerts/useAlerts'
 import { clockText, countdownText, durationText } from '@/domain/format'
+import { RANGES, type RangeId } from '@/domain/history'
 import type { GaugeView, PondView } from '@/domain/pond'
 import { findRangeRule, rangeOfRule, rulesFrom, type Range } from '@/domain/rules'
 import { pumpFormFrom } from '@/domain/pumpForm'
@@ -12,17 +12,20 @@ import { powerTotal } from '@/domain/power'
 import { num } from '@/domain/values'
 import { spanSeconds } from '@/domain/runs'
 import { washClock, washCycleText, washView } from '@/domain/wash'
+import { useGraphData, type GraphKind } from '@/pond/useGraphData'
 import { usePower } from '@/pond/usePower'
 import { useRuns } from '@/pond/useRuns'
-import { useTb } from '@/tb/context'
+import { useDisplay } from '@/settings/useDisplay'
 import type { DeviceSnapshot } from '@/tb/live'
+import { BarChart } from '@/ui/BarChart'
 import { Button } from '@/ui/Button'
 import { DataTable, type DataTableColumn } from '@/ui/DataTable'
-import { Empty } from '@/ui/Feedback'
+import { Empty, Skeleton } from '@/ui/Feedback'
 import { Icon } from '@/ui/Icon'
 import { KeyValueRow } from '@/ui/List'
 import { Phrases } from '@/ui/Phrases'
 import { PumpButton } from '@/ui/PumpButton'
+import { Segmented } from '@/ui/Segmented'
 import { StatusWord, type StatusLevel } from '@/ui/StatusWord'
 import { frac } from '@/ui/Gauge'
 import { LineChart } from '@/ui/LineChart'
@@ -169,31 +172,101 @@ function OtherDevices({ view, snapshot, now, open }: { view: PondView; snapshot:
   )
 }
 
-const DAY_MS = 24 * 3_600_000
+const CHART_META: Record<GraphKind, { title: string; icon: 'temp' | 'ph' | 'power'; tone: 'temp' | 'ph' | 'power'; unit: string }> = {
+  temp: { title: 'อุณหภูมิน้ำ', icon: 'temp', tone: 'temp', unit: '°C' },
+  ph: { title: 'ค่า pH', icon: 'ph', tone: 'ph', unit: 'pH' },
+  power: { title: 'ไฟฟ้า', icon: 'power', tone: 'power', unit: 'kWh' },
+}
 
-/** The day's temperature on a real chart: value axis, time axis, the normal band and a lane per machine under it. */
-function TempLine({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
-  const tb = useTb()
-  const key = view.tempKey
-  const q = useQuery({
-    queryKey: qk.history(pondId, key),
-    queryFn: () => {
-      const end = Date.now()
-      return tb.history(pondId, [key], end - DAY_MS, end)
-    },
-    refetchInterval: 5 * 60_000,
+const METRIC_OPTIONS: Array<{ value: GraphKind; text: string }> = [
+  { value: 'temp', text: 'อุณหภูมิ' },
+  { value: 'ph', text: 'pH' },
+  { value: 'power', text: 'ไฟฟ้า' },
+]
+
+const RANGE_OPTIONS: Array<{ value: RangeId; text: string }> = [
+  { value: '24h', text: RANGES['24h'].label },
+  { value: '7d', text: RANGES['7d'].label },
+  { value: '30d', text: RANGES['30d'].label },
+]
+
+/** Overview 8-col chart widget with metric (temp/pH/power) and range (24h/7d/30d) pickers plus link to /graph. */
+function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
+  const [kind, setKind] = useState<GraphKind>('temp')
+  const [range, setRange] = useState<RangeId>('24h')
+  const { display } = useDisplay()
+  const meta = CHART_META[kind]
+  const tone = view.online ? meta.tone : ('off' as const)
+  const band = kind === 'temp' ? view.temp.range : kind === 'ph' ? view.ph.range : undefined
+  const data = useGraphData(pondId, kind, range, {
+    tempKey: view.tempKey,
+    band,
+    unitPrice: display.unitPrice,
+    now,
   })
-  const { runs } = useRuns(pondId, now)
-  const series = (q.data?.[key] ?? []).filter((p): p is { ts: number; value: number } => typeof p.value === 'number')
+
+  const runs = range === '24h' && data.runs24
+    ? [
+        { label: 'ปั๊มน้ำ', icon: 'pump' as const, tone: 'pump' as const, spans: data.runs24.pump },
+        { label: 'ชิลเลอร์', icon: 'cool' as const, tone: 'cool' as const, spans: data.runs24.chiller },
+        { label: 'ล้างกรอง', icon: 'wash' as const, tone: 'wash' as const, ticks: true, spans: data.runs24.wash },
+      ]
+    : undefined
+
   return (
-    <LineChart
-      series={series} band={view.temp.range} unit="°C" label="อุณหภูมิน้ำ" gapMs={5 * 60_000}
-      runs={runs ? [
-        { label: 'ปั๊มน้ำ', icon: 'pump', tone: 'pump', spans: runs.pump },
-        { label: 'ชิลเลอร์', icon: 'cool', tone: 'cool', spans: runs.chiller },
-        { label: 'ล้างกรอง', icon: 'wash', tone: 'wash', ticks: true, spans: runs.wash },
-      ] : undefined}
-    />
+    <section className="wg c8 r2 fcol" role="group" aria-label={meta.title} aria-busy={data.loading ? 'true' : undefined}>
+      <div className="ghd">
+        <div className="wh ghd-head">
+          <Icon name={meta.icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
+          <span className="wt">{meta.title}</span>
+          <span className="mut">· {RANGES[range].label}</span>
+          <Link className="wlk" to={`/graph?k=${kind}&r=${range}`}>
+            เปิดแบบเต็ม
+            <Icon name="right" size={16} />
+          </Link>
+        </div>
+        <div className="ghd-pick">
+          <Segmented label="เลือกค่าที่ดู" value={kind} options={METRIC_OPTIONS} onChange={setKind} />
+          <div className="ghd-sm">
+            <Segmented label="ช่วงเวลา" value={range} options={RANGE_OPTIONS} onChange={setRange} />
+          </div>
+        </div>
+      </div>
+
+      {data.loading ? (
+        <span className="cload">
+          <Skeleton w="50%" h={34} />
+          <Skeleton w="35%" h={14} />
+        </span>
+      ) : data.error ? (
+        <Empty icon="cloudx" tone="off" title="โหลดกราฟไม่ได้" action={{ label: 'ลองใหม่', onClick: data.retry }} />
+      ) : kind === 'power' ? (
+        <div className="gbody">
+          {data.energy && data.energy.totalKwh !== null && (
+            <div className="gpwr">
+              <span className="gpwr-main">
+                <b className="num">{data.energy.totalKwh.toFixed(1)} kWh</b>
+                {data.energy.costBaht !== null && (
+                  <span className="gpwr-cost num">ประมาณ {data.energy.costBaht} บาท</span>
+                )}
+              </span>
+              <span className="pcap num">หน่วยละ {display.unitPrice} บาท</span>
+            </div>
+          )}
+          <BarChart bars={data.bars} label="ไฟฟ้า" rangeId={range} />
+        </div>
+      ) : (
+        <LineChart
+          series={data.points.filter((p): p is { ts: number; value: number } => typeof p.value === 'number')}
+          band={band}
+          unit={meta.unit}
+          label={meta.title}
+          gapMs={RANGES[range].gapMs}
+          runs={runs}
+          table={false}
+        />
+      )}
+    </section>
   )
 }
 
@@ -299,12 +372,7 @@ export function PondDesk({ pondId, name, view, snapshot, now, cols, pump, open }
       <GaugeWidget title="ค่า pH" icon="ph" tone="ph" g={view.ph} view={view} onOpen={() => open('water/ph')} />
       <PowerWidget pondId={pondId} now={now} view={view} onOpen={() => open('power')} />
       <PumpWidget view={view} pump={pump} onOpen={() => open('pump')} onSchedule={() => navigate(`/settings/${pondId}/pump`)} />
-      <Widget
-        title="อุณหภูมิน้ำ 24 ชม." icon="temp" tone={view.online ? 'temp' : 'off'} span={8} rows={2}
-        link={{ label: 'เปิดหน้ากราฟ อ่านค่าทีละช่วง', onClick: () => navigate('/graph') }}
-      >
-        <TempLine pondId={pondId} view={view} now={now} />
-      </Widget>
+      <ChartWidget pondId={pondId} view={view} now={now} />
       <OtherDevices view={view} snapshot={snapshot} now={now} open={open} />
       <RunsWidget pondId={pondId} now={now} />
       <RecentAlerts pondId={pondId} name={name} />

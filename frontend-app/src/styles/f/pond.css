@@ -138,3 +138,15 @@
 .f .ptb { font-size: var(--fs-value-l); font-weight: 500; line-height: 1.2; }
 .f .pmv { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .25rem .75rem; }
 .f .pnote { margin: .5rem .375rem 0; }
+
+/* desk overview chart widget header & inline power summary */
+.f a.wlk { text-decoration: none; }
+.f .ghd { display: flex; flex-direction: column; gap: .5rem; }
+.f .ghd-head { width: 100%; }
+.f .ghd-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.f .ghd-sm .seg button, .f.fd .ghd-sm .seg button { min-height: 1.75rem; padding: 0 .625rem; font-size: var(--fs-caption); }
+.f .gbody { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.f .gpwr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.f .gpwr-main { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; }
+.f .gpwr-main b { font-size: var(--fs-title-s); font-weight: 600; color: var(--ink); }
+.f .gpwr-cost { font-size: var(--fs-small); color: var(--ink2); }

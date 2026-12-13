@@ -14,9 +14,17 @@ beforeEach(() => {
 })
 const POND = { id: 'p1', name: 'fishpump-000001', label: 'บ่อ ก' }
 
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
 function history() {
   const points = Array.from({ length: 720 }, (_, i) => ({ ts: NOW - (719 - i) * 2 * 60_000, value: 26 + Math.sin(i / 60) / 2 }))
   return { p1: { pt100_temp_c: points } }
+}
+
+function seriesBuckets(start: number, count: number, step: number, mid: number) {
+  const pts = Array.from({ length: count }, (_, i) => ({ ts: start + i * step, value: mid + Math.sin(i / 10) * 0.3 }))
+  return { AVG: pts, MIN: pts, MAX: pts }
 }
 
 function alarm(n: number): TbAlarm {
@@ -27,7 +35,13 @@ function alarm(n: number): TbAlarm {
 }
 
 function pond(alarms: TbAlarm[] = []) {
-  return createFakeTb({ ponds: [POND], snapshots: { p1: okSnapshot(NOW) }, histories: history(), alarms: { p1: alarms } })
+  const tb = createFakeTb({ ponds: [POND], snapshots: { p1: okSnapshot(NOW) }, histories: history(), alarms: { p1: alarms } })
+  tb.buckets = {
+    p1: {
+      pt100_temp_c: seriesBuckets(NOW - DAY, 288, 5 * 60_000, 26),
+    },
+  }
+  return tb
 }
 
 const desk = { layout: 'desk' as const }
@@ -39,8 +53,8 @@ test('desk: the four Kpi widgets, the chart, other devices, recent alerts and se
   expect(screen.getByRole('button', { name: 'ไฟฟ้าตอนนี้' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'ปั๊มน้ำ' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'ตั้งเวลา' })).toBeInTheDocument()
-  expect(screen.getByRole('group', { name: 'อุณหภูมิน้ำ 24 ชม.' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /เปิดหน้ากราฟ อ่านค่าทีละช่วง/ })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'อุณหภูมิน้ำ' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=temp&r=24h')
   const others = screen.getByRole('group', { name: 'อุปกรณ์อื่น' })
   for (const t of ['ชิลเลอร์', 'ล้างกรอง', 'กันเดินแห้ง']) expect(within(others).getByText(t)).toBeInTheDocument()
   expect(screen.getByText('บอร์ดคุมเอง', { exact: false })).toBeInTheDocument()
@@ -352,4 +366,95 @@ test('desk: offline board disables the round pump button on desktop and shows wh
   await userEvent.click(btn)
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(tb.rpcCalls).toHaveLength(0)
+})
+
+describe('desk overview chart pickers', () => {
+  test('shows metric and range Segmented pickers, compact LineChart (no table), and เปิดแบบเต็ม link to /graph?k=temp&r=24h', async () => {
+    const { container, router } = renderApp(pond(), '/pond/p1', desk)
+    const chartWidget = await screen.findByRole('group', { name: 'อุณหภูมิน้ำ' })
+    const metricGroup = within(chartWidget).getByRole('radiogroup', { name: 'เลือกค่าที่ดู' })
+    const rangeGroup = within(chartWidget).getByRole('radiogroup', { name: 'ช่วงเวลา' })
+
+    expect(within(metricGroup).getByRole('radio', { name: 'อุณหภูมิ' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(metricGroup).getByRole('radio', { name: 'pH' })).toHaveAttribute('aria-checked', 'false')
+    expect(within(metricGroup).getByRole('radio', { name: 'ไฟฟ้า' })).toHaveAttribute('aria-checked', 'false')
+
+    expect(within(rangeGroup).getByRole('radio', { name: '24 ชม.' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(rangeGroup).getByRole('radio', { name: '7 วัน' })).toHaveAttribute('aria-checked', 'false')
+    expect(within(rangeGroup).getByRole('radio', { name: '30 วัน' })).toHaveAttribute('aria-checked', 'false')
+
+    await waitFor(() => expect(container.querySelector('.lc .lc-plot')).not.toBeNull())
+    expect(chartWidget.querySelector('.lc-tbl')).toBeNull()
+
+    const fullLink = within(chartWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })
+    expect(fullLink).toHaveAttribute('href', '/graph?k=temp&r=24h')
+    await userEvent.click(fullLink)
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/graph?k=temp&r=24h')
+  })
+
+  test('switching metric to pH queries water_ph and updates link to /graph?k=ph&r=24h', async () => {
+    const tb = pond()
+    tb.buckets.p1.water_ph = seriesBuckets(NOW - DAY, 288, 5 * 60_000, 7.6)
+    renderApp(tb, '/pond/p1', desk)
+    const chartWidget = await screen.findByRole('group', { name: 'อุณหภูมิน้ำ' })
+
+    await userEvent.click(within(chartWidget).getByRole('radio', { name: 'pH' }))
+
+    const phWidget = await screen.findByRole('group', { name: 'ค่า pH' })
+    await waitFor(() => {
+      expect(tb.aggCalls.some((c) => c.keys.includes('water_ph'))).toBe(true)
+    })
+    await waitFor(() => expect(phWidget.querySelector('.lc .lc-plot')).not.toBeNull())
+    expect(phWidget.querySelector('.lc-tbl')).toBeNull()
+    expect(within(phWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=ph&r=24h')
+  })
+
+  test('switching metric to ไฟฟ้า and range to 7 วัน displays BarChart + inline power summary and updates link to /graph?k=power&r=7d', async () => {
+    const tb = pond()
+    tb.settings = { fishpump: { unitPrice: 6 } }
+    const d0 = new Date(NOW)
+    d0.setHours(0, 0, 0, 0)
+    d0.setDate(d0.getDate() - 6)
+    const start7d = d0.getTime()
+    const days = Array.from({ length: 7 }, (_, i) => start7d + i * DAY)
+    tb.buckets.p1 = {
+      ...tb.buckets.p1,
+      pump_energy_wh: {
+        MIN: days.map((ts, i) => ({ ts, value: i * 1000 })),
+        MAX: days.map((ts, i) => ({ ts, value: i * 1000 + 1000 })),
+      },
+      chiller_energy_wh: {
+        MIN: days.map((ts, i) => ({ ts, value: i * 2000 })),
+        MAX: days.map((ts, i) => ({ ts, value: i * 2000 + 2000 })),
+      },
+    }
+
+    renderApp(tb, '/pond/p1', desk)
+    const chartWidget = await screen.findByRole('group', { name: 'อุณหภูมิน้ำ' })
+    await userEvent.click(within(chartWidget).getByRole('radio', { name: 'ไฟฟ้า' }))
+    const powerWidget = await screen.findByRole('group', { name: 'ไฟฟ้า' })
+    await userEvent.click(within(powerWidget).getByRole('radio', { name: '7 วัน' }))
+
+    await waitFor(() => expect(powerWidget.querySelector('.bc svg')).not.toBeNull())
+    // 7 days * (1 kWh pump + 2 kWh chiller) = 21.0 kWh; at 6 baht/unit = 126 baht
+    expect(within(powerWidget).getByText(/21\.0 kWh/)).toBeInTheDocument()
+    expect(within(powerWidget).getByText(/126 บาท/)).toBeInTheDocument()
+    expect(within(powerWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=power&r=7d')
+  })
+
+  test('switching range to 30 วัน preserves clean Empty state when data is absent (no 0.0 / บาท / kWh fabricated)', async () => {
+    const tb = createFakeTb({ ponds: [POND], snapshots: { p1: okSnapshot(NOW) } })
+    renderApp(tb, '/pond/p1', desk)
+    const chartWidget = await screen.findByRole('group', { name: 'อุณหภูมิน้ำ' })
+
+    await userEvent.click(within(chartWidget).getByRole('radio', { name: '30 วัน' }))
+    await waitFor(() => expect(within(chartWidget).getByText('ยังไม่มีข้อมูล')).toBeInTheDocument())
+    expect(chartWidget.textContent).not.toMatch(/0\.0|บาท|kWh/)
+
+    await userEvent.click(within(chartWidget).getByRole('radio', { name: 'ไฟฟ้า' }))
+    const powerWidget = await screen.findByRole('group', { name: 'ไฟฟ้า' })
+    await waitFor(() => expect(within(powerWidget).getByText('ยังไม่มีข้อมูล')).toBeInTheDocument())
+    expect(powerWidget.textContent).not.toMatch(/0\.0|บาท|kWh/)
+    expect(within(powerWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=power&r=30d')
+  })
 })
