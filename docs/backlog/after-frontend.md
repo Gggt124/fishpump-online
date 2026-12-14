@@ -67,6 +67,15 @@
   - ทดสอบเชื่อม Telegram `getUpdates` / webhook กับ Bot จริง (เก็บ Bot token ใน env เท่านั้น) และทดสอบข้อความแจ้งเตือน เกิด / หาย / ack (`editMessageText`)
 - [ ] **Tenant profile TTL 90 วัน & data retention:** ตั้ง alarm TTL 90 วันใน ThingsBoard และตรวจ `FP_NOTIFY_URL` + nginx `location /notify/` บนเครื่องจริง
 
+### งาน Phase 4 — ตั้งค่าลูกค้า & `/start` (`192.168.1.51` + ThingsBoard CE 4.3.1) · บันทึกเพิ่ม 2026-12-14
+
+> **หมายเหตุ:** ฝั่ง Frontend (`/settings*` ครบ 10 หน้าย่อย และ `/start` onboarding wizard) พัฒนาและทดสอบกับ `mock-tb` และ `fakeNotify` บน branch `feature/frontend-app-3a` แล้ว · เมื่อย้ายมาต่อกับเซิร์ฟเวอร์จริงที่ `192.168.1.51` ต้องยืนยันรายการด้านล่างนี้:
+
+- [ ] **สิทธิ์แก้ไขเบอร์โทรลูกค้า (`POST /api/user`):** ทดสอบบน ThingsBoard CE 4.3.1 ว่า `CUSTOMER_USER` มีสิทธิ์เรียก `POST /api/user` เพื่ออัปเดตฟิลด์ `phone` (รูปแบบ `tel:0xxxxxxxxx` ตาม `phoneAttr.ts`) ของตัวเองได้จริงหรือไม่ (หาก CE ปฏิเสธสิทธิ์ `CUSTOMER_USER` ให้เพิ่ม endpoint/proxy ฝั่ง `fp-notify` หรือ rule/admin endpoint แทน)
+- [ ] **`shop_info` & `tech` Attributes:** ยืนยัน path การเขียน/อ่าน Customer `SERVER_SCOPE` attribute `shop_info` (`since`, `hours`, `after_hours`) และ Device `SERVER_SCOPE` attribute `tech` (`name`, `phone`) จากแอปร้าน (Phase 5) และสิทธิ์การอ่านจากบัญชีลูกค้า
+- [ ] **`GET /notify/ponds/{device}/people`:** ยืนยันว่า `fp-notify` จริงคืนรายชื่อผู้ใช้ในบ้าน + ช่าง/เจ้าของร้าน พร้อมสถานะ `telegram` (`linked` / `broken` / `none`) ครบสำหรับหน้า `PeopleScreen`
+- [ ] **`fishpump.onboarded_at` ผ่าน `PUT /api/user/settings`:** ยืนยันว่า ThingsBoard จริงเก็บ `fishpump.onboarded_at` ร่วมกับการตั้งค่า `theme`/`textSize`/`motion`/`vibrate`/`unitPrice` โดยไม่เขียนทับกัน
+
 ---
 
 - [ ] **การเก็บข้อมูลใน ThingsBoard และการ deploy จริงบน VPS:** ตอนนี้ข้อมูลไม่มีวันถูกลบ ประมาณ 10 GB ต่อปีต่ออุปกรณ์ แผนอยู่ใน [`thingsboard-data-and-deploy.md`](thingsboard-data-and-deploy.md) ทำหลัง frontend ก่อนเปิดใช้กับลูกค้าหลายราย

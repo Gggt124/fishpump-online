@@ -71,23 +71,24 @@ test('wide screens get the side menu and narrow ones the bottom tabs', async () 
 
 // bench 2026-12-04 on a real phone: tapping แจ้งเตือน swapped the shop tabs for the customer's, and the display
 // settings were only reachable through that customer bar.
-// /pond/d1 and /alerts moved to F and are tested below against AppShell's BottomNav.
+// /pond/d1, /alerts, /settings, and /settings/display moved to F and use AppShell's BottomNav.
 for (const [route, current] of [['/settings', 'ตั้งค่า'], ['/settings/display', 'ตั้งค่า']] as const) {
   test(`shop staff keep the shop tabs on ${route}`, async () => {
     width(false)
     renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), route)
-    const nav = await screen.findByRole('navigation', { name: 'เมนูเจ้าของกิจการ' })
-    expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(STAFF_TABS)
-    expect(within(nav).getByRole('link', { name: current })).toHaveAttribute('aria-current', 'page')
+    const nav = await screen.findByRole('navigation', { name: 'เมนู' })
+    expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(STAFF_TABS)
+    expect(within(nav).getByRole('button', { name: current })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('navigation', { name: 'เมนูหลัก' })).toBeNull()
   })
 }
 
 test('a customer keeps the pond tab', async () => {
+  width(false)
   renderApp(createFakeTb({ user: CUSTOMER, snapshots: { d1: snap() } }), '/settings')
-  const nav = await screen.findByRole('navigation', { name: 'เมนูหลัก' })
-  expect(within(nav).getByRole('link', { name: 'บ่อ' })).toHaveAttribute('href', '/pond')
-  expect(within(nav).queryByRole('link', { name: 'ร้าน' })).toBeNull()
+  const nav = await screen.findByRole('navigation', { name: 'เมนู' })
+  expect(within(nav).getByRole('button', { name: 'บ่อ' })).toBeInTheDocument()
+  expect(within(nav).queryByRole('button', { name: 'ร้าน' })).toBeNull()
 })
 
 test('the shop menu has no axe violations', async () => {

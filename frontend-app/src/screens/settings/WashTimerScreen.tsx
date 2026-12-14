@@ -81,8 +81,8 @@ function WashTimerBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: s
             <div className="st-cardhead">
               <Heading>รอบล้างกรอง</Heading>
             </div>
-            <div className="st-g2">
-              <div className="st-fld">
+            <div className="st-tlist">
+              <div className="st-trow">
                 <span className="st-flb">ล้างนาน</span>
                 <Stepper
                   label="เวลาล้าง"
@@ -94,7 +94,7 @@ function WashTimerBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: s
                   onStep={(d) => step('onSec', d)}
                 />
               </div>
-              <div className="st-fld">
+              <div className="st-trow">
                 <span className="st-flb">เว้นระหว่างรอบ</span>
                 <Stepper
                   label="เวลาเว้น"

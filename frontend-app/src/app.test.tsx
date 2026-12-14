@@ -108,7 +108,7 @@ test('choosing a pond in the switch opens it and remembers it', async () => {
 test('/settings opens the settings screen with its tab current', async () => {
   renderApp(createFakeTb({ snapshots: { d1: healthy() } }), '/settings')
   expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'ตั้งค่า' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('button', { name: 'ตั้งค่า' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('/graph opens the graph screen with its tab current', async () => {
@@ -124,6 +124,7 @@ test('sign out clears tokens and returns to login', async () => {
   const spy = vi.spyOn(tb, 'logout')
   renderApp(tb, '/settings')
   await userEvent.click(await screen.findByRole('button', { name: 'ออกจากระบบ' }))
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'ออกจากระบบ?' })).getByRole('button', { name: 'ออกจากระบบ' }))
   expect(spy).toHaveBeenCalled()
   expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
 })

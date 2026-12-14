@@ -115,15 +115,17 @@
   grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
   background: var(--bar-bg);
   box-shadow: 0 -1px 0 var(--hair);
+  overflow-x: clip;
 }
 .f .pill {
+  --pw: min(3.625rem, calc((100% - .75rem) / var(--n, 4)));
   position: absolute;
   top: .5rem;
-  width: 3.625rem;
+  width: var(--pw);
   height: 2rem;
   border-radius: 1rem;
   background: var(--primary-soft);
-  left: calc(.375rem + (100% - .75rem) / var(--n, 4) * var(--i, 0) + ((100% - .75rem) / var(--n, 4) - 3.625rem) / 2);
+  left: calc(.375rem + (100% - .75rem) / var(--n, 4) * var(--i, 0) + ((100% - .75rem) / var(--n, 4) - var(--pw)) / 2);
   transition: left calc(var(--m) * .36s) cubic-bezier(.3, 1.25, .5, 1);
 }
 .f .pill[hidden] { display: none; }

@@ -85,8 +85,8 @@ function PumpTimerBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: s
           </div>
           {activeSet === n && <Badge level="ok">ใช้อยู่ตอนนี้</Badge>}
         </div>
-        <div className="st-g2">
-          <div className="st-fld">
+        <div className="st-tlist">
+          <div className="st-trow">
             <span className="st-flb">เปิด</span>
             <Stepper
               label={`ชุดเวลา ${n} เปิด`}
@@ -98,7 +98,7 @@ function PumpTimerBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: s
               onStep={(d) => step(`set${n}On`, d)}
             />
           </div>
-          <div className="st-fld">
+          <div className="st-trow">
             <span className="st-flb">พัก</span>
             <Stepper
               label={`ชุดเวลา ${n} พัก`}

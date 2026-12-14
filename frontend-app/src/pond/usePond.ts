@@ -29,6 +29,14 @@ export interface PondLive {
   latestSnapshot(): DeviceSnapshot
 }
 
+function mergeSnap(base: DeviceSnapshot, top: DeviceSnapshot): DeviceSnapshot {
+  return {
+    telemetry: { ...base.telemetry, ...top.telemetry },
+    client: { ...base.client, ...top.client },
+    server: { ...base.server, ...top.server },
+  }
+}
+
 /** Live values of one pond (WebSocket), its active alarms (every 30 s and when the dry-run state changes), and the derived view. */
 export function usePond(deviceId: string): PondLive {
   const tb = useTb()
@@ -48,17 +56,20 @@ export function usePond(deviceId: string): PondLive {
     setLinkUp(false)
     setLinkLost(false)
     const stop = tb.subscribe(deviceId, (s) => {
-      latest.current = s
-      setSnap({ id: deviceId, s })
+      setSnap((prev) => {
+        const next = prev && prev.id === deviceId ? mergeSnap(prev.s, s) : s
+        latest.current = next
+        return { id: deviceId, s: next }
+      })
     }, setLinkUp)
-    // the REST read fills the page at once, and keeps it filled if the socket cannot connect
+    // the REST read fills the page at once, and keeps it filled if the socket cannot connect; merge keeps server attrs (tech, rule_meta)
     void tb.snapshot(deviceId).then(
       (s) => {
         if (!live) return
         setSnap((prev) => {
-          if (prev && prev.id === deviceId) return prev
-          latest.current = s
-          return { id: deviceId, s }
+          const next = prev && prev.id === deviceId ? mergeSnap(s, prev.s) : s
+          latest.current = next
+          return { id: deviceId, s: next }
         })
       },
       () => {

@@ -1,7 +1,7 @@
 /* Phase 4 Settings screens under .f, tokens strictly from styles/f/tokens.css */
 
-.f .st-stack { display: flex; flex-direction: column; gap: var(--sp-16); }
-.f .st-sec { display: flex; flex-direction: column; gap: var(--sp-8); }
+.f .st-stack { display: flex; flex-direction: column; gap: var(--sp-16); min-width: 0; max-width: 100%; }
+.f .st-sec { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; max-width: 100%; }
 .f .st-pondbar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; }
 .f .st-ver {
   text-align: center;
@@ -11,6 +11,9 @@
 }
 
 .f .st-box {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   background: var(--surface);
   border-radius: var(--r-card-phone);
   box-shadow: var(--shadow-ring-card);
@@ -26,6 +29,8 @@
 @media (max-width: 480px) {
   .f .st-g2 { grid-template-columns: minmax(0, 1fr); }
 }
+.f .st-tlist { display: flex; flex-direction: column; gap: var(--sp-10); }
+.f .st-trow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; }
 
 .f .st-fld { display: flex; flex-direction: column; gap: var(--sp-6); }
 .f .st-flb { font-size: var(--fs-small); font-weight: 600; color: var(--ink2); }
@@ -58,7 +63,7 @@
   border-radius: var(--r-full);
   background: var(--primary);
 }
-.f .st-rfill.ph { background: var(--ok); }
+.f .st-rfill.ok { background: var(--ok); }
 .f .st-rticks {
   display: flex;
   justify-content: space-between;

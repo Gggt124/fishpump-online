@@ -79,7 +79,8 @@
 }
 
 .f .onb-shell {
-  min-height: 100%;
+  min-height: 100dvh;
+  background: var(--bg);
   display: flex;
   flex-direction: column;
 }

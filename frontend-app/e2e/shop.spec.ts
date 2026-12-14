@@ -162,12 +162,17 @@ test('O4 a customer is added with a pond, sets a password from the mailed link a
 
   await signOutShop(page)
   await activate(page, link, 'e2e-mani-pass')
+  await expect(page).toHaveURL(/\/start$/, { timeout: 15_000 })
+  await page.getByRole('button', { name: 'ข้ามไปก่อน' }).click()
+  await page.getByRole('button', { name: 'ข้ามไปก่อน' }).click()
+  await page.getByRole('button', { name: 'ใช้ช่วงนี้' }).click()
+  await page.getByRole('button', { name: 'ไปหน้าบ่อ' }).click()
   await expect(page).toHaveURL(/\/pond\/fp-free1/, { timeout: 15_000 })
   await page.goto('/settings')
-  const shop = page.getByRole('heading', { name: 'ช่างประจำบ่อ' })
-  await expect(shop).toBeVisible()
+  await page.getByRole('button', { name: 'ร้านที่ดูแล' }).click()
+  await expect(page).toHaveURL(/\/settings\/fp-free1\/shop$/)
+  await expect(page.getByText('ร้านปลาคราฟ')).toBeVisible()
   await expect(page.getByText('0812345678')).toBeVisible()
-  await expect(page.locator('main.body')).toContainText('ร้านปลาคราฟ')
 })
 
 test('O4b with the mail server off the invite gives a link to copy', async ({ page, request }) => {

@@ -1225,6 +1225,13 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       ['GET', /^\/api\/users$/, () => send(res, 200, page(allUsers().map(userJson), q))],
       ['POST', /^\/api\/user$/, async () => {
         const b = await readJson(req)
+        if (b?.id?.id === user.id) {
+          if ('phone' in b) {
+            if (typeof b.phone === 'string' && b.phone.trim()) state.userPhones.set(user.email, b.phone.trim())
+            else state.userPhones.delete(user.email)
+          }
+          return send(res, 200, userJson(user))
+        }
         const email = typeof b?.email === 'string' ? b.email.trim() : ''
         if (!email) return tbError(res, 400, 'User email should be specified!', 31)
         if (userByEmail(email)) return tbError(res, 400, `User with email '${email}' already present in database!`, 31)
@@ -1456,7 +1463,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       state.passwords.set(user.email, b.newPassword)
       return tokenPairFor(res, user)
     }
-    if (m === 'POST' && path === '/api/user') {
+    if (m === 'POST' && path === '/api/user' && user.authority !== 'TENANT_ADMIN') {
       const b = await readJson(req)
       if (!b || typeof b !== 'object' || (b.id?.id && b.id.id !== user.id && user.authority !== 'TENANT_ADMIN')) {
         return tbError(res, 403, "You don't have permission to perform this operation!", 20)

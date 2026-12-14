@@ -55,7 +55,7 @@ function RangeBar({ label, range, scale, format, ph }: {
         <span>{`${format(range[0])} – ${format(range[1])}`}</span>
       </div>
       <div className="st-rtrack" aria-hidden="true">
-        <div className={ph ? 'st-rfill ph' : 'st-rfill'} style={{ left: `${left}%`, width: `${Math.max(4, right - left)}%` }} />
+        <div className={ph ? 'st-rfill ok' : 'st-rfill'} style={{ left: `${left}%`, width: `${Math.max(4, right - left)}%` }} />
       </div>
       <div className="st-rticks" aria-hidden="true">
         <span>{format(scale[0])}</span>
@@ -79,12 +79,12 @@ function RangePair({ kind, label, range, text, disabled, onStep }: {
   ]
   const lim = RANGE_LIMITS[kind]
   return (
-    <div className="st-g2">
+    <div className="st-tlist">
       {ends.map(({ end, name }) => {
         const min = end === 0 ? lim.min : +(range[0] + lim.gap).toFixed(1)
         const max = end === 1 ? lim.max : +(range[1] - lim.gap).toFixed(1)
         return (
-          <div className="st-fld" key={end}>
+          <div className="st-trow" key={end}>
             <span className="st-flb">{name}</span>
             <Stepper
               label={`${label}${name}`}

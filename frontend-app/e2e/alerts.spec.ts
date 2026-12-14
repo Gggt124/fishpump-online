@@ -179,6 +179,7 @@ test('N5/N6 rules CRUD, shop rule เด้งบนมือถือฉัน 
   // Family member sees rules without Add button or toggle switches
   await page.goto('/settings')
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ออกจากระบบ' }).click()
   await signInAny(page, { email: 'family@e2e.test', password: 'e2e-family-pass' })
   await page.goto('/alerts/rules')
   await expect(page.getByText('น้ำร้อนร้านตั้ง')).toBeVisible()

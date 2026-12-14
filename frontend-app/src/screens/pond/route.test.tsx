@@ -25,7 +25,7 @@ test('the pond page sits in the F root, never inside .ph', async () => {
   expect(container.querySelector('.f')!.closest('.ph')).toBeNull()
 })
 
-test('graph renders in F while settings still render in the old look', async () => {
+test('graph and settings render in F without .ph', async () => {
   const { container, router } = renderApp(twoPonds(), '/graph')
   expect(await screen.findByRole('radiogroup', { name: 'เลือกค่าที่ดู' })).toBeInTheDocument()
   expect(container.querySelector('.f')).not.toBeNull()
@@ -33,8 +33,8 @@ test('graph renders in F while settings still render in the old look', async () 
 
   await act(() => router.navigate('/settings'))
   expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeInTheDocument()
-  expect(container.querySelector('.ph')).not.toBeNull()
-  expect(container.querySelector('.f')).toBeNull()
+  expect(container.querySelector('.f')).not.toBeNull()
+  expect(container.querySelector('.ph')).toBeNull()
 })
 
 test('an unknown pond goes back to /pond and says ไม่พบหน้านี้', async () => {

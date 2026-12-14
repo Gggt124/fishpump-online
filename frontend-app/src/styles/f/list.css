@@ -143,27 +143,31 @@
 .f .row.act .rt, .f .row.act .rd, .f .opt .rt, .f .opt .rd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .f .chev { display: inline-flex; flex: none; color: var(--ink3); }
 .f .rtail { display: inline-flex; flex: none; align-items: center; gap: .5rem; }
-/* a row with an action button stays one line at normal text and wraps cleanly at 200% zoom */
-.f .row:has(.rtail .btn) { flex-wrap: wrap; }
-.f .row:has(.rtail .btn) .rtx { flex: 1 1 9rem; min-width: 0; }
-.f .row:has(.rtail .btn) .rtail { margin-left: auto; max-width: 100%; }
+/* a row with an action button or status badge stays one line at normal text and wraps cleanly at 200% zoom */
+.f .row:has(.rtail .btn),
+.f .row:has(.rtail .badge) { flex-wrap: wrap; }
+.f .row:has(.rtail .btn) .rtx,
+.f .row:has(.rtail .badge) .rtx { flex: 1 1 7rem; min-width: 0; }
+.f .row:has(.rtail .btn) .rtail,
+.f .row:has(.rtail .badge) .rtail { margin-left: auto; max-width: 100%; }
 .f .dot { flex: none; width: .5625rem; height: .5625rem; border-radius: 50%; background: var(--danger); }
 
 .f .kv {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: .75rem;
+  gap: .25rem .75rem;
   box-sizing: border-box;
   min-height: 3.125rem;
-  padding: 0 1rem;
+  padding: .5rem 1rem;
   font-size: var(--fs-body);
 }
 /* a KeyValueRow after a ListRow is divided too (board .kv.dv) */
 .f .kv + .kv::before, .f .row + .kv::before { content: ""; position: absolute; inset: 0 0 auto 1rem; height: 1px; background: var(--line); }
-.f .kl { color: var(--ink2); }
-.f .kvv { font-weight: 600; text-align: end; color: var(--ink); }
+.f .kl { color: var(--ink2); min-width: 0; }
+.f .kvv { font-weight: 600; text-align: end; color: var(--ink); min-width: 0; max-width: 100%; overflow-wrap: anywhere; margin-left: auto; }
 .f.fd .kv { min-height: 2.75rem; padding: 0; font-size: .875rem; }
 .f.fd .kv + .kv::before, .f.fd .row + .kv::before { inset: 0 0 auto 0; }
 .f.fd .lst > .kv { padding-inline: 1rem; }

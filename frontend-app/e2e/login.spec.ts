@@ -144,6 +144,7 @@ test('L11 sign out from settings shows the welcome page, and back does not retur
   await signIn(page)
   await tabOf(page, 'ตั้งค่า').click()
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ออกจากระบบ' }).click()
   await expect(loginButton(page)).toBeVisible()
   await expect(page.getByText('ดูแลบ่อปลาคาร์ปของคุณ')).toBeVisible()
   await page.goBack()
