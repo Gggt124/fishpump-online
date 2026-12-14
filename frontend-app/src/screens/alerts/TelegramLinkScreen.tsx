@@ -31,7 +31,7 @@ export function TelegramLinkScreen() {
   }
 
   return (
-    <DetailFrame title="เชื่อม Telegram">
+    <DetailFrame title="เชื่อม Telegram" backTo="/alerts/channels">
       <div className="al-stack">
         {unavailable ? (
           <>

@@ -134,14 +134,15 @@ export function useAckAlert() {
   const qc = useQueryClient()
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const ack = async (alarm: TbAlarm) => {
-    if (busy) return
+  const ack = async (alarm: TbAlarm): Promise<boolean> => {
+    if (busy) return false
     setBusy(alarm.id)
     setErrors((e) => ({ ...e, [alarm.id]: '' }))
     const r = await ackAlert(tb, alarm)
     if (r.ok) await qc.invalidateQueries({ queryKey: qkRoot('alarms') })
     else setErrors((e) => ({ ...e, [alarm.id]: explainError(r.error).text }))
     setBusy(null)
+    return r.ok
   }
   return { busy, errors, ack }
 }

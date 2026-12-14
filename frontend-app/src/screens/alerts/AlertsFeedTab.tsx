@@ -4,6 +4,8 @@ import { useAckAll, useAlerts } from '@/alerts/useAlerts'
 import type { AlertView } from '@/domain/alerts'
 import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
 import { clockText } from '@/domain/format'
+import { can } from '@/domain/permissions'
+import { useSession } from '@/app/session'
 import type { TbAlarm } from '@/tb/client'
 import { pondName } from '@/tb/queries'
 import { useLayout } from '@/app/layout'
@@ -34,6 +36,7 @@ const LEVEL_TONE: Record<AlertView['level'], Tone> = { bad: 'bad', warn: 'warn',
 type FeedRow = {
   key: string
   alarmId: string
+  active: boolean
   title: string
   pond: string
   when: string
@@ -47,6 +50,8 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
   const desk = layout === 'desk'
   const navigate = useNavigate()
   const toast = useToast()
+  const { role } = useSession()
+  const canAckRole = role === null || can(role, 'alerts.ackCustomer')
   const ackAll = useAckAll()
 
   const [pondId, setPondId] = useState<string | null>(null)
@@ -61,9 +66,11 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
   const ackedActive = filteredActive.filter((v) => v.acked)
   const filteredCleared = a.clearedItems.filter((c) => (!pondId || c.deviceId === pondId) && (!sev || c.level === sev))
 
-  const eligibleRaw = newAlerts
-    .map((v) => a.raw[v.id])
-    .filter((r): r is TbAlarm => !!r && r.type !== DRY_RUN_ALARM_TYPE && !r.acknowledged && r.ruleId !== null)
+  const eligibleRaw = canAckRole
+    ? newAlerts
+        .map((v) => a.raw[v.id])
+        .filter((r): r is TbAlarm => !!r && r.type !== DRY_RUN_ALARM_TYPE && !r.acknowledged && r.ruleId !== null)
+    : []
 
   const handleAckAll = async () => {
     if (eligibleRaw.length === 0) return
@@ -314,6 +321,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
   const toFeedRow = (v: AlertView, kind: 'new' | 'ack'): FeedRow => ({
     key: v.id,
     alarmId: v.id,
+    active: true,
     title: v.title,
     pond: v.pondName,
     when: clockText(v.since),
@@ -327,6 +335,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
     ...filteredCleared.map((c) => ({
       key: `clr:${c.id}`,
       alarmId: c.id,
+      active: false,
       title: c.row.title,
       pond: c.row.pond,
       when: c.row.when,
@@ -355,7 +364,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
     { key: 'when', header: 'เวลา', width: '7.5rem', align: 'end', render: (r) => <span className="num">{r.when}</span> },
   ]
 
-  const effectiveId = selectedId ?? (desk && !deskDismissed ? tableRows[0]?.alarmId ?? null : null)
+  const effectiveId = selectedId ?? (desk && !deskDismissed ? tableRows.find((r) => r.active)?.alarmId ?? null : null)
   const selectedView = effectiveId ? a.active.find((v) => v.id === effectiveId) : undefined
   const selectedCleared = effectiveId ? a.clearedItems.find((c) => c.id === effectiveId) : undefined
   const inspTitle = selectedView?.title ?? selectedCleared?.row.title ?? 'รายละเอียด'

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { clockText } from '@/domain/format'
 import type { TbAlarm } from '@/tb/client'
-import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
+import { createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { lockedSnapshot, offlineSnapshot, okSnapshot } from '@/test/snapshots'
@@ -340,4 +340,52 @@ test('the alerts tab badge and pond bell box count unacknowledged alarms across 
   await userEvent.click(await screen.findByRole('button', { name: 'แจ้งเตือน 2 เรื่องใหม่' }))
   await userEvent.click(await screen.findByRole('link', { name: /^ดูทั้งหมด/ }))
   expect(router.state.location.pathname).toBe('/alerts')
+})
+
+test('failed ack suppresses done toast and retry success shows it; staff cannot ack customer alerts; desk ignores cleared auto-select', async () => {
+  const tb = createFakeTb({
+    ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }],
+    snapshots: { d1: okSnapshot(NOW) },
+    alarms: { d1: [alarm({ id: 'a1' })] },
+  })
+  let failAck = true
+  tb.onRpc('alarms.ack', () => (failAck ? { ok: false, error: 'unavailable', reply: null } : { ok: true, reply: { ok: true } }))
+  const first = renderApp(tb, '/alerts/a1')
+  await userEvent.click(await screen.findByRole('button', { name: 'รับทราบ' }))
+  expect(await screen.findByText(phrase(/บอร์ดยังไม่พร้อม/))).toBeInTheDocument()
+  expect(screen.queryByRole('status', { name: 'รับทราบแล้ว' })).toBeNull()
+  expect(screen.queryByText('รับทราบแล้ว')).toBeNull()
+
+  failAck = false
+  await userEvent.click(screen.getByRole('button', { name: 'รับทราบ' }))
+  expect(await screen.findByText('รับทราบแล้ว')).toBeInTheDocument()
+  first.unmount()
+
+  // Staff role cannot ack customer alerts on /alerts or /alerts/:alarmId
+  const staffTb = createFakeTb({
+    user: OWNER,
+    ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }],
+    snapshots: { d1: okSnapshot(NOW) },
+    alarms: { d1: [alarm({ id: 'a1' })] },
+  })
+  const staffFeed = renderApp(staffTb, '/alerts')
+  await screen.findByText('น้ำอุ่นกว่าปกติ')
+  expect(screen.queryByRole('button', { name: 'รับทราบทั้งหมด' })).toBeNull()
+  staffFeed.unmount()
+
+  const staffDetail = renderApp(staffTb, '/alerts/a1')
+  await screen.findByRole('heading', { name: 'เกิดอะไรขึ้น' })
+  expect(screen.queryByRole('button', { name: 'รับทราบ' })).toBeNull()
+  staffDetail.unmount()
+
+  // Desk with only cleared history does not auto-select a cleared alarm into Inspector
+  const clearedOnly = createFakeTb({
+    ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }],
+    snapshots: { d1: okSnapshot(NOW) },
+    alarms: { d1: [] },
+  })
+  clearedOnly.clearedAlarmList.d1 = [alarm({ id: 'c1', status: 'CLEARED', acknowledged: true, clearTs: NOW - 60_000 })]
+  renderApp(clearedOnly, '/alerts', { layout: 'desk' })
+  await screen.findByRole('grid', { name: 'เรื่องแจ้ง' })
+  expect(screen.queryByRole('complementary')).toBeNull()
 })

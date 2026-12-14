@@ -4,8 +4,8 @@ import { useSession } from '@/app/session'
 import { explainError } from '@/domain/errors'
 import { can } from '@/domain/permissions'
 import {
-  canAddCustomerRule, MAX_CUSTOMER_RULES, parseRuleMeta, ruleOwner, rulesFrom, ruleSummaryText, signalSpec,
-  type AlarmRule,
+  canAddCustomerRule, isCriticalSeverity, MAX_CUSTOMER_RULES, parseRuleMeta, ruleOwner, rulesFrom, ruleSummaryText,
+  signalSpec, type AlarmRule,
 } from '@/domain/rules'
 import { useMutes } from '@/notify/useNotify'
 import { useCurrentPond } from '@/pond/useCurrentPond'
@@ -249,7 +249,7 @@ function RulesForPond({ pondId, role, shopName }: { pondId: string; role: Return
           <List>
             {shopRules.map((r) => {
               const enabled = r.enabled !== false
-              const critical = r.severity.toUpperCase() === 'CRITICAL'
+              const critical = isCriticalSeverity(r.severity)
               const muted = r.id !== undefined && !critical && !mutes.unavailable && mutes.isMuted(pondId, r.id)
               const spec = signalSpec(r.signal)
               const trailing = !enabled ? (

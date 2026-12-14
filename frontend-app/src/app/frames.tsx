@@ -105,9 +105,10 @@ export function PageFrame({ title, description, actions, state = 'ready', onRetr
 }
 
 /** A read-only detail page. Phone: a page of its own with a back arrow to the parent. Inside DetailHost's Drawer: bare content. */
-export function DetailFrame({ title, subtitle, state = 'ready', onRetry, children }: StateProps & {
+export function DetailFrame({ title, subtitle, backTo, state = 'ready', onRetry, children }: StateProps & {
   title: string
   subtitle?: string
+  backTo?: string
   children: ReactNode
 }) {
   const shell = useShell()
@@ -117,7 +118,7 @@ export function DetailFrame({ title, subtitle, state = 'ready', onRetry, childre
   const body = <StateBody state={state} onRetry={onRetry}>{children}</StateBody>
   if (inDrawer || embedded) return <Area>{body}</Area>
   return (
-    <AppShell {...shell} title={title} subtitle={subtitle} onBack={() => navigate('..')}>
+    <AppShell {...shell} title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
       <Area>{body}</Area>
     </AppShell>
   )

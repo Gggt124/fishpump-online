@@ -159,4 +159,25 @@ test('desk opens rule editor in Drawer via DetailHost and passes axe across list
   const shopView = renderApp(tb, '/alerts/rules/1001', { layout: 'phone', notify })
   await screen.findByRole('switch', { name: 'เด้งบนมือถือฉัน' })
   expect(await axe(shopView.container)).toHaveNoViolations()
+  shopView.unmount()
+})
+
+test('handles shop rule with omitted severity and blocks direct /alerts/rules/new when 8 rules reached', async () => {
+  const noSev = { id: 1003, name: 'ไม่มีระดับจากร้าน', enabled: true, signal: 'pt100_temp_c', condition: 'above', threshold: 30 } as unknown as AlarmRule
+  const eightCust: AlarmRule[] = Array.from({ length: 8 }, (_, i) => ({
+    ...CUST_RULE, id: 13 + i, name: `กฎ ${i + 1}`,
+  }))
+  const { tb, notify } = rulesTb([noSev, ...eightCust])
+
+  const list = renderApp(tb, '/alerts/rules', { notify })
+  expect(await screen.findByText('ไม่มีระดับจากร้าน')).toBeInTheDocument()
+  list.unmount()
+
+  const detail = renderApp(tb, '/alerts/rules/1003', { notify })
+  expect(await screen.findByRole('switch', { name: 'เด้งบนมือถือฉัน' })).toBeInTheDocument()
+  detail.unmount()
+
+  renderApp(tb, '/alerts/rules/new', { notify })
+  expect(await screen.findByText(phrase('ใช้ครบ 8 กฎแล้ว'))).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeNull()
 })

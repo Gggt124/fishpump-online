@@ -3,10 +3,12 @@ import { useNavigate, useParams } from 'react-router'
 import { useAckAlert, useAlerts } from '@/alerts/useAlerts'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
+import { useSession } from '@/app/session'
 import { useOnline } from '@/app/useOnline'
 import { alertDetailSections, valueText, type AlertView } from '@/domain/alerts'
 import { explainError } from '@/domain/errors'
 import { agoText, clockText } from '@/domain/format'
+import { can } from '@/domain/permissions'
 import { dryRunState, num } from '@/domain/values'
 import { baselineOf, flowLimitMs } from '@/pond/commands'
 import { runJob } from '@/pond/jobs'
@@ -17,6 +19,7 @@ import { useDisplay, buzz } from '@/settings/useDisplay'
 import type { TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
+import { useEmbedded } from '@/ui/embedded'
 import { Icon } from '@/ui/Icon'
 import { List, ListRow, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
@@ -38,6 +41,7 @@ export function AlertDetailScreen({ alarmId: propAlarmId }: { alarmId?: string }
   const navigate = useNavigate()
   const phoneOnline = useOnline()
   const alarmId = propAlarmId ?? params.alarmId ?? ''
+  const embedded = useEmbedded()
   const a = useAlerts()
 
   const frameState: FrameState = a.error
@@ -64,9 +68,11 @@ export function AlertDetailScreen({ alarmId: propAlarmId }: { alarmId?: string }
         <div className="empty" role="status">
           <Icon name={cleared ? 'ok' : 'info'} size={34} style={cleared ? 'duo' : 'line'} tone={cleared ? 'guard' : undefined} />
           <h2>{cleared ? 'เรื่องนี้กลับมาปกติแล้ว' : 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง'}</h2>
-          <Button variant="primary" full={false} onClick={() => navigate('/alerts')}>
-            กลับไปแจ้งเตือน
-          </Button>
+          {!embedded && (
+            <Button variant="primary" full={false} onClick={() => navigate('/alerts')}>
+              กลับไปแจ้งเตือน
+            </Button>
+          )}
         </div>
       </DetailFrame>
     )
@@ -98,6 +104,8 @@ function DetailBody({
   const toast = useToast()
   const phone = useShopPhone()
   const layout = useLayout()
+  const { role } = useSession()
+  const canAckRole = role === null || can(role, 'alerts.ackCustomer')
   const [now] = useState(() => Date.now())
 
   const sections = alertDetailSections(alarm, view, meta)
@@ -106,8 +114,7 @@ function DetailBody({
   const detailLine = [view.pondName, val, `ตั้งแต่ ${clockText(view.since)} (${agoText(now - view.since)})`].filter(Boolean).join(' · ')
 
   const onAck = async () => {
-    await ack.ack(alarm)
-    if (!ack.errors[view.id]) toast.show('รับทราบแล้ว', { level: 'done' })
+    if (await ack.ack(alarm)) toast.show('รับทราบแล้ว', { level: 'done' })
   }
 
   const links = (
@@ -179,10 +186,10 @@ function DetailBody({
           <DryRunUnlock view={view} phone={phone} />
         ) : (
           <div className="al-stack">
-            {view.canAck && offline && <Note level="info">{OFFLINE_NOTE}</Note>}
+            {view.canAck && canAckRole && offline && <Note level="info">{OFFLINE_NOTE}</Note>}
             {ack.errors[view.id] && <Note level="bad">{ack.errors[view.id]}</Note>}
             <div className="al-acts">
-              {view.canAck ? (
+              {view.canAck && canAckRole ? (
                 <Button variant="primary" busy={ack.busy === view.id} disabled={offline} onClick={() => void onAck()}>
                   รับทราบ
                 </Button>

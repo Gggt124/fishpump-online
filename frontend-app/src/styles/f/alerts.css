@@ -18,7 +18,7 @@
 
 .f .al-box {
   padding: 1.125rem;
-  border-radius: var(--r-card);
+  border-radius: var(--r-card-phone);
   background: var(--surface);
   box-shadow: var(--shadow-ring-card);
   color: var(--ink);

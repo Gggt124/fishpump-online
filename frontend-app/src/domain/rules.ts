@@ -257,6 +257,10 @@ export function parseRuleMeta(attr: unknown): RuleMetaMap {
   return out
 }
 
+export function isCriticalSeverity(severity?: string): boolean {
+  return (severity ?? '').toUpperCase() === 'CRITICAL'
+}
+
 export function ruleSeverityLabel(severity?: string): string {
   const s = (severity ?? '').toUpperCase()
   if (s === 'CRITICAL') return 'อันตราย'

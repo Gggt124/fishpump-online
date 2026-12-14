@@ -106,4 +106,9 @@ test('channels and telegram link pass axe on phone', async () => {
   const tg = renderApp(tb(), '/alerts/telegram', { notify: createFakeNotify() })
   await screen.findByRole('button', { name: 'เปิด Telegram' })
   expect(await axe(tg.container)).toHaveNoViolations()
+  tg.unmount()
+
+  const backTest = renderApp(tb(), '/alerts/telegram', { notify: createFakeNotify() })
+  await userEvent.click(await screen.findByRole('button', { name: 'กลับ' }))
+  await waitFor(() => expect(backTest.router.state.location.pathname).toBe('/alerts/channels'))
 })

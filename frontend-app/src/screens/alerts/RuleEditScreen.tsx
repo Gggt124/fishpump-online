@@ -11,9 +11,9 @@ import { explainError } from '@/domain/errors'
 import { clockText } from '@/domain/format'
 import { can } from '@/domain/permissions'
 import {
-  formatRuleValue, formToRule, parseRuleMeta, RULE_SIGNALS, ruleOwner, ruleSentence, ruleSeverityLabel,
-  rulesFrom, ruleToForm, signalSpec, type AlarmRule, type RuleCondition, type RuleForm, type RuleGate,
-  type RuleMetaEntry, type RuleSeverity,
+  canAddCustomerRule, formatRuleValue, formToRule, isCriticalSeverity, MAX_CUSTOMER_RULES, parseRuleMeta,
+  RULE_SIGNALS, ruleOwner, ruleSentence, ruleSeverityLabel, rulesFrom, ruleToForm, signalSpec, type AlarmRule,
+  type RuleCondition, type RuleForm, type RuleGate, type RuleMetaEntry, type RuleSeverity,
 } from '@/domain/rules'
 import { num } from '@/domain/values'
 import { useMutes } from '@/notify/useNotify'
@@ -168,6 +168,19 @@ function RuleRouteForPond({
         </DetailFrame>
       )
     }
+    if (!canAddCustomerRule(rules, meta)) {
+      return (
+        <DetailFrame title="เพิ่มกฎไม่ได้">
+          <Empty
+            icon="tune"
+            tone="idle"
+            title={`ใช้ครบ ${MAX_CUSTOMER_RULES} กฎแล้ว`}
+            detail="ลบกฎเก่าออกก่อนจึงจะเพิ่มกฎใหม่ได้"
+            action={{ label: 'กลับไปหน้ากฎ', onClick: back }}
+          />
+        </DetailFrame>
+      )
+    }
     return <CustomerRuleEditor key={`new:${pondId}`} pondId={pondId} existing={null} live={live} phoneOnline={phoneOnline} />
   }
 
@@ -218,7 +231,7 @@ function ShopOrReadOnlyRuleView({
   const mutes = useMutes()
   const notifyWrite = useNotifyWrite()
 
-  const critical = rule.severity.toUpperCase() === 'CRITICAL'
+  const critical = isCriticalSeverity(rule.severity)
   const ruleId = rule.id
   const muted = ruleId !== undefined && mutes.isMuted(pondId, ruleId)
   const canToggleMute = !!role && can(role, 'notify.editSelf') && owner === 'shop' && ruleId !== undefined && !mutes.unavailable
