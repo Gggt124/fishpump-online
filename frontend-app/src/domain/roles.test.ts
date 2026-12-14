@@ -67,3 +67,15 @@ test('avatar letters are the first letter of the name or else the email', () => 
 test('no role row promises the board pins in the app: they are only on the board page', () => {
   expect(ROLE_ROWS.map((r) => r.text).join(' ')).not.toContain('ขาบอร์ด')
 })
+
+test('copyToCustomers forwards optional shop info to writeCustomerShop', async () => {
+  const payloads: Array<{ id: string; p: unknown }> = []
+  const tb = {
+    writeCustomerShop: async (id: string, p: unknown) => {
+      payloads.push({ id, p })
+    },
+  } as unknown as TbClient
+  const info = { hours: '09:00–18:00', afterHours: '24 ชม.' }
+  await copyToCustomers(tb, ['c1'], { name: 'ร้าน', phone: '081', info })
+  expect(payloads).toEqual([{ id: 'c1', p: { name: 'ร้าน', phone: '081', info } }])
+})

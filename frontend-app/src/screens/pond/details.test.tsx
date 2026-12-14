@@ -28,7 +28,7 @@ const pumpPage = (tb: ReturnType<typeof createFakeTb>) => renderApp(tb, '/pond/d
 function dryAlarm(startTs: number): TbAlarm {
   return {
     id: 'a65001', type: 'rule_65001', severity: 'CRITICAL', acknowledged: false, startTs, name: 'กันเดินแห้ง',
-    ruleId: 65001, deviceId: 'd1', signal: 'flow_on', value: 0, status: 'ACTIVE', clearTs: null,
+    ruleId: 65001, deviceId: 'd1', signal: 'flow_on', value: 0, status: 'ACTIVE', clearTs: null, shopAck: null,
   }
 }
 

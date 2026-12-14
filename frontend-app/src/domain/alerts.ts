@@ -1,5 +1,5 @@
 // What the alert screens show for one ThingsBoard alarm (board ค3, ค4).
-import type { TbAlarm } from '@/tb/queries'
+import type { ShopAck, TbAlarm } from '@/tb/queries'
 import { clockText } from './format'
 import { DRY_RUN_ALARM_TYPE } from './pond'
 import { formatRuleValue, signalSpec, type RuleMetaMap } from './rules'
@@ -23,6 +23,7 @@ export interface AlertView {
   isDryRun: boolean
   graph: 'water' | null
   since: number
+  shopAck: ShopAck | null
 }
 
 const TEMP_SIGNALS = ['pt100_temp_c', 'water_temp_c']
@@ -65,6 +66,7 @@ export function alertView(a: TbAlarm, pondName: string, meta?: RuleMetaMap): Ale
     isDryRun,
     graph: a.signal !== null && (TEMP_SIGNALS.includes(a.signal) || a.signal === 'water_ph') ? 'water' : null,
     since: a.startTs,
+    shopAck: a.shopAck,
   }
 }
 

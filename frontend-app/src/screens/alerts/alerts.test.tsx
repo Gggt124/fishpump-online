@@ -32,6 +32,7 @@ function alarm(over: Partial<TbAlarm> = {}): TbAlarm {
     value: 29.3,
     status: 'ACTIVE',
     clearTs: null,
+    shopAck: null,
     ...over,
   }
 }

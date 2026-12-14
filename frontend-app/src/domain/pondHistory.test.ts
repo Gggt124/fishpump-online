@@ -51,7 +51,7 @@ test('METHOD_WORD has the Thai names of the brief', () => {
 })
 
 const alarm = (over: Partial<TbAlarm>): TbAlarm => ({
-  id: 'x', type: 't', severity: 'MAJOR', acknowledged: false, startTs: 500, name: 'น้ำร้อน', ruleId: 1, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null, ...over,
+  id: 'x', type: 't', severity: 'MAJOR', acknowledged: false, startTs: 500, name: 'น้ำร้อน', ruleId: 1, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null, shopAck: null, ...over,
 })
 
 test('history mixes alarms and audit rows, newest first', () => {

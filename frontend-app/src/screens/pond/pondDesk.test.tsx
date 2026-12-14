@@ -31,7 +31,7 @@ function seriesBuckets(start: number, count: number, step: number, mid: number) 
 function alarm(n: number): TbAlarm {
   return {
     id: `a${n}`, type: `rule_${n}`, severity: 'MAJOR', acknowledged: false, startTs: NOW - n * 60_000, name: `เรื่องที่ ${n}`,
-    ruleId: n, deviceId: 'p1', signal: 'pt100_temp_c', value: 29, status: 'ACTIVE', clearTs: null,
+    ruleId: n, deviceId: 'p1', signal: 'pt100_temp_c', value: 29, status: 'ACTIVE', clearTs: null, shopAck: null,
   }
 }
 

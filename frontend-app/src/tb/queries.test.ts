@@ -1,7 +1,7 @@
 import { createFakeFetch } from '@/test/fakeFetch'
 import { createSocketFactory } from '@/test/fakeSocket'
 import { createTbClient } from './client'
-import { pondTech } from './queries'
+import { pondTech, type TbAlarm } from './queries'
 import type { TbUser } from './types'
 
 const customer: TbUser = { id: 'u1', email: 'a@b.co', authority: 'CUSTOMER_USER', customerId: 'c1', firstName: null, tenantId: 't1', fishpumpRole: null }
@@ -45,8 +45,8 @@ test('activeAlarms maps details.name and details.rule_id', async () => {
     },
   })
   expect(await tb.activeAlarms('d1')).toEqual([
-    { id: 'a1', type: 'rule_65001', severity: 'CRITICAL', acknowledged: false, startTs: 5, name: 'ปั๊มน้ำเดินแห้ง', ruleId: 65001, deviceId: '', signal: null, value: null, status: 'ACTIVE', clearTs: null },
-    { id: 'a2', type: 'rule_3', severity: 'WARNING', acknowledged: true, startTs: 6, name: null, ruleId: 3, deviceId: '', signal: null, value: null, status: 'ACTIVE', clearTs: null },
+    { id: 'a1', type: 'rule_65001', severity: 'CRITICAL', acknowledged: false, startTs: 5, name: 'ปั๊มน้ำเดินแห้ง', ruleId: 65001, deviceId: '', signal: null, value: null, status: 'ACTIVE', clearTs: null, shopAck: null },
+    { id: 'a2', type: 'rule_3', severity: 'WARNING', acknowledged: true, startTs: 6, name: null, ruleId: 3, deviceId: '', signal: null, value: null, status: 'ACTIVE', clearTs: null, shopAck: null },
   ])
   expect(ff.calls[0].url).toContain('searchStatus=ACTIVE')
 })
@@ -225,7 +225,7 @@ test('clearedAlarms reads the v2 list with CLEARED and maps originator, signal, 
   expect(await tb.clearedAlarms('d1', 1)).toEqual([
     {
       id: 'a1', type: 'rule_2', severity: 'MAJOR', acknowledged: true, startTs: 5, name: 'ph ต่ำ', ruleId: 2,
-      deviceId: 'd1', signal: 'water_ph', value: 6.1, status: 'CLEARED', clearTs: 9,
+      deviceId: 'd1', signal: 'water_ph', value: 6.1, status: 'CLEARED', clearTs: 9, shopAck: null,
     },
   ])
   const q = new URL(ff.calls[0].url, 'http://app.test').searchParams
@@ -273,4 +273,38 @@ test('saveUserSettings sends a PUT with only the given keys', async () => {
 test('saveUserSettings rejects when ThingsBoard refuses', async () => {
   const { tb } = setup({ 'PUT /api/user/settings': { status: 500, body: {} } })
   await expect(tb.saveUserSettings({ a: 1 })).rejects.toThrow()
+})
+
+test('activeAlarms parses details.shop_ack when valid and returns null otherwise', async () => {
+  const { tb } = setup({
+    'GET /api/alarm/DEVICE/d1': {
+      body: page([
+        { id: { id: 'a1' }, originator: { id: 'd1' }, type: 'rule_2', status: 'ACTIVE_UNACK', startTs: 5, details: { shop_ack: { by: 'u2', name: 'ช่างเอก', at: 1234 } } },
+        { id: { id: 'a2' }, originator: { id: 'd1' }, type: 'rule_3', status: 'ACTIVE_UNACK', startTs: 6, details: { shop_ack: { by: 'u2' } } },
+      ]),
+    },
+  })
+  const rows = await tb.activeAlarms('d1')
+  expect(rows[0].shopAck).toEqual({ by: 'u2', name: 'ช่างเอก', at: 1234 })
+  expect(rows[1].shopAck).toBeNull()
+})
+
+test('ackShopAlarm posts details.shop_ack without touching acknowledged', async () => {
+  const { ff, tb } = setup({ 'POST /api/alarm': { body: {} } })
+  const alarm: TbAlarm = {
+    id: 'al1', type: 'rule_2', severity: 'CRITICAL', acknowledged: false, startTs: 1000,
+    name: 'น้ำร้อน', ruleId: 2, deviceId: 'dev1', signal: 'pt100_temp_c', value: 31, status: 'ACTIVE', clearTs: null, shopAck: null,
+  }
+  await tb.ackShopAlarm(alarm, { id: 'u2', name: 'ช่างเอก' })
+  expect(ff.calls[0].path).toBe('/api/alarm')
+  const sent = ff.calls[0].body as Record<string, unknown>
+  expect((sent.details as Record<string, unknown>).shop_ack).toMatchObject({ by: 'u2', name: 'ช่างเอก' })
+  expect(sent.acknowledged).toBe(false)
+  expect(sent.status).toBe('ACTIVE_UNACK')
+
+  await tb.ackShopAlarm({ ...alarm, acknowledged: true, status: 'CLEARED', clearTs: 2000 }, { id: 'u2', name: 'ช่างเอก' })
+  const sent2 = ff.calls[1].body as Record<string, unknown>
+  expect(sent2.acknowledged).toBe(true)
+  expect(sent2.status).toBe('CLEARED_ACK')
+  expect(sent2.clearTs).toBe(2000)
 })

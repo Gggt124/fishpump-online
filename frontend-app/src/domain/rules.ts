@@ -154,6 +154,19 @@ export type RuleOwner = 'range' | 'customer' | 'shop' | 'system'
 
 export const FACTORY_PRESET_MAX_ID = 12
 export const MAX_CUSTOMER_RULES = 8
+export const SHOP_RULE_MIN_ID = 1000
+export const SHOP_RULE_MAX_ID = 64_999
+
+/** Next unused rule ID in the shop range (1000..64999), or null when exhausted. */
+export function nextShopRuleId(rules: Pick<AlarmRule, 'id'>[]): number | null {
+  let maxId = SHOP_RULE_MIN_ID - 1
+  for (const r of rules) {
+    if (typeof r.id === 'number' && Number.isInteger(r.id) && r.id >= SHOP_RULE_MIN_ID && r.id <= SHOP_RULE_MAX_ID) {
+      if (r.id > maxId) maxId = r.id
+    }
+  }
+  return maxId >= SHOP_RULE_MAX_ID ? null : maxId + 1
+}
 
 /**
  * Ownership classification consistent with firmware ID assignment (`alarm_engine` assigns 13+ automatically;

@@ -394,3 +394,63 @@ test('auditLog maps user, action and status', async () => {
   expect(u).toContain('sortOrder=DESC')
   expect(u).toContain('startTime=7')
 })
+
+test('setPondTech writes SERVER_SCOPE tech attribute with tel: phone', async () => {
+  const { ff, tb } = setup({ 'POST /api/plugins/telemetry/DEVICE/d1/attributes/SERVER_SCOPE': { body: {} } })
+  await tb.setPondTech('d1', { name: 'ช่างเอก', phone: '0891112222' })
+  expect(ff.calls[0].path).toBe('/api/plugins/telemetry/DEVICE/d1/attributes/SERVER_SCOPE')
+  expect(ff.calls[0].body).toEqual({ tech: { name: 'ช่างเอก', phone: 'tel:0891112222' } })
+})
+
+test('inviteUser with family sets fishpump_role family and customerUsers preserves it', async () => {
+  const { ff, tb } = setup({
+    'POST /api/user': { body: { id: { id: 'u10' }, email: 'fam@b.co', authority: 'CUSTOMER_USER', additionalInfo: { fishpump_role: 'family' } } },
+    'GET /api/customer/c1/users': {
+      body: page([
+        { id: { id: 'u9' }, email: 'main@b.co', authority: 'CUSTOMER_USER', additionalInfo: {} },
+        { id: { id: 'u10' }, email: 'fam@b.co', authority: 'CUSTOMER_USER', additionalInfo: { fishpump_role: 'family' } },
+      ]),
+    },
+  })
+  const invited = await tb.inviteUser({ email: 'fam@b.co', firstName: 'น้อง', customerId: 'c1', family: true })
+  expect(invited.user.role).toBe('family')
+  expect(sent(ff, 'POST', '/api/user')[0].body).toEqual({
+    email: 'fam@b.co',
+    firstName: 'น้อง',
+    authority: 'CUSTOMER_USER',
+    customerId: { id: 'c1', entityType: 'CUSTOMER' },
+    additionalInfo: { fishpump_role: 'family' },
+  })
+  const users = await tb.customerUsers('c1')
+  expect(users.map((u) => [u.id, u.role])).toEqual([['u9', null], ['u10', 'family']])
+})
+
+test('shopProfile and saveShopProfile handle hours and afterHours, and writeCustomerShop merges shop_info', async () => {
+  const { ff, tb } = setup({
+    'GET /api/tenant/assets': { body: { id: { id: 'p1', entityType: 'ASSET' } } },
+    [`GET ${PROFILE_VALUES}`]: {
+      body: [
+        { key: 'shop_name', value: 'ร้านปลา' },
+        { key: 'shop_hours', value: '09:00–18:00' },
+        { key: 'shop_after_hours', value: '24 ชม.' },
+      ],
+    },
+    [`POST ${PROFILE_WRITE}`]: { body: null },
+    'POST /api/plugins/telemetry/CUSTOMER/c1/attributes/SERVER_SCOPE': { body: {} },
+  })
+  expect(await tb.shopProfile()).toEqual({ name: 'ร้านปลา', phone: null, server: null, hours: '09:00–18:00', afterHours: '24 ชม.' })
+  await tb.saveShopProfile({ name: 'ร้านปลา', phone: null, server: null, hours: '08:00–17:00', afterHours: null })
+  expect(sent(ff, 'POST', PROFILE_WRITE)[0].body).toEqual({
+    shop_name: 'ร้านปลา', shop_phone: '', shop_server: '', shop_hours: '08:00–17:00', shop_after_hours: '',
+  })
+  await tb.writeCustomerShop('c1', {
+    name: 'ร้านปลา',
+    phone: '081',
+    info: { since: 'ต.ค. 2568', hours: '08:00–17:00', afterHours: null },
+  })
+  expect(sent(ff, 'POST', '/api/plugins/telemetry/CUSTOMER/c1/attributes/SERVER_SCOPE')[0].body).toEqual({
+    shop_name: 'ร้านปลา',
+    shop_phone: 'tel:081',
+    shop_info: { since: 'ต.ค. 2568', hours: '08:00–17:00', after_hours: '' },
+  })
+})

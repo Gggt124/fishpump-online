@@ -81,7 +81,7 @@ const open = async (tb: FakeTb) => {
 }
 const alarm = (over: Partial<TbAlarm>): TbAlarm => ({
   id: 'a1', type: 'rule_1', severity: 'MAJOR', acknowledged: false, startTs: NOW - 3_600_000, name: 'น้ำร้อน', ruleId: 1,
-  deviceId: 'd1', signal: 'pt100_temp_c', value: 30.1, status: 'ACTIVE', clearTs: null, ...over,
+  deviceId: 'd1', signal: 'pt100_temp_c', value: 30.1, status: 'ACTIVE', clearTs: null, shopAck: null, ...over,
 })
 
 test('shop pond shows the pond, its customer, a call link and the links to the customer view', async () => {

@@ -7,7 +7,7 @@ const NOW = new Date(2026, 10, 30, 15, 12, 0).getTime()
 function alarm(over: Partial<TbAlarm> = {}): TbAlarm {
   return {
     id: 'a1', type: 'rule_2', severity: 'MAJOR', acknowledged: false, startTs: NOW - 3_600_000, name: 'น้ำอุ่นกว่าปกติ',
-    ruleId: 2, deviceId: 'd1', signal: 'pt100_temp_c', value: 29.3, status: 'ACTIVE', clearTs: null, ...over,
+    ruleId: 2, deviceId: 'd1', signal: 'pt100_temp_c', value: 29.3, status: 'ACTIVE', clearTs: null, shopAck: null, ...over,
   }
 }
 
@@ -109,4 +109,10 @@ test('alertDetailSections produces happened, boardDid, and whatNext for normal, 
   expect(drySec.happened).toContain('ไม่เห็นน้ำไหล')
   expect(drySec.boardDid).toContain('ล็อกปั๊ม')
   expect(drySec.whatNext).toContain('ปลดล็อก')
+})
+
+test('alertView carries shopAck from TbAlarm', () => {
+  const shopAck = { by: 'u2', name: 'ช่างเอก', at: NOW - 1000 }
+  expect(alertView(alarm(), 'บ่อหน้าบ้าน').shopAck).toBeNull()
+  expect(alertView(alarm({ shopAck }), 'บ่อหน้าบ้าน').shopAck).toEqual(shopAck)
 })

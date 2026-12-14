@@ -30,7 +30,7 @@ function snap(tel: Record<string, unknown> = {}, opts: { active?: boolean; rules
 }
 
 const alarm = (a: Partial<TbAlarm>): TbAlarm => ({
-  id: 'a', type: 'rule_9', severity: 'WARNING', acknowledged: false, startTs: NOW - 60_000, name: 'เรื่อง', ruleId: 9, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null, ...a,
+  id: 'a', type: 'rule_9', severity: 'WARNING', acknowledged: false, startTs: NOW - 60_000, name: 'เรื่อง', ruleId: 9, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null, shopAck: null, ...a,
 })
 
 test('ok', () => {

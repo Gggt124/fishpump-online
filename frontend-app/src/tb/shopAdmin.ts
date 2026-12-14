@@ -27,7 +27,7 @@ export interface AppUser {
   email: string
   firstName: string | null
   authority: Authority
-  role: 'owner' | 'technician' | null
+  role: 'owner' | 'technician' | 'family' | null
   lastLoginTs: number | null
   activated: boolean
 }
@@ -51,6 +51,8 @@ export interface ShopProfile {
   name: string | null
   phone: string | null
   server: string | null
+  hours?: string | null
+  afterHours?: string | null
 }
 
 export interface AuditRow {
@@ -93,7 +95,7 @@ interface RawUser {
 
 /** the tenant asset that holds the shop profile (not a shop-<board> asset: no rule chain listens to it) */
 const PROFILE_ASSET = { name: 'fishpump-shop-profile', type: 'fishpump_shop_profile' } as const
-const PROFILE_KEYS = ['shop_name', 'shop_phone', 'shop_server']
+const PROFILE_KEYS = ['shop_name', 'shop_phone', 'shop_server', 'shop_hours', 'shop_after_hours']
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 
@@ -112,7 +114,10 @@ function toAppUser(u: RawUser): AppUser {
   const info = u.additionalInfo ?? {}
   const authority = u.authority ?? 'CUSTOMER_USER'
   const r = info.fishpump_role
-  const role = r === 'owner' || r === 'technician' ? r : authority === 'TENANT_ADMIN' ? 'owner' : null
+  const role =
+    authority === 'TENANT_ADMIN'
+      ? (r === 'owner' || r === 'technician' ? r : 'owner')
+      : (r === 'family' ? 'family' : null)
   return {
     id: u.id?.id ?? '',
     email: u.email ?? '',
@@ -165,7 +170,7 @@ export function createShopAdmin(http: Http) {
     return (key: string) => str(rows?.find((r) => r.key === key)?.value)
   }
 
-  const writeAttrs = async (type: 'CUSTOMER' | 'ASSET', id: string, values: Record<string, string>) => {
+  const writeAttrs = async (type: 'CUSTOMER' | 'ASSET' | 'DEVICE', id: string, values: Record<string, unknown>) => {
     must(await http.post(`/api/plugins/telemetry/${type}/${id}/attributes/SERVER_SCOPE`, values))
   }
 
@@ -220,7 +225,7 @@ export function createShopAdmin(http: Http) {
 
     async customerUsers(customerId: string): Promise<AppUser[]> {
       const res = await http.get<Page<RawUser>>(`/api/customer/${customerId}/users`, { pageSize: 100, page: 0 })
-      return (await withLoginState(res.data ?? [])).map(toAppUser).map((u) => ({ ...u, role: null }))
+      return (await withLoginState(res.data ?? [])).map(toAppUser)
     },
 
     async tenantAdmins(): Promise<AppUser[]> {
@@ -228,11 +233,12 @@ export function createShopAdmin(http: Http) {
       return (await withLoginState((res.data ?? []).filter((u) => u.authority === 'TENANT_ADMIN'))).map(toAppUser)
     },
 
-    async inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean }): Promise<{ user: AppUser; mailSent: boolean }> {
+    async inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean }): Promise<{ user: AppUser; mailSent: boolean }> {
       const body: Record<string, unknown> = { email: u.email, firstName: u.firstName ?? undefined }
       if (u.customerId) {
         body.authority = 'CUSTOMER_USER'
         body.customerId = { id: u.customerId, entityType: 'CUSTOMER' }
+        if (u.family) body.additionalInfo = { fishpump_role: 'family' }
       } else {
         body.authority = 'TENANT_ADMIN'
         body.tenantId = { id: await tenantId(), entityType: 'TENANT' }
@@ -311,7 +317,15 @@ export function createShopAdmin(http: Http) {
       const get = asset
         ? await attrs('ASSET', asset, PROFILE_KEYS)
         : await attrs('TENANT', await tenantId(), PROFILE_KEYS)
-      return { name: get('shop_name'), phone: phoneFromAttr(get('shop_phone')), server: get('shop_server') }
+      const hours = get('shop_hours')
+      const afterHours = get('shop_after_hours')
+      return {
+        name: get('shop_name'),
+        phone: phoneFromAttr(get('shop_phone')),
+        server: get('shop_server'),
+        ...(hours !== null ? { hours } : {}),
+        ...(afterHours !== null ? { afterHours } : {}),
+      }
     },
 
     async saveShopProfile(p: ShopProfile): Promise<void> {
@@ -322,12 +336,37 @@ export function createShopAdmin(http: Http) {
         if (!asset) throw new HttpError(0, 'no profile asset id')
         profileAsset = asset
       }
-      await writeAttrs('ASSET', asset, { shop_name: p.name ?? '', shop_phone: phoneToAttr(p.phone), shop_server: p.server ?? '' })
+      await writeAttrs('ASSET', asset, {
+        shop_name: p.name ?? '',
+        shop_phone: phoneToAttr(p.phone),
+        shop_server: p.server ?? '',
+        ...(p.hours !== undefined ? { shop_hours: p.hours ?? '' } : {}),
+        ...(p.afterHours !== undefined ? { shop_after_hours: p.afterHours ?? '' } : {}),
+      })
     },
 
     /** null is sent as empty text: that clears the old value, and shopContact reads empty text as "none"; the phone goes as tel: text (phoneAttr.ts) */
-    writeCustomerShop: (customerId: string, p: { name: string | null; phone: string | null }): Promise<void> =>
-      writeAttrs('CUSTOMER', customerId, { shop_name: p.name ?? '', shop_phone: phoneToAttr(p.phone) }),
+    writeCustomerShop: (
+      customerId: string,
+      p: { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null } },
+    ): Promise<void> =>
+      writeAttrs('CUSTOMER', customerId, {
+        shop_name: p.name ?? '',
+        shop_phone: phoneToAttr(p.phone),
+        ...(p.info
+          ? {
+              shop_info: {
+                ...(p.info.since ? { since: p.info.since } : {}),
+                hours: p.info.hours ?? '',
+                after_hours: p.info.afterHours ?? '',
+              },
+            }
+          : {}),
+      }),
+
+    /** Write assigned technician name and tel: phone onto device SERVER_SCOPE `tech` attribute. */
+    setPondTech: (deviceId: string, tech: { name: string | null; phone: string | null }): Promise<void> =>
+      writeAttrs('DEVICE', deviceId, { tech: { name: tech.name?.trim() || '', phone: phoneToAttr(tech.phone) } }),
 
     async provisionInfo(): Promise<{ key: string; secret: string } | null> {
       const res = await http.get<Page<{ name?: string; provisionDeviceKey?: string | null; profileData?: { provisionConfiguration?: { provisionDeviceSecret?: string | null } | null } | null }>>(

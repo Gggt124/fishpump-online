@@ -3,7 +3,7 @@
 import { createAuth, type Auth } from './auth'
 import { createHttp } from './http'
 import { subscribeDevice, type DeviceSnapshot, type TsValue } from './live'
-import { createQueries, type Agg, type Bucket, type Pond, type ShopContact, type TbAlarm } from './queries'
+import { createQueries, type Agg, type Bucket, type Pond, type ShopAck, type ShopContact, type TbAlarm } from './queries'
 import { rpcTwoWay, type RpcOptions, type RpcResult } from './rpc'
 import { createShopAdmin, type AppUser, type AuditRow, type Customer, type DeviceFirmware, type FwPackage, type ShopDevice, type ShopProfile } from './shopAdmin'
 import { createShopPath, type ShopWaitOptions } from './shopPath'
@@ -16,6 +16,7 @@ export interface TbClient extends Auth {
   aggHistory(deviceId: string, keys: string[], startTs: number, endTs: number, intervalMs: number, agg: Agg): Promise<Record<string, Bucket[]>>
   clearedAlarms(deviceId: string, sinceTs: number): Promise<TbAlarm[]>
   ackAlarm(alarmId: string): Promise<void>
+  ackShopAlarm(alarm: TbAlarm, by: { id: string; name: string }): Promise<void>
   userSettings(): Promise<Record<string, unknown>>
   saveUserSettings(patch: Record<string, unknown>): Promise<void>
   alarmCountSince(deviceId: string, type: string, startTs: number): Promise<number>
@@ -33,7 +34,7 @@ export interface TbClient extends Auth {
   customerUsers(customerId: string): Promise<AppUser[]>
   tenantAdmins(): Promise<AppUser[]>
   /** creates the user and mails the activation link; mailSent is false when ThingsBoard has no mail server */
-  inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean }): Promise<{ user: AppUser; mailSent: boolean }>
+  inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean }): Promise<{ user: AppUser; mailSent: boolean }>
   activationLink(userId: string): Promise<string>
   resendInvite(email: string): Promise<void>
   deleteUser(userId: string): Promise<void>
@@ -45,7 +46,8 @@ export interface TbClient extends Auth {
   deviceFirmware(deviceId: string): Promise<DeviceFirmware>
   shopProfile(): Promise<ShopProfile>
   saveShopProfile(p: ShopProfile): Promise<void>
-  writeCustomerShop(customerId: string, p: { name: string | null; phone: string | null }): Promise<void>
+  writeCustomerShop(customerId: string, p: { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null } }): Promise<void>
+  setPondTech(deviceId: string, tech: { name: string | null; phone: string | null }): Promise<void>
   provisionInfo(): Promise<{ key: string; secret: string } | null>
   auditLog(entity: { type: 'DEVICE' | 'ASSET'; id: string }, sinceTs: number): Promise<AuditRow[]>
   subscribe(deviceId: string, onSnapshot: (s: DeviceSnapshot) => void, onLink?: (up: boolean) => void): () => void
@@ -82,4 +84,4 @@ export function createTbClient(env: TbEnv): TbClient {
 }
 
 export type { AppUser, AuditRow, Customer, DeviceFirmware, FwPackage, ShopDevice, ShopProfile }
-export type { Agg, Bucket, DeviceSnapshot, Pond, RpcResult, ShopContact, TbAlarm, TsValue }
+export type { Agg, Bucket, DeviceSnapshot, Pond, RpcResult, ShopAck, ShopContact, TbAlarm, TsValue }

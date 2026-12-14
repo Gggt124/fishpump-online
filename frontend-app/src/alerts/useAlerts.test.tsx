@@ -27,6 +27,7 @@ const alarm = (id: string, ruleId: number | null, extra: Partial<TbAlarm> = {}):
   value: 8.6,
   status: 'ACTIVE',
   clearTs: null,
+  shopAck: null,
   ...extra,
 })
 

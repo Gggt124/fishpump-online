@@ -11,7 +11,7 @@ const NOW = Date.now()
 const healthy = (extra: Record<string, unknown> = {}) =>
   makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, dry_run_state: 'monitor', ...extra }, server: { active: true } }, NOW)
 
-const critical: TbAlarm = { id: 'a', type: 'rule_6', severity: 'CRITICAL', acknowledged: false, startTs: NOW, name: 'ปั๊มน้ำไม่ทำงานตามคำสั่ง', ruleId: 6, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null }
+const critical: TbAlarm = { id: 'a', type: 'rule_6', severity: 'CRITICAL', acknowledged: false, startTs: NOW, name: 'ปั๊มน้ำไม่ทำงานตามคำสั่ง', ruleId: 6, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null, shopAck: null }
 
 const TWO_PONDS = [
   { id: 'd1', name: 'fishpump-a', label: 'บ่อหน้าบ้าน' },

@@ -12,6 +12,12 @@ export interface Pond {
 
 export type Severity = 'CRITICAL' | 'MAJOR' | 'MINOR' | 'WARNING' | 'INDETERMINATE'
 
+export interface ShopAck {
+  by: string
+  name: string
+  at: number
+}
+
 export interface TbAlarm {
   id: string
   type: string
@@ -28,6 +34,7 @@ export interface TbAlarm {
   value: number | null
   status: 'ACTIVE' | 'CLEARED'
   clearTs: number | null
+  shopAck: ShopAck | null
 }
 
 export type Agg = 'AVG' | 'MIN' | 'MAX'
@@ -78,7 +85,16 @@ interface RawAlarm {
   clearTs?: number
   status?: string
   originator?: { id?: string } | null
-  details?: { name?: unknown; rule_id?: unknown; signal?: unknown; value?: unknown } | null
+  details?: { name?: unknown; rule_id?: unknown; signal?: unknown; value?: unknown; shop_ack?: unknown } | null
+}
+
+function parseShopAck(raw: unknown): ShopAck | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Record<string, unknown>
+  if (typeof r.by !== 'string' || !r.by) return null
+  if (typeof r.name !== 'string') return null
+  if (typeof r.at !== 'number' || !Number.isFinite(r.at)) return null
+  return { by: r.by, name: r.name, at: r.at }
 }
 
 export function pondName(p: Pond): string {
@@ -103,6 +119,7 @@ function toAlarm(a: RawAlarm): TbAlarm {
     value: typeof a.details?.value === 'number' && Number.isFinite(a.details.value) ? a.details.value : null,
     status: a.status?.startsWith('CLEARED') ? 'CLEARED' : 'ACTIVE',
     clearTs: typeof a.clearTs === 'number' && a.clearTs > 0 ? a.clearTs : null,
+    shopAck: parseShopAck(a.details?.shop_ack),
   }
 }
 
@@ -173,6 +190,33 @@ export function createQueries(http: Http) {
 
     async ackAlarm(alarmId: string): Promise<void> {
       const res = await http.post(`/api/alarm/${alarmId}/ack`)
+      if (res.status < 200 || res.status >= 300) throw new HttpError(res.status, res.body)
+    },
+
+    /** Record shop technician acknowledgement in alarm details.shop_ack without altering customer acknowledged state. */
+    async ackShopAlarm(alarm: TbAlarm, by: { id: string; name: string }): Promise<void> {
+      const details: Record<string, unknown> = {
+        ...(alarm.name ? { name: alarm.name } : {}),
+        ...(alarm.ruleId !== null ? { rule_id: alarm.ruleId } : {}),
+        ...(alarm.signal ? { signal: alarm.signal } : {}),
+        ...(alarm.value !== null ? { value: alarm.value } : {}),
+        shop_ack: { by: by.id, name: by.name, at: Date.now() },
+      }
+      const status =
+        alarm.status === 'CLEARED'
+          ? alarm.acknowledged ? 'CLEARED_ACK' : 'CLEARED_UNACK'
+          : alarm.acknowledged ? 'ACTIVE_ACK' : 'ACTIVE_UNACK'
+      const res = await http.post('/api/alarm', {
+        id: { id: alarm.id, entityType: 'ALARM' },
+        originator: { id: alarm.deviceId, entityType: 'DEVICE' },
+        type: alarm.type,
+        severity: alarm.severity,
+        status,
+        acknowledged: alarm.acknowledged,
+        startTs: alarm.startTs,
+        ...(alarm.clearTs !== null ? { clearTs: alarm.clearTs } : {}),
+        details,
+      })
       if (res.status < 200 || res.status >= 300) throw new HttpError(res.status, res.body)
     },
 

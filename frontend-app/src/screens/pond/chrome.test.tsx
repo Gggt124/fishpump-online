@@ -36,7 +36,7 @@ function twoPonds(extra: Partial<Parameters<typeof createFakeTb>[0]> = {}) {
 function alarm(over: Partial<TbAlarm>): TbAlarm {
   return {
     id: 'a', type: 'rule_2', severity: 'MAJOR', acknowledged: false, startTs: NOW - 30 * 60_000, name: 'น้ำอุ่นกว่าปกติ',
-    ruleId: 2, deviceId: 'p1', signal: 'pt100_temp_c', value: 29.3, status: 'ACTIVE', clearTs: null, ...over,
+    ruleId: 2, deviceId: 'p1', signal: 'pt100_temp_c', value: 29.3, status: 'ACTIVE', clearTs: null, shopAck: null, ...over,
   }
 }
 

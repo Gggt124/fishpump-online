@@ -800,3 +800,97 @@ describe('phase 3: /notify endpoints and /__mock/notify', () => {
     assert.equal((await ncall('/me/notify', { jwt: custJwt })).status, 503)
   })
 })
+
+describe('phase 5: shop contracts on mock-tb', () => {
+  const SHOP = JSON.parse(readFileSync(new URL('../../../thingsboard/rpc_policy.json', import.meta.url), 'utf8')).shop
+  const as = async (email, password) => (await (await login(email, password)).json()).token
+  const customerToken = () => as('customer@e2e.test', 'e2e-customer-pass')
+  const get = async (token, path) => (await call(path, { jwt: token })).json()
+  const post = (token, path, body) => call(path, { method: 'POST', jwt: token, body })
+  const eventually = async (check, tries = 160) => {
+    for (let i = 0; i < tries; i++) {
+      const v = await check()
+      if (v) return v
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    assert.fail('timed out waiting')
+  }
+
+  it('POST /api/alarm merges details.shop_ack without touching acknowledged, and refuses customers', async () => {
+    const owner = await ownerToken()
+    const cust = await customerToken()
+    await ctl('device', {
+      id: 'pond-a',
+      alarms: [{ id: 'al-shop-1', type: 'rule_2', severity: 'CRITICAL', acknowledged: false, cleared: false, startTs: 1000, details: { name: 'น้ำร้อน' } }],
+    })
+    const forbidden = await post(cust, '/api/alarm', { id: { id: 'al-shop-1', entityType: 'ALARM' }, details: { shop_ack: { by: 'u1', name: 'x', at: 1 } } })
+    assert.equal(forbidden.status, 403)
+    const okRes = await post(owner, '/api/alarm', {
+      id: { id: 'al-shop-1', entityType: 'ALARM' },
+      originator: { id: 'pond-a', entityType: 'DEVICE' },
+      acknowledged: false,
+      status: 'ACTIVE_UNACK',
+      details: { name: 'น้ำร้อน', shop_ack: { by: 'u-owner', name: 'ช่างเอก', at: 5555 } },
+    })
+    assert.equal(okRes.status, 200)
+    const rows = (await get(owner, '/api/alarm/DEVICE/pond-a?searchStatus=ACTIVE&pageSize=10&page=0')).data
+    assert.equal(rows[0].acknowledged, false)
+    assert.deepEqual(rows[0].details.shop_ack, { by: 'u-owner', name: 'ช่างเอก', at: 5555 })
+  })
+
+  it('apply_request supports alarms.rules.set/delete with 1000..64999 IDs alongside 13..999 customer rules', async () => {
+    const owner = await ownerToken()
+    const asset = await (await post(owner, '/api/asset', { name: `${SHOP.asset_name_prefix}pond-a`, label: 'pond-a' })).json()
+    const assetId = asset.id.id
+    await post(owner, '/api/relation', { from: { id: assetId, entityType: 'ASSET' }, to: { id: 'pond-a', entityType: 'DEVICE' }, type: SHOP.relation_type, typeGroup: 'COMMON' })
+
+    const sendApply = async (method, params) => {
+      const requestId = `r-${Math.random()}`
+      await post(owner, `/api/plugins/telemetry/ASSET/${assetId}/attributes/SERVER_SCOPE`, { [SHOP.request_key]: { request_id: requestId, method, params } })
+      return eventually(async () => {
+        const rows = await get(owner, `/api/plugins/telemetry/ASSET/${assetId}/values/attributes/SERVER_SCOPE?keys=${SHOP.result_key}`)
+        const v = rows.find((r) => r.key === SHOP.result_key)?.value
+        return v?.request_id === requestId ? v : null
+      })
+    }
+
+    const rShop = await sendApply('alarms.rules.set', { id: 1000, name: 'กฎร้าน', signal: 'pt100_temp_c', condition: 'above', threshold: 32, severity: 'warning', enabled: true })
+    assert.equal(rShop.ok, true)
+    assert.equal(rShop.reply.rule.id, 1000)
+
+    const rCust = await (await post(owner, '/api/plugins/rpc/twoway/pond-a', { method: 'alarms.rules.set', params: { name: 'กฎลูกค้า', signal: 'water_ph', condition: 'above', threshold: 8.5, severity: 'warning', enabled: true } })).json()
+    assert.equal(rCust.ok, true)
+    assert.equal(rCust.rule.id, 13)
+
+    const rDel = await sendApply('alarms.rules.delete', { id: 1000 })
+    assert.equal(rDel.ok, true)
+    const attrs = await get(owner, '/api/plugins/telemetry/DEVICE/pond-a/values/attributes/CLIENT_SCOPE?keys=alarm_rules')
+    assert.equal(attrs[0].value.some((r) => r.id === 1000), false)
+    assert.equal(attrs[0].value.some((r) => r.id === 13), true)
+  })
+
+  it('writes device tech, customer shop_info, and preserves fishpump_role family', async () => {
+    const owner = await ownerToken()
+    assert.equal((await post(owner, '/api/plugins/telemetry/DEVICE/pond-a/attributes/SERVER_SCOPE', { tech: { name: 'ช่างบี', phone: 'tel:0893334444' } })).status, 200)
+    const devAttrs = await get(owner, '/api/plugins/telemetry/DEVICE/pond-a/values/attributes/SERVER_SCOPE?keys=tech')
+    assert.deepEqual(devAttrs[0].value, { name: 'ช่างบี', phone: 'tel:0893334444' })
+
+    const cid = 'e2e00000-0000-4000-8000-000000000002'
+    assert.equal((await post(owner, `/api/plugins/telemetry/CUSTOMER/${cid}/attributes/SERVER_SCOPE`, { shop_info: { since: 'ม.ค. 2569', hours: '08:00–17:00', after_hours: '' } })).status, 200)
+    const custAttrs = await get(owner, `/api/plugins/telemetry/CUSTOMER/${cid}/values/attributes/SERVER_SCOPE?keys=shop_info`)
+    assert.deepEqual(custAttrs[0].value, { since: 'ม.ค. 2569', hours: '08:00–17:00', after_hours: '' })
+
+    const famRes = await post(owner, '/api/user?sendActivationMail=false', {
+      email: 'family-member@e2e.test',
+      firstName: 'ญาติ',
+      authority: 'CUSTOMER_USER',
+      customerId: { id: cid, entityType: 'CUSTOMER' },
+      additionalInfo: { fishpump_role: 'family' },
+    })
+    assert.equal(famRes.status, 200)
+    const fam = await famRes.json()
+    assert.equal(fam.additionalInfo.fishpump_role, 'family')
+    const list = (await get(owner, `/api/customer/${cid}/users?pageSize=50&page=0`)).data
+    assert.equal(list.find((u) => u.email === 'family-member@e2e.test').additionalInfo.fishpump_role, 'family')
+  })
+})

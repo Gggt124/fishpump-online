@@ -1,7 +1,8 @@
 import {
   canAddCustomerRule, DEFAULT_RANGES, DEFAULT_VOLTAGE_RANGE, findRangeRule, findVoltageRange, formToRule,
-  MAX_CUSTOMER_RULES, parseRuleMeta, rangeChanges, rangeFormFrom, rangeRuleRequests, RULE_SIGNALS,
-  ruleConditionText, ruleOwner, ruleSentence, ruleSeverityLabel, ruleSummaryText, rulesFrom, ruleToForm, stepRange, type AlarmRule,
+  MAX_CUSTOMER_RULES, nextShopRuleId, parseRuleMeta, rangeChanges, rangeFormFrom, rangeRuleRequests, RULE_SIGNALS,
+  ruleConditionText, ruleOwner, ruleSentence, ruleSeverityLabel, ruleSummaryText, rulesFrom, ruleToForm,
+  SHOP_RULE_MAX_ID, SHOP_RULE_MIN_ID, stepRange, type AlarmRule,
 } from './rules'
 
 const PH: AlarmRule = { id: 1, name: 'pH ผิดช่วง', enabled: false, signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8.5, hysteresis: 0.1, delay_sec: 60, severity: 'warning', latch: false }
@@ -304,4 +305,13 @@ test('ruleToForm and formToRule round-trip rules, omit id on create, and enforce
   expect(ruleSeverityLabel(noSeverity.severity)).toBe('เตือน')
   expect(ruleSummaryText(noSeverity)).toContain('เตือน')
   expect(ruleToForm(noSeverity).severity).toBe('warning')
+})
+
+test('nextShopRuleId starts at 1000 and increments within 1000..64999', () => {
+  expect(SHOP_RULE_MIN_ID).toBe(1000)
+  expect(SHOP_RULE_MAX_ID).toBe(64_999)
+  expect(nextShopRuleId([])).toBe(1000)
+  expect(nextShopRuleId([{ id: 13 }, { id: 999 }, { id: 65000 }])).toBe(1000)
+  expect(nextShopRuleId([{ id: 1005 }])).toBe(1006)
+  expect(nextShopRuleId([{ id: 64999 }])).toBeNull()
 })

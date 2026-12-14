@@ -39,7 +39,7 @@ export function canDeleteUser(me: TbUser, target: AppUser): boolean {
 export async function copyToCustomers(
   tb: Pick<TbClient, 'writeCustomerShop'>,
   ids: string[],
-  p: { name: string | null; phone: string | null },
+  p: { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null } },
   onStep?: (done: number) => void,
 ): Promise<{ done: string[]; failed: string[] }> {
   const done: string[] = []

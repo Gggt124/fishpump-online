@@ -524,7 +524,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       }
     } else if (scope === 'SERVER_SCOPE') {
       if (!keys || keys.includes('active')) rows.push({ key: 'active', value: dev.active, lastUpdateTs: now() - dev.ageSec * 1000 })
-      for (const [k, e] of Object.entries(dev.server ?? {})) if (!keys || keys.includes(k)) rows.push({ key: k, value: e.value, lastUpdateTs: e.ts })
+      for (const [k, e] of Object.entries(dev.server ?? {})) if (!keys || keys.includes(k)) rows.push({ key: k, value: e.value, lastUpdateTs: tsOf(e, dev) })
     }
     return rows
   }
@@ -708,7 +708,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       return send(res, 200, { ok: true })
     }
     if (path === '/__mock/customer') {
-      for (const k of ['shop_name', 'shop_phone']) {
+      for (const k of ['shop_name', 'shop_phone', 'shop_info']) {
         if (k in body) {
           if (body[k] === null) delete state.shop[k]
           else state.shop[k] = body[k]
@@ -921,9 +921,15 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
         rules.push(rule)
       } else {
         const i = rules.findIndex((r) => r.id === p.id)
-        if (i < 0) return fail('not_found')
-        rule = { ...p }
-        rules[i] = rule
+        if (i >= 0) {
+          rule = { ...p }
+          rules[i] = rule
+        } else if (Number.isInteger(p.id) && p.id >= 1000 && p.id <= 64999) {
+          rule = { ...p }
+          rules.push(rule)
+        } else {
+          return fail('not_found')
+        }
       }
       applyPush(dev, { attributes: { alarm_rules: rules } })
       return okBody({ rule })
@@ -1240,7 +1246,9 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
         if (url.searchParams.get('sendActivationMail') === 'true' && !state.mailServer) return mailError(res)
         const u = {
           email, password: null, id: newId('c1'), authority: b.authority === 'CUSTOMER_USER' ? 'CUSTOMER_USER' : 'TENANT_ADMIN', customerId,
-          firstName: b.firstName ?? null, role: b.additionalInfo?.fishpump_role ?? null, activated: false,
+          firstName: b.firstName ?? null,
+          role: b.authority === 'CUSTOMER_USER' ? (b.additionalInfo?.fishpump_role === 'family' ? 'family' : null) : (b.additionalInfo?.fishpump_role ?? null),
+          activated: false,
         }
         state.extraUsers.push(u)
         const token = `act-${randomBytes(12).toString('hex')}`
@@ -1364,6 +1372,20 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
         if (!b?.from?.id || !b?.to?.id || typeof b.type !== 'string') return tbError(res, 400, 'Invalid relation', 31)
         if (!state.relations.some((r) => r.from.id === b.from.id && r.to.id === b.to.id && r.type === b.type)) state.relations.push(b)
         return send(res, 200)
+      }],
+      ['POST', /^\/api\/alarm$/, async () => {
+        const b = await readJson(req)
+        const id = b?.id?.id
+        if (!id) return tbError(res, 400, 'Invalid alarm', 31)
+        for (const d of state.devices.values()) {
+          const a = d.alarms.find((x) => x.id === id)
+          if (!a) continue
+          if (b.details && typeof b.details === 'object' && !Array.isArray(b.details)) {
+            a.details = { ...(a.details ?? {}), ...b.details }
+          }
+          return send(res, 200, alarmJson(d, a))
+        }
+        return tbError(res, 404, "Alarm with requested id wasn't found!", 31)
       }],
     ]
     for (const [method, re, handle] of routes) {

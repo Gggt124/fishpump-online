@@ -4,6 +4,7 @@ import { canSendDirect, isDangerous } from '@/domain/permissions'
 import { LoginError, type LoginErrorKind } from '@/tb/auth'
 import type { Agg, AppUser, AuditRow, Bucket, Customer, DeviceFirmware, DeviceSnapshot, FwPackage, Pond, RpcResult, ShopContact, ShopDevice, ShopProfile, TbAlarm, TbClient, TsValue } from '@/tb/client'
 import { emptySnapshot } from '@/tb/live'
+import { phoneToAttr } from '@/tb/phoneAttr'
 import type { TbUser } from '@/tb/types'
 
 export const CUSTOMER: TbUser = {
@@ -68,6 +69,10 @@ export interface FakeTb extends TbClient {
   clearedAlarmList: Record<string, TbAlarm[]>
   /** alarm ids the app acknowledged */
   acked: string[]
+  /** shop technician acknowledgements recorded via ackShopAlarm */
+  shopAcked: Array<{ alarmId: string; by: { id: string; name: string }; at: number }>
+  /** device SERVER_SCOPE tech writes via setPondTech */
+  techWrites: Array<{ deviceId: string; tech: { name: string | null; phone: string | null } }>
   /** what userSettings returns; saveUserSettings merges into it */
   settings: Record<string, unknown>
   /** every patch saveUserSettings got, in order */
@@ -94,12 +99,13 @@ export interface FakeTb extends TbClient {
   deviceFw: Record<string, DeviceFirmware>
   shopProfileValue: ShopProfile
   /** what writeCustomerShop wrote, by customer id */
-  customerShop: Record<string, { name: string | null; phone: string | null }>
+  customerShop: Record<string, { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null } }>
   provision: { key: string; secret: string } | null
   audit: Record<string, AuditRow[]>
   /** false makes inviteUser answer mailSent false */
   mailServer: boolean
-  invited: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean }>
+  invited: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean }>
+  invitedUsers: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean }>
   resent: string[]
   /** the shop-admin writes in the order they happened, e.g. `createCustomer`, `assignDevice:d1` */
   log: string[]
@@ -156,6 +162,8 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     aggCalls: [],
     clearedAlarmList: {},
     acked: [],
+    shopAcked: [],
+    techWrites: [],
     settings: { fishpump: { onboarded_at: 1_700_000_000_000 } },
     savedSettings: [],
     passwordChange: 'ok',
@@ -177,6 +185,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     audit: {},
     mailServer: true,
     invited: [],
+    invitedUsers: [],
     resent: [],
     log: [],
     deletedUsers: [],
@@ -256,6 +265,15 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     async ackAlarm(alarmId) {
       fake.acked.push(alarmId)
     },
+    async ackShopAlarm(alarm, by) {
+      const at = Date.now()
+      const shopAck = { by: by.id, name: by.name, at }
+      fake.shopAcked.push({ alarmId: alarm.id, by, at })
+      for (const list of [...Object.values(fake.alarms), ...Object.values(fake.clearedAlarmList)]) {
+        const hit = list.find((a) => a.id === alarm.id)
+        if (hit) hit.shopAck = shopAck
+      }
+    },
     async userSettings() {
       return fake.settings
     },
@@ -296,10 +314,11 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     async inviteUser(u) {
       fake.log.push('inviteUser')
       fake.invited.push(u)
+      fake.invitedUsers.push(u)
       const user: AppUser = {
         id: `u-${u.email}`, email: u.email, firstName: u.firstName,
         authority: u.customerId ? 'CUSTOMER_USER' : 'TENANT_ADMIN',
-        role: u.customerId ? null : u.technician ? 'technician' : 'owner', lastLoginTs: null, activated: false,
+        role: u.customerId ? (u.family ? 'family' : null) : u.technician ? 'technician' : 'owner', lastLoginTs: null, activated: false,
       }
       if (u.customerId) fake.users[u.customerId] = [...(fake.users[u.customerId] ?? []), user]
       else fake.admins = [...fake.admins, user]
@@ -341,6 +360,16 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     async writeCustomerShop(customerId, p) {
       fake.log.push('writeCustomerShop')
       fake.customerShop[customerId] = p
+    },
+    async setPondTech(deviceId, tech) {
+      fake.techWrites.push({ deviceId, tech })
+      const snap = fake.snapshots[deviceId]
+      if (snap) {
+        snap.server = {
+          ...snap.server,
+          tech: { ts: Date.now(), value: { name: tech.name?.trim() || '', phone: phoneToAttr(tech.phone) } },
+        }
+      }
     },
     async provisionInfo() {
       return fake.provision

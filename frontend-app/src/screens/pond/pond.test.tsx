@@ -26,7 +26,7 @@ function pond(snap = okSnapshot(NOW), extra: Partial<Parameters<typeof createFak
 function alarm(over: Partial<TbAlarm>): TbAlarm {
   return {
     id: 'a1', type: 'rule_9', severity: 'CRITICAL', acknowledged: false, startTs: NOW - 10 * 60_000, name: 'น้ำร้อนเกิน',
-    ruleId: 9, deviceId: 'p1', signal: 'pt100_temp_c', value: 31.2, status: 'ACTIVE', clearTs: null, ...over,
+    ruleId: 9, deviceId: 'p1', signal: 'pt100_temp_c', value: 31.2, status: 'ACTIVE', clearTs: null, shopAck: null, ...over,
   }
 }
 

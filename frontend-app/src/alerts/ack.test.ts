@@ -1,11 +1,11 @@
-import { ackAlert } from './ack'
+import { ackAlert, ackShopAlert } from './ack'
 import { HttpError } from '@/tb/http'
 import type { TbAlarm } from '@/tb/queries'
 import { createFakeTb } from '@/test/fakeTb'
 
 const ALARM_RULE_3: TbAlarm = {
   id: 'a3', type: 'rule_3', severity: 'MAJOR', acknowledged: false, startTs: 1, name: 'น้ำอุ่น', ruleId: 3,
-  deviceId: 'd1', signal: 'pt100_temp_c', value: 29, status: 'ACTIVE', clearTs: null,
+  deviceId: 'd1', signal: 'pt100_temp_c', value: 29, status: 'ACTIVE', clearTs: null, shopAck: null,
 }
 
 test('ack goes to the board first, then ThingsBoard', async () => {
@@ -49,4 +49,17 @@ test('an alarm with no board rule sends nothing', async () => {
   expect((await ackAlert(tb, { ...ALARM_RULE_3, ruleId: null })).ok).toBe(false)
   expect(tb.rpcCalls).toEqual([])
   expect(tb.acked).toEqual([])
+})
+
+test('ackShopAlert records shop_ack via tb.ackShopAlarm and maps HTTP/network failures', async () => {
+  const tb = createFakeTb()
+  expect(await ackShopAlert(tb, ALARM_RULE_3, { id: 'u2', name: 'ช่างเอก' })).toEqual({ ok: true })
+  expect(tb.shopAcked).toHaveLength(1)
+  expect(tb.shopAcked[0]).toMatchObject({ alarmId: 'a3', by: { id: 'u2', name: 'ช่างเอก' } })
+
+  tb.ackShopAlarm = async () => { throw new HttpError(0, null) }
+  expect(await ackShopAlert(tb, ALARM_RULE_3, { id: 'u2', name: 'ช่างเอก' })).toEqual({ ok: false, error: 'network' })
+
+  tb.ackShopAlarm = async () => { throw new HttpError(500, null) }
+  expect(await ackShopAlert(tb, ALARM_RULE_3, { id: 'u2', name: 'ช่างเอก' })).toEqual({ ok: false, error: 'rpc_failed' })
 })

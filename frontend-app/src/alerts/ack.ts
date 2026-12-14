@@ -20,3 +20,13 @@ export async function ackAlert(tb: TbClient, alarm: TbAlarm): Promise<AckOutcome
   }
   return { ok: true }
 }
+
+/** Record shop acknowledgement in ThingsBoard alarm details without touching the customer ack state. */
+export async function ackShopAlert(tb: TbClient, alarm: TbAlarm, by: { id: string; name: string }): Promise<AckOutcome> {
+  try {
+    await tb.ackShopAlarm(alarm, by)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e instanceof HttpError && e.status !== 0 ? 'rpc_failed' : 'network' }
+  }
+}
