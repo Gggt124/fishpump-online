@@ -27,7 +27,18 @@ test('7d and 30d windows start at local midnight 6 or 29 days ago', () => {
 test('seriesStats is null with no buckets and ignores missing buckets', () => {
   expect(seriesStats([], [], [])).toBeNull()
   expect(seriesStats([b(0, 20), b(2 * H, 24)], [b(0, 19), b(2 * H, 22)], [b(0, 21), b(2 * H, 27)]))
-    .toEqual({ min: 19, avg: 22, max: 27 })
+    .toEqual({ min: 19, avg: 22, max: 27, minTs: 0, maxTs: 2 * H })
+})
+
+test('seriesStats tracks minTs and maxTs with latest tie-break and single-arg default', () => {
+  const s = seriesStats([b(T1, 200), b(T1 + H, 150), b(T1 + 2 * H, 150), b(T1 + 3 * H, 300), b(T1 + 4 * H, 300)])
+  expect(s).toEqual({
+    min: 150,
+    avg: 220,
+    max: 300,
+    minTs: T1 + 2 * H,
+    maxTs: T1 + 4 * H,
+  })
 })
 
 test('an empty bucket is a gap, not zero', () => {

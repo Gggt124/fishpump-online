@@ -364,6 +364,118 @@ describe('LineChart', () => {
     const firstCell = container.querySelector('details.lc-tbl tbody tr td')?.textContent ?? ''
     expect(firstCell).toMatch(/^\d+\/\d+ \d{2}:\d{2} น\.$/)
   })
+
+  it('renders dual-series mode with unified Y-axis, distinct lines, legend, and dual readout', () => {
+    const primary = [
+      { ts: T0, value: 100 },
+      { ts: T0 + 5 * MIN, value: 180 },
+    ]
+    const secondary = {
+      label: 'ชิลเลอร์',
+      series: [
+        { ts: T0, value: 500 },
+        { ts: T0 + 5 * MIN, value: 640 },
+      ],
+    }
+    const { container } = render(
+      <LineChart series={primary} primaryLabel="ปั๊มน้ำ" secondary={secondary} unit="W" label="กำลังไฟ" />,
+    )
+    expect(container.querySelectorAll('.lc-line.p1')).toHaveLength(1)
+    expect(container.querySelectorAll('.lc-line.p2')).toHaveLength(1)
+    expect(container.querySelector('.lc-area')).toBeNull()
+    expect(rule('.f .lc .lc-line.p1')).toMatch(/stroke:\s*var\(--tone-pump\)/)
+    expect(rule('.f .lc .lc-line.p2')).toMatch(/stroke:\s*var\(--tone-power\)/)
+
+    const ys = [...container.querySelectorAll('.lc-y span')].map((s) => Number(s.textContent))
+    expect(Math.min(...ys)).toBeLessThanOrEqual(100)
+    expect(Math.max(...ys)).toBeGreaterThanOrEqual(640)
+
+    const keys = container.querySelector('.lc-keys')
+    expect(keys).toHaveTextContent('ปั๊มน้ำ')
+    expect(keys).toHaveTextContent('ชิลเลอร์')
+
+    const read = container.querySelector('.lc-read')
+    expect(read).toHaveTextContent('ปั๊มน้ำ: 180 W')
+    expect(read).toHaveTextContent('ชิลเลอร์: 640 W')
+  })
+
+  it('renders 3-column table in dual-series mode and collapses beyond 12 rows', () => {
+    const p1 = Array.from({ length: 15 }, (_, i) => ({ ts: T0 + i * 5 * MIN, value: 150 + i }))
+    const p2 = Array.from({ length: 15 }, (_, i) => ({ ts: T0 + i * 5 * MIN, value: 600 + i }))
+    const { container } = render(
+      <LineChart
+        series={p1}
+        primaryLabel="ปั๊มน้ำ"
+        secondary={{ label: 'ชิลเลอร์', series: p2 }}
+        unit="W"
+        label="กำลังไฟ"
+      />,
+    )
+    const table = within(container).getByRole('table', { hidden: true })
+    const headers = [...table.querySelectorAll('thead th')].map((th) => th.textContent)
+    expect(headers).toEqual(['เวลา', 'ปั๊มน้ำ (W)', 'ชิลเลอร์ (W)'])
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(12)
+    fireEvent.click(container.querySelector('details.lc-tbl summary')!)
+    fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งหมด (15 แถว)' }))
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(15)
+  })
+
+  it('steps through dual-series points with crosshair dots on both lines and handles partial/empty series', () => {
+    const primary = [
+      { ts: T0, value: 100 },
+      { ts: T0 + 5 * MIN, value: 180 },
+    ]
+    const secondary = {
+      label: 'ชิลเลอร์',
+      series: [
+        { ts: T0, value: 500 },
+        { ts: T0 + 5 * MIN, value: 640 },
+      ],
+    }
+    const { container, rerender } = render(
+      <LineChart series={primary} primaryLabel="ปั๊มน้ำ" secondary={secondary} unit="W" label="กำลังไฟ" />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'ก่อนหน้า' }))
+    expect(container.querySelector('.lc-cross')).not.toBeNull()
+    expect(container.querySelector('.lc-dot.p1')).not.toBeNull()
+    expect(container.querySelector('.lc-dot.p2')).not.toBeNull()
+    expect(container.querySelector('.lc-read')).toHaveTextContent('ปั๊มน้ำ: 100 W')
+    expect(container.querySelector('.lc-read')).toHaveTextContent('ชิลเลอร์: 500 W')
+
+    rerender(<LineChart series={[]} primaryLabel="ปั๊มน้ำ" secondary={secondary} unit="W" label="กำลังไฟ" />)
+    expect(container.querySelectorAll('.lc-line.p2')).toHaveLength(1)
+    expect(container.querySelector('.lc-read')).toHaveTextContent('ปั๊มน้ำ: –')
+    expect(container.querySelector('.lc-read')).toHaveTextContent('ชิลเลอร์: 500 W')
+
+    rerender(<LineChart series={[]} primaryLabel="ปั๊มน้ำ" secondary={{ label: 'ชิลเลอร์', series: [] }} unit="W" label="กำลังไฟ" />)
+    expect(screen.getByRole('status')).toHaveTextContent('ยังไม่มีข้อมูล')
+  })
+
+  it('prevents right-edge svg clipping via overflow visible on lc-plot svg', () => {
+    expect(rule('.f .lc .lc-plot svg')).toMatch(/overflow:\s*visible/)
+  })
+
+  it('renders normalized daily intensity cells on runs and adds sm class beyond 10 days', () => {
+    const { container } = render(
+      <LineChart
+        series={series}
+        unit="°C"
+        label="อุณหภูมิ"
+        runs={[
+          { label: 'ปั๊มน้ำ', icon: 'pump', tone: 'pump', cells: [0.2, 0.8, 0.5] },
+          { label: 'ชิลเลอร์', icon: 'cool', tone: 'cool', cells: Array.from({ length: 30 }, () => 0.4) },
+        ]}
+      />,
+    )
+    const lanes = container.querySelectorAll('.lc-run')
+    expect(lanes[0].querySelector('.lc-rb.hcc')).not.toBeNull()
+    expect(lanes[0].querySelector('.lc-rb.hcc.sm')).toBeNull()
+    const cells0 = lanes[0].querySelectorAll<HTMLElement>('.lc-rb.hcc i')
+    expect(cells0).toHaveLength(3)
+    expect(cells0[0].style.getPropertyValue('--a')).toBe('0.2')
+    expect(lanes[1].querySelector('.lc-rb.hcc.sm')).not.toBeNull()
+    expect(lanes[1].querySelectorAll('.lc-rb.hcc.sm i')).toHaveLength(30)
+  })
 })
 
 describe('all charts', () => {

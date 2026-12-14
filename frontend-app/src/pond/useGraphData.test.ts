@@ -121,7 +121,13 @@ describe('useGraphData', () => {
 
     expect(result.current.runs24).toBeNull()
     expect(result.current.points).toHaveLength(2)
-    expect(result.current.stats).toEqual({ min: 7.4, avg: 7.6, max: 7.8 })
+    expect(result.current.stats).toEqual({
+      min: 7.4,
+      avg: 7.6,
+      max: 7.8,
+      minTs: start + HOUR,
+      maxTs: start + 2 * HOUR,
+    })
     expect(result.current.dailyRuns).toHaveLength(7)
     // Full past day: 0.5 * 24 = 12 h; today (15:00): 0.5 * 15 = 7.5 h
     expect(result.current.dailyRuns[0].pumpHrs).toBeCloseTo(12, 5)

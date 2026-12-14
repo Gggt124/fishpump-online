@@ -249,7 +249,7 @@
 .f[data-layout="narrow"] .bsp.c8 { grid-column: span 6; }
 
 .f .kpi { display: flex; flex-direction: column; }
-.f .kn { display: flex; align-items: flex-start; gap: .125rem; line-height: 1; }
+.f .kn { display: flex; align-items: flex-start; gap: .25rem; line-height: 1; }
 .f .kn .num { font-size: 2.125rem; font-weight: 500; letter-spacing: -.03em; }
 .f .kn .u { margin-top: .25rem; font-size: 1rem; color: var(--ink3); }
 .f .kpi.bad .kn .num { color: var(--bad); }

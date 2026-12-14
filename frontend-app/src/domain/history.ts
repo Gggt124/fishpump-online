@@ -24,15 +24,25 @@ export function rangeWindow(id: RangeId, now: number): { start: number; end: num
   return { start: now - RANGES[id].spanMs, end: now }
 }
 
-export interface SeriesStats { min: number; avg: number; max: number }
+export interface SeriesStats { min: number; avg: number; max: number; minTs?: number; maxTs?: number }
 
 /** Min, average and max over the buckets that exist; null when there are none. */
-export function seriesStats(avg: Bucket[], min: Bucket[], max: Bucket[]): SeriesStats | null {
+export function seriesStats(avg: Bucket[], min: Bucket[] = avg, max: Bucket[] = avg): SeriesStats | null {
   if (avg.length === 0 || min.length === 0 || max.length === 0) return null
+  let minBucket = min[0]
+  for (let i = 1; i < min.length; i++) {
+    if (min[i].value <= minBucket.value) minBucket = min[i]
+  }
+  let maxBucket = max[0]
+  for (let i = 1; i < max.length; i++) {
+    if (max[i].value >= maxBucket.value) maxBucket = max[i]
+  }
   return {
-    min: Math.min(...min.map((x) => x.value)),
+    min: minBucket.value,
     avg: avg.reduce((s, x) => s + x.value, 0) / avg.length,
-    max: Math.max(...max.map((x) => x.value)),
+    max: maxBucket.value,
+    minTs: minBucket.ts,
+    maxTs: maxBucket.ts,
   }
 }
 

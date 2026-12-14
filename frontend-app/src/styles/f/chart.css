@@ -58,20 +58,27 @@
 .f .bc .bc-k i.b2 { background: var(--tone-power-duo); }
 
 /* ---------- LineChart ---------- */
-.f .lc { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.f .lc { display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding-right: 2px; box-sizing: border-box; }
 .f .lc .lc-top { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; }
-.f .lc .lc-read { display: flex; align-items: baseline; gap: .625rem; min-width: 0; }
+.f .lc .lc-read { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .625rem; min-width: 0; }
 .f .lc .lc-rv b { font-size: var(--fs-value); font-weight: 600; color: var(--ink); }
+.f .lc .lc-rv.dual { font-size: var(--fs-small); color: var(--ink2); }
+.f .lc .lc-rv.dual b { font-size: var(--fs-title-s); font-weight: 600; }
+.f .lc .lc-rv.dual .lc-rv-lbl { color: var(--ink3); }
 .f .lc .lc-rv small { font-size: var(--fs-small); color: var(--ink3); }
 .f .lc .lc-rt { font-size: var(--fs-caption); color: var(--ink3); }
+.f .lc .lc-keys { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .625rem; }
 .f .lc .lc-key { display: inline-flex; align-items: center; gap: .375rem; font-size: var(--fs-caption); color: var(--ink3); }
+.f .lc .lc-key.p1 i, .f .lc .lc-key.p2 i { width: .5rem; height: .5rem; border-radius: 50%; }
+.f .lc .lc-key.p1 i { background: var(--tone-pump); }
+.f .lc .lc-key.p2 i { background: var(--tone-power); }
 .f .lc .lc-step { display: flex; margin-left: auto; }
 .f .lc .lc-body { display: flex; gap: .375rem; }
 .f .lc .lc-y { position: relative; flex: none; width: 2.25rem; font-size: var(--fs-caption); color: var(--ink3); text-align: right; }
 .f .lc .lc-y span { position: absolute; right: 0; transform: translateY(-50%); }
 .f .lc .lc-plot { position: relative; flex: 1; min-width: 0; height: 11rem; touch-action: pan-y; cursor: crosshair; }
 .f.fd .lc .lc-plot { height: 15rem; }
-.f .lc .lc-plot svg { display: block; width: 100%; height: 100%; }
+.f .lc .lc-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .f .lc .lc-grid { stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .f .lc .lc-vg { stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .f .lc .lc-band { fill: var(--chart-band); opacity: .45; }
@@ -79,7 +86,12 @@
 .f .lc .lc-fs1 { stop-color: var(--accent); stop-opacity: .01; }
 .f .lc .lc-area { stroke: none; }
 .f .lc .lc-line { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.f .lc .lc-line.p1 { stroke: var(--tone-pump); }
+.f .lc .lc-line.p2 { stroke: var(--tone-power); }
 .f .lc .lc-one { fill: var(--accent); }
+.f .lc .lc-one.p1, .f .lc .lc-dot.p1 { fill: var(--tone-pump); }
+.f .lc .lc-one.p2, .f .lc .lc-dot.p2 { fill: var(--tone-power); }
+.f .lc .lc-dot { stroke: var(--surface); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .f .lc .lc-cross { stroke: var(--ink3); stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .f .lc .lc-tip {
   position: absolute;
@@ -104,6 +116,10 @@
 .f .lc .lc-rb.tk { height: .75rem; background: none; }
 .f .lc .lc-rb.tk::before { content: ""; position: absolute; left: 0; right: 0; top: .3125rem; height: 2px; border-radius: 1px; background: color-mix(in srgb, var(--ink3) 13%, transparent); }
 .f .lc .lc-rb.tk b { position: absolute; top: 0; width: 3px; height: .75rem; margin-left: -1.5px; border-radius: 2px; background: color-mix(in srgb, var(--ink2) 60%, transparent); }
+.f .lc .lc-rb.hcc { display: flex; gap: 2px; height: .625rem; border-radius: 0; background: none; }
+.f .lc .lc-rb.hcc i { position: static; flex: 1; min-width: 0; border-radius: .125rem; background: color-mix(in srgb, var(--ink2) calc(var(--a, 0) * 72%), transparent); }
+.f .lc .lc-rb.hcc.sm { gap: 0; border-radius: .1875rem; overflow: hidden; }
+.f .lc .lc-rb.hcc.sm i { border-radius: 0; }
 .f .lc .lc-rvg { position: absolute; top: -.25rem; bottom: -.25rem; left: 2.625rem; right: 0; pointer-events: none; }
 .f .lc .lc-rvg i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
 .f .lc .lc-tbl summary { cursor: pointer; font-size: var(--fs-small); font-weight: 500; color: var(--primary-ink); padding: .5rem 0; }
@@ -187,6 +203,8 @@
 }
 .f .gfull-pick { max-width: 24rem; }
 .f .gfull-chart {
+  box-sizing: border-box;
+  min-width: 0;
   padding: 1rem;
   border-radius: var(--r-card-phone);
   background: var(--surface);
