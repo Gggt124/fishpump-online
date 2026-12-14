@@ -196,6 +196,13 @@
   color: var(--ok);
   font-weight: 600;
 }
+.f .shop-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-8);
+  margin-top: var(--sp-8);
+}
 
 .f .shop-insp-split {
   display: grid;

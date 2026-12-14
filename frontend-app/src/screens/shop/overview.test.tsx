@@ -79,8 +79,15 @@ function setupManyNormal(): FakeTb {
   return tb
 }
 
+function expectTrailingIcon(button: HTMLElement, label: string) {
+  const kids = Array.from(button.childNodes).filter((n) => n.nodeType !== Node.TEXT_NODE || n.textContent?.trim())
+  expect(kids.length).toBe(2)
+  expect(kids[0].textContent).toBe(label)
+  expect((kids[1] as Element).tagName.toLowerCase()).toBe('svg')
+}
+
 describe('ShopPondsScreen (/shop)', () => {
-  test('desk renders PageHeader, 4 FilterTiles toggling on tap/untap, DataTable, and outdated firmware banner', async () => {
+  test('desk renders PageHeader, 4 FilterTiles toggling on tap/untap, DataTable, trailing-arrow CTAs, and zero-filter empty state', async () => {
     const tb = setup()
     const { router } = renderApp(tb, '/shop', { layout: 'desk' })
 
@@ -88,9 +95,14 @@ describe('ShopPondsScreen (/shop)', () => {
     const grid = await screen.findByRole('grid')
     await waitFor(() => expect(within(grid).getByText('อ่านสถานะไม่ได้')).toBeInTheDocument())
 
-    // Outdated firmware banner ("บอร์ดรุ่นใหม่ ..." + "อัปเดต" -> /shop/settings/firmware)
+    // Outdated firmware banner ("บอร์ดรุ่นใหม่ ..." + "อัปเดต →" -> /shop/settings/firmware)
     expect(screen.getByText(/บอร์ดรุ่นใหม่ 0\.4\.0/)).toBeInTheDocument()
     const updBtn = screen.getByRole('button', { name: 'อัปเดต' })
+    expectTrailingIcon(updBtn, 'อัปเดต')
+
+    // "ทั้งหมด →" CTA in ต้องดูตอนนี้ also places its arrow after the label
+    const allAlertsBtn = screen.getByRole('button', { name: 'ทั้งหมด' })
+    expectTrailingIcon(allAlertsBtn, 'ทั้งหมด')
 
     // 4 FilterTiles with counts
     const filters = screen.getByRole('group', { name: 'กรองตามสถานะ' })
@@ -127,7 +139,29 @@ describe('ShopPondsScreen (/shop)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/shop/settings/firmware'))
   })
 
-  test('narrow hides ติดต่อล่าสุด and รุ่นบอร์ด columns via hideNarrow', async () => {
+  test('filtering by a 0-count status tile shows filter-specific empty message and ดูทุกบ่อ reset', async () => {
+    const tb = createFakeTb({
+      user: OWNER,
+      ponds: [{ id: 'd3', name: 'fishpump-cc', label: 'บ่อล็อบบี้' }],
+      snapshots: { d3: makeSnapshot({ telemetry: GOOD, client: link('0.4.0'), server: { active: true } }, NOW - 5000) },
+    })
+    tb.devices = [dev('d3', 'fishpump-cc', 'โรงแรมริมน้ำ')]
+    renderApp(tb, '/shop', { layout: 'desk' })
+
+    const filters = await screen.findByRole('group', { name: 'กรองตามสถานะ' })
+    const badZero = within(filters).getByRole('button', { name: /อันตราย 0/ })
+    await userEvent.click(badZero)
+
+    expect(screen.getByText(phrase('ไม่มีบ่อในสถานะนี้'))).toBeInTheDocument()
+    expect(screen.queryByText(phrase('ไม่พบบ่อที่ค้นหา'))).toBeNull()
+
+    // Reset via empty-state "ดูทุกบ่อ" action
+    const emptyBox = screen.getByText(phrase('ไม่มีบ่อในสถานะนี้')).closest('.empty') as HTMLElement
+    await userEvent.click(within(emptyBox).getByRole('button', { name: 'ดูทุกบ่อ' }))
+    expect(within(screen.getByRole('grid')).getByText('บ่อล็อบบี้')).toBeInTheDocument()
+  })
+
+  test('narrow hides ติดต่อล่าสุด and รุ่นบอร์ด columns via hideNarrow and renders ต้องดูตอนนี้ panel', async () => {
     renderApp(setup(), '/shop', { layout: 'narrow' })
 
     const grid = await screen.findByRole('grid')
@@ -144,9 +178,13 @@ describe('ShopPondsScreen (/shop)', () => {
     expect(headerByText('ปั๊มน้ำ')).not.toHaveClass('hn')
     expect(headerByText('ติดต่อล่าสุด')).toHaveClass('hn')
     expect(headerByText('รุ่นบอร์ด')).toHaveClass('hn')
+
+    const attention = screen.getByRole('group', { name: /ต้องดูตอนนี้ · 1/ })
+    expect(within(attention).getByRole('link', { name: 'เปิดบ่อ' })).toHaveAttribute('href', '/shop/pond/d1')
+    expect(within(attention).getByRole('button', { name: 'รับทราบ' })).toBeInTheDocument()
   })
 
-  test('desk & narrow right/bottom panel "ต้องดูตอนนี้ · n" shows เปิดบ่อ link and รับทราบ calling ackShopAlarm without ackAlarm', async () => {
+  test('desk right panel "ต้องดูตอนนี้ · n" shows เปิดบ่อ link and รับทราบ calling ackShopAlarm without ackAlarm', async () => {
     const tb = setup(TECH)
     tb.alarms.d2 = [alarm({ id: 'a2', deviceId: 'd2', acknowledged: true, startTs: NOW - 120_000, name: 'pH สูง', signal: null, value: null })]
     tb.clearedAlarmList.d3 = [alarm({ id: 'a3', deviceId: 'd3', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 3_000_000, name: 'น้ำเย็น', signal: null, value: null })]
@@ -185,18 +223,8 @@ describe('ShopPondsScreen (/shop)', () => {
     expect(within(topBar).getByRole('button', { name: 'แจ้งเตือน' })).toBeInTheDocument()
   })
 
-  test('phone priority list orders bad, off, warn in ต้องดูก่อน and ackShopAlert failure shows error toast', async () => {
+  test('desk ackShopAlert failure shows error toast and keeps alert', async () => {
     const tb = setup()
-    const rPhone = renderApp(tb, '/shop', { layout: 'phone' })
-    const priority = await screen.findByRole('region', { name: 'ต้องดูก่อน' })
-    const rows = () => within(priority).getAllByRole('button').filter((b) => b.classList.contains('row'))
-    await waitFor(() => expect(rows()).toHaveLength(3))
-    const titles = rows().map((b) => b.textContent ?? '')
-    expect(titles[0]).toContain('บ่อหน้าบ้าน')
-    expect(titles[1]).toContain('บ่อเสีย')
-    expect(titles[2]).toContain('บ่อหลังบ้าน')
-    rPhone.unmount()
-
     tb.ackShopAlarm = async () => { throw new Error('network') }
     renderApp(tb, '/shop', { layout: 'desk' })
     const attention = await screen.findByRole('group', { name: /ต้องดูตอนนี้ · 1/ })
@@ -205,7 +233,28 @@ describe('ShopPondsScreen (/shop)', () => {
     expect(screen.getByRole('group', { name: /ต้องดูตอนนี้ · 1/ })).toBeInTheDocument()
   })
 
-  test('phone shows priority ต้องดูก่อน, ปกติ collapsed to 5 rows + ดูทุกบ่อ expanding all, search & no-match', async () => {
+  test('desk RecentEventsPanel shows โหลดเหตุการณ์ไม่สำเร็จ when cleared history fails and active is empty', async () => {
+    const tb = setup()
+    tb.alarms = {}
+    tb.clearedAlarms = async () => { throw new Error('boom') }
+    renderApp(tb, '/shop', { layout: 'desk' })
+    const recent = await screen.findByRole('group', { name: /เหตุการณ์ล่าสุด/ })
+    await waitFor(() => expect(within(recent).getByText(phrase('โหลดเหตุการณ์ไม่สำเร็จ'))).toBeInTheDocument())
+  })
+
+  test('phone priority list orders bad, off, warn in ต้องดูก่อน', async () => {
+    const tb = setup()
+    renderApp(tb, '/shop', { layout: 'phone' })
+    const priority = await screen.findByRole('region', { name: 'ต้องดูก่อน' })
+    const rows = () => within(priority).getAllByRole('button').filter((b) => b.classList.contains('row'))
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    const titles = rows().map((b) => b.textContent ?? '')
+    expect(titles[0]).toContain('บ่อหน้าบ้าน')
+    expect(titles[1]).toContain('บ่อเสีย')
+    expect(titles[2]).toContain('บ่อหลังบ้าน')
+  })
+
+  test('phone shows priority ต้องดูก่อน, ปกติ collapsed to 5 rows + ดูทุกบ่อ expanding all, search & combined filter no-match', async () => {
     const tb = setupManyNormal()
     const { router } = renderApp(tb, '/shop', { layout: 'phone' })
 
@@ -237,13 +286,27 @@ describe('ShopPondsScreen (/shop)', () => {
     expect(screen.getByText(phrase('ไม่พบบ่อที่ค้นหา'))).toBeInTheDocument()
     expect(screen.getByText(phrase('ลองค้นด้วยชื่อลูกค้า ชื่อบ่อ หรือชื่อบอร์ด'))).toBeInTheDocument()
 
+    // With BOTH query and filter active matching 0 rows, both "ดูทุกบ่อ" and "ล้างคำค้น" are offered
+    await userEvent.clear(search)
+    await userEvent.type(search, 'บ่อปกติ 6')
+    const filters = screen.getByRole('group', { name: 'กรองตามสถานะ' })
+    await userEvent.click(within(filters).getByRole('button', { name: /อันตราย 1/ }))
+    const emptyStatus = screen.getByRole('status')
+    expect(within(emptyStatus).getByText(phrase('ไม่พบบ่อที่ค้นหา'))).toBeInTheDocument()
+    expect(within(emptyStatus).getByRole('button', { name: 'ดูทุกบ่อ' })).toBeInTheDocument()
+    expect(within(emptyStatus).getByRole('button', { name: 'ล้างคำค้น' })).toBeInTheDocument()
+
+    // Reset filter via "ดูทุกบ่อ" reveals the searched normal pond again
+    await userEvent.click(within(emptyStatus).getByRole('button', { name: 'ดูทุกบ่อ' }))
+    expect(screen.getByRole('button', { name: /บ่อปกติ 6/ })).toBeInTheDocument()
+
     // Clear search and tap pond row -> navigates to /shop/pond/d1
     await userEvent.click(screen.getByRole('button', { name: 'ล้างคำค้น' }))
     await userEvent.click(screen.getByRole('button', { name: /บ่อหน้าบ้าน/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/shop/pond/d1'))
   })
 
-  test('phone all-ok message, empty ponds state, load error retry, and offline banner', async () => {
+  test('phone all-ok message, empty ponds state, load error retry recovery, and offline banner', async () => {
     const allOk = createFakeTb({
       user: OWNER,
       ponds: [{ id: 'd3', name: 'fishpump-cc', label: 'บ่อล็อบบี้' }],
@@ -276,15 +339,63 @@ describe('ShopPondsScreen (/shop)', () => {
       onlineManager.setOnline(true)
     }
 
-    // Load error + retry
-    const bad = createFakeTb({ user: OWNER })
-    bad.listPonds = async () => { throw new Error('down') }
+    // Load error + retry recovers the pond list
+    const bad = createFakeTb({
+      user: OWNER,
+      ponds: [{ id: 'd3', name: 'fishpump-cc', label: 'บ่อล็อบบี้' }],
+      snapshots: { d3: makeSnapshot({ telemetry: GOOD, client: link('0.4.0'), server: { active: true } }, NOW - 5000) },
+    })
+    bad.devices = [dev('d3', 'fishpump-cc', 'โรงแรมริมน้ำ')]
+    const realList = bad.listPonds.bind(bad)
+    let fail = true
+    bad.listPonds = async (u) => {
+      if (fail) throw new Error('down')
+      return realList(u)
+    }
     renderApp(bad, '/shop', { layout: 'desk' })
     expect(await screen.findByText(phrase('โหลดข้อมูลไม่สำเร็จ'), {}, { timeout: 4000 })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument()
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }))
+    expect(await screen.findByText('บ่อล็อบบี้')).toBeInTheDocument()
   })
 
-  test('stale values, missing sensor values, loading snapshots, and /shop/ponds redirect', async () => {
+  test('pending pond snapshots show กำลังอ่านสถานะ and are not counted as ไม่ตอบ or placed in ต้องดูก่อน until settled', async () => {
+    const tb = setup()
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const realSnap = tb.snapshot.bind(tb)
+    tb.snapshots.d3 = makeSnapshot({ telemetry: GOOD, client: link('0.4.0'), server: { active: false } }, NOW - 7_200_000)
+    tb.snapshot = async (id: string) => {
+      if (id === 'd3') await gate
+      return realSnap(id)
+    }
+    tb.alarms = {}
+
+    renderApp(tb, '/shop', { layout: 'desk' })
+    const grid = await screen.findByRole('grid')
+    await waitFor(() => expect(within(grid).getByText('อ่านสถานะไม่ได้')).toBeInTheDocument())
+    const d3Row = within(grid).getByText('บ่อล็อบบี้').closest('[role="row"]') as HTMLElement
+    expect(d3Row).toHaveTextContent('กำลังอ่านสถานะ')
+
+    // Only d4 (failed) is counted in ไม่ตอบ while d3 is still pending
+    const filters = screen.getByRole('group', { name: 'กรองตามสถานะ' })
+    expect(within(filters).getByRole('button', { name: /ไม่ตอบ 1/ })).toBeInTheDocument()
+    expect(within(grid).getByText('กำลังอ่านสถานะ', { selector: '[role="rowheader"]' })).toBeInTheDocument()
+
+    // Filtering by ไม่ตอบ excludes pending d3 until settled
+    await userEvent.click(within(filters).getByRole('button', { name: /ไม่ตอบ 1/ }))
+    expect(within(grid).queryByText('บ่อล็อบบี้')).toBeNull()
+    expect(within(grid).getByText('บ่อเสีย')).toBeInTheDocument()
+
+    // Release pending snapshot -> d3 settles as offline and updates counts & filter results
+    release()
+    await waitFor(() => expect(within(filters).getByRole('button', { name: /ไม่ตอบ 2/ })).toBeInTheDocument())
+    expect(within(grid).getByText('บ่อล็อบบี้')).toBeInTheDocument()
+  })
+
+  test('stale values, missing sensor values, and /shop/ponds redirect', async () => {
     const tb = setup()
     tb.snapshots.d3 = makeSnapshot({ telemetry: { relay1_on: true }, client: link('0.4.0'), server: { active: false } }, NOW - 7_200_000)
 

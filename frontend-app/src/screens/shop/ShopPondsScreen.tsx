@@ -26,6 +26,7 @@ import { FilterTile } from '@/ui/FilterChip'
 import { Icon, type IconName, type Tone } from '@/ui/Icon'
 import { List, ListRow, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
+import { Phrases } from '@/ui/Phrases'
 import { StatusWord } from '@/ui/StatusWord'
 import { SearchField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
@@ -74,6 +75,14 @@ const COLLAPSE_NORMAL_LIMIT = 5
 const ATTENTION_PANEL_LIMIT = 5
 const RECENT_EVENTS_LIMIT = 6
 const NO_SENSOR_VALUE = 'ยังไม่ได้ค่าจากบอร์ด'
+
+function isPendingSnapshot(p: ShopPond): boolean {
+  return !p.view && !p.failed
+}
+
+function settledLevel(p: ShopPond): Level | null {
+  return isPendingSnapshot(p) ? null : levelOf(p)
+}
 
 function isValueOld(p: ShopPond): boolean {
   const v = p.view
@@ -147,8 +156,9 @@ function OutdatedFirmwareBanner({ newest, outdatedCount, onUpdate }: {
         <b className="rt">{`บอร์ดรุ่นใหม่ ${newest}`}</b>
         <span className="rd">{`ยังเป็นรุ่นเก่า ${outdatedCount} บ่อ`}</span>
       </span>
-      <Button variant="secondary" size="sm" icon="right" onClick={onUpdate}>
+      <Button variant="secondary" size="sm" onClick={onUpdate}>
         อัปเดต
+        <Icon name="right" size={16} />
       </Button>
     </div>
   )
@@ -170,8 +180,9 @@ function AttentionPanel({ unacked, ackingId, now, onAck }: {
       tone={unacked.length > 0 ? 'bad' : 'guard'}
       aside={
         unacked.length > 0 ? (
-          <Button variant="link" size="sm" icon="right" onClick={() => navigate('/shop/alerts')}>
+          <Button variant="link" size="sm" onClick={() => navigate('/shop/alerts')}>
             ทั้งหมด
+            <Icon name="right" size={16} />
           </Button>
         ) : undefined
       }
@@ -237,9 +248,9 @@ function RecentEventsPanel({ alerts }: { alerts: ReturnType<typeof useAlerts> })
 
   return (
     <Card title="เหตุการณ์ล่าสุด · ทุกบ่อ" icon="clock" tone="blue">
-      {alerts.error ? (
+      {alerts.error || (items.length === 0 && alerts.historyError) ? (
         <Note level="bad">โหลดเหตุการณ์ไม่สำเร็จ</Note>
-      ) : alerts.loading ? (
+      ) : alerts.loading || (items.length === 0 && alerts.clearedLoading) ? (
         <div className="shop-stack">
           <Skeleton w="100%" h={36} />
           <Skeleton w="100%" h={36} />
@@ -296,13 +307,18 @@ export function ShopPondsScreen() {
     ? shop.ponds.filter((p) => p.fw !== null && compareVersion(p.fw, newestFw) < 0).length
     : 0
 
-  const counts = countLevels(shop.ponds)
+  const settledPonds = shop.ponds.filter((p) => !isPendingSnapshot(p))
+  const counts = countLevels(settledPonds)
   const customerCount = new Set(shop.ponds.map((p) => p.customerId).filter((c) => c !== null)).size
   const ordered = shopOrder(shop.ponds)
   const searched = phone ? ordered.filter((p) => matchSearch(p, query)) : ordered
-  const filtered = filter ? searched.filter((p) => levelOf(p) === filter) : searched
-  const attentionPonds = filtered.filter((p) => levelOf(p) !== 'ok')
-  const normalPonds = filtered.filter((p) => levelOf(p) === 'ok')
+  const filtered = filter ? searched.filter((p) => settledLevel(p) === filter) : searched
+  const pendingPonds = filtered.filter((p) => isPendingSnapshot(p))
+  const attentionPonds = filtered.filter((p) => {
+    const lvl = settledLevel(p)
+    return lvl !== null && lvl !== 'ok'
+  })
+  const normalPonds = filtered.filter((p) => settledLevel(p) === 'ok')
 
   const unackedAlerts = alerts.active.filter((a) => a.shopAck === null)
 
@@ -467,22 +483,39 @@ export function ShopPondsScreen() {
     </Card>
   )
 
-  const noMatchEmpty = query.trim() ? (
-    <Empty
-      icon="search"
-      tone="off"
-      title="ไม่พบบ่อที่ค้นหา"
-      detail="ลองค้นด้วยชื่อลูกค้า ชื่อบ่อ หรือชื่อบอร์ด"
-    />
-  ) : (
-    <Empty
-      icon="pond"
-      tone="off"
-      title="ไม่พบบ่อที่ค้นหา"
-      detail="ลองล้างตัวกรองหรือดูทุกบ่อ"
-      action={{ label: 'ดูทุกบ่อ', onClick: () => setFilter(null) }}
-    />
-  )
+  const hasQuery = query.trim().length > 0
+  const hasFilter = filter !== null
+  const noMatchEmpty =
+    hasQuery && hasFilter ? (
+      <div className="empty" role="status">
+        <Icon name="search" size={34} style="line" tone="off" />
+        <b><Phrases text="ไม่พบบ่อที่ค้นหา" /></b>
+        <span><Phrases text="ลองล้างตัวกรองหรือเปลี่ยนคำค้น" /></span>
+        <div className="shop-empty-acts">
+          <Button variant="secondary" full={false} onClick={() => setFilter(null)}>
+            ดูทุกบ่อ
+          </Button>
+          <Button variant="secondary" full={false} onClick={() => setQuery('')}>
+            ล้างคำค้น
+          </Button>
+        </div>
+      </div>
+    ) : hasFilter ? (
+      <Empty
+        icon="pond"
+        tone="off"
+        title="ไม่มีบ่อในสถานะนี้"
+        detail="ลองเลือกสถานะอื่นหรือดูทุกบ่อ"
+        action={{ label: 'ดูทุกบ่อ', onClick: () => setFilter(null) }}
+      />
+    ) : (
+      <Empty
+        icon="search"
+        tone="off"
+        title="ไม่พบบ่อที่ค้นหา"
+        detail="ลองค้นด้วยชื่อลูกค้า ชื่อบ่อ หรือชื่อบอร์ด"
+      />
+    )
 
   const visibleNormal = showAll || normalPonds.length <= COLLAPSE_NORMAL_LIMIT
     ? normalPonds
@@ -529,9 +562,17 @@ export function ShopPondsScreen() {
                   />
                   {attentionPonds.length > 0 ? (
                     <List>{attentionPonds.map(renderPhoneRow)}</List>
+                  ) : pendingPonds.length > 0 ? (
+                    <Note level="info">{`กำลังอ่านสถานะอีก ${pendingPonds.length} บ่อ`}</Note>
                   ) : (
                     <Note level="info">ทุกบ่อปกติ ไม่มีบ่อที่ต้องดู</Note>
                   )}
+                </section>
+              )}
+              {filter === null && pendingPonds.length > 0 && (
+                <section aria-label="กำลังอ่านสถานะ">
+                  <SectionHeader title="กำลังอ่านสถานะ" note={`${pendingPonds.length} บ่อ`} />
+                  <List>{pendingPonds.map(renderPhoneRow)}</List>
                 </section>
               )}
               {(filter === null || filter === 'ok') && normalPonds.length > 0 && (
@@ -578,6 +619,9 @@ export function ShopPondsScreen() {
               groups={[
                 ...(attentionPonds.length > 0
                   ? [{ title: 'ต้องดูก่อน', note: 'เรียงจากอันตรายที่สุด', keys: attentionPonds.map((p) => p.id) }]
+                  : []),
+                ...(pendingPonds.length > 0
+                  ? [{ title: 'กำลังอ่านสถานะ', note: 'รอข้อมูลจากบอร์ด', keys: pendingPonds.map((p) => p.id) }]
                   : []),
                 ...(normalPonds.length > 0
                   ? [{ title: 'ปกติ', note: 'ทุกค่าอยู่ในช่วง', keys: normalPonds.map((p) => p.id) }]
