@@ -20,9 +20,13 @@ import { SettingsShell } from '@/screens/settings/SettingsShell'
 import { UnitPriceScreen } from '@/screens/settings/UnitPricePanel'
 import { DisplayScreen } from '@/screens/settings/DisplayScreen'
 import { GuardScreen } from '@/screens/settings/GuardScreen'
+import { PeopleScreen } from '@/screens/settings/PeopleScreen'
+import { PhoneScreen } from '@/screens/settings/PhoneScreen'
 import { PumpTimerScreen } from '@/screens/settings/PumpTimerScreen'
-import { WifiScreen } from '@/screens/settings/WifiScreen'
 import { SafeRangeScreen } from '@/screens/settings/SafeRangeScreen'
+import { ShopInfoScreen } from '@/screens/settings/ShopInfoScreen'
+import { WashTimerScreen } from '@/screens/settings/WashTimerScreen'
+import { WifiScreen } from '@/screens/settings/WifiScreen'
 import type { Role } from '@/domain/permissions'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
@@ -166,8 +170,13 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             <Route index element={<SettingsScreen />} />
             <Route path=":deviceId/safe" element={<SafeRangeScreen />} />
             <Route path=":deviceId/pump" element={<PumpTimerScreen />} />
+            <Route path=":deviceId/wash" element={<WashTimerScreen />} />
             <Route path=":deviceId/guard" element={<GuardScreen />} />
             <Route path=":deviceId/wifi" element={<WifiScreen />} />
+            <Route path=":deviceId/people" element={<PeopleScreen />} />
+            <Route path=":deviceId/shop" element={<ShopInfoScreen />} />
+            <Route path="phone" element={<PhoneScreen />} />
+            <Route path="display" element={<DisplayScreen />} />
             <Route path="password" element={<PasswordScreen />} />
             <Route path="unit-price" element={<UnitPriceScreen />} />
           </Route>
@@ -185,7 +194,6 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
           <Route element={<RequireShop ownerOnly />}>
             <Route path="/shop/settings" element={<ShopSettingsScreen />} />
           </Route>
-          <Route path="/settings/display" element={<DisplayScreen />} />
           {/* the old addresses did not say which pond: back to the settings, where it is chosen */}
           {['pump', 'safe', 'guard', 'wifi', 'wash', 'people', 'shop'].map((old) => (
             <Route key={old} path={`/settings/${old}`} element={<Navigate to="/settings" replace />} />

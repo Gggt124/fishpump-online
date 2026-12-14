@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { createFakeNotify } from '@/test/fakeNotify'
 import { createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
+import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
+import { okSnapshot } from '@/test/snapshots'
 
 const CFG_PUMP = {
   water_set1_on: 1800,
@@ -194,6 +196,60 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
       await waitFor(async () => {
         expect((await axe(container)).violations).toEqual([])
       })
+      unmount()
+    }
+  })
+
+  test('display choices save to user settings and apply at once under F', async () => {
+    const tb = makeTb()
+    const u = userEvent.setup()
+    renderApp(tb, '/settings', { layout: 'phone', notify: makeNotify() })
+    await u.click(await screen.findByRole('button', { name: /หน้าตาแอป/ }))
+    await screen.findByRole('heading', { level: 1, name: 'หน้าตาแอป' })
+
+    await u.click(screen.getByRole('radio', { name: 'มืด' }))
+    expect(document.querySelector('.f')).toHaveAttribute('data-theme', 'dark')
+    await u.click(screen.getByRole('radio', { name: 'ใหญ่' }))
+    expect(document.documentElement.style.fontSize).toBe('115%')
+    await u.click(screen.getByRole('switch', { name: 'ให้ภาพขยับ' }))
+    await u.click(screen.getByRole('switch', { name: 'สั่นเมื่อกดปุ่มสำคัญ' }))
+
+    await waitFor(() => expect(tb.savedSettings).toHaveLength(4))
+    expect(tb.savedSettings.at(-1)?.fishpump).toMatchObject({ theme: 'dark', textSize: 'large', motion: false, vibrate: false })
+    expect(screen.getByRole('switch', { name: 'ให้ภาพขยับ' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText(/ปิดได้ถ้าเวียนหัว หรืออยากประหยัดแบตเตอรี่/)).toBeInTheDocument()
+    expect(screen.getByText(phrase('มีผลเฉพาะในแอป หน้าเข้าสู่ระบบใช้หน้าตาเดียวเสมอ'))).toBeInTheDocument()
+  })
+
+  test('display preview shows live pond status and warns when save falls back to local_only', async () => {
+    const ok = okSnapshot(Date.now())
+    const tb = makeTb({
+      snapshots: {
+        d1: {
+          ...ok,
+          client: { ...ok.client, cfg_pump: { ts: Date.now(), value: CFG_PUMP }, wifi: { ts: Date.now(), value: { ssid: 'Home-Net' } } },
+        },
+      },
+    })
+    tb.saveUserSettings = async () => {
+      throw new Error('offline')
+    }
+    const u = userEvent.setup()
+    renderApp(tb, '/settings/display', { layout: 'phone', notify: makeNotify() })
+
+    expect(await screen.findByText('ตัวอย่างขนาดตัวอักษร')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('ปลาปลอดภัย')
+
+    await u.click(screen.getByRole('radio', { name: 'มืด' }))
+    expect(await screen.findByText(phrase('ใช้ในเครื่องนี้แล้ว แต่ยังบันทึกลงบัญชีไม่ได้ ลองอีกครั้งภายหลัง'))).toBeInTheDocument()
+    expect(document.querySelector('.f')).toHaveAttribute('data-theme', 'dark')
+  })
+
+  test('display screen has no axe violations across phone, narrow, and desk', async () => {
+    for (const layout of ['phone', 'narrow', 'desk'] as const) {
+      const { container, unmount } = renderApp(makeTb(), '/settings/display', { layout, notify: makeNotify() })
+      await screen.findByRole('radiogroup', { name: 'ธีม' })
+      expect((await axe(container)).violations).toEqual([])
       unmount()
     }
   })
