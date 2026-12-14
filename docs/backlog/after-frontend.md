@@ -75,6 +75,12 @@
 - [ ] **`shop_info` & `tech` Attributes:** ยืนยัน path การเขียน/อ่าน Customer `SERVER_SCOPE` attribute `shop_info` (`since`, `hours`, `after_hours`) และ Device `SERVER_SCOPE` attribute `tech` (`name`, `phone`) จากแอปร้าน (Phase 5) และสิทธิ์การอ่านจากบัญชีลูกค้า
 - [ ] **`GET /notify/ponds/{device}/people`:** ยืนยันว่า `fp-notify` จริงคืนรายชื่อผู้ใช้ในบ้าน + ช่าง/เจ้าของร้าน พร้อมสถานะ `telegram` (`linked` / `broken` / `none`) ครบสำหรับหน้า `PeopleScreen`
 - [ ] **`fishpump.onboarded_at` ผ่าน `PUT /api/user/settings`:** ยืนยันว่า ThingsBoard จริงเก็บ `fishpump.onboarded_at` ร่วมกับการตั้งค่า `theme`/`textSize`/`motion`/`vibrate`/`unitPrice` โดยไม่เขียนทับกัน
+- **หมายเหตุยกเว้นดีไซน์ที่อนุมัติแล้ว (Phase 4 Look Check, 2026-12-14):** คงรายละเอียดหน้าตาที่ต่างจากบอร์ด `F-CustPhone` / `F-CustDesk` ได้ตามที่ผู้ใช้ตรวจแล้ว:
+  1. ปุ่ม `บันทึกลงบอร์ด` บน Desktop (เช่น `WashTimerScreen`) คงขนาดปุ่มพอดีข้อความชิดซ้าย (มือถือเต็มความกว้าง)
+  2. Settings Hub บนมือถือ (`/settings`): Topbar แสดงชื่อบ่อใต้ `ตั้งค่า` ไม่มีไอคอนกระดิ่ง และวางปุ่ม `สลับ` ไว้ที่หัวข้อกลุ่ม `บ่อ · ...` (พร้อมป้าย `เปิดเสมอ` ที่ `กันปั๊มเดินแห้ง` และไอคอนปัจจุบัน)
+  3. ลำดับการ์ดใน `GuardScreen` (`เฝ้าอยู่` → `Note` → `ค่าที่ตั้งไว้`) และกรอบไอคอนวงกลมใน `ShopInfoScreen`
+  4. Desktop Topbar ใช้ shared `AppShell` ของ Phase 1–3 (ไม่มี breadcrumb `บ่อ / ตั้งค่า` และไม่มีกระดิ่ง/อวาตาร์ซ้ำมุมขวาบน)
+  5. ส่วนที่เพิ่มเพื่อใช้งานจริงตาม Spec: เมนู `ค่าไฟต่อหน่วย`, แยกการ์ดอุณหภูมิ/pH + ปุ่มค่าเริ่มต้น + toggle แจ้งเตือนใน `SafeRangeScreen`, flow `ค้นหา Wi-Fi` + รหัส + saved networks ใน `WifiScreen`, ขนาดอักษร 3 ระดับใน `DisplayScreen`, และแถว `เบอร์ช่าง` ใน `ShopInfoScreen`
 
 ---
 
