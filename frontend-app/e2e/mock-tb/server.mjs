@@ -93,46 +93,108 @@ function entries(obj) {
   return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, { value: structuredClone(v), ts: null }]))
 }
 
-/** Seed 32d water/runs + 62d cumulative energy history for interactive dev:mock simulate mode only. */
+/** Compute deterministic simulated water/power/run values at `ts` aligned to `endTs` and `HEALTHY`. */
+function simPoint(ts, variant, endTs, originTs) {
+  const MIN = 60_000
+  const HOUR = 60 * MIN
+  const DAY = 24 * HOUR
+  const age = endTs - ts
+  const elapsed = ts - originTs
+  const d = new Date(ts)
+  const hourOfDay = d.getHours() + d.getMinutes() / 60
+  const wave = Math.sin(((hourOfDay - 8) / 24) * Math.PI * 2)
+
+  let temp = 26.3 - variant * 0.3 + wave * 0.85
+  if (age >= 9.5 * HOUR && age <= 10.5 * HOUR) temp = 29.1 - variant * 0.2
+  else if (age >= 96 * HOUR && age <= 98 * HOUR) temp = 28.9 - variant * 0.2
+  if (ts === endTs) temp = HEALTHY.pt100_temp_c
+
+  let ph = 7.55 - variant * 0.1 + Math.sin(((hourOfDay - 6) / 24) * Math.PI * 2) * 0.18
+  if (ts === endTs) ph = HEALTHY.water_ph
+
+  // Pump runs 5h15m with a 45m stop window every 6h; phase aligns at endTs (62d = 248 * 6h)
+  const stopPos = elapsed % (6 * HOUR)
+  const pumpOn = ts === endTs ? HEALTHY.relay1_on : !(stopPos >= 3 * HOUR + 45 * MIN && stopPos < 4 * HOUR + 30 * MIN)
+  const pumpW = ts === endTs
+    ? HEALTHY.pump_power_w
+    : pumpOn
+      ? Math.round(180 + (1 - Math.cos(age / (2 * HOUR))) * (3 - variant * 0.5) + (1 - Math.cos(age / (3.7 * DAY))) * (2 - variant * 0.4))
+      : 0
+
+  let coolOn
+  let chillerW
+  if (ts === endTs) {
+    coolOn = HEALTHY.cooling_on
+    chillerW = HEALTHY.chiller_power_w
+  } else if (temp >= 28.0) {
+    // Thermal excursion: high chiller output (~810-840 W)
+    coolOn = true
+    chillerW = Math.round(825 - variant * 15 + 15 * Math.sin(age / (40 * MIN)))
+  } else if (wave >= -0.15) {
+    // Daytime / warmer hours: variable load (~600-800 W) with gentle day-to-day shift
+    coolOn = true
+    const dayFactor = Math.max(0, Math.min(1, (wave + 0.15) / 1.15))
+    chillerW = Math.round(620 + dayFactor * (145 - variant * 25) + 25 * Math.sin(age / (3.5 * DAY)) + 15 * Math.sin(age / (90 * MIN)))
+  } else {
+    // Cool night hours: cycles off (0 W) and low maintenance (~180-240 W)
+    coolOn = (elapsed % (2 * HOUR)) < 45 * MIN
+    chillerW = coolOn ? Math.round(210 - variant * 20 + 25 * Math.cos(age / HOUR)) : 0
+  }
+
+  // Smoothly converge the final 20 min into HEALTHY telemetry so the live end never jumps
+  if (age > 0 && age <= 20 * MIN) {
+    const blend = 1 - age / (20 * MIN)
+    temp = temp + (HEALTHY.pt100_temp_c - temp) * blend
+    chillerW = Math.round(chillerW + (HEALTHY.chiller_power_w - chillerW) * blend)
+    if (chillerW > 0) coolOn = true
+  }
+
+  const washOn = ts === endTs ? HEALTHY.wash_running : elapsed % (8 * HOUR) < 30 * MIN
+  return {
+    temp: Math.round(temp * 100) / 100,
+    ph: Math.round(ph * 100) / 100,
+    pumpOn,
+    pumpW,
+    coolOn,
+    chillerW,
+    washOn,
+  }
+}
+
+/** Seed 32d water/power/runs + 62d cumulative energy history for interactive dev:mock simulate mode only. */
 function seedSimulateHistory(dev, variant, endTs) {
   if (Object.keys(dev.history).length > 0) return
   const MIN = 60_000
   const HOUR = 60 * MIN
   const DAY = 24 * HOUR
+  const start62 = endTs - 62 * DAY
+  const start32 = endTs - 32 * DAY
+  const denseFrom = endTs - 48 * HOUR
 
   const tempPts = []
   const phPts = []
-  const start32 = endTs - 32 * DAY
-  const denseFrom = endTs - 48 * HOUR
+  const pumpPowerPts = []
+  const chillerPowerPts = []
   for (let ts = start32; ts <= endTs; ts += ts < denseFrom ? HOUR : 5 * MIN) {
-    const age = endTs - ts
-    const hourOfDay = new Date(ts).getHours() + new Date(ts).getMinutes() / 60
-    const wave = Math.sin(((hourOfDay - 8) / 24) * Math.PI * 2)
-    let temp = 26.3 - variant * 0.3 + wave * 0.85
-    if (age >= 9.5 * HOUR && age <= 10.5 * HOUR) temp = 29.1 - variant * 0.2
-    else if (age >= 96 * HOUR && age <= 98 * HOUR) temp = 28.9 - variant * 0.2
-    if (ts === endTs) temp = HEALTHY.pt100_temp_c
-    tempPts.push([ts, Math.round(temp * 100) / 100])
-
-    let ph = 7.55 - variant * 0.1 + Math.sin(((hourOfDay - 6) / 24) * Math.PI * 2) * 0.18
-    if (ts === endTs) ph = HEALTHY.water_ph
-    phPts.push([ts, Math.round(ph * 100) / 100])
+    const pt = simPoint(ts, variant, endTs, start62)
+    tempPts.push([ts, pt.temp])
+    phPts.push([ts, pt.ph])
+    pumpPowerPts.push([ts, pt.pumpW])
+    chillerPowerPts.push([ts, pt.chillerW])
   }
 
   const pumpEnergyPts = []
   const chillerEnergyPts = []
-  const start62 = endTs - 62 * DAY
   const energyDenseFrom = endTs - 72 * HOUR
   let pumpWh = 1000
   let chillerWh = 1000
   let prevEnergyTs = start62
   for (let ts = start62; ts <= endTs; ts += ts < energyDenseFrom ? HOUR : 15 * MIN) {
+    const pt = simPoint(ts, variant, endTs, start62)
     const dtHours = (ts - prevEnergyTs) / HOUR
     if (dtHours > 0) {
-      const pumpW = (135 - variant * 15) * (0.9 + 0.2 * Math.sin(ts / (3 * DAY)))
-      const chillerW = (320 - variant * 40) * (0.85 + 0.25 * Math.sin(ts / (4 * DAY) + 1))
-      pumpWh += pumpW * dtHours
-      chillerWh += chillerW * dtHours
+      pumpWh += pt.pumpW * dtHours
+      chillerWh += pt.chillerW * dtHours
     }
     pumpEnergyPts.push([ts, Math.round(pumpWh)])
     chillerEnergyPts.push([ts, Math.round(chillerWh)])
@@ -144,14 +206,10 @@ function seedSimulateHistory(dev, variant, endTs) {
   const washRunPts = []
   const washPhasePts = []
   for (let ts = start32; ts <= endTs; ts += ts < denseFrom ? 30 * MIN : 5 * MIN) {
-    const atEnd = ts === endTs
-    const elapsed = ts - start32
-    const pumpOn = atEnd ? HEALTHY.relay1_on : elapsed % HOUR < 45 * MIN
-    const coolOn = atEnd ? HEALTHY.cooling_on : elapsed % (3 * HOUR) < 2 * HOUR
-    const washOn = atEnd ? HEALTHY.wash_running : elapsed % (8 * HOUR) < 30 * MIN
-    relayPts.push([ts, pumpOn])
-    coolingPts.push([ts, coolOn])
-    washRunPts.push([ts, washOn])
+    const pt = simPoint(ts, variant, endTs, start62)
+    relayPts.push([ts, pt.pumpOn])
+    coolingPts.push([ts, pt.coolOn])
+    washRunPts.push([ts, pt.washOn])
     washPhasePts.push([ts, 'OFF'])
   }
   // Insert short 3-minute filter wash spans inside the last 48h without colliding with 5-minute grid ticks
@@ -163,6 +221,8 @@ function seedSimulateHistory(dev, variant, endTs) {
   dev.history = {
     pt100_temp_c: tempPts,
     water_ph: phPts,
+    pump_power_w: pumpPowerPts,
+    chiller_power_w: chillerPowerPts,
     pump_energy_wh: pumpEnergyPts,
     chiller_energy_wh: chillerEnergyPts,
     relay1_on: relayPts,
@@ -170,6 +230,8 @@ function seedSimulateHistory(dev, variant, endTs) {
     wash_running: washRunPts,
     wash_phase: washPhasePts,
   }
+  dev.telemetry.pump_power_w = { value: HEALTHY.pump_power_w, ts: null }
+  dev.telemetry.chiller_power_w = { value: HEALTHY.chiller_power_w, ts: null }
   dev.telemetry.pump_energy_wh = { value: Math.round(pumpWh), ts: null }
   dev.telemetry.chiller_energy_wh = { value: Math.round(chillerWh), ts: null }
   dev.telemetry.pump_voltage_v = { value: 228 - variant * 2, ts: null }

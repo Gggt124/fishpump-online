@@ -101,7 +101,7 @@ describe('mock-tb simulate mode', () => {
       const now = Date.now()
       const day = 24 * 3_600_000
       const histRes = await fetch(
-        `${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=pt100_temp_c,water_ph,pump_energy_wh,relay1_on&startTs=${now - 30 * day}&endTs=${now}&interval=${day}&intervalType=MILLISECONDS&agg=AVG&limit=1000`,
+        `${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=pt100_temp_c,water_ph,pump_energy_wh,pump_power_w,chiller_power_w,relay1_on&startTs=${now - 30 * day}&endTs=${now}&interval=${day}&intervalType=MILLISECONDS&agg=AVG&limit=1000`,
         { headers: { 'x-authorization': `Bearer ${token}` } },
       )
       expect(histRes.status).toBe(200)
@@ -176,6 +176,39 @@ describe('mock-tb simulate mode', () => {
         const lastIdx = eMax[k].length - 1
         expect(Number(eMax[k][lastIdx].value)).toBeGreaterThan(Number(eMin[k][0].value))
       }
+
+      // 3b. 24h (5m) and 30d (1d) pump_power_w and chiller_power_w AVG series are non-empty and varying
+      const power24Res = await fetch(
+        `${srv.base}/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=pump_power_w,chiller_power_w&startTs=${now - day}&endTs=${now}&interval=${5 * 60_000}&intervalType=MILLISECONDS&agg=AVG&limit=1000`,
+        { headers: { 'x-authorization': `Bearer ${token}` } },
+      )
+      expect(power24Res.status).toBe(200)
+      const power24 = (await power24Res.json()) as Record<string, Array<{ ts: number; value: string }>>
+      for (const k of ['pump_power_w', 'chiller_power_w']) {
+        expect(power24[k]?.length, `${k} 24h 5m AVG count`).toBeGreaterThanOrEqual(250)
+        const vals = power24[k].map((r) => Number(r.value))
+        expect(vals.every((v) => Number.isFinite(v) && v >= 0), `${k} 24h values finite >= 0`).toBe(true)
+        expect(new Set(vals.map((v) => Math.round(v))).size, `${k} 24h has varying values`).toBeGreaterThan(2)
+      }
+      const p24Vals = power24.pump_power_w.map((r) => Number(r.value))
+      expect(Math.min(...p24Vals)).toBe(0)
+      expect(Math.max(...p24Vals)).toBeGreaterThanOrEqual(180)
+      const c24Vals = power24.chiller_power_w.map((r) => Number(r.value))
+      expect(Math.max(...c24Vals) - Math.min(...c24Vals)).toBeGreaterThanOrEqual(300)
+
+      const power30Res = await fetch(aggUrl('pump_power_w,chiller_power_w', 'AVG', 30), {
+        headers: { 'x-authorization': `Bearer ${token}` },
+      })
+      expect(power30Res.status).toBe(200)
+      const power30 = (await power30Res.json()) as Record<string, Array<{ ts: number; value: string }>>
+      for (const k of ['pump_power_w', 'chiller_power_w']) {
+        expect(power30[k]?.length, `${k} 30d 1d AVG count`).toBeGreaterThanOrEqual(29)
+        const vals = power30[k].map((r) => Number(r.value))
+        expect(vals.every((v) => Number.isFinite(v) && v >= 0), `${k} 30d values finite >= 0`).toBe(true)
+        expect(Math.max(...vals)).toBeGreaterThan(Math.min(...vals))
+      }
+      const c30Vals = power30.chiller_power_w.map((r) => Number(r.value))
+      expect(Math.max(...c30Vals) - Math.min(...c30Vals)).toBeGreaterThan(10)
 
       // 4. 24h raw runs history has transitions for relay1_on, cooling_on, wash_phase
       const runsRes = await fetch(
