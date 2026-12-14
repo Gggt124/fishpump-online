@@ -25,20 +25,21 @@ function snapshot(rules: unknown[] | null = SET, opts: { active?: boolean } = {}
   }
 }
 
-async function open(tb: FakeTb) {
-  renderApp(tb, '/settings/d1/safe')
-  await screen.findByRole('heading', { level: 1, name: 'ช่วงปลอดภัยและการแจ้งเตือน' })
+async function open(tb: FakeTb, layout: 'phone' | 'narrow' | 'desk' = 'phone') {
+  renderApp(tb, '/settings/d1/safe', { layout })
+  await screen.findByRole('heading', { level: 1, name: 'ช่วงปกติของน้ำ' })
+  await waitFor(() => expect(document.querySelector('.skel')).toBeNull())
 }
 
-const card = (name: string) => screen.getByRole('heading', { level: 2, name }).closest('section') as HTMLElement
-const save = () => screen.getByRole('button', { name: /^(บันทึก|กำลังบันทึก)/ })
+const card = (name: string) => screen.getByRole('region', { name })
+const save = () => screen.getByRole('button', { name: /^(บันทึกลงบอร์ด|กำลังส่งไปที่บอร์ด)/ })
 const click = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 const bytes = (o: unknown) => new TextEncoder().encode(JSON.stringify(o)).length
 
 test('the screen shows both ranges, the alert switch and the locked guard row', async () => {
   await open(createFakeTb({ snapshots: { d1: snapshot() } }))
-  expect(screen.getByRole('link', { name: 'กลับไปตั้งค่า' })).toHaveAttribute('href', '/settings')
-  expect(screen.getByText(phrase('ค่าที่อยู่ในช่วงนี้ถือว่าปลอดภัย ออกนอกช่วงนานเกิน 5 นาที แอปขึ้นเตือนที่หน้าบ่อและหน้าแจ้งเตือน และแถบเขียวในกราฟใช้ช่วงนี้'))).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'กลับ' })).toBeInTheDocument()
+  expect(screen.getByText(phrase('แอปจะแจ้งเตือนเมื่อน้ำออกนอกช่วงนี้นานเกิน 5 นาที และแถบเขียวในกราฟใช้ช่วงนี้'))).toBeInTheDocument()
   expect(within(card('อุณหภูมิน้ำ')).getByRole('group', { name: 'อุณหภูมิต่ำสุด' })).toHaveTextContent('25.0 °C')
   expect(within(card('อุณหภูมิน้ำ')).getByRole('group', { name: 'อุณหภูมิสูงสุด' })).toHaveTextContent('29.0 °C')
   expect(within(card('ค่า pH')).getByRole('group', { name: 'ค่า pH ต่ำสุด' })).toHaveTextContent('7.0')
@@ -84,7 +85,7 @@ test('save sends the temperature rule, then the pH rule, whole and each under th
   await click('ลดอุณหภูมิต่ำสุด')
   await click('เพิ่มค่า pH สูงสุด')
   await userEvent.click(save())
-  expect(await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeInTheDocument()
+  expect(await screen.findByText(phrase('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'))).toBeInTheDocument()
   expect(tb.rpcCalls.map((c) => c.method)).toEqual(['alarms.rules.set', 'alarms.rules.set'])
   expect(tb.rpcCalls[0].params).toEqual({ ...TEMP, lo: 24.5, hi: 29, enabled: true })
   expect(tb.rpcCalls[1].params).toEqual({ ...SET[0], lo: 7, hi: 8.3, enabled: true })
@@ -97,7 +98,7 @@ test('only the changed range is sent', async () => {
   await open(tb)
   await click('เพิ่มค่า pH สูงสุด')
   await userEvent.click(save())
-  await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')
+  await screen.findByText(phrase('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'))
   expect(tb.rpcCalls.map((c) => (c.params as { id: number }).id)).toEqual([1])
 })
 
@@ -106,7 +107,7 @@ test('a missing temperature rule is created and the sent rule fits 767 bytes', a
   await open(tb)
   await click('เพิ่มอุณหภูมิต่ำสุด')
   await userEvent.click(save())
-  await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')
+  await screen.findByText(phrase('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'))
   const [call] = tb.rpcCalls
   expect(call.params).toEqual({
     name: 'อุณหภูมิน้ำผิดช่วง', signal: 'pt100_temp_c', condition: 'outside', lo: 24.5, hi: 28,
@@ -120,7 +121,7 @@ test('the alert switch alone sends both rules with the new enabled', async () =>
   await open(tb)
   await userEvent.click(screen.getByRole('switch', { name: 'ค่าออกนอกช่วงปลอดภัย' }))
   await userEvent.click(save())
-  await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')
+  await screen.findByText(phrase('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'))
   expect(tb.rpcCalls.map((c) => (c.params as { id: number }).id)).toEqual([30, 1])
   expect(tb.rpcCalls.map((c) => (c.params as { enabled: boolean }).enabled)).toEqual([false, false])
 })
@@ -167,7 +168,7 @@ test('a temperature rule created by the first save is not created again by the r
   await userEvent.click(save())
   await screen.findByRole('alert')
   await userEvent.click(save())
-  await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')
+  await screen.findByText(phrase('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'))
   expect(tb.rpcCalls).toHaveLength(3)
   expect(tb.rpcCalls[0].params).not.toHaveProperty('id')
   expect(tb.rpcCalls[2].params).toMatchObject({ id: 1 })
@@ -188,7 +189,7 @@ test('after a partial save a fresh alarm_rules attribute still lets the pH rule 
   await waitFor(() => expect(save()).toBeEnabled())
   tb.onRpc('alarms.rules.set', { ok: true, reply: { ok: true } })
   await userEvent.click(save())
-  await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')
+  await screen.findByText(phrase('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'))
   expect(tb.rpcCalls).toHaveLength(3)
   expect(tb.rpcCalls[2].params).toMatchObject({ id: 1, enabled: true })
 })
@@ -198,7 +199,7 @@ test('turning the alert off with only a pH rule sends the pH rule and creates no
   await open(tb)
   await userEvent.click(screen.getByRole('switch', { name: 'ค่าออกนอกช่วงปลอดภัย' }))
   await userEvent.click(save())
-  await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')
+  await screen.findByText(phrase('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'))
   expect(tb.rpcCalls).toHaveLength(1)
   expect(tb.rpcCalls[0].params).toMatchObject({ id: 1, enabled: false })
 })
@@ -211,7 +212,7 @@ test('double tap on save sends one rpc and the button says it is saving', async 
   await click('เพิ่มอุณหภูมิสูงสุด')
   await userEvent.dblClick(save())
   expect(tb.rpcCalls).toHaveLength(1)
-  expect(screen.getByRole('button', { name: /กำลังบันทึก…/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /กำลังส่งไปที่บอร์ด/ })).toHaveAttribute('aria-disabled', 'true')
   await act(async () => resolve({ ok: true, reply: { ok: true } }))
   expect(tb.rpcCalls).toHaveLength(1)
 })
@@ -220,7 +221,7 @@ test('no alarm_rules means no save', async () => {
   const tb = createFakeTb({ snapshots: { d1: noDataSnapshot(NOW) } })
   await open(tb)
   expect(await screen.findByText(phrase('ยังไม่ได้ค่าจากบอร์ด'))).toBeInTheDocument()
-  expect(screen.queryByRole('group')).toBeNull()
+  expect(screen.queryByRole('spinbutton')).toBeNull()
   expect(save()).toBeDisabled()
   expect(tb.rpcCalls).toEqual([])
 })
@@ -234,8 +235,31 @@ test('save is disabled while the pond is offline', async () => {
   expect(tb.rpcCalls).toEqual([])
 })
 
-test('safe range screen has no axe violations', async () => {
-  const { container } = renderApp(createFakeTb({ snapshots: { d1: snapshot() } }), '/settings/d1/safe')
-  await screen.findByRole('heading', { level: 1, name: 'ช่วงปลอดภัยและการแจ้งเตือน' })
-  expect(await axe(container)).toHaveNoViolations()
+test('dirty back asks unsaved guard, family role is read-only, and ?from=/start returns to /start?step=3 after save', async () => {
+  const tbFamily = createFakeTb({ snapshots: { d1: snapshot() } })
+  tbFamily.user = { ...tbFamily.user!, fishpumpRole: 'family' }
+  const f = renderApp(tbFamily, '/settings/d1/safe', { layout: 'phone' })
+  expect(await screen.findByText(/บัญชีคนในบ้านดูช่วงปกติได้อย่างเดียว/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeNull()
+  f.unmount()
+
+  const tb = createFakeTb({ snapshots: { d1: snapshot() } })
+  const onb = renderApp(tb, '/settings/d1/safe?from=/start', { layout: 'phone' })
+  await screen.findByText('อุณหภูมิน้ำ')
+  await click('เพิ่มอุณหภูมิสูงสุด')
+  await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'แก้ต่อ' }))
+  await userEvent.click(save())
+  await waitFor(() => expect(onb.router.state.location.pathname + onb.router.state.location.search).toBe('/start?step=3'))
+  onb.unmount()
+})
+
+test('safe range screen has no axe violations across phone, narrow, and desk', async () => {
+  for (const layout of ['phone', 'narrow', 'desk'] as const) {
+    const { container, unmount } = renderApp(createFakeTb({ snapshots: { d1: snapshot() } }), '/settings/d1/safe', { layout })
+    await screen.findByText('อุณหภูมิน้ำ')
+    await waitFor(async () => expect(await axe(container)).toHaveNoViolations())
+    unmount()
+  }
 })

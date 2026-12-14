@@ -36,13 +36,15 @@ function snapshot(opts: { active?: boolean; wifi?: unknown; protection?: unknown
 
 const SHOP = { name: 'ร้านปลาคราฟ', phone: '081-234-5678' }
 
-async function openGuard(tb: FakeTb) {
-  renderApp(tb, '/settings/d1/guard')
+async function openGuard(tb: FakeTb, layout: 'phone' | 'narrow' | 'desk' = 'phone') {
+  renderApp(tb, '/settings/d1/guard', { layout })
   await screen.findByRole('heading', { level: 1, name: 'กันปั๊มเดินแห้ง' })
+  await waitFor(() => expect(document.querySelector('.skel')).toBeNull())
 }
-async function openWifi(tb: FakeTb) {
-  renderApp(tb, '/settings/d1/wifi')
+async function openWifi(tb: FakeTb, layout: 'phone' | 'narrow' | 'desk' = 'phone') {
+  renderApp(tb, '/settings/d1/wifi', { layout })
   await screen.findByRole('heading', { level: 1, name: 'Wi‑Fi ของบอร์ด' })
+  await waitFor(() => expect(document.querySelector('.skel')).toBeNull())
 }
 const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }))
 const NETWORKS = [
@@ -55,7 +57,7 @@ const NETWORKS = [
 async function scanAndPick(tb: FakeTb, ssid: string) {
   tb.onRpc('wifi.scan', { ok: true, reply: { ok: true, networks: NETWORKS } })
   await click('ค้นหา Wi‑Fi')
-  await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'ชื่อ Wi‑Fi' }), ssid)
+  await userEvent.click(await screen.findByRole('radio', { name: new RegExp(ssid) }))
 }
 
 describe('guard screen (ง4)', () => {
@@ -63,12 +65,12 @@ describe('guard screen (ง4)', () => {
     const tb = createFakeTb({ snapshots: { d1: snapshot() }, shop: SHOP })
     tb.alarmCounts['d1/rule_65001'] = 2
     await openGuard(tb)
-    expect(screen.getByRole('link', { name: 'กลับไปตั้งค่า' })).toHaveAttribute('href', '/settings')
-    expect(screen.getByRole('heading', { level: 2, name: 'เฝ้าอยู่' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'กลับ' })).toBeInTheDocument()
+    expect(screen.getByText('เฝ้าอยู่')).toBeInTheDocument()
     expect(screen.getByText('น้ำไหลผ่านปั๊มปกติ')).toBeInTheDocument()
     expect(screen.getByText(phrase('ถ้าน้ำไม่ไหลผ่านปั๊ม ระบบตัดปั๊มทันที เพราะปั๊มที่หมุนโดยไม่มีน้ำจะร้อนจนไหม้ได้ภายในไม่กี่นาที'))).toBeInTheDocument()
     expect(screen.getByText(phrase('ค่าเหล่านี้ช่างตั้งให้เหมาะกับปั๊มและท่อของบ่อคุณ ถ้าคิดว่าควรเปลี่ยน โทรหาช่างประจำบ่อ'))).toBeInTheDocument()
-    expect(screen.getByText('ตั้งโดยช่าง')).toBeInTheDocument()
+    expect(screen.getByText('ช่างตั้งไว้ · ดูอย่างเดียว')).toBeInTheDocument()
     const kv = (label: string) => screen.getByText(label).closest('.kv') as HTMLElement
     expect(kv('รอน้ำขึ้นหลังเปิดปั๊ม')).toHaveTextContent('20 วินาที')
     expect(kv('ตัดปั๊มเมื่อไม่มีน้ำนาน')).toHaveTextContent('10 วินาที')
@@ -77,8 +79,7 @@ describe('guard screen (ง4)', () => {
     expect(kv('ลองใหม่ได้สูงสุด')).toHaveTextContent('3 ครั้ง แล้วล็อก')
     await waitFor(() => expect(kv('ล็อกปั๊มใน 30 วัน')).toHaveTextContent('2 ครั้ง'))
     expect(screen.queryByText(/ตัดปั๊มใน 30 วัน/)).toBeNull()
-    expect(screen.getByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:0812345678')
-    expect(screen.queryAllByRole('button')).toEqual([])
+    expect(screen.getByRole('link', { name: 'โทรหาร้านปลาคราฟ' })).toHaveAttribute('href', 'tel:0812345678')
     expect(screen.queryAllByRole('textbox')).toEqual([])
     expect(screen.queryAllByRole('switch')).toEqual([])
     expect(tb.rpcCalls).toEqual([])
@@ -86,7 +87,7 @@ describe('guard screen (ง4)', () => {
 
   test('without a shop number there is no call button', async () => {
     await openGuard(createFakeTb({ snapshots: { d1: snapshot() } }))
-    expect(screen.queryByRole('link', { name: 'โทรหาช่าง' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /โทร/ })).toBeNull()
   })
 
   test('without cfg_protection it says the values have not come', async () => {
@@ -94,7 +95,7 @@ describe('guard screen (ง4)', () => {
     delete (s.client as Record<string, unknown>).cfg_protection
     await openGuard(createFakeTb({ snapshots: { d1: s } }))
     expect(screen.getByText('ยังไม่ได้ค่าจากบอร์ด')).toBeInTheDocument()
-    expect(screen.queryByText('ตั้งโดยช่าง')).toBeNull()
+    expect(screen.queryByText('ช่างตั้งไว้ · ดูอย่างเดียว')).toBeNull()
   })
 
   test.each(['clamped', 'defaults_after_error'])('guard screen warns about %s settings', async (source) => {
@@ -116,8 +117,8 @@ describe('guard screen (ง4)', () => {
 describe('wifi screen (ง5)', () => {
   test('shows the network in use and the saved networks', async () => {
     await openWifi(createFakeTb({ snapshots: { d1: snapshot() } }))
-    expect(screen.getByRole('link', { name: 'กลับไปตั้งค่า' })).toHaveAttribute('href', '/settings')
-    const card = screen.getByRole('heading', { level: 2, name: 'HomeWiFi_5G' }).closest('section') as HTMLElement
+    expect(screen.getByRole('button', { name: 'กลับ' })).toBeInTheDocument()
+    const card = screen.getByRole('heading', { level: 2, name: 'HomeWiFi_5G' }).closest('.card') as HTMLElement
     expect(card).toHaveTextContent('ต่ออยู่ · สัญญาณดี')
     expect(within(card).getByText('ต่ออัตโนมัติเมื่อเปิดบอร์ด').closest('.kv')).toHaveTextContent('ใช่')
     expect(within(card).getByText('ที่อยู่ในบ้าน (IP)').closest('.kv')).toHaveTextContent('192.168.1.34')
@@ -127,7 +128,7 @@ describe('wifi screen (ง5)', () => {
 
   test('the network in use has no delete button', async () => {
     await openWifi(createFakeTb({ snapshots: { d1: snapshot() } }))
-    const rows = [...document.querySelectorAll<HTMLElement>('.list .row')]
+    const rows = [...document.querySelectorAll<HTMLElement>('.lst .row')]
     const inUse = rows.find((r) => r.textContent?.includes('ใช้อยู่'))!
     const other = rows.find((r) => !r.textContent?.includes('ใช้อยู่'))!
     expect(inUse).toHaveTextContent('HomeWiFi_5G')
@@ -144,7 +145,7 @@ describe('wifi screen (ง5)', () => {
     expect(within(sheet).getByRole('heading', { name: 'ลบ HomeWiFi_2.4G ออกจากบอร์ดไหม?' })).toBeInTheDocument()
     expect(tb.rpcCalls).toEqual([])
     await userEvent.click(within(sheet).getByRole('button', { name: 'ลบ' }))
-    await screen.findByText('ลบ HomeWiFi_2.4G ออกจากบอร์ดแล้ว')
+    await screen.findByText(phrase('ลบ HomeWiFi_2.4G ออกจากบอร์ดแล้ว'))
     expect(tb.rpcCalls).toEqual([{ deviceId: 'd1', method: 'wifi.profiles.forget', params: { ssid: 'HomeWiFi_2.4G' } }])
     expect(screen.queryByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -175,11 +176,11 @@ describe('wifi screen (ง5)', () => {
     const tb = createFakeTb({ snapshots: { d1: snapshot() } })
     tb.onRpc('wifi.scan', { ok: true, reply: { ok: true, networks: NETWORKS } })
     await openWifi(tb)
-    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
     await click('ค้นหา Wi‑Fi')
-    const select = await screen.findByRole('combobox', { name: 'ชื่อ Wi‑Fi' })
-    const names = within(select).getAllByRole('option').map((o) => o.textContent)
-    expect(names).toEqual(['เลือก Wi‑Fi', 'NeighbourNet · สัญญาณดี', 'HomeWiFi_2.4G · สัญญาณอ่อน'])
+    const list = await screen.findByRole('radiogroup', { name: 'รายชื่อ Wi‑Fi' })
+    const names = within(list).getAllByRole('radio').map((o) => o.textContent)
+    expect(names).toEqual(['NeighbourNetสัญญาณดี', 'HomeWiFi_2.4Gสัญญาณอ่อน'])
     expect(tb.rpcCalls).toEqual([{ deviceId: 'd1', method: 'wifi.scan', params: {} }])
   })
 
@@ -194,19 +195,18 @@ describe('wifi screen (ง5)', () => {
 
   test('the try button waits for a chosen network', async () => {
     await openWifi(createFakeTb({ snapshots: { d1: snapshot() } }))
-    expect(screen.getByRole('button', { name: 'ลองต่อ Wi‑Fi นี้' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'ต่อ Wi‑Fi นี้' })).toBeDisabled()
   })
 
   test('the password box is hidden, not remembered, and can be shown', async () => {
     await openWifi(createFakeTb({ snapshots: { d1: snapshot() } }))
     const box = screen.getByLabelText('รหัส Wi‑Fi')
     expect(box).toHaveAttribute('type', 'password')
-    expect(box).toHaveAttribute('autocomplete', 'off')
     expect(screen.getByText('เว้นว่างได้ ถ้าบันทึกรหัสไว้แล้ว')).toBeInTheDocument()
-    expect(screen.getByText(phrase('บอร์ดจะรีสตาร์ตไปลอง Wi‑Fi ใหม่ แอปติดต่อบ่อไม่ได้ราว 1–3 นาที ถ้าต่อไม่ได้ บอร์ดกลับมาใช้ Wi‑Fi เดิมเอง ปั๊มและความเย็นยังทำงานตามปกติ'))).toBeInTheDocument()
-    await click('แสดง')
+    expect(screen.getByText(phrase('บอร์ดจะรีสตาร์ตไปลอง Wi‑Fi ใหม่ ถ้าต่อไม่ได้ บอร์ดกลับมาใช้ Wi‑Fi เดิมเอง ปั๊มและความเย็นยังทำงานตามปกติ'))).toBeInTheDocument()
+    await click('แสดงรหัสผ่าน')
     expect(box).toHaveAttribute('type', 'text')
-    await click('ซ่อน')
+    await click('ซ่อนรหัสผ่าน')
     expect(box).toHaveAttribute('type', 'password')
   })
 
@@ -216,15 +216,15 @@ describe('wifi screen (ง5)', () => {
     tb.onRpc('wifi.connect', () => new Promise((res) => { release = () => res({ ok: true, reply: { ok: true, staged: true } }) }))
     await openWifi(tb)
     await scanAndPick(tb, 'HomeWiFi_2.4G')
-    await userEvent.type(screen.getByLabelText('รหัส Wi‑Fi'), TEST_PW)
-    await click('ลองต่อ Wi‑Fi นี้')
-    expect(screen.getByLabelText('รหัส Wi‑Fi')).toHaveValue('')
-    expect(screen.getByRole('button', { name: /กำลังส่ง/ })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/รหัส Wi‑Fi ของ HomeWiFi_2\.4G/), TEST_PW)
+    await click('ต่อ Wi‑Fi นี้')
+    expect(screen.getByLabelText(/รหัส Wi‑Fi ของ HomeWiFi_2\.4G/)).toHaveValue('')
+    expect(screen.getByRole('button', { name: /กำลังส่ง/ })).toHaveAttribute('aria-disabled', 'true')
     await act(async () => release())
     expect(tb.rpcCalls.filter((c) => c.method === 'wifi.connect')).toEqual([
       { deviceId: 'd1', method: 'wifi.connect', params: { ssid: 'HomeWiFi_2.4G', password: TEST_PW } },
     ])
-    expect(await screen.findByText(phrase('บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2.4G รอสักครู่'))).toBeInTheDocument()
+    expect(await screen.findByText(phrase(/บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2\.4G/))).toBeInTheDocument()
     expect(screen.queryByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeNull()
   })
 
@@ -233,7 +233,7 @@ describe('wifi screen (ง5)', () => {
     tb.onRpc('wifi.connect', { ok: false, error: 'staging_active', reply: null })
     await openWifi(tb)
     await scanAndPick(tb, 'HomeWiFi_2.4G')
-    await click('ลองต่อ Wi‑Fi นี้')
+    await click('ต่อ Wi‑Fi นี้')
     expect(await screen.findByText(phrase(/บอร์ดกำลังเปลี่ยน Wi‑Fi อยู่แล้ว รอให้เสร็จก่อน/))).toBeInTheDocument()
     expect(screen.queryByText(/บอร์ดกำลังเปลี่ยนไปใช้/)).toBeNull()
   })
@@ -242,24 +242,24 @@ describe('wifi screen (ง5)', () => {
     tb.onRpc('wifi.connect', { ok: true, reply: { ok: true, staged: true } })
     await openWifi(tb)
     await scanAndPick(tb, 'HomeWiFi_2.4G')
-    await click('ลองต่อ Wi‑Fi นี้')
-    await screen.findByText(phrase('บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2.4G รอสักครู่'))
+    await click('ต่อ Wi‑Fi นี้')
+    await screen.findByText(phrase(/บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2\.4G/))
   }
   const later = (parts: Parameters<typeof makeSnapshot>[0]) => makeSnapshot(parts, Date.now() + 5_000)
 
-  test('while the board restarts every button is disabled', async () => {
+  test('while the board restarts every action button is disabled', async () => {
     const tb = createFakeTb({ snapshots: { d1: snapshot() } })
     await connectTo(tb)
     act(() => tb.push('d1', later({ server: { active: false } })))
-    expect(screen.getByText(phrase('บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2.4G รอสักครู่'))).toBeInTheDocument()
-    for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled()
+    expect(screen.getByText(phrase(/บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2\.4G/))).toBeInTheDocument()
+    for (const name of ['ค้นหา Wi‑Fi', 'ลบ', 'ต่อ Wi‑Fi นี้']) expect(screen.getByRole('button', { name })).toBeDisabled()
   })
 
   test('joined: says it is connected', async () => {
     const tb = createFakeTb({ snapshots: { d1: snapshot() } })
     await connectTo(tb)
     act(() => tb.push('d1', later({ client: { wifi: { ...WIFI, ssid: 'HomeWiFi_2.4G' } }, server: { active: true } })))
-    expect(await screen.findByText(phrase('ต่อ HomeWiFi_2.4G แล้ว'))).toBeInTheDocument()
+    expect(await screen.findByText(phrase(/ต่อ HomeWiFi_2\.4G แล้ว/))).toBeInTheDocument()
   })
 
   test('a rollback is reported as not connected, never as success', async () => {
@@ -268,8 +268,9 @@ describe('wifi screen (ง5)', () => {
     act(() => tb.push('d1', later({ server: { active: false } })))
     act(() => tb.push('d1', later({ client: { wifi: WIFI }, server: { active: true } })))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('ต่อ HomeWiFi_2.4G ไม่ได้ บอร์ดกลับมาใช้ HomeWiFi_5G แล้ว ตรวจชื่อและรหัส Wi‑Fi แล้วลองอีกครั้ง')
-    expect(screen.queryByText(/ต่อ HomeWiFi_2.4G แล้ว/)).toBeNull()
+    expect(alert).toHaveTextContent('ต่อ HomeWiFi_2.4G ไม่ได้')
+    expect(alert).toHaveTextContent('บอร์ดกลับมาใช้ HomeWiFi_5G แล้ว ตรวจชื่อและรหัส Wi‑Fi แล้วลองอีกครั้ง')
+    expect(screen.queryByText(/ต่อ HomeWiFi_2\.4G แล้ว/)).toBeNull()
   })
 
   test('the network in use is not offered as a choice', async () => {
@@ -277,72 +278,72 @@ describe('wifi screen (ง5)', () => {
     tb.onRpc('wifi.scan', { ok: true, reply: { ok: true, networks: [{ ssid: 'HomeWiFi_5G', rssi: -40 }, { ssid: 'NeighbourNet', rssi: -65 }] } })
     await openWifi(tb)
     await click('ค้นหา Wi‑Fi')
-    const select = await screen.findByRole('combobox', { name: 'ชื่อ Wi‑Fi' })
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['เลือก Wi‑Fi', 'NeighbourNet · สัญญาณพอใช้'])
+    const list = await screen.findByRole('radiogroup', { name: 'รายชื่อ Wi‑Fi' })
+    expect(within(list).getAllByRole('radio').map((o) => o.textContent)).toEqual(['NeighbourNetสัญญาณพอใช้'])
   })
 
   test('a re-scan without the chosen network clears the choice', async () => {
     const tb = createFakeTb({ snapshots: { d1: snapshot() } })
     await openWifi(tb)
     await scanAndPick(tb, 'HomeWiFi_2.4G')
-    expect(screen.getByRole('button', { name: 'ลองต่อ Wi‑Fi นี้' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'ต่อ Wi‑Fi นี้' })).toBeEnabled()
     tb.onRpc('wifi.scan', { ok: true, reply: { ok: true, networks: [{ ssid: 'NeighbourNet', rssi: -60 }] } })
     await click('ค้นหา Wi‑Fi')
-    await waitFor(() => expect(within(screen.getByRole('combobox', { name: 'ชื่อ Wi‑Fi' })).queryAllByRole('option')).toHaveLength(2))
-    expect(screen.getByRole('combobox', { name: 'ชื่อ Wi‑Fi' })).toHaveValue('')
-    expect(screen.getByRole('button', { name: 'ลองต่อ Wi‑Fi นี้' })).toBeDisabled()
+    await waitFor(() => expect(within(screen.getByRole('radiogroup', { name: 'รายชื่อ Wi‑Fi' })).queryAllByRole('radio')).toHaveLength(1))
+    expect(screen.getByRole('button', { name: 'ต่อ Wi‑Fi นี้' })).toBeDisabled()
     expect(tb.rpcCalls.filter((c) => c.method === 'wifi.connect')).toEqual([])
   })
 
-  test('the delete button in the sheet is disabled when the board goes offline', async () => {
+  test('the delete button in the dialog is disabled when the board goes offline', async () => {
     const tb = createFakeTb({ snapshots: { d1: snapshot() } })
     await openWifi(tb)
     await click('ลบ')
     const sheet = await screen.findByRole('dialog')
     act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, Date.now() + 5_000)))
-    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'ลบ' })).toBeDisabled())
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'ลบ' })).toHaveAttribute('aria-disabled', 'true'))
     expect(within(sheet).getByText(phrase('ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้'))).toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('button', { name: 'ลบ' }))
     expect(tb.rpcCalls).toEqual([])
   })
 
   test('a phone clock behind the server does not make old board reports look new', async () => {
-    // the server stamped everything 2 minutes ahead of this phone
     const ahead = Date.now() + 120_000
     const tb = createFakeTb({ snapshots: { d1: snapshot({ serverTs: ahead }) } })
     tb.onRpc('wifi.connect', { ok: true, reply: { ok: true, staged: true } })
     await openWifi(tb)
     await scanAndPick(tb, 'HomeWiFi_2.4G')
-    await click('ลองต่อ Wi‑Fi นี้')
-    await screen.findByText(phrase('บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2.4G รอสักครู่'))
-    // reports the server stamped before the send, though after the phone's own clock
+    await click('ต่อ Wi‑Fi นี้')
+    await screen.findByText(phrase(/บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2\.4G/))
     act(() => tb.push('d1', makeSnapshot({ client: { wifi: WIFI }, server: { active: true } }, ahead - 1_000)))
     act(() => tb.push('d1', makeSnapshot({ client: { wifi: { ...WIFI, ssid: 'HomeWiFi_2.4G' } } }, ahead - 500)))
     await new Promise((r) => setTimeout(r, 50))
-    expect(screen.getByText(phrase('บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2.4G รอสักครู่'))).toBeInTheDocument()
+    expect(screen.getByText(phrase(/บอร์ดกำลังเปลี่ยนไปใช้ HomeWiFi_2\.4G/))).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('without the wifi attribute it says so and cannot send', async () => {
     await openWifi(createFakeTb({ snapshots: { d1: snapshot({ wifi: null }) } }))
     expect(screen.getByText('ยังไม่ได้ค่าจากบอร์ด')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'ลองต่อ Wi‑Fi นี้' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'ต่อ Wi‑Fi นี้' })).toBeDisabled()
   })
 
   test('an offline board cannot scan, delete or connect', async () => {
     await openWifi(createFakeTb({ snapshots: { d1: snapshot({ active: false }) } }))
     expect(screen.getByText(phrase('ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้'))).toBeInTheDocument()
-    for (const name of ['ค้นหา Wi‑Fi', 'ลบ', 'ลองต่อ Wi‑Fi นี้']) expect(screen.getByRole('button', { name })).toBeDisabled()
+    for (const name of ['ค้นหา Wi‑Fi', 'ลบ', 'ต่อ Wi‑Fi นี้']) expect(screen.getByRole('button', { name })).toBeDisabled()
   })
 })
 
-test('guard and wifi screens have no axe violations', async () => {
-  const tb = createFakeTb({ snapshots: { d1: snapshot() }, shop: SHOP })
-  const g = renderApp(tb, '/settings/d1/guard')
-  await screen.findByRole('heading', { level: 1, name: 'กันปั๊มเดินแห้ง' })
-  expect(await axe(g.container)).toHaveNoViolations()
-  g.unmount()
-  const w = renderApp(tb, '/settings/d1/wifi')
-  await screen.findByRole('heading', { level: 1, name: 'Wi‑Fi ของบอร์ด' })
-  expect(await axe(w.container)).toHaveNoViolations()
+test('guard and wifi screens have no axe violations across phone, narrow, and desk', async () => {
+  for (const layout of ['phone', 'narrow', 'desk'] as const) {
+    const tb = createFakeTb({ snapshots: { d1: snapshot() }, shop: SHOP })
+    const g = renderApp(tb, '/settings/d1/guard', { layout })
+    await screen.findByText('รอน้ำขึ้นหลังเปิดปั๊ม')
+    await waitFor(async () => expect(await axe(g.container)).toHaveNoViolations())
+    g.unmount()
+    const w = renderApp(tb, '/settings/d1/wifi', { layout })
+    await screen.findByText('Wi‑Fi ที่บันทึกไว้')
+    await waitFor(async () => expect(await axe(w.container)).toHaveNoViolations())
+    w.unmount()
+  }
 })

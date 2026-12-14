@@ -20,7 +20,8 @@ import type { Tone } from '@/ui/Icon'
 import { List, ListRow, OptionRow, SectionHeader } from '@/ui/List'
 import { Sheet } from '@/ui/Sheet'
 import { PasswordSheet } from './PasswordPanel'
-import { UnitPricePanel, UnitPriceSheet } from './UnitPricePanel'
+import { SafeRangeBody } from './SafeRangeScreen'
+import { UnitPriceSheet } from './UnitPricePanel'
 
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
 const APP_VER = '1.0'
@@ -101,15 +102,7 @@ export function SettingsScreen() {
   const [confirmLogout, setConfirmLogout] = useState(false)
 
   if (layout !== 'phone') {
-    return (
-      <section className="scard">
-        <h2>ค่าไฟต่อหน่วย</h2>
-        <p className="scd">ปรับราคาต่อหน่วยหรือเลือกหัวข้อการตั้งค่าจากเมนูด้านซ้าย</p>
-        <div className="scb">
-          <UnitPricePanel />
-        </div>
-      </section>
-    )
+    return pond ? <SafeRangeBody key={pond.id} deviceId={pond.id} pondTitle={pondName(pond)} /> : null
   }
 
   const roleText = user ? ROLE[roleOf(user)] : ''

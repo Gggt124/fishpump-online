@@ -1,101 +1,84 @@
-// Board ง5: the Wi-Fi the board uses. Forget a saved network, or switch to another one and see how it went.
-import { useEffect, useId, useState } from 'react'
+import { useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
+import { DetailFrame, type FrameState } from '@/app/frames'
+import { useOnline } from '@/app/useOnline'
 import { signalWord } from '@/domain/settingsText'
-import { wifiFrom, wifiSwitchState, type SwitchState } from '@/domain/wifi'
 import { num } from '@/domain/values'
+import { wifiFrom, wifiSwitchState, type SwitchState } from '@/domain/wifi'
 import { usePond } from '@/pond/usePond'
-import { PondLoading } from '@/screens/legacy/pond/PondLoading'
+import { usePonds } from '@/pond/usePonds'
 import { useBoardSave } from '@/settings/useBoardSave'
 import { useWifiScan } from '@/settings/useWifiScan'
-import { PondSettings } from './PondSettings'
-import { Button } from '@/ui/legacy/Button'
-import { Icon, type IconName } from '@/ui/legacy/Icon'
+import { pondName } from '@/tb/queries'
+import { AlertStrip } from '@/ui/AlertStrip'
+import { Badge } from '@/ui/Badge'
+import { Button } from '@/ui/Button'
+import { Card } from '@/ui/Card'
+import { Dialog } from '@/ui/Dialog'
+import { Empty } from '@/ui/Feedback'
+import { Icon, type IconName } from '@/ui/Icon'
+import { KeyValueRow, List, ListRow, OptionRow, SectionHeader } from '@/ui/List'
+import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
-import { SecH } from '@/ui/legacy/SecH'
-import { Sheet } from '@/ui/legacy/Sheet'
-import { Toast } from '@/ui/legacy/Toast'
+import { PasswordField } from '@/ui/TextField'
+import { useToast } from '@/ui/Toast'
 
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
 
 interface Attempt {
   target: string
   previous: string | null
-  /** the newest ThingsBoard timestamp held when the request went: a report must be stamped later to count */
   sentAt: number
-  /** this phone's clock when it sent, only to time the wait */
   phoneAt: number
 }
 
-const RESULT: Record<SwitchState['phase'], { cls: string; icon: IconName; text: (s: SwitchState) => string }> = {
-  restarting: { cls: 'note warn', icon: 'info', text: (s) => `บอร์ดกำลังเปลี่ยนไปใช้ ${s.target} รอสักครู่` },
-  joined: { cls: 'note ok', icon: 'ccheck', text: (s) => `ต่อ ${s.target} แล้ว` },
+const RESULT: Record<SwitchState['phase'], { level: 'warn' | 'bad' | 'info'; icon: IconName; title: (s: SwitchState) => string; detail: string }> = {
+  restarting: { level: 'warn', icon: 'info', title: (s) => `บอร์ดกำลังเปลี่ยนไปใช้ ${s.target}`, detail: 'แอปติดต่อบ่อไม่ได้ราว 1–3 นาที' },
+  joined: { level: 'info', icon: 'ok', title: (s) => `ต่อ ${s.target} แล้ว`, detail: 'บอร์ดกลับมาออนไลน์เรียบร้อย' },
   rolled_back: {
-    cls: 'note bad', icon: 'calert',
-    text: (s) => `ต่อ ${s.target} ไม่ได้ บอร์ดกลับมาใช้ ${s.previous ?? 'Wi‑Fi เดิม'} แล้ว ตรวจชื่อและรหัส Wi‑Fi แล้วลองอีกครั้ง`,
+    level: 'bad',
+    icon: 'bad',
+    title: (s) => `ต่อ ${s.target} ไม่ได้`,
+    detail: 'บอร์ดกลับมาใช้ Wi‑Fi เดิมแล้ว ตรวจชื่อและรหัส Wi‑Fi แล้วลองอีกครั้ง',
   },
-  unknown: { cls: 'note warn', icon: 'info', text: () => 'ยังไม่รู้ผล บอร์ดยังไม่กลับมา ถ้าเกิน 10 นาที ตรวจไฟและ Wi‑Fi ที่บ้าน' },
+  unknown: { level: 'warn', icon: 'warn', title: () => 'ยังไม่รู้ผล บอร์ดยังไม่กลับมา', detail: 'ถ้าเกิน 10 นาที ตรวจไฟและ Wi‑Fi ที่บ้าน' },
 }
 
-function SwitchResult({ state }: { state: SwitchState }) {
-  const r = RESULT[state.phase]
-  return (
-    <div className={r.cls} role={state.phase === 'rolled_back' ? 'alert' : 'status'}>
-      <Icon name={r.icon} size={22} />
-      <span><Phrases text={r.text(state)} /></span>
-    </div>
-  )
-}
-
-function Note({ text, bad }: { text: string; bad?: boolean }) {
-  return (
-    <div className={bad ? 'note bad' : 'note'} role={bad ? 'alert' : undefined}>
-      <Icon name={bad ? 'alert' : 'info'} size={22} />
-      <span><Phrases text={text} /></span>
-    </div>
-  )
-}
-
-function Body({ deviceId }: { deviceId: string }) {
+function WifiBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string }) {
   const live = usePond(deviceId)
+  const phoneOnline = useOnline()
+  const toast = useToast()
   const { save, busy, error } = useBoardSave(deviceId)
   const scan = useWifiScan(deviceId)
-  const ssidId = useId()
-  const pwId = useId()
   const [choice, setChoice] = useState('')
   const [password, setPassword] = useState('')
-  const [shown, setShown] = useState(false)
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [asking, setAsking] = useState<string | null>(null)
   const [lastSent, setLastSent] = useState<'connect' | 'forget'>('connect')
-  // networks deleted since the wifi attribute with this ts; the board's next report replaces the list
   const [gone, setGone] = useState<{ ts: number | undefined; ssids: string[] }>({ ts: undefined, ssids: [] })
-  const [toast, setToast] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), 10_000)
-    return () => clearTimeout(t)
-  }, [toast])
-
-  if (live.loading) return <PondLoading live={live} />
 
   const attr = live.snapshot.client.wifi
   const wifi = wifiFrom(attr?.value)
-  const online = live.view.online
+  const online = phoneOnline && live.view.online
   const state = attempt
     ? wifiSwitchState(
-        attempt.target, attempt.previous, attempt.sentAt, live.now - attempt.phoneAt,
-        live.snapshot.server.active?.value === true, live.snapshot.server.active?.ts ?? 0,
-        wifi?.ssid ?? null, attr?.ts ?? 0,
+        attempt.target,
+        attempt.previous,
+        attempt.sentAt,
+        live.now - attempt.phoneAt,
+        live.snapshot.server.active?.value === true,
+        live.snapshot.server.active?.ts ?? 0,
+        wifi?.ssid ?? null,
+        attr?.ts ?? 0,
       )
     : null
   const restarting = state?.phase === 'restarting'
-  // the network in use is not a choice, and a choice the latest scan no longer lists is no choice
   const networks = scan.networks?.filter((n) => n.ssid !== wifi?.ssid) ?? null
   const chosen = networks?.some((n) => n.ssid === choice) ? choice : ''
   const locked = busy || scan.busy || restarting || !online
   const profiles = (wifi?.profiles ?? []).filter((p) => gone.ts !== attr?.ts || !gone.ssids.includes(p.ssid))
   const signal = signalWord(num(live.snapshot.telemetry.wifi_rssi_dbm))
+  const frameState: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
 
   const connect = async () => {
     if (!wifi || !chosen) return
@@ -103,9 +86,7 @@ function Body({ deviceId }: { deviceId: string }) {
     const sentAt = Math.max(attr?.ts ?? 0, live.snapshot.server.active?.ts ?? 0)
     const phoneAt = Date.now()
     const sent = password
-    // the password leaves the screen as soon as it is sent
     setPassword('')
-    setShown(false)
     setLastSent('connect')
     const r = await save('wifi.connect', { ssid: target, password: sent })
     if (r.ok) setAttempt({ target, previous: wifi.ssid, sentAt, phoneAt })
@@ -119,123 +100,168 @@ function Body({ deviceId }: { deviceId: string }) {
     if (!r.ok) return
     setGone((g) => ({ ts: attr?.ts, ssids: g.ts === attr?.ts ? [...g.ssids, ssid] : [ssid] }))
     setAsking(null)
-    setToast(`ลบ ${ssid} ออกจากบอร์ดแล้ว`)
+    toast.show(`ลบ ${ssid} ออกจากบอร์ดแล้ว`, { level: 'done' })
   }
 
   return (
-    <>
-      <main className="body" style={{ gap: 20 }}>
+    <DetailFrame title="Wi‑Fi ของบอร์ด" subtitle={pondTitle} backTo="/settings" state={frameState} onRetry={live.reload}>
+      <div className="st-stack">
         {!wifi ? (
-          <div className="note"><span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span><span><Phrases text={MISSING} /></span></div>
+          <Note level="warn">{MISSING}</Note>
         ) : (
           <>
-            <section className="card" style={{ gap: 14 }}>
-              <div className="phead">
-                <span className={`circ c56 ${wifi.ssid ? 'bg-ok' : 'bg-off'}`}><Icon name={wifi.ssid ? 'wifi' : 'wifioff'} size={30} /></span>
-                <div style={{ flex: 1 }}>
-                  <h2 style={{ fontSize: '1.375rem', overflowWrap: 'anywhere' }}>{wifi.ssid ?? 'ไม่ได้ต่อ Wi‑Fi'}</h2>
-                  {wifi.ssid && <span className="when">{`ต่ออยู่ · ${signal.word}`}</span>}
+            <Card>
+              <div className="st-acts">
+                <span className="rico">
+                  <Icon name={wifi.ssid ? 'wifi' : 'cloudx'} size={26} style={wifi.ssid ? 'duo' : 'line'} tone={wifi.ssid ? 'guard' : undefined} />
+                </span>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 'var(--fs-title-s)' }}>{wifi.ssid ?? 'ไม่ได้ต่อ Wi‑Fi'}</h2>
+                  {wifi.ssid && <p className="st-hint">{`ต่ออยู่ · ${signal.word}`}</p>}
                 </div>
               </div>
-              <div style={{ gap: 0, display: 'flex', flexDirection: 'column' }}>
-                <div className="kv"><span>ต่ออัตโนมัติเมื่อเปิดบอร์ด</span><b>{wifi.auto ? 'ใช่' : 'ไม่'}</b></div>
-                <div className="kv"><span>ที่อยู่ในบ้าน (IP)</span><b>{wifi.ip ?? '–'}</b></div>
+              <div style={{ marginTop: 'var(--sp-12)' }}>
+                <List>
+                  <KeyValueRow label="ต่ออัตโนมัติเมื่อเปิดบอร์ด" value={wifi.auto ? 'ใช่' : 'ไม่'} />
+                  <KeyValueRow label="ที่อยู่ในบ้าน (IP)" value={wifi.ip ?? '–'} />
+                </List>
               </div>
-            </section>
-            <section className="sec">
-              <SecH title="Wi‑Fi ที่บันทึกไว้" />
-              <div className="list">
+            </Card>
+
+            <section className="st-sec" aria-label="Wi‑Fi ที่บันทึกไว้">
+              <SectionHeader title="Wi‑Fi ที่บันทึกไว้" />
+              <List>
                 {profiles.map((p) => (
-                  <div className="row" key={p.ssid}>
-                    <span className="ri"><Icon name="wifi" size={22} /></span>
-                    <span className="rt">
-                      <b style={{ overflowWrap: 'anywhere' }}>{p.ssid}</b>
-                      <small><Phrases text={p.connected ? 'ใช้อยู่ · ลบไม่ได้ระหว่างใช้' : 'บันทึกไว้'} sep=" · " /></small>
-                    </span>
-                    {p.connected ? (
-                      <span style={{ color: 'var(--brand)' }}><Icon name="check" /></span>
-                    ) : (
-                      <Button variant="ghost" small disabled={locked} style={{ height: 44 }} onClick={() => { setLastSent('forget'); setAsking(p.ssid) }}>ลบ</Button>
-                    )}
-                  </div>
+                  <ListRow
+                    key={p.ssid}
+                    icon="wifi"
+                    tone={p.connected ? 'guard' : 'blue'}
+                    lit={p.connected}
+                    title={p.ssid}
+                    detail={p.connected ? 'ใช้อยู่ · ลบไม่ได้ระหว่างใช้' : 'บันทึกไว้'}
+                    trailing={
+                      p.connected ? (
+                        <Badge level="ok">ใช้อยู่</Badge>
+                      ) : (
+                        <Button variant="link" size="sm" disabled={locked} onClick={() => { setLastSent('forget'); setAsking(p.ssid) }}>
+                          ลบ
+                        </Button>
+                      )
+                    }
+                  />
                 ))}
-              </div>
+              </List>
             </section>
           </>
         )}
-        <section className="sec">
-          <SecH title="เปลี่ยนไปใช้ Wi‑Fi อื่น" />
-          <div className="card" style={{ gap: 16 }}>
-            <Button variant="secondary" busy={scan.busy} busyText="กำลังค้นหา…" disabled={locked} onClick={scan.scan}>
-              <Icon name="wifi" size={20} />ค้นหา Wi‑Fi
+
+        <section className="st-sec" aria-label="เปลี่ยนไปใช้ Wi‑Fi อื่น">
+          <SectionHeader title="เปลี่ยนไปใช้ Wi‑Fi อื่น" />
+          <div className="st-box st-stack">
+            <Button variant="secondary" icon="wifi" busy={scan.busy} busyText="กำลังค้นหา…" disabled={locked} onClick={scan.scan}>
+              ค้นหา Wi‑Fi
             </Button>
-            {scan.error && <Note bad text={scan.error} />}
-            {networks && networks.length === 0 && <Note text="บอร์ดยังไม่เห็น Wi‑Fi ใดเลย กดค้นหาอีกครั้ง" />}
+            {scan.error && <Note level="bad">{scan.error}</Note>}
+            {networks && networks.length === 0 && <Note level="info">บอร์ดยังไม่เห็น Wi‑Fi ใดเลย กดค้นหาอีกครั้ง</Note>}
             {networks && networks.length > 0 && (
-              <div className="fld">
-                <label htmlFor={ssidId}>ชื่อ Wi‑Fi</label>
-                <select id={ssidId} className="inp" value={chosen} disabled={locked} onChange={(e) => setChoice(e.target.value)}>
-                  <option value="">เลือก Wi‑Fi</option>
+              <div role="radiogroup" aria-label="รายชื่อ Wi‑Fi" className="st-stack">
+                <List>
                   {networks.map((n) => (
-                    <option key={n.ssid} value={n.ssid}>{`${n.ssid} · ${signalWord(n.rssi).word}`}</option>
+                    <OptionRow
+                      key={n.ssid}
+                      icon="wifi"
+                      tone="blue"
+                      title={n.ssid}
+                      detail={signalWord(n.rssi).word}
+                      selected={chosen === n.ssid}
+                      onSelect={() => !locked && setChoice(n.ssid)}
+                    />
                   ))}
-                </select>
-                <span className="hint">เลือกจากรายชื่อที่บอร์ดมองเห็น</span>
+                </List>
               </div>
             )}
-            <div className="fld">
-              <label htmlFor={pwId}>รหัส Wi‑Fi</label>
-              <div className="ctl" style={{ padding: 0, overflow: 'hidden' }}>
-                <input
-                  id={pwId} type={shown ? 'text' : 'password'} autoComplete="off" value={password} disabled={locked}
-                  onChange={(e) => setPassword(e.target.value)}
-                  style={{ flex: 1, minWidth: 0, minHeight: 56, padding: '0 16px', border: 0, background: 'transparent', color: 'inherit', font: 'inherit' }}
-                />
-                <button type="button" className="reveal" disabled={locked} onClick={() => setShown((s) => !s)} style={{ color: 'var(--ink2)', padding: '0 14px' }}>
-                  <Icon name="eye" size={20} />{shown ? 'ซ่อน' : 'แสดง'}
-                </button>
-              </div>
-              <span className="hint">เว้นว่างได้ ถ้าบันทึกรหัสไว้แล้ว</span>
-            </div>
-            <div className="note warn">
-              <Icon name="info" size={22} />
-              <span><Phrases text="บอร์ดจะรีสตาร์ตไปลอง Wi‑Fi ใหม่ แอปติดต่อบ่อไม่ได้ราว 1–3 นาที ถ้าต่อไม่ได้ บอร์ดกลับมาใช้ Wi‑Fi เดิมเอง ปั๊มและความเย็นยังทำงานตามปกติ" /></span>
-            </div>
-            {error && asking === null && lastSent === 'connect' && <Note bad text={error} />}
-            {state && <SwitchResult state={state} />}
-            {!online && !restarting && (
-              <div className="note">
-                <span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span>
-                <span><Phrases text="ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้" /></span>
-              </div>
-            )}
-            <Button variant="primary" busy={busy && lastSent === 'connect'} busyText="กำลังส่ง…" disabled={locked || !wifi || !chosen} onClick={connect}>
-              ลองต่อ Wi‑Fi นี้
+
+            <PasswordField
+              label={chosen ? `รหัส Wi‑Fi ของ ${chosen}` : 'รหัส Wi‑Fi'}
+              value={password}
+              onChange={(v) => !locked && setPassword(v)}
+              autoComplete="current-password"
+            />
+            <p className="st-hint">เว้นว่างได้ ถ้าบันทึกรหัสไว้แล้ว</p>
+
+            <Note level="warn">
+              <Phrases text="บอร์ดจะรีสตาร์ตไปลอง Wi‑Fi ใหม่ ถ้าต่อไม่ได้ บอร์ดกลับมาใช้ Wi‑Fi เดิมเอง ปั๊มและความเย็นยังทำงานตามปกติ" />
+            </Note>
+
+            {error && asking === null && lastSent === 'connect' && <Note level="bad">{error}</Note>}
+            {state && (state.phase === 'joined' ? (
+              <Note level="info">{RESULT.joined.title(state)}</Note>
+            ) : (
+              <AlertStrip
+                level={RESULT[state.phase].level === 'bad' ? 'bad' : 'warn'}
+                icon={RESULT[state.phase].icon}
+                title={RESULT[state.phase].title(state)}
+                detail={state.phase === 'rolled_back' ? `บอร์ดกลับมาใช้ ${state.previous ?? 'Wi‑Fi เดิม'} แล้ว ตรวจชื่อและรหัส Wi‑Fi แล้วลองอีกครั้ง` : RESULT[state.phase].detail}
+              />
+            ))}
+            {!online && !restarting && phoneOnline && <Note level="warn">ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้</Note>}
+
+            <Button
+              variant="primary"
+              busy={busy && lastSent === 'connect'}
+              busyText="กำลังส่ง…"
+              disabled={locked || !wifi || !chosen}
+              onClick={() => void connect()}
+            >
+              ต่อ Wi‑Fi นี้
             </Button>
           </div>
         </section>
-        <p className="when"><Phrases text="ตั้ง IP เอง หรือปิด Wi‑Fi ของบอร์ด ต้องทำที่บ้าน ผ่านหน้าเว็บของบอร์ด" /></p>
-      </main>
-      {toast && <Toast>{toast}</Toast>}
-      <Sheet open={asking !== null} onClose={() => !busy && setAsking(null)} labelledBy="forget-t">
-        <div className="ahead">
-          <span className="circ c48 bg-s2"><Icon name="wifi" size={26} /></span>
-          <div><h3 id="forget-t">{`ลบ ${asking ?? ''} ออกจากบอร์ดไหม?`}</h3></div>
-        </div>
-        {error && lastSent === 'forget' && <Note bad text={error} />}
-        {!online && (
-          <div className="note">
-            <span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span>
-            <span><Phrases text="ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้" /></span>
-          </div>
-        )}
-        <Button variant="danger" busy={busy} busyText="กำลังลบ…" disabled={!online} onClick={forget}>ลบ</Button>
-        <Button variant="secondary" disabled={busy} onClick={() => setAsking(null)}>ยกเลิก</Button>
-      </Sheet>
-    </>
+
+        <p className="st-hint">
+          <Phrases text="ตั้ง IP เอง หรือปิด Wi‑Fi ของบอร์ด ต้องทำที่บ้าน ผ่านหน้าเว็บของบอร์ด" />
+        </p>
+
+        <Dialog
+          open={asking !== null}
+          title={`ลบ ${asking ?? ''} ออกจากบอร์ดไหม?`}
+          detail={error && lastSent === 'forget' ? error : !online ? 'ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้' : undefined}
+          tone="bad"
+          confirm={{ label: 'ลบ', variant: 'danger', busy, disabled: !online, onClick: () => void forget() }}
+          cancel={{ disabled: busy, onClick: () => setAsking(null) }}
+        />
+      </div>
+    </DetailFrame>
   )
 }
 
 export function WifiScreen() {
-  return <PondSettings title="Wi‑Fi ของบอร์ด">{(deviceId) => <Body key={deviceId} deviceId={deviceId} />}</PondSettings>
+  const { deviceId = '' } = useParams()
+  const navigate = useNavigate()
+  const { ponds, loading, error, retry } = usePonds()
+
+  if (loading || error) {
+    return (
+      <DetailFrame title="Wi‑Fi ของบอร์ด" backTo="/settings" state={error ? 'loadError' : 'loading'} onRetry={retry}>
+        <div />
+      </DetailFrame>
+    )
+  }
+
+  const pond = ponds.find((p) => p.id === deviceId)
+  if (!pond) {
+    return (
+      <DetailFrame title="Wi‑Fi ของบอร์ด" backTo="/settings">
+        <Empty
+          icon="pond"
+          tone="idle"
+          title="ไม่พบบ่อนี้ในบัญชี"
+          detail="เปิดตั้งค่าจากหน้าตั้งค่า แล้วเลือกบ่อที่ต้องการ"
+          action={{ label: 'กลับไปตั้งค่า', onClick: () => navigate('/settings') }}
+        />
+      </DetailFrame>
+    )
+  }
+
+  return <WifiBody key={pond.id} deviceId={pond.id} pondTitle={pondName(pond)} />
 }

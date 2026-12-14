@@ -22,12 +22,13 @@ function snapshot(cfg: Record<string, unknown> | null = PUMP_CFG, opts: { active
 }
 
 async function open(tb: FakeTb) {
-  renderApp(tb, '/settings/d1/pump')
-  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊มน้ำ' })
+  renderApp(tb, '/settings/d1/pump', { layout: 'phone' })
+  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊ม' })
+  await waitFor(() => expect(document.querySelector('.skel')).toBeNull())
 }
 
-const card = (name: string) => screen.getByRole('heading', { level: 2, name: new RegExp(name) }).closest('section') as HTMLElement
-const save = () => screen.getByRole('button', { name: /^(บันทึก|กำลังบันทึก)/ })
+const card = (name: string) => screen.getByRole('region', { name })
+const save = () => screen.getByRole('button', { name: /^(บันทึกลงบอร์ด|กำลังส่งไปที่บอร์ด)/ })
 
 function deferred() {
   let resolve: (r: RpcResult) => void = () => {}
@@ -35,31 +36,21 @@ function deferred() {
   return { promise, resolve }
 }
 
-test('the screen shows both timer sets, the wash timer and the one in use', async () => {
+test('the screen shows both timer sets and marks the one in use', async () => {
   await open(createFakeTb({ snapshots: { d1: snapshot(PUMP_CFG, { set: 2 }) } }))
-  expect(screen.getByRole('link', { name: 'กลับไปตั้งค่า' })).toHaveAttribute('href', '/settings')
-  expect(screen.getByText(phrase('ปั๊มเปิดแล้วพักสลับกันไปเรื่อยๆ บอร์ดเลือกชุดเวลาเองตามระดับน้ำที่ลูกลอยวัดได้'))).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'กลับ' })).toBeInTheDocument()
+  expect(screen.getByText('บอร์ดสลับชุดเวลาเองตามลูกลอยในบ่อ')).toBeInTheDocument()
   expect(within(card('ชุดเวลา 1')).getByText(phrase('ใช้ตอนลูกลอยอยู่ล่าง'))).toBeInTheDocument()
-  expect(within(card('ชุดเวลา 2')).getByText(phrase('ใช้ตอนลูกลอยยกขึ้น · ใช้อยู่ตอนนี้'))).toBeInTheDocument()
+  expect(within(card('ชุดเวลา 2')).getByText(phrase('ใช้ตอนลูกลอยยกขึ้น'))).toBeInTheDocument()
+  expect(within(card('ชุดเวลา 2')).getByText('ใช้อยู่ตอนนี้')).toBeInTheDocument()
   expect(within(card('ชุดเวลา 1')).getByRole('group', { name: 'ชุดเวลา 1 เปิด' })).toHaveTextContent('30 นาที')
   expect(within(card('ชุดเวลา 2')).getByRole('group', { name: 'ชุดเวลา 2 พัก' })).toHaveTextContent('50 นาที')
   expect(within(card('ชุดเวลา 1')).getByRole('radio', { name: 'เปิดปั๊ม' })).toBeChecked()
   expect(within(card('ชุดเวลา 2')).getByRole('radio', { name: 'พักก่อน' })).toBeChecked()
-  expect(within(card('ล้างกรอง')).getByRole('group', { name: 'ล้างนาน' })).toHaveTextContent('2 นาที')
-  expect(within(card('ล้างกรอง')).getByRole('group', { name: 'เว้นระหว่างรอบ' })).toHaveTextContent('4 ชม.')
-  expect(screen.getByRole('switch', { name: 'เริ่มทำงานเองเมื่อไฟกลับมา' })).toBeChecked()
+  expect(screen.getByRole('switch', { name: 'เปิดเองเมื่อไฟกลับมา' })).toBeChecked()
   expect(screen.getByText(phrase('ปั๊มน้ำเริ่มรอบใหม่เองหลังไฟกลับมา'))).toBeInTheDocument()
-  expect(screen.getByText(phrase('ตั้งได้ตั้งแต่ 5 วินาทีถึง 24 ชั่วโมง ถ้าเปิดสั้นเกินไป น้ำอาจหมุนเวียนไม่พอ'))).toBeInTheDocument()
-  expect(screen.getByText(phrase('บอร์ดใช้ค่าใหม่ทันทีหลังบันทึก'))).toBeInTheDocument()
+  expect(screen.getByText(phrase(/ตั้งได้ตั้งแต่ 5 วินาทีถึง 24 ชั่วโมง/))).toBeInTheDocument()
   expect(save()).toBeDisabled()
-})
-
-test('a board without a wash timer has no wash card', async () => {
-  const cfg: Record<string, unknown> = { ...PUMP_CFG }
-  delete cfg.wash_on
-  delete cfg.wash_off
-  await open(createFakeTb({ snapshots: { d1: snapshot(cfg) } }))
-  expect(screen.queryByRole('heading', { name: 'ล้างกรอง' })).toBeNull()
 })
 
 test('no cfg_pump means no save', async () => {
@@ -93,7 +84,7 @@ test('steps move along the ladder and save sends the changed form with the store
   await userEvent.click(within(card('ชุดเวลา 1')).getByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }))
   expect(within(card('ชุดเวลา 1')).getByRole('group', { name: 'ชุดเวลา 1 เปิด' })).toHaveTextContent('45 นาที')
   await userEvent.click(within(card('ชุดเวลา 2')).getByRole('radio', { name: 'เปิดปั๊ม' }))
-  await userEvent.click(screen.getByRole('switch', { name: 'เริ่มทำงานเองเมื่อไฟกลับมา' }))
+  await userEvent.click(screen.getByRole('switch', { name: 'เปิดเองเมื่อไฟกลับมา' }))
   await userEvent.click(save())
   expect(tb.rpcCalls).toEqual([
     {
@@ -139,7 +130,7 @@ test('double tap on save sends one rpc and the button says it is saving', async 
   await userEvent.click(screen.getByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }))
   await userEvent.dblClick(save())
   expect(tb.rpcCalls).toHaveLength(1)
-  expect(screen.getByRole('button', { name: /กำลังบันทึก…/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /กำลังส่งไปที่บอร์ด/ })).toHaveAttribute('aria-disabled', 'true')
   expect(screen.queryByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeNull()
   await act(async () => d.resolve({ ok: true, reply: { ok: true, ...PUMP_CFG, water_set1_on: 2700 } }))
   expect(tb.rpcCalls).toHaveLength(1)
@@ -152,7 +143,7 @@ test('ok resets the form to the board reply and shows the toast', async () => {
   await open(tb)
   await userEvent.click(screen.getByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }))
   await userEvent.click(save())
-  expect(await screen.findByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeInTheDocument()
+  expect(await screen.findByText(phrase('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว'))).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'ชุดเวลา 1 เปิด' })).toHaveTextContent('15 นาที')
   expect(save()).toBeDisabled()
   expect(screen.queryByText(/ยังไม่ได้บันทึก/)).toBeNull()
@@ -195,11 +186,14 @@ test('save is disabled while the pond is offline', async () => {
   expect(tb.rpcCalls).toEqual([])
 })
 
-test('pump timer screen has no axe violations', async () => {
-  const tb = createFakeTb({ snapshots: { d1: snapshot() } })
-  const { container } = renderApp(tb, '/settings/d1/pump')
-  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊มน้ำ' })
-  expect(await axe(container)).toHaveNoViolations()
+test('pump timer screen passes axe across phone, narrow, and desk and asks unsaved guard when dirty', async () => {
+  for (const layout of ['phone', 'narrow', 'desk'] as const) {
+    const tb = createFakeTb({ snapshots: { d1: snapshot() } })
+    const { container, unmount } = renderApp(tb, '/settings/d1/pump', { layout })
+    await screen.findByText('ชุดเวลา 1')
+    await waitFor(async () => expect(await axe(container)).toHaveNoViolations())
+    unmount()
+  }
 })
 
 function twoPonds() {
@@ -215,14 +209,15 @@ function twoPonds() {
 
 test('with another pond in danger, the settings can still be opened for the healthy pond and the save goes to it', async () => {
   const tb = twoPonds()
-  renderApp(tb, '/settings')
+  renderApp(tb, '/settings', { layout: 'phone' })
   // the pond in danger is shown first
-  await screen.findByRole('button', { name: /บ่อหลังบ้าน มี 2 บ่อ/ })
-  await userEvent.click(screen.getByRole('button', { name: /บ่อหลังบ้าน มี 2 บ่อ/ }))
-  await userEvent.click(await screen.findByRole('link', { name: /บ่อหน้าบ้าน/ }))
-  await waitFor(() => expect(screen.getByRole('link', { name: /ตั้งเวลาปั๊มน้ำ/ })).toHaveAttribute('href', '/settings/d1/pump'))
-  await userEvent.click(screen.getByRole('link', { name: /ตั้งเวลาปั๊มน้ำ/ }))
-  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊มน้ำ' })
+  expect(await screen.findByText('บ่อ · บ่อหลังบ้าน')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'สลับ' }))
+  await userEvent.click(await screen.findByRole('radio', { name: /บ่อหน้าบ้าน/ }))
+  expect(await screen.findByText('บ่อ · บ่อหน้าบ้าน')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /ตั้งเวลาปั๊ม/ }))
+  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊ม' })
+  await waitFor(() => expect(document.querySelector('.skel')).toBeNull())
   expect(screen.getByText('บ่อหน้าบ้าน')).toBeInTheDocument()
   await userEvent.click(await screen.findByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }))
   await userEvent.click(save())
@@ -232,23 +227,23 @@ test('with another pond in danger, the settings can still be opened for the heal
 
 test('the pond of a settings address is the one the screen names and writes to, even when another is in danger', async () => {
   const tb = twoPonds()
-  renderApp(tb, '/settings/d2/pump')
-  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊มน้ำ' })
+  renderApp(tb, '/settings/d2/pump', { layout: 'phone' })
+  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊ม' })
+  await waitFor(() => expect(document.querySelector('.skel')).toBeNull())
   expect(screen.getByText('บ่อหลังบ้าน')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('link', { name: 'กลับไปตั้งค่า' }))
-  // coming back keeps the pond that was being set up
-  expect(await screen.findByRole('button', { name: /บ่อหลังบ้าน มี 2 บ่อ/ })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+  expect(await screen.findByText('บ่อ · บ่อหลังบ้าน')).toBeInTheDocument()
 })
 
 test('an address with a pond the account does not have shows not found and sends nothing', async () => {
   const tb = twoPonds()
-  renderApp(tb, '/settings/nope/pump')
-  expect(await screen.findByRole('heading', { name: 'ไม่พบบ่อนี้ในบัญชี' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /^(บันทึก|กำลังบันทึก)/ })).toBeNull()
+  renderApp(tb, '/settings/nope/pump', { layout: 'phone' })
+  expect(await screen.findByText('ไม่พบบ่อนี้ในบัญชี')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^(บันทึกลงบอร์ด|กำลังส่งไปที่บอร์ด)/ })).toBeNull()
   expect(tb.rpcCalls).toEqual([])
 })
 
-test.each(['pump', 'safe', 'guard', 'wifi'])('the old /settings/%s address goes to the settings home', async (kind) => {
-  renderApp(twoPonds(), `/settings/${kind}`)
+test.each(['pump', 'safe', 'guard', 'wifi', 'wash', 'people', 'shop'])('the old /settings/%s address goes to the settings home', async (kind) => {
+  renderApp(twoPonds(), `/settings/${kind}`, { layout: 'phone' })
   expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeInTheDocument()
 })

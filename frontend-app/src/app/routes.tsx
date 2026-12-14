@@ -161,8 +161,13 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
           </Route>
           <Route path="/alerts/channels" element={<AlertsScreen tab="channels" />} />
           <Route path="/alerts/telegram" element={<TelegramLinkScreen />} />
+          <Route path="/start" element={<div />} />
           <Route path="/settings" element={<SettingsShell />}>
             <Route index element={<SettingsScreen />} />
+            <Route path=":deviceId/safe" element={<SafeRangeScreen />} />
+            <Route path=":deviceId/pump" element={<PumpTimerScreen />} />
+            <Route path=":deviceId/guard" element={<GuardScreen />} />
+            <Route path=":deviceId/wifi" element={<WifiScreen />} />
             <Route path="password" element={<PasswordScreen />} />
             <Route path="unit-price" element={<UnitPriceScreen />} />
           </Route>
@@ -181,10 +186,6 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             <Route path="/shop/settings" element={<ShopSettingsScreen />} />
           </Route>
           <Route path="/settings/display" element={<DisplayScreen />} />
-          <Route path="/settings/:deviceId/pump" element={<PumpTimerScreen />} />
-          <Route path="/settings/:deviceId/safe" element={<SafeRangeScreen />} />
-          <Route path="/settings/:deviceId/guard" element={<GuardScreen />} />
-          <Route path="/settings/:deviceId/wifi" element={<WifiScreen />} />
           {/* the old addresses did not say which pond: back to the settings, where it is chosen */}
           {['pump', 'safe', 'guard', 'wifi', 'wash', 'people', 'shop'].map((old) => (
             <Route key={old} path={`/settings/${old}`} element={<Navigate to="/settings" replace />} />

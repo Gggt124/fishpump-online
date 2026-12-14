@@ -1,93 +1,145 @@
-// Board ง3: the safe temperature and pH ranges and the alert for leaving them, saved as board alarm rules (two alarms.rules.set, temperature first).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
+import { useSession } from '@/app/session'
+import { useUnsavedGuard } from '@/app/unsaved'
+import { useOnline } from '@/app/useOnline'
 import { explainError } from '@/domain/errors'
+import { can } from '@/domain/permissions'
 import {
-  DEFAULT_RANGES, rangeChanges, rangeFormFrom, rangeRuleRequests, rulesFrom, stepRange,
+  DEFAULT_RANGES, RANGE_LIMITS, rangeChanges, rangeFormFrom, rangeRuleRequests, rulesFrom, stepRange,
   type AlarmRule, type Range, type RangeForm, type RangeKind,
 } from '@/domain/rules'
 import { usePond } from '@/pond/usePond'
+import { usePonds } from '@/pond/usePonds'
 import { useBoardSave } from '@/settings/useBoardSave'
-import { PondLoading } from '@/screens/legacy/pond/PondLoading'
-import { PondSettings } from './PondSettings'
-import { Button } from '@/ui/legacy/Button'
-import { Icon } from '@/ui/legacy/Icon'
+import { pondName } from '@/tb/queries'
+import { Badge } from '@/ui/Badge'
+import { Button } from '@/ui/Button'
+import { Empty } from '@/ui/Feedback'
+import { List, ListRow } from '@/ui/List'
+import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
-import { Stepper } from '@/ui/legacy/Stepper'
-import { Switch } from '@/ui/legacy/Switch'
-import { Toast } from '@/ui/legacy/Toast'
+import { Stepper } from '@/ui/Stepper'
+import { Switch } from '@/ui/Switch'
+import { useToast } from '@/ui/Toast'
 
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
-const SCALE: Range = [20, 32]
-const sameRange = (a: Range, b: Range) => a[0] === b[0] && a[1] === b[1]
+const TEMP_SCALE: Range = [RANGE_LIMITS.temp.min, RANGE_LIMITS.temp.max]
+const PH_SCALE: Range = [RANGE_LIMITS.ph.min, RANGE_LIMITS.ph.max]
 
-/** The rules as they stand after a board reply: the stored rule replaces the one with its id, or is added. */
+function pct(v: number, [lo, hi]: Range): number {
+  return Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))
+}
+
 function withRule(rules: AlarmRule[], sent: AlarmRule, reply: unknown): AlarmRule[] {
   const stored = reply && typeof reply === 'object' && (reply as { rule?: unknown }).rule
   const rule = stored && typeof stored === 'object' ? (stored as AlarmRule) : sent
   return rule.id !== undefined && rules.some((r) => r.id === rule.id) ? rules.map((r) => (r.id === rule.id ? rule : r)) : [...rules, rule]
 }
 
-function RangePair({ kind, label, range, text, busy, onStep }: {
-  kind: RangeKind
-  /** what the buttons say they change, e.g. "อุณหภูมิ" */
+function RangeBar({ label, range, scale, format, ph }: {
   label: string
   range: Range
-  text: (v: number) => string
-  busy: boolean
-  onStep: (end: 0 | 1, dir: -1 | 1) => void
+  scale: Range
+  format: (v: number) => string
+  ph?: boolean
 }) {
-  const ends: Array<{ end: 0 | 1; name: string }> = [{ end: 0, name: 'ต่ำสุด' }, { end: 1, name: 'สูงสุด' }]
+  const left = pct(range[0], scale)
+  const right = pct(range[1], scale)
   return (
-    <div className="g2">
-      {ends.map(({ end, name }) => (
-        <div className="fld" key={end}>
-          <span className="lb">{name}</span>
-          <Stepper
-            label={`${label}${name}`}
-            value={range[end]}
-            text={text(range[end])}
-            onStep={(d) => !busy && onStep(end, d)}
-            min={sameRange(stepRange(range, end, -1, kind), range)}
-            max={sameRange(stepRange(range, end, 1, kind), range)}
-          />
-        </div>
-      ))}
+    <div className="st-rng">
+      <div className="st-rnghead">
+        <b>{label}</b>
+        <span>{`${format(range[0])} – ${format(range[1])}`}</span>
+      </div>
+      <div className="st-rtrack" aria-hidden="true">
+        <div className={ph ? 'st-rfill ph' : 'st-rfill'} style={{ left: `${left}%`, width: `${Math.max(4, right - left)}%` }} />
+      </div>
+      <div className="st-rticks" aria-hidden="true">
+        <span>{format(scale[0])}</span>
+        <span>{format(scale[1])}</span>
+      </div>
     </div>
   )
 }
 
-function Body({ deviceId }: { deviceId: string }) {
+function RangePair({ kind, label, range, text, disabled, onStep }: {
+  kind: RangeKind
+  label: string
+  range: Range
+  text: (v: number) => string
+  disabled: boolean
+  onStep: (end: 0 | 1, dir: -1 | 1) => void
+}) {
+  const ends: Array<{ end: 0 | 1; name: string }> = [
+    { end: 0, name: 'ต่ำสุด' },
+    { end: 1, name: 'สูงสุด' },
+  ]
+  const lim = RANGE_LIMITS[kind]
+  return (
+    <div className="st-g2">
+      {ends.map(({ end, name }) => {
+        const min = end === 0 ? lim.min : +(range[0] + lim.gap).toFixed(1)
+        const max = end === 1 ? lim.max : +(range[1] - lim.gap).toFixed(1)
+        return (
+          <div className="st-fld" key={end}>
+            <span className="st-flb">{name}</span>
+            <Stepper
+              label={`${label}${name}`}
+              value={range[end]}
+              text={text(range[end])}
+              min={min}
+              max={max}
+              busy={disabled}
+              onStep={(d) => onStep(end, d)}
+            />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function SafeRangeBody({
+  deviceId,
+  pondTitle,
+  backTo,
+  returnTo,
+}: {
+  deviceId: string
+  pondTitle?: string
+  backTo?: string
+  returnTo?: string
+}) {
+  const Heading = useLayout() === 'phone' ? 'h2' : 'h3'
   const live = usePond(deviceId)
+  const phoneOnline = useOnline()
+  const toast = useToast()
+  const { role } = useSession()
   const { save, busy, error } = useBoardSave(deviceId)
   const [edits, setEdits] = useState<Partial<RangeForm>>({})
-  // the rules as the board answered the saves, until the alarm_rules attribute they were saved over is replaced
   const [stored, setStored] = useState<{ ts: number | undefined; rules: AlarmRule[] } | null>(null)
   const [partial, setPartial] = useState<string | null>(null)
-  const [toast, setToast] = useState(false)
 
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(false), 10_000)
-    return () => clearTimeout(t)
-  }, [toast])
-
-  if (live.loading) return <PondLoading live={live} />
-
+  const canEdit = role === null || can(role, 'rules.editRange')
   const attr = live.snapshot.client.alarm_rules
   const attrRules = rulesFrom(attr?.value)
   const rules = stored && stored.ts === attr?.ts ? stored.rules : attrRules
   const base = rules ? rangeFormFrom(rules) : null
   const form = base ? { ...base, ...edits } : null
   const changed = rules && form ? rangeChanges(rules, form) : { temp: false, ph: false }
-  const dirty = changed.temp || changed.ph
-  const online = live.view.online
+  const dirty = canEdit && (changed.temp || changed.ph)
+  const online = phoneOnline && live.view.online
+  const errText = partial ?? error
 
   const edit = (e: Partial<RangeForm>) => {
-    if (!busy) setEdits((x) => ({ ...x, ...e }))
+    if (!busy && canEdit) setEdits((x) => ({ ...x, ...e }))
   }
 
-  const press = async () => {
-    if (!rules || !form) return
+  const doSave = async (): Promise<{ ok: boolean }> => {
+    if (!rules || !form || !canEdit) return { ok: false }
     setPartial(null)
     let now = rules
     const sent = rangeRuleRequests(rules, form, changed, live.view.tempKey)
@@ -95,96 +147,167 @@ function Body({ deviceId }: { deviceId: string }) {
       const r = await save('alarms.rules.set', rule)
       if (!r.ok) {
         if (i > 0) setPartial(`บันทึกอุณหภูมิแล้ว แต่ยังไม่ได้บันทึก pH ${explainError(r.error).text}`)
-        return
+        return { ok: false }
       }
       now = withRule(now, rule, r.reply)
       setStored({ ts: attr?.ts, rules: now })
     }
     setEdits({})
-    setToast(true)
+    toast.show('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว', { level: 'done' })
+    return { ok: true }
   }
 
-  const [tLo, tHi] = form?.temp ?? SCALE
-  const zoneLeft = Math.min(100, Math.max(0, ((tLo - SCALE[0]) / (SCALE[1] - SCALE[0])) * 100))
-  const zoneRight = Math.min(100, Math.max(0, ((tHi - SCALE[0]) / (SCALE[1] - SCALE[0])) * 100))
-  const errText = partial ?? error
+  const guard = useUnsavedGuard(dirty, doSave)
+  const frameState: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
+
+  const handleSave = async () => {
+    const res = await doSave()
+    if (res.ok && returnTo) guard.leave(returnTo)
+  }
+
+  const body = (
+    <div className="st-stack">
+      <p className="st-hint">
+        <Phrases text="แอปจะแจ้งเตือนเมื่อน้ำออกนอกช่วงนี้นานเกิน 5 นาที และแถบเขียวในกราฟใช้ช่วงนี้" />
+      </p>
+      {!canEdit && <Note level="info">บัญชีคนในบ้านดูช่วงปกติได้อย่างเดียว เจ้าของบ่อหรือร้านเท่านั้นที่ปรับช่วงนี้ได้</Note>}
+      {!form ? (
+        <Note level="warn">{MISSING}</Note>
+      ) : (
+        <>
+          <section className="st-box" aria-label="อุณหภูมิน้ำ">
+            <div className="st-cardhead">
+              <Heading>อุณหภูมิน้ำ</Heading>
+            </div>
+            <RangeBar label="ช่วงอุณหภูมิ" range={form.temp} scale={TEMP_SCALE} format={(v) => `${v.toFixed(1)}°`} />
+            <RangePair
+              kind="temp"
+              label="อุณหภูมิ"
+              range={form.temp}
+              text={(v) => `${v.toFixed(1)} °C`}
+              disabled={!canEdit || busy}
+              onStep={(end, d) => edit({ temp: stepRange(form.temp, end, d, 'temp') })}
+            />
+          </section>
+
+          <section className="st-box" aria-label="ค่า pH">
+            <div className="st-cardhead">
+              <Heading>ค่า pH</Heading>
+            </div>
+            <RangeBar label="ช่วง pH" range={form.ph} scale={PH_SCALE} format={(v) => v.toFixed(1)} ph />
+            <RangePair
+              kind="ph"
+              label="ค่า pH "
+              range={form.ph}
+              text={(v) => v.toFixed(1)}
+              disabled={!canEdit || busy}
+              onStep={(end, d) => edit({ ph: stepRange(form.ph, end, d, 'ph') })}
+            />
+            {canEdit && (
+              <div style={{ marginTop: 'var(--sp-12)' }}>
+                <Button
+                  variant="link"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => edit({ temp: [...DEFAULT_RANGES.temp], ph: [...DEFAULT_RANGES.ph] })}
+                >
+                  ใช้ค่าเริ่มต้น (24–28° · pH 7.0–8.2)
+                </Button>
+              </div>
+            )}
+          </section>
+
+          <section className="st-sec" aria-label="แจ้งเตือนเมื่อ">
+            <List>
+              <ListRow
+                icon="warn"
+                tone="warn"
+                title="ค่าออกนอกช่วงปลอดภัย"
+                detail="ต้องนานเกิน 5 นาที กันเตือนพร่ำเพรื่อ"
+                trailing={
+                  <Switch
+                    label="ค่าออกนอกช่วงปลอดภัย"
+                    checked={form.alert}
+                    disabled={!canEdit || busy}
+                    onChange={(v) => edit({ alert: v })}
+                  />
+                }
+              />
+              <ListRow
+                icon="guard"
+                tone="guard"
+                title="ปั๊มถูกตัดหรือถูกล็อก"
+                detail="เปิดไว้เสมอ เพื่อความปลอดภัยของปลา"
+                trailing={<Badge level="lock">เปิดตลอด</Badge>}
+              />
+            </List>
+          </section>
+          {!online && phoneOnline && <Note level="warn">ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้</Note>}
+        </>
+      )}
+      {guard.dialog}
+    </div>
+  )
+
+  if (!canEdit) {
+    return (
+      <DetailFrame title="ช่วงปกติของน้ำ" subtitle={pondTitle} backTo={backTo ?? '/settings'} state={frameState} onRetry={live.reload}>
+        {body}
+      </DetailFrame>
+    )
+  }
 
   return (
-    <>
-      <main className="body" style={{ gap: 20 }}>
-        <p style={{ color: 'var(--ink2)' }}>
-          <Phrases text="ค่าที่อยู่ในช่วงนี้ถือว่าปลอดภัย ออกนอกช่วงนานเกิน 5 นาที แอปขึ้นเตือนที่หน้าบ่อและหน้าแจ้งเตือน และแถบเขียวในกราฟใช้ช่วงนี้" />
-        </p>
-        {!form ? (
-          <div className="note"><span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span><span><Phrases text={MISSING} /></span></div>
-        ) : (
-          <>
-            <section className="card" style={{ gap: 16 }}>
-              <div className="phead">
-                <span className="circ c40 bg-s2"><Icon name="temp" size={22} /></span>
-                <h2>อุณหภูมิน้ำ</h2>
-              </div>
-              <div className="gauge" aria-hidden="true" style={{ height: '1.375rem' }}>
-                <span className="zone" style={{ left: `${zoneLeft}%`, width: `${zoneRight - zoneLeft}%`, top: '0.4375rem' }} />
-              </div>
-              <RangePair
-                kind="temp" label="อุณหภูมิ" range={form.temp} busy={busy}
-                text={(v) => `${v.toFixed(1)} °C`}
-                onStep={(end, d) => edit({ temp: stepRange(form.temp, end, d, 'temp') })}
-              />
-            </section>
-            <section className="card" style={{ gap: 16 }}>
-              <div className="phead">
-                <span className="circ c40 bg-s2"><Icon name="drop" size={22} /></span>
-                <h2>ค่า pH</h2>
-              </div>
-              <RangePair
-                kind="ph" label="ค่า pH " range={form.ph} busy={busy}
-                text={(v) => v.toFixed(1)}
-                onStep={(end, d) => edit({ ph: stepRange(form.ph, end, d, 'ph') })}
-              />
-              <Button
-                variant="ghost" disabled={busy} style={{ minHeight: 48, fontSize: '1rem' }}
-                onClick={() => edit({ temp: [...DEFAULT_RANGES.temp], ph: [...DEFAULT_RANGES.ph] })}
-              >
-                <Phrases text="ใช้ค่าเริ่มต้น (24–28° · pH 7.0–8.2)" />
-              </Button>
-            </section>
-            <h2 className="gl">แจ้งเตือนเมื่อ</h2>
-            <div className="list">
-              <div className="row">
-                <span className="rt">
-                  <b><Phrases text="ค่าออกนอกช่วงปลอดภัย" /></b>
-                  <small><Phrases text="ต้องนานเกิน 5 นาที กันเตือนพร่ำเพรื่อ" /></small>
-                </span>
-                <Switch label="ค่าออกนอกช่วงปลอดภัย" checked={form.alert} disabled={busy} onChange={(v) => edit({ alert: v })} />
-              </div>
-              <div className="row">
-                <span className="rt">
-                  <b><Phrases text="ปั๊มถูกตัดหรือถูกล็อก" /></b>
-                  <small><Phrases text="เปิดไว้เสมอ เพื่อความปลอดภัยของปลา" /></small>
-                </span>
-                <span className="lock"><Icon name="lock" size={18} />เปิดตลอด</span>
-              </div>
-            </div>
-          </>
-        )}
-      </main>
-      {toast && <Toast>บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว</Toast>}
-      <div className="sticky">
-        {errText && <div className="note bad" role="alert"><Icon name="alert" size={22} /><span><Phrases text={errText} /></span></div>}
-        {!online && (
-          <div className="note">
-            <span style={{ color: 'var(--off)' }}><Icon name="wifioff" size={22} /></span>
-            <span><Phrases text="ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้" /></span>
-          </div>
-        )}
-        <Button variant="primary" busy={busy} busyText="กำลังบันทึก…" disabled={!dirty || !online} onClick={press}>บันทึก</Button>
-      </div>
-    </>
+    <FormFrame
+      title="ช่วงปกติของน้ำ"
+      subtitle={pondTitle}
+      backTo={backTo ?? '/settings'}
+      state={frameState}
+      onRetry={live.reload}
+      save={{
+        label: 'บันทึกลงบอร์ด',
+        busy,
+        error: errText,
+        disabled: !dirty || !online,
+        onSave: () => void handleSave(),
+      }}
+    >
+      {body}
+    </FormFrame>
   )
 }
 
 export function SafeRangeScreen() {
-  return <PondSettings title="ช่วงปลอดภัยและการแจ้งเตือน">{(deviceId) => <Body key={deviceId} deviceId={deviceId} />}</PondSettings>
+  const { deviceId = '' } = useParams()
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const { ponds, loading, error, retry } = usePonds()
+  const from = params.get('from')
+  const returnTo = from === '/start' ? '/start?step=3' : undefined
+  const backTo = returnTo ?? '/settings'
+
+  if (loading || error) {
+    return (
+      <DetailFrame title="ช่วงปกติของน้ำ" backTo={backTo} state={error ? 'loadError' : 'loading'} onRetry={retry}>
+        <div />
+      </DetailFrame>
+    )
+  }
+
+  const pond = ponds.find((p) => p.id === deviceId)
+  if (!pond) {
+    return (
+      <DetailFrame title="ช่วงปกติของน้ำ" backTo={backTo}>
+        <Empty
+          icon="pond"
+          tone="idle"
+          title="ไม่พบบ่อนี้ในบัญชี"
+          detail="เปิดตั้งค่าจากหน้าตั้งค่า แล้วเลือกบ่อที่ต้องการ"
+          action={{ label: 'กลับไปตั้งค่า', onClick: () => navigate('/settings') }}
+        />
+      </DetailFrame>
+    )
+  }
+
+  return <SafeRangeBody key={pond.id} deviceId={pond.id} pondTitle={pondName(pond)} backTo={backTo} returnTo={returnTo} />
 }
