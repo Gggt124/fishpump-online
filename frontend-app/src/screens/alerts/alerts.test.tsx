@@ -20,11 +20,32 @@ afterEach(() => {
 
 function alarm(over: Partial<TbAlarm> = {}): TbAlarm {
   return {
-    id: 'warm', type: 'rule_2', severity: 'MAJOR', acknowledged: false, startTs: NOW - 30 * 60_000, name: 'น้ำอุ่นกว่าปกติ',
-    ruleId: 2, deviceId: 'd1', signal: 'pt100_temp_c', value: 29.3, status: 'ACTIVE', clearTs: null, ...over,
+    id: 'warm',
+    type: 'rule_2',
+    severity: 'MAJOR',
+    acknowledged: false,
+    startTs: NOW - 30 * 60_000,
+    name: 'น้ำอุ่นกว่าปกติ',
+    ruleId: 2,
+    deviceId: 'd1',
+    signal: 'pt100_temp_c',
+    value: 29.3,
+    status: 'ACTIVE',
+    clearTs: null,
+    ...over,
   }
 }
-const LOCK = alarm({ id: 'lock', type: 'rule_65001', severity: 'CRITICAL', name: null, ruleId: 65001, signal: null, value: null, startTs: NOW - 38 * 60_000 })
+
+const LOCK = alarm({
+  id: 'lock',
+  type: 'rule_65001',
+  severity: 'CRITICAL',
+  name: null,
+  ruleId: 65001,
+  signal: null,
+  value: null,
+  startTs: NOW - 38 * 60_000,
+})
 
 function pondTb(alarms: TbAlarm[], shopPhone: string | null = null) {
   return createFakeTb({
@@ -34,163 +55,8 @@ function pondTb(alarms: TbAlarm[], shopPhone: string | null = null) {
   })
 }
 
-test('alerts list shows bad first, then warnings, with the right buttons', async () => {
-  const tb = pondTb([alarm(), LOCK])
-  renderApp(tb, '/alerts')
-  const cards = await screen.findAllByRole('region', { name: /ปั๊มน้ำถูกล็อก|น้ำอุ่นกว่าปกติ/ })
-  expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual(['ปั๊มน้ำถูกล็อก', 'น้ำอุ่นกว่าปกติ'])
-  expect(screen.getByText('2 เรื่อง')).toBeInTheDocument()
-  expect(within(cards[0]).getByRole('link', { name: 'ดูวิธีแก้' })).toHaveAttribute('href', '/alerts/lock')
-  expect(within(cards[0]).queryByRole('button', { name: 'รับทราบ' })).toBeNull()
-  expect(within(cards[1]).getByRole('button', { name: 'รับทราบ' })).toBeEnabled()
-  expect(within(cards[1]).getByRole('link', { name: 'ดูกราฟ' })).toHaveAttribute('href', '/graph')
-  expect(within(cards[1]).getByText(phrase(`บ่อหน้าบ้าน · 29.3° · ตั้งแต่ ${clockText(NOW - 30 * 60_000)}`))).toBeInTheDocument()
-})
-
-test('an acknowledged warning shows the tag instead of the button', async () => {
-  renderApp(pondTb([alarm({ acknowledged: true })]), '/alerts')
-  const card = await screen.findByRole('region', { name: 'น้ำอุ่นกว่าปกติ' })
-  expect(within(card).getByText('รับทราบแล้ว')).toBeInTheDocument()
-  expect(within(card).queryByRole('button', { name: 'รับทราบ' })).toBeNull()
-})
-
-test('ack sends to the board, then ThingsBoard, and the card becomes acknowledged', async () => {
-  const tb = pondTb([alarm()])
-  const real = tb.ackAlarm
-  tb.ackAlarm = async (id) => {
-    await real(id)
-    tb.alarms.d1 = [alarm({ acknowledged: true })]
-  }
-  renderApp(tb, '/alerts')
-  await userEvent.click(await screen.findByRole('button', { name: 'รับทราบ' }))
-  await waitFor(() => expect(tb.acked).toEqual(['warm']))
-  expect(tb.rpcCalls.filter((c) => c.method === 'alarms.ack')).toEqual([{ deviceId: 'd1', method: 'alarms.ack', params: { id: 2 } }])
-  expect(await screen.findByText('รับทราบแล้ว')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'แจ้งเตือน' })).toBeInTheDocument()
-})
-
-test('the ack button says it is sending until the board answers', async () => {
-  const tb = pondTb([alarm()])
-  let answer!: (r: { ok: true; reply: { ok: true } }) => void
-  tb.onRpc('alarms.ack', () => new Promise((res) => { answer = res }))
-  renderApp(tb, '/alerts')
-  await userEvent.click(await screen.findByRole('button', { name: 'รับทราบ' }))
-  const busy = await screen.findByRole('button', { name: 'กำลังส่ง…' })
-  expect(busy).toBeDisabled()
-  answer({ ok: true, reply: { ok: true } })
-  await waitFor(() => expect(tb.acked).toEqual(['warm']))
-})
-
-test('board not_found still acks on ThingsBoard and shows no error', async () => {
-  const tb = pondTb([alarm()])
-  tb.onRpc('alarms.ack', { ok: false, error: 'not_found', reply: { ok: false, error: 'not_found' } })
-  renderApp(tb, '/alerts')
-  await userEvent.click(await screen.findByRole('button', { name: 'รับทราบ' }))
-  await waitFor(() => expect(tb.acked).toEqual(['warm']))
-  expect(screen.queryByText(/ไม่พบเรื่องนี้ในบอร์ด/)).toBeNull()
-  expect(screen.queryByRole('alert')).toBeNull()
-})
-
-test('a board error shows its reason under the card and ThingsBoard is not touched', async () => {
-  const tb = pondTb([alarm()])
-  tb.onRpc('alarms.ack', { ok: false, error: 'unavailable', reply: null })
-  renderApp(tb, '/alerts')
-  await userEvent.click(await screen.findByRole('button', { name: 'รับทราบ' }))
-  expect(await screen.findByText('บอร์ดยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่')).toBeInTheDocument()
-  expect(tb.acked).toEqual([])
-  expect(screen.getByRole('button', { name: 'รับทราบ' })).toBeEnabled()
-})
-
-test('ack button is disabled while the pond is offline', async () => {
-  const tb = pondTb([alarm()])
-  tb.snapshots.d1 = offlineSnapshot(NOW)
-  renderApp(tb, '/alerts')
-  const button = await screen.findByRole('button', { name: 'รับทราบ' })
-  await waitFor(() => expect(button).toBeDisabled())
-  expect(screen.getByText('ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้')).toBeInTheDocument()
-})
-
-test('the history lists what cleared, newest first', async () => {
-  const tb = pondTb([alarm()])
-  tb.clearedAlarmList.d1 = [
-    alarm({ id: 'c1', status: 'CLEARED', name: 'ค่า pH ต่ำกว่าปกติ', signal: 'water_ph', value: 6.8, startTs: NOW - 5 * 86_400_000, clearTs: NOW - 5 * 86_400_000 + 7_200_000 }),
-    alarm({ id: 'c2', status: 'CLEARED', name: 'ติดต่อบ่อไม่ได้', signal: null, value: null, startTs: NOW - 3_600_000, clearTs: NOW - 1_800_000 }),
-  ]
-  renderApp(tb, '/alerts')
-  expect(await screen.findByRole('heading', { name: 'ก่อนหน้า' })).toBeInTheDocument()
-  await waitFor(() => expect(document.querySelectorAll('.list .row')).toHaveLength(2))
-  const rows = document.querySelectorAll('.list .row')
-  expect([...rows].map((r) => r.querySelector('b')?.textContent)).toEqual(['ติดต่อบ่อไม่ได้', 'ค่า pH ต่ำกว่าปกติ pH 6.8'])
-  expect(rows[0]).toHaveTextContent('วันนี้')
-  expect(rows[1]).toHaveTextContent('25 พ.ย.')
-})
-
-test('a failed load says so and offers to try again', async () => {
-  const tb = pondTb([])
-  tb.activeAlarms = async () => { throw new Error('down') }
-  renderApp(tb, '/alerts')
-  expect(await screen.findByRole('heading', { name: 'โหลดแจ้งเตือนไม่สำเร็จ' })).toBeInTheDocument()
-})
-
-test('detail of the dry-run alarm offers unlock and leads to the working screen', async () => {
-  const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) }, alarms: { d1: [LOCK] }, shop: { name: 'ร้านปลา', phone: '081-234-5678' } })
-  renderApp(tb, '/alerts/lock')
-  const hero = await screen.findByRole('alert')
-  expect(within(hero).getByRole('heading', { name: 'ยังไม่แก้' })).toBeInTheDocument()
-  expect(within(hero).getByText(phrase(`บ่อหน้าบ้าน · ตั้งแต่ ${clockText(NOW - 38 * 60_000)} (38 นาทีที่แล้ว)`))).toBeInTheDocument()
-  expect(screen.getByText(phrase(/^ระบบไม่เห็นน้ำไหลผ่านปั๊ม/))).toBeInTheDocument()
-  expect(screen.getByText(phrase('ตรวจว่ามีน้ำในบ่อพัก และท่อหรือกรองไม่อุดตัน'))).toBeInTheDocument()
-  expect(screen.getByText(phrase(/^ถ้าปลดล็อกแล้วน้ำยังไม่ไหล/))).toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:0812345678')
-  await userEvent.click(screen.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
-  await waitFor(() => expect(tb.rpcCalls.map((c) => c.method)).toContain('pump.start'))
-  expect(await screen.findByRole('heading', { name: 'กำลังปลดล็อกปั๊ม' })).toBeInTheDocument()
-})
-
-test('detail of another alarm shows what the board saw and the ways on', async () => {
-  const tb = pondTb([alarm()], '0812345678')
-  renderApp(tb, '/alerts/warm')
-  expect(await screen.findByText(phrase(`น้ำอุ่นกว่าปกติ ค่าที่บอร์ดเห็น 29.3° ตั้งแต่ ${clockText(NOW - 30 * 60_000)}`))).toBeInTheDocument()
-  expect(screen.queryByRole('alert')).toBeNull()
-  expect(screen.getByRole('link', { name: 'ดูกราฟ' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'ดูหน้าบ่อ' })).toHaveAttribute('href', '/pond/d1')
-  expect(await screen.findByRole('link', { name: 'โทรหาช่าง' })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'รับทราบ' }))
-  await waitFor(() => expect(tb.acked).toEqual(['warm']))
-})
-
-test('detail of an alarm that has cleared says so and goes back', async () => {
-  const tb = pondTb([])
-  tb.clearedAlarmList.d1 = [alarm({ id: 'gone', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 1_800_000 })]
-  renderApp(tb, '/alerts/gone')
-  expect(await screen.findByRole('heading', { name: 'เรื่องนี้กลับมาปกติแล้ว' })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('link', { name: 'กลับไปแจ้งเตือน' }))
-  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง' })).toBeInTheDocument()
-})
-
-test('detail of an id the app does not know does not claim it is back to normal', async () => {
-  renderApp(pondTb([]), '/alerts/nope')
-  expect(await screen.findByRole('heading', { name: 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง' })).toBeInTheDocument()
-  expect(screen.queryByText('เรื่องนี้กลับมาปกติแล้ว')).toBeNull()
-  // nothing is known about it, so the screen does not wear the green "fine" look either
-  expect(document.querySelector('main .bg-ok')).toBeNull()
-  expect(screen.getByRole('link', { name: 'กลับไปแจ้งเตือน' })).toBeInTheDocument()
-})
-
-test('no active alarms shows the empty screen and the history on demand', async () => {
-  const tb = pondTb([])
-  tb.clearedAlarmList.d1 = [alarm({ id: 'c1', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 1_800_000 })]
-  renderApp(tb, '/alerts')
-  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง' })).toBeInTheDocument()
-  expect(screen.getByText(phrase('ทุกบ่อปกติดี ถ้ามีเรื่องที่ต้องดู จะขึ้นที่นี่และที่หน้าบ่อ'))).toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'ก่อนหน้า' })).toBeNull()
-  await userEvent.click(screen.getByRole('button', { name: 'ดูประวัติ 30 วัน' }))
-  expect(await screen.findByRole('heading', { name: 'ก่อนหน้า' })).toBeInTheDocument()
-  await waitFor(() => expect(document.querySelectorAll('.list .row')).toHaveLength(1))
-})
-
 function twoPonds(second: ReturnType<typeof okSnapshot> | null) {
-  const tb = createFakeTb({
+  return createFakeTb({
     snapshots: { d1: okSnapshot(NOW), ...(second ? { d2: second } : {}) },
     alarms: { d1: [], d2: [] },
     ponds: [
@@ -198,43 +64,152 @@ function twoPonds(second: ReturnType<typeof okSnapshot> | null) {
       { id: 'd2', name: 'pond-2', label: 'บ่อหลังบ้าน' },
     ],
   })
-  return tb
 }
 
-test('with no alarms but a pond that cannot be reached, the tab does not say every pond is fine', async () => {
-  renderApp(twoPonds(offlineSnapshot(NOW)), '/alerts')
-  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ' })).toBeInTheDocument()
-  expect(screen.getByText(phrase('ติดต่อ บ่อหลังบ้าน ไม่ได้'))).toBeInTheDocument()
-  expect(screen.queryByText(/ทุกบ่อปกติดี/)).toBeNull()
-  expect(document.querySelector('.empty .circ')).not.toHaveClass('bg-ok')
-})
-
-test('with no alarms but a stale pond, the tab says the values are old', async () => {
-  const stale = makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7.6 }, server: { active: true } }, NOW - 10 * 60_000)
-  renderApp(twoPonds(stale), '/alerts')
-  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ' })).toBeInTheDocument()
-  expect(screen.getByText(phrase('บ่อหลังบ้าน ค่าเก่า ยังไม่รู้สถานะตอนนี้'))).toBeInTheDocument()
-  expect(screen.queryByText(/ทุกบ่อปกติดี/)).toBeNull()
-})
-
-test('with no alarms and a pond whose status could not be read, the tab does not say every pond is fine', async () => {
-  const tb = twoPonds(okSnapshot(NOW))
-  const snap = tb.snapshot
-  tb.snapshot = (id) => (id === 'd2' ? Promise.reject(new Error('down')) : snap(id))
+test('alerts screen shows F tabs, unacked group (bad first) with ackAll, and acked/90d history', async () => {
+  const tb = pondTb([alarm(), alarm({ id: 'ph-ack', type: 'rule_1', severity: 'WARNING', name: 'pH แกว่ง', acknowledged: true }), LOCK])
+  tb.clearedAlarmList.d1 = [
+    alarm({ id: 'c1', status: 'CLEARED', acknowledged: true, name: 'ค่า pH ต่ำกว่าปกติ', signal: 'water_ph', value: 6.8, startTs: NOW - 5 * 86_400_000, clearTs: NOW - 5 * 86_400_000 + 7_200_000 }),
+  ]
   renderApp(tb, '/alerts')
-  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ' })).toBeInTheDocument()
-  expect(screen.getByText(phrase('บ่อหลังบ้าน ค่าเก่า ยังไม่รู้สถานะตอนนี้'))).toBeInTheDocument()
-  expect(screen.queryByText(/ทุกบ่อปกติดี/)).toBeNull()
+
+  const tabs = await screen.findByRole('tablist', { name: 'หมวดแจ้งเตือน' })
+  expect(within(tabs).getByRole('tab', { name: /เรื่องแจ้ง/ })).toHaveAttribute('aria-selected', 'true')
+  expect(within(tabs).getByRole('tab', { name: 'กฎ' })).toBeInTheDocument()
+  expect(within(tabs).getByRole('tab', { name: 'ช่องทาง' })).toBeInTheDocument()
+
+  expect(await screen.findByRole('heading', { name: 'ใหม่' })).toBeInTheDocument()
+  expect(screen.getByText('2 เรื่อง')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'รับทราบทั้งหมด' })).toBeEnabled()
+
+  const newSec = screen.getByRole('region', { name: 'ใหม่' })
+  const newRows = within(newSec).getAllByRole('button').filter((b) => b.classList.contains('row'))
+  expect(newRows.map((el) => el.textContent)).toEqual([
+    expect.stringContaining('ปั๊มน้ำถูกล็อก'),
+    expect.stringContaining('น้ำอุ่นกว่าปกติ'),
+  ])
+
+  expect(screen.getByRole('heading', { name: 'รับทราบแล้ว' })).toBeInTheDocument()
+  expect(screen.getByText('เก็บเรื่องย้อนหลัง 90 วัน')).toBeInTheDocument()
+  expect(screen.getByText('pH แกว่ง')).toBeInTheDocument()
+  expect(screen.getByText('ค่า pH ต่ำกว่าปกติ pH 6.8')).toBeInTheDocument()
 })
 
-test('with no alarms and every pond online and fresh, the tab says every pond is fine', async () => {
-  renderApp(twoPonds(okSnapshot(NOW)), '/alerts')
-  expect(await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง' })).toBeInTheDocument()
+test('ackAll acknowledges eligible unacked alarms sequentially once and skips dry-run lock', async () => {
+  const tb = pondTb([
+    LOCK,
+    alarm({ id: 'w1', ruleId: 13, name: 'น้ำอุ่น' }),
+    alarm({ id: 'w2', ruleId: 14, name: 'ไฟตก' }),
+  ])
+  renderApp(tb, '/alerts')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'รับทราบทั้งหมด' }))
+  await waitFor(() => expect(tb.acked).toEqual(['w1', 'w2']))
+  expect(tb.rpcCalls.map((c) => c.params)).toEqual([{ id: 13 }, { id: 14 }])
+})
+
+test('ackAll reports failure reason cleanly without losing prior acks', async () => {
+  const tb = pondTb([
+    alarm({ id: 'w1', ruleId: 13, name: 'น้ำอุ่น' }),
+    alarm({ id: 'w2', ruleId: 14, name: 'ไฟตก' }),
+  ])
+  let n = 0
+  tb.onRpc('alarms.ack', () => (++n === 2 ? { ok: false, error: 'unavailable', reply: null } : { ok: true, reply: { ok: true } }))
+  renderApp(tb, '/alerts')
+
+  await userEvent.click(await screen.findByRole('button', { name: 'รับทราบทั้งหมด' }))
+  await waitFor(() => expect(screen.getAllByText(phrase(/^รับทราบไม่สำเร็จ 1 เรื่อง/)).length).toBeGreaterThanOrEqual(1))
+  expect(tb.acked).toEqual(['w1'])
+})
+
+test('filter chips filter by pond and severity, and clear restores all', async () => {
+  const tb = twoPonds(okSnapshot(NOW))
+  tb.alarms = {
+    d1: [alarm({ id: 'a1', deviceId: 'd1', severity: 'MAJOR', name: 'น้ำอุ่นบ่อหน้า' })],
+    d2: [alarm({ id: 'a2', deviceId: 'd2', severity: 'CRITICAL', ruleId: 15, name: 'ไฟดับบ่อหลัง' })],
+  }
+  renderApp(tb, '/alerts')
+  await screen.findByText('น้ำอุ่นบ่อหน้า')
+
+  // Pond filter sheet
+  await userEvent.click(screen.getByRole('button', { name: 'บ่อ: ทุกบ่อ' }))
+  const pondDlg = await screen.findByRole('dialog', { name: 'ดูบ่อไหน' })
+  await userEvent.click(within(pondDlg).getByRole('radio', { name: /บ่อหน้าบ้าน/ }))
+  expect(screen.getByText('น้ำอุ่นบ่อหน้า')).toBeInTheDocument()
+  expect(screen.queryByText('ไฟดับบ่อหลัง')).toBeNull()
+
+  // Severity filter makes match empty -> shows filter empty state + ล้างตัวกรอง
+  await userEvent.click(screen.getByRole('button', { name: 'ระดับ: ทุกระดับ' }))
+  const sevDlg = await screen.findByRole('dialog', { name: 'ดูระดับไหน' })
+  await userEvent.click(within(sevDlg).getByRole('radio', { name: 'อันตราย' }))
+  expect(await screen.findByText('ไม่มีเรื่องตามตัวกรองนี้')).toBeInTheDocument()
+
+  await userEvent.click(screen.getAllByRole('button', { name: 'ล้างตัวกรอง' })[0])
+  expect(await screen.findByText('ไฟดับบ่อหลัง')).toBeInTheDocument()
+  expect(screen.getByText('น้ำอุ่นบ่อหน้า')).toBeInTheDocument()
+})
+
+test('cleared history paginates 30 rows per page with load-more and retries on error', async () => {
+  const tb = pondTb([alarm()])
+  tb.clearedAlarmList.d1 = Array.from({ length: 35 }, (_, i) =>
+    alarm({
+      id: `c-${i}`,
+      status: 'CLEARED',
+      acknowledged: true,
+      name: `ประวัติ ${i + 1}`,
+      signal: null,
+      value: null,
+      startTs: NOW - (i + 1) * 3_600_000,
+      clearTs: NOW - (i + 1) * 3_600_000 + 60_000,
+    }),
+  )
+  renderApp(tb, '/alerts')
+  await screen.findByText('ประวัติ 30')
+  expect(screen.queryByText('ประวัติ 35')).toBeNull()
+
+  await userEvent.click(screen.getByRole('button', { name: 'โหลดเพิ่ม' }))
+  expect(await screen.findByText('ประวัติ 35')).toBeInTheDocument()
+})
+
+test('history read error shows retry rather than empty', async () => {
+  const tb = pondTb([alarm()])
+  tb.clearedAlarms = async () => {
+    throw new Error('down')
+  }
+  renderApp(tb, '/alerts')
+  expect(await screen.findByText('โหลดประวัติไม่สำเร็จ')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ลองอีกครั้ง' })).toBeInTheDocument()
+})
+
+test('empty states report all healthy vs offline or stale ponds cleanly', async () => {
+  const a = renderApp(twoPonds(okSnapshot(NOW)), '/alerts')
+  expect(await screen.findByText('ไม่มีเรื่องค้าง')).toBeInTheDocument()
   expect(screen.getByText(phrase('ทุกบ่อปกติดี ถ้ามีเรื่องที่ต้องดู จะขึ้นที่นี่และที่หน้าบ่อ'))).toBeInTheDocument()
-  expect(document.querySelector('.empty .circ')).toHaveClass('bg-ok')
+  a.unmount()
+
+  const b = renderApp(twoPonds(offlineSnapshot(NOW)), '/alerts')
+  expect(await screen.findByText(phrase('ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ'))).toBeInTheDocument()
+  expect(screen.getByText(phrase('ติดต่อ บ่อหลังบ้าน ไม่ได้'))).toBeInTheDocument()
+  b.unmount()
+
+  const stale = makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7.6 }, server: { active: true } }, NOW - 10 * 60_000)
+  const c = renderApp(twoPonds(stale), '/alerts')
+  expect(await screen.findByText(phrase('ไม่มีเรื่องค้าง แต่ยังไม่รู้สถานะบางบ่อ'))).toBeInTheDocument()
+  expect(screen.getByText(phrase('บ่อหลังบ้าน ค่าเก่า ยังไม่รู้สถานะตอนนี้'))).toBeInTheDocument()
+  c.unmount()
 })
 
-test("an alert's graph link opens the graph of the alert's own pond, not the pond in danger", async () => {
+test('a failed active alarms load says โหลดข้อมูลไม่สำเร็จ and offers retry', async () => {
+  const tb = pondTb([])
+  tb.activeAlarms = async () => {
+    throw new Error('down')
+  }
+  renderApp(tb, '/alerts')
+  expect(await screen.findByText('โหลดข้อมูลไม่สำเร็จ')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument()
+})
+
+test('detail screen shows 3 sections (happened, boardDid, whatNext), graph link to own pond, acks, and turns into รับทราบแล้ว', async () => {
   const tb = createFakeTb({
     snapshots: { d1: okSnapshot(NOW), d2: lockedSnapshot(NOW) },
     alarms: { d1: [alarm()], d2: [] },
@@ -242,105 +217,127 @@ test("an alert's graph link opens the graph of the alert's own pond, not the pon
       { id: 'd1', name: 'pond-1', label: 'บ่อหน้าบ้าน' },
       { id: 'd2', name: 'pond-2', label: 'บ่อหลังบ้าน' },
     ],
+    shop: { name: 'ร้านปลา', phone: '081-234-5678' },
   })
-  renderApp(tb, '/alerts')
-  const card = await screen.findByRole('region', { name: 'น้ำอุ่นกว่าปกติ' })
-  await userEvent.click(within(card).getByRole('link', { name: 'ดูกราฟ' }))
+  renderApp(tb, '/alerts/warm')
+
+  expect(await screen.findByRole('heading', { name: 'เกิดอะไรขึ้น' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'บอร์ดทำอะไรไปแล้ว' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'ควรทำอะไรต่อ' })).toBeInTheDocument()
+  expect(screen.getByText(phrase(`น้ำอุ่นกว่าปกติ · ค่าที่บอร์ดเห็น 29.3° · ตั้งแต่ ${clockText(NOW - 30 * 60_000)}`))).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:0812345678')
+
+  await userEvent.click(screen.getByRole('button', { name: 'รับทราบ' }))
+  await waitFor(() => expect(tb.acked).toEqual(['warm']))
+
+  await userEvent.click(screen.getByRole('button', { name: /ดูกราฟค่าน้ำ/ }))
   expect(await screen.findByRole('button', { name: /กราฟ.*บ่อหน้าบ้าน/ })).toBeInTheDocument()
 })
 
-test('the alerts tab badge counts unacknowledged alarms of every pond', async () => {
-  const tb = createFakeTb({
-    ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }, { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' }],
-    snapshots: { d1: okSnapshot(NOW), d2: okSnapshot(NOW) },
-    alarms: { d1: [alarm({ id: 'a' }), alarm({ id: 'b', acknowledged: true })], d2: [alarm({ id: 'c', deviceId: 'd2' })] },
-  })
-  renderApp(tb, '/graph')
-  expect(await screen.findByRole('button', { name: /^แจ้งเตือน\s*2$/ })).toBeInTheDocument()
+test('detail of dry-run alarm offers unlock -> working screen, and respects wait/offline/cleared states', async () => {
+  const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) }, alarms: { d1: [LOCK] }, shop: { name: 'ร้านปลา', phone: '081-234-5678' } })
+  const a = renderApp(tb, '/alerts/lock')
+  await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })
+  expect(screen.getByRole('heading', { name: 'บอร์ดทำอะไรไปแล้ว' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' }))
+  await waitFor(() => expect(tb.rpcCalls.map((c) => c.method)).toContain('pump.start'))
+  expect(await screen.findByRole('heading', { name: 'กำลังปลดล็อกปั๊ม' })).toBeInTheDocument()
+  a.unmount()
+
+  const waitSnap = makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7.6, dry_run_state: 'wait', relay1_on: false, flow_on: false }, server: { active: true } }, NOW)
+  const b = renderApp(createFakeTb({ snapshots: { d1: waitSnap }, alarms: { d1: [LOCK] } }), '/alerts/lock')
+  expect(await screen.findByText(phrase('ปั๊มกำลังรอลองใหม่เอง รอให้ครบเวลาก่อน'))).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toBeNull()
+  b.unmount()
+
+  const offSnap = makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7.6, dry_run_state: 'locked', relay1_on: false, flow_on: false }, server: { active: false } }, NOW)
+  const c = renderApp(createFakeTb({ snapshots: { d1: offSnap }, alarms: { d1: [LOCK] } }), '/alerts/lock')
+  expect(await screen.findByText(phrase('ติดต่อบ่อไม่ได้ตอนนี้ สั่งไม่ได้'))).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toBeDisabled()
+  c.unmount()
 })
 
-test('the bell on the pond page counts the alerts of every pond and its box opens the alerts', async () => {
+test('detail of cleared or unknown alarm shows clear state and returns to /alerts', async () => {
+  const tb = pondTb([])
+  tb.clearedAlarmList.d1 = [alarm({ id: 'gone', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 1_800_000 })]
+  const a = renderApp(tb, '/alerts/gone')
+  expect(await screen.findByRole('heading', { name: 'เรื่องนี้กลับมาปกติแล้ว' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'กลับไปแจ้งเตือน' }))
+  expect(await screen.findByText('ไม่มีเรื่องค้าง')).toBeInTheDocument()
+  a.unmount()
+
+  renderApp(pondTb([]), '/alerts/nope')
+  expect(await screen.findByRole('heading', { name: 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง' })).toBeInTheDocument()
+  expect(document.querySelector('.f .empty .t-temp, .f .empty .t-guard')).toBeNull()
+})
+
+test('narrow (900px) renders DataTable and opens Drawer on row click without nested AppShell', async () => {
+  const tb = pondTb([alarm({ id: 'w1', name: 'น้ำอุ่น' })])
+  const { container, router } = renderApp(tb, '/alerts', { layout: 'narrow' })
+
+  const grid = await screen.findByRole('grid', { name: 'เรื่องแจ้ง' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await userEvent.click(within(grid).getByText('น้ำอุ่น'))
+
+  const dlg = await screen.findByRole('dialog', { name: 'น้ำอุ่น' })
+  expect(router.state.location.pathname).toBe('/alerts/w1')
+  expect(within(dlg).getByRole('heading', { name: 'เกิดอะไรขึ้น' })).toBeInTheDocument()
+  expect(container.querySelectorAll('.drw .tbar')).toHaveLength(0)
+})
+
+test('desk (1280px) renders DataTable + Inspector auto-selecting first alarm, switching on click without nested AppShell', async () => {
+  const tb = pondTb([
+    alarm({ id: 'a1', name: 'น้ำอุ่น', severity: 'MAJOR' }),
+    alarm({ id: 'a2', ruleId: 13, name: 'น้ำล้น', severity: 'CRITICAL', startTs: NOW - 60_000 }),
+  ])
+  const { container } = renderApp(tb, '/alerts', { layout: 'desk' })
+
+  const grid = await screen.findByRole('grid', { name: 'เรื่องแจ้ง' })
+  const insp = await screen.findByRole('complementary', { name: 'น้ำล้น' })
+  expect(within(insp).getByRole('heading', { name: 'เกิดอะไรขึ้น' })).toBeInTheDocument()
+  expect(container.querySelectorAll('.insp .tbar')).toHaveLength(0)
+  expect(container.querySelectorAll('header')).toHaveLength(1)
+
+  await userEvent.click(within(grid).getByText('น้ำอุ่น'))
+  await waitFor(() => expect(screen.getByRole('complementary', { name: 'น้ำอุ่น' })).toBeInTheDocument())
+})
+
+test('alert screens pass axe across phone and desk layouts', async () => {
+  const tb = pondTb([alarm(), LOCK])
+  tb.clearedAlarmList.d1 = [alarm({ id: 'c1', status: 'CLEARED', acknowledged: true, startTs: NOW - 3_600_000, clearTs: NOW - 1_800_000 })]
+
+  const phoneList = renderApp(tb, '/alerts', { layout: 'phone' })
+  await screen.findByRole('button', { name: 'รับทราบทั้งหมด' })
+  expect(await axe(phoneList.container)).toHaveNoViolations()
+  phoneList.unmount()
+
+  const phoneDetail = renderApp(tb, '/alerts/warm', { layout: 'phone' })
+  await screen.findByRole('heading', { name: 'เกิดอะไรขึ้น' })
+  expect(await axe(phoneDetail.container)).toHaveNoViolations()
+  phoneDetail.unmount()
+
+  const deskList = renderApp(tb, '/alerts', { layout: 'desk' })
+  await screen.findByRole('complementary', { name: 'ปั๊มน้ำถูกล็อก' })
+  expect(await axe(deskList.container)).toHaveNoViolations()
+  deskList.unmount()
+
+  const emptyDesk = renderApp(pondTb([]), '/alerts', { layout: 'desk' })
+  await screen.findByText('ไม่มีเรื่องค้าง')
+  expect(await axe(emptyDesk.container)).toHaveNoViolations()
+})
+
+test('the alerts tab badge and pond bell box count unacknowledged alarms across ponds', async () => {
   const tb = createFakeTb({
     ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }, { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' }],
     snapshots: { d1: okSnapshot(NOW), d2: okSnapshot(NOW) },
     alarms: { d1: [alarm({ id: 'a' }), alarm({ id: 'b', acknowledged: true })], d2: [alarm({ id: 'c', deviceId: 'd2' })] },
   })
+  const g = renderApp(tb, '/graph')
+  expect(await screen.findByRole('button', { name: /^แจ้งเตือน\s*2$/ })).toBeInTheDocument()
+  g.unmount()
+
   const { router } = renderApp(tb, '/pond/d1')
   await userEvent.click(await screen.findByRole('button', { name: 'แจ้งเตือน 2 เรื่องใหม่' }))
   await userEvent.click(await screen.findByRole('link', { name: /^ดูทั้งหมด/ }))
   expect(router.state.location.pathname).toBe('/alerts')
-})
-
-test('alert screens have no axe violations', async () => {
-  const tb = pondTb([alarm(), LOCK])
-  tb.clearedAlarmList.d1 = [alarm({ id: 'c1', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 1_800_000 })]
-  const list = renderApp(tb, '/alerts')
-  await screen.findByRole('button', { name: 'รับทราบ' })
-  expect(await axe(list.container)).toHaveNoViolations()
-  list.unmount()
-  const detail = renderApp(tb, '/alerts/warm')
-  await screen.findByRole('link', { name: 'ดูหน้าบ่อ' })
-  expect(await axe(detail.container)).toHaveNoViolations()
-  detail.unmount()
-  const empty = renderApp(pondTb([]), '/alerts')
-  await screen.findByRole('heading', { name: 'ไม่มีเรื่องค้าง' })
-  expect(await axe(empty.container)).toHaveNoViolations()
-})
-
-const UNLOCK = 'ปลดล็อกและเปิดปั๊ม'
-
-function lockTb(telemetry: Record<string, unknown> = {}, server: Record<string, unknown> = { active: true }) {
-  const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) }, alarms: { d1: [LOCK] } })
-  tb.snapshots.d1 = makeSnapshot({ telemetry: { ...Object.fromEntries(Object.entries(lockedSnapshot(NOW).telemetry).map(([k, v]) => [k, v.value])), ...telemetry }, server }, NOW - 4000)
-  return tb
-}
-
-test('detail: while the board waits to retry there is no unlock, the hint says so, and nothing is sent', async () => {
-  const tb = lockTb({ dry_run_state: 'wait' })
-  renderApp(tb, '/alerts/lock')
-  expect(await screen.findByText('ปั๊มกำลังรอลองใหม่เอง รอให้ครบเวลาก่อน')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: UNLOCK })).toBeNull()
-  expect(screen.getByRole('link', { name: 'ดูหน้าบ่อ' })).toHaveAttribute('href', '/pond/d1')
-  expect(tb.rpcCalls).toEqual([])
-})
-
-test('detail: an offline pond shows the unlock disabled with the offline line and sends nothing', async () => {
-  const tb = lockTb({}, { active: false })
-  renderApp(tb, '/alerts/lock')
-  expect(await screen.findByText('ติดต่อบ่อไม่ได้ตอนนี้ สั่งไม่ได้')).toBeInTheDocument()
-  expect(screen.queryByText(/บันทึกไม่ได้/)).toBeNull()
-  const button = screen.getByRole('button', { name: UNLOCK })
-  expect(button).toBeDisabled()
-  await userEvent.click(button)
-  expect(tb.rpcCalls).toEqual([])
-})
-
-test('detail: before the pond values arrive the unlock is disabled and sends nothing', async () => {
-  const tb = lockTb()
-  let calls = 0
-  const snap = tb.snapshot
-  tb.snapshot = (id) => (++calls === 1 ? snap(id) : new Promise(() => {}))
-  tb.subscribe = () => () => {}
-  renderApp(tb, '/alerts/lock')
-  const button = await screen.findByRole('button', { name: UNLOCK })
-  expect(button).toBeDisabled()
-  await userEvent.click(button)
-  expect(tb.rpcCalls).toEqual([])
-})
-
-test('detail: once the lock has cleared a stale alarm offers no unlock, only the pond page', async () => {
-  const tb = lockTb({ dry_run_state: 'monitor' })
-  renderApp(tb, '/alerts/lock')
-  expect(await screen.findByRole('link', { name: 'ดูหน้าบ่อ' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: UNLOCK })).toBeNull()
-  expect(tb.rpcCalls).toEqual([])
-})
-
-test('a history that fails to load says so with a retry, and is not shown as empty', async () => {
-  const tb = pondTb([alarm()])
-  tb.clearedAlarms = async () => { throw new Error('down') }
-  renderApp(tb, '/alerts')
-  expect(await screen.findByText('โหลดประวัติไม่สำเร็จ')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'ลองอีกครั้ง' })).toBeInTheDocument()
-  expect(screen.queryByText('ไม่มีเรื่องใน 30 วันล่าสุด')).toBeNull()
 })

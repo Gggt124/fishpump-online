@@ -147,6 +147,11 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             }
           />
           <Route path="/graph/power" element={<Navigate to="/graph?k=power" replace />} />
+          <Route path="/alerts" element={<AlertsScreen tab="feed" />}>
+            <Route path=":alarmId" element={<AlertDetailScreen />} />
+          </Route>
+          <Route path="/alerts/rules" element={<AlertsScreen tab="rules" />} />
+          <Route path="/alerts/channels" element={<AlertsScreen tab="channels" />} />
         </Route>
         <Route element={<OldLook theme={theme} />}>
           <Route path="/" element={<HomeRedirect />} />
@@ -161,8 +166,6 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
           <Route element={<RequireShop ownerOnly />}>
             <Route path="/shop/settings" element={<ShopSettingsScreen />} />
           </Route>
-          <Route path="/alerts" element={<AlertsScreen />} />
-          <Route path="/alerts/:alarmId" element={<AlertDetailScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/settings/display" element={<DisplayScreen />} />
           <Route path="/settings/:deviceId/pump" element={<PumpTimerScreen />} />

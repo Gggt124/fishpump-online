@@ -67,11 +67,16 @@ export function useAlerts() {
     })),
   })
   const now = Date.now()
-  const rows: Array<{ row: HistoryRow; at: number }> = []
+  const clearedItems: Array<{ id: string; deviceId: string; level: AlertView['level']; row: HistoryRow; at: number; alarm: TbAlarm }> = []
+  const clearedRaw: Record<string, TbAlarm> = {}
   a.ponds.forEach((p, i) => {
-    for (const x of cleared[i]?.data ?? []) rows.push({ row: historyRow(x, pondName(p), now), at: x.clearTs ?? x.startTs })
+    for (const x of cleared[i]?.data ?? []) {
+      clearedRaw[x.id] = x
+      const v = alertView(x, pondName(p))
+      clearedItems.push({ id: x.id, deviceId: p.id, level: v.level, row: historyRow(x, pondName(p), now), at: x.clearTs ?? x.startTs, alarm: x })
+    }
   })
-  rows.sort((x, y) => y.at - x.at)
+  clearedItems.sort((x, y) => y.at - x.at)
   const clearedIds = new Set(cleared.flatMap((q) => (q.data ?? []).map((x) => x.id)))
   const ruleMeta: Record<string, RuleMetaMap> = {}
   for (const p of a.ponds) {
@@ -80,14 +85,16 @@ export function useAlerts() {
   return {
     /** ids of the alarms that cleared in the last 90 days (not cut to the rows shown) */
     clearedIds,
+    clearedRaw,
     clearedLoading: cleared.some((q) => q.isPending && !q.isError),
     ponds: a.ponds,
     active: a.active,
     raw: a.raw,
     ruleMeta,
-    history: rows.slice(0, limit).map((x) => x.row),
-    totalHistory: rows.length,
-    hasMore: rows.length > limit,
+    history: clearedItems.slice(0, limit).map((x) => x.row),
+    clearedItems: clearedItems.slice(0, limit),
+    totalHistory: clearedItems.length,
+    hasMore: clearedItems.length > limit,
     showMore: () => setLimit((n) => n + HISTORY_PAGE_SIZE),
     unacked: a.unacked,
     loading: a.loading,

@@ -13,6 +13,7 @@
 @import "./styles/f/overlay.css";
 @import "./styles/f/shell.css";
 @import "./styles/f/pond.css";
+@import "./styles/f/alerts.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

@@ -1,0 +1,27 @@
+/* F alerts, rules & channels screens (Phase 3). Uses only design tokens from tokens.css. */
+
+.f .al-stack { display: flex; flex-direction: column; gap: .75rem; }
+.f .al-sec { display: flex; flex-direction: column; gap: .625rem; }
+.f .al-sech { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.f .al-sech .sh { flex: 1; }
+.f .chips { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.f .al-acts { display: flex; flex-wrap: wrap; gap: .625rem; }
+.f .al-foot { display: flex; justify-content: center; margin-top: .5rem; }
+
+.f .al-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 27.5rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.f .al-box {
+  padding: 1.125rem;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+  color: var(--ink);
+}
+.f .al-box p { margin: 0; font-size: var(--fs-body); line-height: 1.55; color: var(--ink2); }
+.f.fd .al-box { border-radius: var(--r-card-desk); }
+.f .drw .al-box, .f .insp .al-box { box-shadow: 0 0 0 1px var(--hair); border-radius: var(--r-md); }
