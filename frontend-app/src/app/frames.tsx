@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate, useOutlet, useResolvedPath } from 're
 import { AlertStrip } from '@/ui/AlertStrip'
 import { Button } from '@/ui/Button'
 import { Drawer } from '@/ui/Drawer'
+import { useEmbedded } from '@/ui/embedded'
 import type { IconName } from '@/ui/Icon'
 import { Skeleton } from '@/ui/Feedback'
 import { Note } from '@/ui/Note'
@@ -112,8 +113,9 @@ export function DetailFrame({ title, subtitle, state = 'ready', onRetry, childre
   const shell = useShell()
   const navigate = useNavigate()
   const inDrawer = useDrawerTitle(title)
+  const embedded = useEmbedded()
   const body = <StateBody state={state} onRetry={onRetry}>{children}</StateBody>
-  if (inDrawer) return <Area>{body}</Area>
+  if (inDrawer || embedded) return <Area>{body}</Area>
   return (
     <AppShell {...shell} title={title} subtitle={subtitle} onBack={() => navigate('..')}>
       <Area>{body}</Area>
@@ -180,6 +182,7 @@ export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, chi
   const layout = useLayout()
   const navigate = useNavigate()
   const inDrawer = useDrawerTitle(title)
+  const embedded = useEmbedded()
   const hasForm = state !== 'loading' && state !== 'loadError'
   const fields = (
     // the reset keeps the fieldset from drawing a box
@@ -194,7 +197,7 @@ export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, chi
     </Button>
   )
 
-  if (inDrawer) {
+  if (inDrawer || embedded) {
     return (
       <Area>
         <StateBody state={state} onRetry={onRetry}>{fields}</StateBody>

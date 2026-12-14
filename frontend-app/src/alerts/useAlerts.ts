@@ -1,8 +1,9 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ackAlert } from './ack'
-import { alertView, historyRow, type AlertView } from '@/domain/alerts'
+import { alertView, DRY_RUN_ALARM_TYPE, HISTORY_DAYS, HISTORY_PAGE_SIZE, historyRow, type AlertView } from '@/domain/alerts'
 import { explainError } from '@/domain/errors'
+import type { RuleMetaMap } from '@/domain/rules'
 import { usePonds } from '@/pond/usePonds'
 import type { TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
@@ -10,8 +11,6 @@ import { pondName } from '@/tb/queries'
 import { qk, qkRoot } from '@/app/queryKeys'
 
 const REFRESH_MS = 30_000
-const HISTORY_DAYS = 30
-const HISTORY_ROWS = 30
 
 export type HistoryRow = ReturnType<typeof historyRow>
 
@@ -55,10 +54,11 @@ export function useUnackedCount(): number {
   return useActiveAlerts().unacked
 }
 
-/** Alerts of every pond in the account, and what cleared in the last 30 days. */
+/** Alerts of every pond in the account, and what cleared in the last 90 days. */
 export function useAlerts() {
   const tb = useTb()
   const a = useActiveAlerts()
+  const [limit, setLimit] = useState(HISTORY_PAGE_SIZE)
   const cleared = useQueries({
     queries: a.ponds.map((p) => ({
       queryKey: qk.alarmsCleared(p.id),
@@ -73,14 +73,22 @@ export function useAlerts() {
   })
   rows.sort((x, y) => y.at - x.at)
   const clearedIds = new Set(cleared.flatMap((q) => (q.data ?? []).map((x) => x.id)))
+  const ruleMeta: Record<string, RuleMetaMap> = {}
+  for (const p of a.ponds) {
+    if (p.ruleMeta) ruleMeta[p.id] = p.ruleMeta
+  }
   return {
-    /** ids of the alarms that cleared in the last 30 days (not cut to the rows shown) */
+    /** ids of the alarms that cleared in the last 90 days (not cut to the rows shown) */
     clearedIds,
     clearedLoading: cleared.some((q) => q.isPending && !q.isError),
     ponds: a.ponds,
     active: a.active,
     raw: a.raw,
-    history: rows.slice(0, HISTORY_ROWS).map((x) => x.row),
+    ruleMeta,
+    history: rows.slice(0, limit).map((x) => x.row),
+    totalHistory: rows.length,
+    hasMore: rows.length > limit,
+    showMore: () => setLimit((n) => n + HISTORY_PAGE_SIZE),
     unacked: a.unacked,
     loading: a.loading,
     error: a.error,
@@ -129,4 +137,41 @@ export function useAckAlert() {
     setBusy(null)
   }
   return { busy, errors, ack }
+}
+
+export interface AckAllResult {
+  total: number
+  acked: number
+  failed: Array<{ alarm: TbAlarm; reason: string }>
+}
+
+/** Sequentially acknowledge every eligible unacknowledged alarm once (skips dry-run locks). */
+export function useAckAll() {
+  const tb = useTb()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const inflight = useRef(false)
+
+  const ackAll = async (alarms: TbAlarm[]): Promise<AckAllResult> => {
+    if (inflight.current) return { total: 0, acked: 0, failed: [] }
+    inflight.current = true
+    setBusy(true)
+    const eligible = alarms.filter((a) => a.type !== DRY_RUN_ALARM_TYPE && !a.acknowledged && a.ruleId !== null)
+    let acked = 0
+    const failed: Array<{ alarm: TbAlarm; reason: string }> = []
+    try {
+      for (const alarm of eligible) {
+        const r = await ackAlert(tb, alarm)
+        if (r.ok) acked += 1
+        else failed.push({ alarm, reason: explainError(r.error).text })
+      }
+      if (acked > 0) await qc.invalidateQueries({ queryKey: qkRoot('alarms') })
+      return { total: eligible.length, acked, failed }
+    } finally {
+      inflight.current = false
+      setBusy(false)
+    }
+  }
+
+  return { busy, ackAll }
 }

@@ -1,5 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { derivePond, sortPonds, type PondView } from '@/domain/pond'
+import { parseRuleMeta, type RuleMetaMap } from '@/domain/rules'
 import { parseValue } from '@/tb/live'
 import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
@@ -14,6 +15,8 @@ export type PondItem = Pond & {
   fw: string | null
   /** when the newest value of the board arrived */
   lastSeen: number | null
+  /** shop-provided rule ownership / attribution metadata */
+  ruleMeta?: RuleMetaMap
 }
 
 export function fwOf(raw: unknown): string | null {
@@ -47,7 +50,8 @@ export function usePonds(): {
       queryFn: async () => {
         const [s, a] = await Promise.all([tb.snapshot(p.id), tb.activeAlarms(p.id)])
         const view = derivePond(s, a, Date.now())
-        return { view, fw: fwOf(s.client.tb_link?.value), lastSeen: view.lastTs }
+        const ruleMeta = parseRuleMeta(s.server.rule_meta?.value ?? s.client.rule_meta?.value)
+        return { view, fw: fwOf(s.client.tb_link?.value), lastSeen: view.lastTs, ruleMeta }
       },
       refetchInterval: 60_000,
     })),
@@ -59,6 +63,7 @@ export function usePonds(): {
       failed: details[i]?.isError === true && !details[i]?.data,
       fw: details[i]?.data?.fw ?? null,
       lastSeen: details[i]?.data?.lastSeen ?? null,
+      ruleMeta: details[i]?.data?.ruleMeta,
     })),
     updatedAt: details.reduce<number | null>((m, d) => (d.dataUpdatedAt ? Math.max(m ?? 0, d.dataUpdatedAt) : m), null),
     loading: list.isPending && !list.isError,

@@ -656,6 +656,14 @@ describe('DataTable', () => {
     expect(await axe(b.container)).toHaveNoViolations()
   })
 
+  it('passes axe when empty (both table and interactive grid)', async () => {
+    const a = render(table({ rows: [] }))
+    expect(await axe(a.container)).toHaveNoViolations()
+    a.unmount()
+    const b = render(table({ rows: [], onRowClick: () => {} }))
+    expect(await axe(b.container)).toHaveNoViolations()
+  })
+
   it('a row with Space opens too, and fireEvent on a row works', () => {
     const onRowClick = vi.fn()
     render(table({ onRowClick }))

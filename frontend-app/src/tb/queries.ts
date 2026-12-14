@@ -189,7 +189,7 @@ export function createQueries(http: Http) {
       const [t, c, s] = await Promise.all([
         telemetry(),
         attrs('CLIENT_SCOPE').catch(() => ({})),
-        attrs('SERVER_SCOPE', { keys: 'active' }),
+        attrs('SERVER_SCOPE', { keys: 'active,rule_meta' }),
       ])
       return { telemetry: t, client: c, server: s }
     },

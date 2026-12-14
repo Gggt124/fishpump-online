@@ -79,6 +79,10 @@ export function DataTable<Row>({ title, count, tools, columns, rows, rowKey, onR
   }
 
   let n = 0
+  const emptyBox = !loading && data.length === 0 ? (
+    <div className="tempty">{empty ?? <Empty icon="list" tone="off" title="ไม่มีรายการ" />}</div>
+  ) : null
+
   const body = loading ? (
     Array.from({ length: WAITING_ROWS }, (_, i) => (
       <div key={i} role="row" className="tr sk">
@@ -89,9 +93,7 @@ export function DataTable<Row>({ title, count, tools, columns, rows, rowKey, onR
         ))}
       </div>
     ))
-  ) : data.length === 0 ? (
-    <div className="tempty">{empty ?? <Empty icon="list" tone="off" title="ไม่มีรายการ" />}</div>
-  ) : (
+  ) : data.length === 0 ? null : (
     items.map((it) => {
       if ('group' in it) {
         return (
@@ -161,6 +163,7 @@ export function DataTable<Row>({ title, count, tools, columns, rows, rowKey, onR
         </div>
         {body}
       </div>
+      {emptyBox}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLayout } from '@/app/layout'
 import { Drawer } from './Drawer'
+import { EmbeddedContext } from './embedded'
 import { IconButton } from './IconButton'
 import { useRegisterInspectorDrawer } from './useInspectorDrawer'
 
@@ -16,9 +17,17 @@ export function Inspector({ title, onClose, children, footer }: {
   const layout = useLayout()
   useRegisterInspectorDrawer(layout !== 'desk')
   if (layout !== 'desk') {
-    return <Drawer open onClose={onClose} title={title} footer={footer}>{children}</Drawer>
+    return (
+      <EmbeddedContext.Provider value={true}>
+        <Drawer open onClose={onClose} title={title} footer={footer}>{children}</Drawer>
+      </EmbeddedContext.Provider>
+    )
   }
-  return <Pane title={title} onClose={onClose} footer={footer}>{children}</Pane>
+  return (
+    <EmbeddedContext.Provider value={true}>
+      <Pane title={title} onClose={onClose} footer={footer}>{children}</Pane>
+    </EmbeddedContext.Provider>
+  )
 }
 
 function Pane({ title, onClose, children, footer }: {
