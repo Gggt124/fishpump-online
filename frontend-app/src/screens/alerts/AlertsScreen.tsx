@@ -1,11 +1,12 @@
 import { Outlet, useNavigate, useOutlet, useParams } from 'react-router'
 import { useAlerts } from '@/alerts/useAlerts'
-import { PageFrame, type FrameState } from '@/app/frames'
+import { DetailHost, PageFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useCustomerBell } from '@/app/shells/customerChrome'
 import { useOnline } from '@/app/useOnline'
 import { Tabs } from '@/ui/Tabs'
 import { AlertsFeedTab } from './AlertsFeedTab'
+import { RulesTab } from './RulesTab'
 
 export type AlertsTab = 'feed' | 'rules' | 'channels'
 
@@ -38,7 +39,11 @@ export function AlertsScreen({ tab = 'feed' }: { tab?: AlertsTab }) {
           ]}
         />
         {tab === 'feed' && <AlertsFeedTab a={a} selectedId={params.alarmId ?? null} />}
-        {tab === 'rules' && <Outlet />}
+        {tab === 'rules' && (
+          <DetailHost>
+            <RulesTab />
+          </DetailHost>
+        )}
         {tab === 'channels' && <Outlet />}
       </div>
     </PageFrame>

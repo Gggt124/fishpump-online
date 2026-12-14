@@ -25,3 +25,16 @@
 .f .al-box p { margin: 0; font-size: var(--fs-body); line-height: 1.55; color: var(--ink2); }
 .f.fd .al-box { border-radius: var(--r-card-desk); }
 .f .drw .al-box, .f .insp .al-box { box-shadow: 0 0 0 1px var(--hair); border-radius: var(--r-md); }
+
+.f .al-rrow { display: flex; align-items: center; gap: .5rem; padding-right: .875rem; }
+.f .al-rmain {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem;
+  min-height: 3.75rem; padding: .5rem .25rem .5rem 1rem; text-align: left;
+  background: none; border: 0; color: inherit; cursor: pointer; font: inherit;
+}
+.f .al-rmain .rtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .125rem; }
+.f .al-rmain .rt { font-weight: 600; color: var(--ink); }
+.f .al-rmain .rd { font-size: var(--fs-small); color: var(--ink3); }
+.f .al-field { display: flex; flex-direction: column; gap: .375rem; }
+.f .al-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.f .al-adv { display: flex; flex-direction: column; gap: .75rem; padding-top: .25rem; }
