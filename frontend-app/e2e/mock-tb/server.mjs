@@ -302,6 +302,8 @@ function freshState(simulate = false) {
       { ssid: 'Neighbour-Net', rssi: -78, auth: 'WPA2', channel: 11, connected: false },
     ],
     wifiOutcome: { mode: 'joined', delayMs: 5000 },
+    notifyUnavailable: false,
+    notifyByUser: new Map(), // userId -> { telegram, levels, quiet, mutes, testError }
   }
 }
 
@@ -741,6 +743,47 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       return send(res, 200, { ok: true, id: c.id })
     }
 
+    if (path === '/__mock/addUser') {
+      const email = typeof body.email === 'string' ? body.email.trim() : ''
+      if (!email) return send(res, 400, { message: 'addUser needs email' })
+      if (userByEmail(email)) return send(res, 400, { message: `duplicate user ${email}` })
+      const u = {
+        email,
+        password: body.password ?? 'pw',
+        id: newId('a0'),
+        authority: body.authority === 'TENANT_ADMIN' ? 'TENANT_ADMIN' : 'CUSTOMER_USER',
+        customerId: body.authority === 'TENANT_ADMIN' ? null : (body.customerId ?? CUSTOMER_ID),
+        firstName: body.firstName ?? 'สมาชิก',
+        role: body.role ?? null,
+      }
+      state.extraUsers.push(u)
+      return send(res, 200, { ok: true, id: u.id })
+    }
+    if (path === '/__mock/notify') {
+      if (typeof body.unavailable === 'boolean') state.notifyUnavailable = body.unavailable
+      const targetEmail = typeof body.email === 'string' ? body.email : accounts.customer.email
+      const targetUser = userByEmail(targetEmail)
+      if (!targetUser) return send(res, 404, { message: `no user ${targetEmail}` })
+      const rec = notifyOf(targetUser)
+      if (body.state === 'none' || body.state === 'linked' || body.state === 'broken') {
+        rec.telegram = {
+          state: body.state,
+          username: body.state === 'none' ? null : (body.username !== undefined ? body.username : (rec.telegram.username ?? 'mock_user')),
+        }
+      }
+      if ('testError' in body) rec.testError = body.testError
+      if (body.levels && typeof body.levels === 'object') {
+        if (typeof body.levels.warning === 'boolean') rec.levels.warning = body.levels.warning
+        if (typeof body.levels.info === 'boolean') rec.levels.info = body.levels.info
+      }
+      if (body.quiet && typeof body.quiet === 'object') {
+        if (typeof body.quiet.on === 'boolean') rec.quiet.on = body.quiet.on
+        if (typeof body.quiet.from === 'string') rec.quiet.from = body.quiet.from
+        if (typeof body.quiet.to === 'string') rec.quiet.to = body.quiet.to
+      }
+      return send(res, 200, { ok: true })
+    }
+
     const dev = state.devices.get(body.id)
     if (!dev) return send(res, 404, { message: `no device ${body.id}` })
 
@@ -849,7 +892,8 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       if (typeof p.signal !== 'string' || typeof p.condition !== 'string') return fail('missing_field', 'signal')
       let rule
       if (p.id === undefined) {
-        rule = { ...p, id: rules.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1 }
+        const nextId = Math.max(12, ...rules.map((r) => Number(r.id) || 0)) + 1
+        rule = { ...p, id: nextId }
         rules.push(rule)
       } else {
         const i = rules.findIndex((r) => r.id === p.id)
@@ -859,6 +903,16 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       }
       applyPush(dev, { attributes: { alarm_rules: rules } })
       return okBody({ rule })
+    },
+    'alarms.rules.delete': (dev, p) => {
+      if (!Number.isInteger(p.id)) return fail('missing_field', 'id')
+      const cur = attrValue(dev, 'alarm_rules')
+      const rules = Array.isArray(cur) ? [...cur] : []
+      const i = rules.findIndex((r) => r.id === p.id)
+      if (i < 0) return fail('not_found')
+      rules.splice(i, 1)
+      applyPush(dev, { attributes: { alarm_rules: rules } })
+      return okBody({ deleted: p.id })
     },
     'alarms.ack': (_dev, p) => (p.all === true || Number.isInteger(p.id) ? okBody({ acked: 1 }) : fail('missing_field', 'id')),
     'protection.set': (dev, p) => {
@@ -1507,11 +1561,145 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
     return tbError(res, 404, 'Requested resource not found!', 32)
   }
 
+  // ---- notify service mock (/notify/* or rewritten /*) --------------------
+  const notifyOf = (user) => {
+    let rec = state.notifyByUser.get(user.id)
+    if (!rec) {
+      rec = {
+        telegram: { state: 'none', username: null },
+        levels: { warning: true, info: false },
+        quiet: { on: false, from: '22:00', to: '06:00' },
+        mutes: new Map(), // deviceId -> Set<number>
+        testError: null,
+      }
+      state.notifyByUser.set(user.id, rec)
+    }
+    return rec
+  }
+
+  const notifyBearer = (req) => {
+    const h = req.headers.authorization ?? req.headers['x-authorization']
+    return typeof h === 'string' && h.startsWith('Bearer ') ? h.slice(7) : null
+  }
+
+  const stripNotifyPrefix = (p) => (p.startsWith('/notify/') ? p.slice('/notify'.length) : p === '/notify' ? '/' : p)
+  const isNotifyPath = (p) => {
+    if (p.startsWith('/notify/')) return true
+    const s = stripNotifyPrefix(p)
+    return (
+      s === '/me/notify'
+      || s === '/me/telegram'
+      || s.startsWith('/me/telegram/')
+      || s === '/me/mutes'
+      || s.startsWith('/me/mutes/')
+      || /^\/ponds\/[^/]+\/people$/.test(s)
+    )
+  }
+
+  const isRuleCriticalOrRange = (dev, ruleId) => {
+    const cur = attrValue(dev, 'alarm_rules')
+    const rules = Array.isArray(cur) ? cur : []
+    const r = rules.find((x) => x.id === ruleId)
+    if (!r) return false
+    const sev = String(r.severity ?? '').toUpperCase()
+    if (sev === 'CRITICAL') return true
+    return r.condition === 'outside' && (r.signal === 'water_ph' || r.signal === 'pt100_temp_c' || r.signal === 'water_temp_c')
+  }
+
+  const notifyApi = async (req, res, url) => {
+    if (state.notifyUnavailable) return send(res, 503, { error: 'unavailable' })
+    const user = userForJwt(notifyBearer(req))
+    if (!user) return send(res, 401, { error: 'unauthorized' })
+    const rec = notifyOf(user)
+    const p = stripNotifyPrefix(url.pathname)
+    const m = req.method
+
+    if (m === 'GET' && p === '/me/notify') {
+      return send(res, 200, { telegram: { ...rec.telegram }, email: user.email, levels: { ...rec.levels }, quiet: { ...rec.quiet } })
+    }
+    if (m === 'PUT' && p === '/me/notify') {
+      const b = await readJson(req)
+      if (!b || typeof b !== 'object') return send(res, 400, { error: 'bad_json' })
+      if (b.levels && typeof b.levels === 'object') {
+        if (typeof b.levels.warning === 'boolean') rec.levels.warning = b.levels.warning
+        if (typeof b.levels.info === 'boolean') rec.levels.info = b.levels.info
+      }
+      if (b.quiet && typeof b.quiet === 'object') {
+        if (typeof b.quiet.on === 'boolean') rec.quiet.on = b.quiet.on
+        if (typeof b.quiet.from === 'string') rec.quiet.from = b.quiet.from
+        if (typeof b.quiet.to === 'string') rec.quiet.to = b.quiet.to
+      }
+      return send(res, 200, { telegram: { ...rec.telegram }, email: user.email, levels: { ...rec.levels }, quiet: { ...rec.quiet } })
+    }
+    if (m === 'POST' && p === '/me/telegram/link') {
+      const tok = randomBytes(6).toString('hex')
+      if (simulate) {
+        const handle = user.email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_') || 'fishpump_user'
+        later(1200, () => {
+          if (state.notifyByUser.get(user.id) === rec) rec.telegram = { state: 'linked', username: handle }
+        })
+      }
+      return send(res, 200, { url: `https://t.me/fishpump_bot?start=${tok}`, expiresAt: now() + 600_000 })
+    }
+    if (m === 'GET' && p === '/me/telegram') {
+      return send(res, 200, { ...rec.telegram })
+    }
+    if (m === 'POST' && p === '/me/telegram/test') {
+      if (rec.telegram.state !== 'linked') return send(res, 200, { ok: false, error: rec.telegram.state === 'none' ? 'not_linked' : (rec.testError ?? 'blocked') })
+      if (rec.testError) return send(res, 200, { ok: false, error: rec.testError })
+      return send(res, 200, { ok: true })
+    }
+    if (m === 'DELETE' && p === '/me/telegram') {
+      rec.telegram = { state: 'none', username: null }
+      return send(res, 200, { ok: true })
+    }
+    if (m === 'GET' && p === '/me/mutes') {
+      const list = []
+      for (const [deviceId, ids] of rec.mutes) {
+        for (const ruleId of ids) list.push({ deviceId, ruleId })
+      }
+      return send(res, 200, list)
+    }
+    const muteMatch = /^\/me\/mutes\/([^/]+)\/(\d+)$/.exec(p)
+    if (muteMatch && (m === 'PUT' || m === 'DELETE')) {
+      const deviceId = decodeURIComponent(muteMatch[1])
+      const ruleId = Number(muteMatch[2])
+      const dev = state.devices.get(deviceId)
+      if (!dev) return send(res, 404, { error: 'device_not_found' })
+      if (!canSee(user, dev)) return send(res, 403, { error: 'forbidden' })
+      if (m === 'PUT') {
+        if (isRuleCriticalOrRange(dev, ruleId)) return send(res, 400, { error: 'cannot_mute_critical_or_range' })
+        if (!rec.mutes.has(deviceId)) rec.mutes.set(deviceId, new Set())
+        rec.mutes.get(deviceId).add(ruleId)
+      } else {
+        rec.mutes.get(deviceId)?.delete(ruleId)
+      }
+      return send(res, 204)
+    }
+    const pplMatch = /^\/ponds\/([^/]+)\/people$/.exec(p)
+    if (m === 'GET' && pplMatch) {
+      const dev = state.devices.get(decodeURIComponent(pplMatch[1]))
+      if (!dev) return send(res, 404, { error: 'device_not_found' })
+      if (!canSee(user, dev)) return send(res, 403, { error: 'forbidden' })
+      const people = allUsers()
+        .filter((u) => u.customerId && u.customerId === dev.customerId)
+        .map((u) => ({
+          id: u.id,
+          name: u.firstName ?? u.email,
+          role: u.role ?? 'customer',
+          telegram: notifyOf(u).telegram.state,
+        }))
+      return send(res, 200, people)
+    }
+    return send(res, 404, { error: 'not_found' })
+  }
+
   // ---- server ------------------------------------------------------------
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock')
     try {
       if (url.pathname.startsWith('/__mock/')) return await control(req, res, url.pathname)
+      if (isNotifyPath(url.pathname)) return await notifyApi(req, res, url)
       if (!url.pathname.startsWith('/api/')) return send(res, 404, { message: 'not found' })
       const s = state.scenario
       if (s.down) return void req.socket.destroy()

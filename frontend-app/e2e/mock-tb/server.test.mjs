@@ -390,17 +390,20 @@ describe('plan 3b: history, alarms, user settings, password, board settings', ()
     assert.equal((await rpc(token, 'pump.config.set', { ...writable, water_set1_on: 1 })).error, 'duration_out_of_range')
   })
 
-  it('alarms.rules.set gives a new rule an id and replaces a rule that has one', async () => {
+  it('alarms.rules.set gives a new rule an id (>=13), replaces by id, and alarms.rules.delete removes it', async () => {
     const token = await ownerToken()
     const made = await rpc(token, 'alarms.rules.set', { name: 'x', signal: 'water_ph', condition: 'outside', lo: 7, hi: 8 })
     assert.equal(made.ok, true)
-    assert.equal(made.rule.id, 3) // the two default rules are 1 and 2
+    assert.equal(made.rule.id, 13) // presets are 1..12; firmware assigns 13+ automatically
     const again = await rpc(token, 'alarms.rules.set', { id: 1, name: 'y', signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8 })
     assert.equal(again.rule.id, 1)
     const rules = (await attrs(token)).alarm_rules
     assert.equal(rules.length, 3)
     assert.equal(rules.find((r) => r.id === 1).lo, 6.5)
     assert.equal((await rpc(token, 'alarms.rules.set', { id: 99, signal: 's', condition: 'outside' })).error, 'not_found')
+    assert.equal((await rpc(token, 'alarms.rules.delete', { id: 13 })).ok, true)
+    assert.equal((await attrs(token)).alarm_rules.some((r) => r.id === 13), false)
+    assert.equal((await rpc(token, 'alarms.rules.delete', { id: 13 })).error, 'not_found')
     assert.equal((await rpc(token, 'alarms.ack', { id: 3 })).ok, true)
   })
 
@@ -722,5 +725,78 @@ describe('plan 3c: dropped dangerous commands and extra customers', () => {
     assert.deepEqual(list.map((c) => c.title).sort(), ['คุณวิไล', 'คุณสมชาย'].sort())
     const infos = (await (await call('/api/tenant/deviceInfos?pageSize=10&page=0', { jwt: owner })).json()).data
     assert.equal(infos.find((d) => d.name === 'pond-b').customerTitle, 'คุณวิไล')
+  })
+})
+
+describe('phase 3: /notify endpoints and /__mock/notify', () => {
+  const ncall = (path, { method = 'GET', body, jwt } = {}) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+
+  it('serves /notify/* and stripped paths per user JWT, supports link/test/unlink, mutes, people, and 503 unavailable', async () => {
+    assert.equal((await ncall('/me/notify')).status, 401)
+    const custLogin = await login('customer@e2e.test', 'e2e-customer-pass')
+    const custJwt = (await custLogin.json()).token
+    const ownJwt = await ownerToken()
+
+    const meRes = await ncall('/notify/me/notify', { jwt: custJwt })
+    assert.equal(meRes.status, 200)
+    const me = await meRes.json()
+    assert.equal(me.email, 'customer@e2e.test')
+    assert.equal(me.telegram.state, 'none')
+    assert.equal(me.levels.warning, true)
+
+    const saved = await (await ncall('/me/notify', {
+      method: 'PUT',
+      jwt: custJwt,
+      body: { levels: { warning: false, info: true }, quiet: { on: true, from: '23:00', to: '05:00' } },
+    })).json()
+    assert.deepEqual(saved.levels, { warning: false, info: true })
+    assert.deepEqual(saved.quiet, { on: true, from: '23:00', to: '05:00' })
+    // other user keeps independent state
+    assert.equal((await (await ncall('/me/notify', { jwt: ownJwt })).json()).levels.warning, true)
+
+    // Telegram linking flow: start link -> test fails not_linked -> __mock/notify sets linked -> test ok -> delete unlinks
+    const link = await (await ncall('/me/telegram/link', { method: 'POST', jwt: custJwt })).json()
+    assert.match(link.url, /^https:\/\/t\.me\//)
+    assert.deepEqual(await (await ncall('/me/telegram/test', { method: 'POST', jwt: custJwt })).json(), { ok: false, error: 'not_linked' })
+
+    await ctl('notify', { state: 'linked', username: 'somchai_koi' })
+    assert.deepEqual(await (await ncall('/me/telegram', { jwt: custJwt })).json(), { state: 'linked', username: 'somchai_koi' })
+    assert.deepEqual(await (await ncall('/me/telegram/test', { method: 'POST', jwt: custJwt })).json(), { ok: true })
+
+    await ctl('notify', { state: 'broken', testError: 'blocked' })
+    assert.deepEqual(await (await ncall('/me/telegram/test', { method: 'POST', jwt: custJwt })).json(), { ok: false, error: 'blocked' })
+
+    assert.equal((await ncall('/me/telegram', { method: 'DELETE', jwt: custJwt })).status, 200)
+    assert.equal((await (await ncall('/me/telegram', { jwt: custJwt })).json()).state, 'none')
+
+    // Mutes reject critical/range rules and allow warning shop rule
+    await ctl('device', {
+      id: 'pond-a',
+      attributes: {
+        alarm_rules: [
+          { id: 1, name: 'pH ผิดช่วง', signal: 'water_ph', condition: 'outside', lo: 7, hi: 8.2, severity: 'warning', enabled: true },
+          { id: 1000, name: 'ปั๊มหยุด', signal: 'pump_current_a', condition: 'below', threshold: 0.3, severity: 'CRITICAL', enabled: true },
+          { id: 1001, name: 'แจ้งเตือนทั่วไป', signal: 'pump_power_w', condition: 'above', threshold: 500, severity: 'WARNING', enabled: true },
+        ],
+      },
+    })
+    assert.equal((await ncall('/me/mutes/pond-a/1', { method: 'PUT', jwt: custJwt })).status, 400)
+    assert.equal((await ncall('/me/mutes/pond-a/1000', { method: 'PUT', jwt: custJwt })).status, 400)
+    assert.equal((await ncall('/me/mutes/pond-a/1001', { method: 'PUT', jwt: custJwt })).status, 204)
+    assert.deepEqual(await (await ncall('/me/mutes', { jwt: custJwt })).json(), [{ deviceId: 'pond-a', ruleId: 1001 }])
+    assert.equal((await ncall('/me/mutes/pond-a/1001', { method: 'DELETE', jwt: custJwt })).status, 204)
+    assert.deepEqual(await (await ncall('/me/mutes', { jwt: custJwt })).json(), [])
+
+    const people = await (await ncall('/ponds/pond-a/people', { jwt: custJwt })).json()
+    assert.equal(people.length >= 1, true)
+    assert.equal(people[0].name, 'สมชาย')
+
+    await ctl('notify', { unavailable: true })
+    assert.equal((await ncall('/me/notify', { jwt: custJwt })).status, 503)
   })
 })

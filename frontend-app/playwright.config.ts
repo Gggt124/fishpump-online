@@ -24,7 +24,7 @@ export default defineConfig({
     {
       command: 'node e2e/dev-server.mjs', // Vite behind a forwarder, both restarted if node crashes (see the file)
       url: 'http://localhost:5174',
-      env: { FP_TB_URL: 'http://127.0.0.1:18080' },
+      env: { FP_TB_URL: 'http://127.0.0.1:18080', FP_NOTIFY_URL: 'http://127.0.0.1:18080' },
       reuseExistingServer: false,
     },
   ],

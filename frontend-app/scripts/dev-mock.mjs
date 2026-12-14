@@ -64,6 +64,7 @@ async function main() {
     env: {
       ...process.env,
       FP_TB_URL: `http://127.0.0.1:${mock.port}`,
+      FP_NOTIFY_URL: `http://127.0.0.1:${mock.port}`,
     },
   })
 

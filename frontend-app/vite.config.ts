@@ -10,6 +10,7 @@ import { pwaOptions } from './src/pwa.ts'
 // ThingsBoard for `npm run dev`. In production the app sits behind the same
 // reverse proxy as ThingsBoard, so /api and /api/ws need no CORS (spec 9, 11).
 const tb = process.env.FP_TB_URL ?? 'http://192.168.1.51:8080'
+const notify = process.env.FP_NOTIFY_URL ?? 'http://localhost:8787'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -22,6 +23,7 @@ export default defineConfig({
     proxy: {
       '/api/ws': { target: tb.replace(/^http/, 'ws'), ws: true, changeOrigin: true },
       '/api': { target: tb, changeOrigin: true },
+      '/notify': { target: notify, changeOrigin: true, rewrite: (p) => p.replace(/^\/notify/, '') },
     },
     fs: { allow: ['.', '../thingsboard'] },
   },

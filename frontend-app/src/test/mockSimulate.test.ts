@@ -288,6 +288,19 @@ describe('mock-tb simulate mode', () => {
       const washStopped = await waitUntil(() => telemetry(srv.base, token), (t) => t.wash_running === false)
       expect(washStopped.wash_phase).toBe('IDLE')
       expect(washStopped.wash_countdown_sec).toBe(0)
+
+      // 5. Telegram linking in simulate=true completes automatically after short delay
+      const linkRes = await fetch(`${srv.base}/notify/me/telegram/link`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      expect(linkRes.status).toBe(200)
+      const tg = await waitUntil(
+        async () => (await (await fetch(`${srv.base}/notify/me/telegram`, { headers: { Authorization: `Bearer ${token}` } })).json()) as { state: string; username: string | null },
+        (s) => s.state === 'linked',
+        4000,
+      )
+      expect(tg.username).toBeTruthy()
     } finally {
       await srv.stop()
     }
