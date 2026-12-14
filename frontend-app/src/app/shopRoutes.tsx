@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { PageFrame } from '@/app/frames'
 import { useResolvedTheme } from '@/app/resolvedTheme'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
 import { AddPondScreen } from '@/screens/shop/AddPondScreen'
 import { CustomersScreen } from '@/screens/shop/CustomersScreen'
 import { FirmwareScreen } from '@/screens/shop/FirmwareScreen'
-import { OverviewScreen } from '@/screens/shop/OverviewScreen'
 import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
+import { ShopPondsScreen } from '@/screens/shop/ShopPondsScreen'
 import { ShopSettingsScreen } from '@/screens/shop/ShopSettingsScreen'
 import type { ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
@@ -26,8 +26,9 @@ export function LegacyShopWrap({ theme, children }: { theme?: ThemeChoice; child
   )
 }
 
-export function LegacyOverviewRoute({ theme, all }: { theme?: ThemeChoice; all?: boolean }) {
-  return <LegacyShopWrap theme={theme}><OverviewScreen all={all} /></LegacyShopWrap>
+export function LegacyOverviewRoute({ all }: { theme?: ThemeChoice; all?: boolean }) {
+  if (all) return <Navigate to="/shop" replace />
+  return <ShopPondsScreen />
 }
 
 export function LegacyShopPondRoute({ theme }: { theme?: ThemeChoice }) {

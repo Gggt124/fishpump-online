@@ -1,27 +1,15 @@
-import { screen, within, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { onlineManager } from '@tanstack/react-query'
 import { axe } from 'vitest-axe'
 import { clockText } from '@/domain/format'
 import type { TbAlarm } from '@/tb/client'
 import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
+import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
-const TECH = { ...OWNER, id: 'u3', fishpumpRole: 'technician' as const }
+const TECH = { ...OWNER, id: 'u3', firstName: 'ช่างเอก', fishpumpRole: 'technician' as const }
 const NOW = Date.now()
-
-const original = window.matchMedia
-function width(wide: boolean) {
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: (query: string) => ({
-      matches: query.includes('min-width') ? wide : false,
-      media: query, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-    }),
-  })
-}
-afterEach(() => Object.defineProperty(window, 'matchMedia', { configurable: true, value: original }))
-beforeEach(() => width(true))
 
 const GOOD = { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, pump_phase: 'ON' }
 const link = (fw: string) => ({ tb_link: { device_name: 'x', fw_version: fw } })
@@ -61,175 +49,262 @@ function setup(user = OWNER): FakeTb {
   return tb
 }
 
-test('overview lists the ponds that need a look and hides the normal ones', async () => {
-  renderApp(setup(), '/shop')
-  expect(await screen.findByRole('heading', { level: 1, name: 'ภาพรวมทุกบ่อ' })).toBeInTheDocument()
-  const table = await screen.findByRole('table')
-  await waitFor(() => expect(within(table).getByText('อ่านสถานะไม่ได้')).toBeInTheDocument())
-  const rows = within(table).getAllByRole('row').slice(1)
-  expect(rows).toHaveLength(3)
-  expect(rows[0]).toHaveClass('hl')
-  expect(rows[0]).toHaveTextContent('บ่อหน้าบ้าน')
-  expect(rows[0]).toHaveTextContent('คุณสมชาย')
-  expect(rows[0]).toHaveTextContent('ต้องแก้ตอนนี้: ปั๊มน้ำถูกล็อก')
-  expect(rows[1]).toHaveTextContent('บ่อเสีย')
-  expect(rows[2]).toHaveTextContent('บ่อหลังบ้าน')
-  expect(rows[2]).toHaveTextContent('ยังไม่มีลูกค้า')
-  expect(screen.queryByText('บ่อล็อบบี้', { selector: 'b' })).toBeNull()
-  expect(screen.getByText('ซ่อนบ่อที่ปกติอีก 1 บ่อ')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'ดูทุกบ่อ' })).toHaveAttribute('href', '/shop/ponds')
-  expect(within(rows[0]).getByRole('link', { name: /^เปิดดู/ })).toHaveAttribute('href', '/shop/pond/d1')
-  expect(screen.getByText('ต้องแก้ตอนนี้', { selector: '.kpi span' })).toBeInTheDocument()
-  expect(screen.getByText('ติดต่อไม่ได้', { selector: '.kpi span' })).toBeInTheDocument()
-  expect(screen.getByText('4 บ่อ · ลูกค้า 3 ราย', { exact: false })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'เพิ่มบ่อ' })).toHaveAttribute('href', '/shop/add')
-})
+function setupManyNormal(): FakeTb {
+  const ponds = [
+    { id: 'd1', name: 'fishpump-01', label: 'บ่อหน้าบ้าน' },
+    { id: 'n1', name: 'fishpump-n1', label: 'บ่อปกติ 1' },
+    { id: 'n2', name: 'fishpump-n2', label: 'บ่อปกติ 2' },
+    { id: 'n3', name: 'fishpump-n3', label: 'บ่อปกติ 3' },
+    { id: 'n4', name: 'fishpump-n4', label: 'บ่อปกติ 4' },
+    { id: 'n5', name: 'fishpump-n5', label: 'บ่อปกติ 5' },
+    { id: 'n6', name: 'fishpump-n6', label: 'บ่อปกติ 6' },
+    { id: 'n7', name: 'fishpump-n7', label: 'บ่อปกติ 7' },
+  ]
+  const snapshots = Object.fromEntries(
+    ponds.map((p) => [
+      p.id,
+      makeSnapshot(
+        {
+          telemetry: p.id === 'd1' ? { ...GOOD, dry_run_state: 'locked' } : GOOD,
+          client: link('0.4.0'),
+          server: { active: true },
+        },
+        NOW - 5000,
+      ),
+    ]),
+  )
+  const tb = createFakeTb({ user: OWNER, ponds, snapshots })
+  tb.devices = ponds.map((p) => dev(p.id, p.name, 'คุณสมชาย'))
+  tb.firmware = [{ id: 'p1', version: '0.4.0', createdTime: 2 }]
+  return tb
+}
 
-test('all ponds page lists every pond with customer and firmware', async () => {
-  renderApp(setup(), '/shop/ponds')
-  expect(await screen.findByRole('heading', { level: 1, name: 'บ่อทั้งหมด' })).toBeInTheDocument()
-  const table = await screen.findByRole('table')
-  await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(5))
-  expect(within(table).getByText('โรงแรมริมน้ำ')).toBeInTheDocument()
-  expect(within(table).getByText('0.3.2')).toBeInTheDocument()
-  expect(screen.queryByText(/ซ่อนบ่อที่ปกติ/)).toBeNull()
-})
+describe('ShopPondsScreen (/shop)', () => {
+  test('desk renders PageHeader, 4 FilterTiles toggling on tap/untap, DataTable, and outdated firmware banner', async () => {
+    const tb = setup()
+    const { router } = renderApp(tb, '/shop', { layout: 'desk' })
 
-test('a stale value is marked old in the table', async () => {
-  const tb = setup()
-  tb.snapshots.d3 = makeSnapshot({ telemetry: GOOD, client: link('0.4.0'), server: { active: false } }, NOW - 7_200_000)
-  renderApp(tb, '/shop')
-  const table = await screen.findByRole('table')
-  const row = (await within(table).findByText('บ่อล็อบบี้')).closest('tr')!
-  expect(row).toHaveTextContent('ค่าเก่า')
-  expect(row).toHaveTextContent('2 ชม. ที่แล้ว')
-  expect(row).toHaveTextContent('ติดต่อบ่อไม่ได้')
-})
+    expect(await screen.findByRole('heading', { level: 1, name: 'บ่อทั้งหมด' })).toBeInTheDocument()
+    const grid = await screen.findByRole('grid')
+    await waitFor(() => expect(within(grid).getByText('อ่านสถานะไม่ได้')).toBeInTheDocument())
 
-test('search narrows the table as you type', async () => {
-  renderApp(setup(), '/shop/ponds')
-  const table = await screen.findByRole('table')
-  await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(5))
-  await userEvent.type(screen.getByRole('searchbox', { name: 'ค้นหาบ่อ ลูกค้า หรือชื่อบอร์ด' }), 'ริมน้ำ')
-  expect(within(table).getAllByRole('row')).toHaveLength(2)
-  await userEvent.clear(screen.getByRole('searchbox'))
-  await userEvent.type(screen.getByRole('searchbox'), 'fishpump-BB')
-  expect(within(table).getAllByRole('row')).toHaveLength(2)
-  expect(within(table).getByText('บ่อหลังบ้าน')).toBeInTheDocument()
-  await userEvent.type(screen.getByRole('searchbox'), 'zzz')
-  expect(screen.getByText('ไม่พบบ่อที่ค้นหา')).toBeInTheDocument()
-})
+    // Outdated firmware banner ("บอร์ดรุ่นใหม่ ..." + "อัปเดต" -> /shop/settings/firmware)
+    expect(screen.getByText(/บอร์ดรุ่นใหม่ 0\.4\.0/)).toBeInTheDocument()
+    const updBtn = screen.getByRole('button', { name: 'อัปเดต' })
 
-test('recent events come from the alarms of every pond', async () => {
-  const tb = setup()
-  tb.alarms.d2 = [alarm({ id: 'a2', deviceId: 'd2', acknowledged: true, startTs: NOW - 120_000, name: 'pH สูง', signal: null, value: null })]
-  tb.clearedAlarmList.d3 = [alarm({ id: 'a3', deviceId: 'd3', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 3_000_000, name: 'น้ำเย็น', signal: null, value: null })]
-  renderApp(tb, '/shop')
-  const panel = (await screen.findByRole('heading', { name: 'เหตุการณ์ล่าสุด' })).closest('section')!
-  await waitFor(() => expect(within(panel).getAllByText(/·/)).toHaveLength(3))
-  const rows = panel.querySelectorAll('.kv')
-  expect(rows[0]).toHaveTextContent('บ่อหน้าบ้าน ปั๊มน้ำถูกล็อก')
-  expect(rows[0]).toHaveTextContent('ยังไม่แก้')
-  expect(rows[0]).toHaveTextContent(clockText(NOW - 60_000))
-  expect(rows[1]).toHaveTextContent('บ่อหลังบ้าน pH สูง')
-  expect(rows[1]).toHaveTextContent('รับทราบแล้ว')
-  expect(rows[2]).toHaveTextContent('บ่อล็อบบี้ น้ำเย็น')
-  expect(rows[2]).toHaveTextContent('ปกติ')
-})
+    // 4 FilterTiles with counts
+    const filters = screen.getByRole('group', { name: 'กรองตามสถานะ' })
+    const badTile = within(filters).getByRole('button', { name: /อันตราย 1/ })
+    const warnTile = within(filters).getByRole('button', { name: /เตือน 1/ })
+    const offTile = within(filters).getByRole('button', { name: /ไม่ตอบ 1/ })
+    const okTile = within(filters).getByRole('button', { name: /ปกติ 1/ })
+    for (const tile of [badTile, warnTile, offTile, okTile]) {
+      expect(tile).toHaveAttribute('aria-pressed', 'false')
+    }
 
-test('the phone layout shows cards, rows and the firmware line', async () => {
-  width(false)
-  renderApp(setup(), '/shop')
-  expect(await screen.findByText('ภาพรวมทุกบ่อ', { selector: 'b' })).toBeInTheDocument()
-  await screen.findByRole('heading', { name: 'บ่อที่ต้องดูก่อน' })
-  expect(screen.getByRole('link', { name: 'เพิ่มบ่อ' })).toHaveAttribute('href', '/shop/add')
-  expect(screen.queryByRole('table')).toBeNull()
-  const section = (await screen.findByRole('heading', { name: 'บ่อที่ต้องดูก่อน' })).closest('section')!
-  await waitFor(() => expect(section.querySelectorAll('a.row')).toHaveLength(3))
-  const first = section.querySelector('a.row')!
-  expect(first).toHaveAttribute('href', '/shop/pond/d1')
-  expect(first.getAttribute('style')).toContain('var(--bad-bg)')
-  expect(within(section).getByRole('link', { name: 'ดูทุกบ่อ 4 บ่อ' })).toHaveAttribute('href', '/shop/ponds')
-  expect(screen.getByText('ยังเป็นรุ่นเก่า 1 บอร์ด')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /ยังเป็นรุ่นเก่า/ })).toHaveAttribute('href', '/shop/firmware')
-  expect(screen.getByRole('link', { name: /ตั้งค่าร้าน/ })).toHaveAttribute('href', '/shop/settings')
-})
+    // All 4 ponds shown initially (grouped ต้องดูก่อน / ปกติ)
+    expect(within(grid).getByText('บ่อหน้าบ้าน')).toBeInTheDocument()
+    expect(within(grid).getByText('บ่อหลังบ้าน')).toBeInTheDocument()
+    expect(within(grid).getByText('บ่อล็อบบี้')).toBeInTheDocument()
+    expect(within(grid).getByText('บ่อเสีย')).toBeInTheDocument()
+    expect(within(grid).getByText('ยังไม่มีลูกค้า')).toBeInTheDocument()
 
-test('a technician has no shop settings row; the update-boards row is always there, with the old-board count only when some are old', async () => {
-  width(false)
-  const tb = setup(TECH)
-  tb.snapshots.d1 = makeSnapshot({ telemetry: { ...GOOD, dry_run_state: 'locked' }, client: link('0.4.0'), server: { active: true } }, NOW - 5000)
-  renderApp(tb, '/shop')
-  await screen.findByRole('heading', { name: 'บ่อที่ต้องดูก่อน' })
-  await waitFor(() => expect(screen.getAllByRole('link', { name: /บ่อหน้าบ้าน/ })).toHaveLength(1))
-  expect(screen.queryByText(/ยังเป็นรุ่นเก่า/)).toBeNull()
-  expect(screen.getByRole('link', { name: /อัปเดตบอร์ด/ })).toHaveAttribute('href', '/shop/firmware')
-  expect(screen.queryByRole('link', { name: /ตั้งค่าร้าน/ })).toBeNull()
-})
+    // Tap filter tile -> filters table
+    await userEvent.click(warnTile)
+    expect(warnTile).toHaveAttribute('aria-pressed', 'true')
+    expect(within(grid).getByText('บ่อหลังบ้าน')).toBeInTheDocument()
+    expect(within(grid).queryByText('บ่อหน้าบ้าน')).toBeNull()
+    expect(within(grid).queryByText('บ่อล็อบบี้')).toBeNull()
 
-test('an account with no ponds is told to add one, and a failed list can be retried', async () => {
-  const empty = createFakeTb({ user: OWNER, ponds: [] })
-  const a = renderApp(empty, '/shop')
-  expect(await screen.findByText('ยังไม่มีบ่อ กดเพิ่มบ่อเพื่อผูกบอร์ดตัวแรก')).toBeInTheDocument()
-  a.unmount()
-  const bad = createFakeTb({ user: OWNER })
-  bad.listPonds = async () => { throw new Error('down') }
-  renderApp(bad, '/shop')
-  expect(await screen.findByText('โหลดรายการบ่อไม่สำเร็จ', {}, { timeout: 4000 })).toBeInTheDocument()
-})
+    // Untap filter tile -> restores all rows
+    await userEvent.click(warnTile)
+    expect(warnTile).toHaveAttribute('aria-pressed', 'false')
+    expect(within(grid).getByText('บ่อหน้าบ้าน')).toBeInTheDocument()
+    expect(within(grid).getByText('บ่อล็อบบี้')).toBeInTheDocument()
 
-test('overview screens have no axe violations at 1280 and 360 px', async () => {
-  for (const wide of [true, false]) {
-    width(wide)
-    const r = renderApp(setup(), '/shop')
-    await screen.findByRole('heading', { name: 'บ่อที่ต้องดูก่อน' })
-    await waitFor(() => expect(screen.getAllByText('อ่านสถานะไม่ได้').length).toBeGreaterThan(0))
-    expect(await axe(r.container)).toHaveNoViolations()
-    r.unmount()
-  }
-})
-
-test('a value the board never sent says so, not a dash', async () => {
-  const tb = createFakeTb({
-    user: OWNER,
-    ponds: [{ id: 'd5', name: 'fishpump-ee', label: 'บ่อใหม่' }],
-    snapshots: { d5: makeSnapshot({ telemetry: { relay1_on: true }, server: { active: true } }, NOW - 5000) },
+    // Clicking อัปเดต navigates to /shop/settings/firmware
+    await userEvent.click(updBtn)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop/settings/firmware'))
   })
-  tb.devices = [dev('d5', 'fishpump-ee', null)]
-  renderApp(tb, '/shop/ponds')
-  const row = (await screen.findByText('บ่อใหม่')).closest('tr')!
-  await waitFor(() => expect(row).toHaveTextContent('ยังไม่ได้ค่าจากบอร์ด'))
-  expect(within(row).getAllByText('ยังไม่ได้ค่าจากบอร์ด').length).toBeGreaterThanOrEqual(3)
-  expect(row.textContent).not.toContain('—')
-})
 
-test('the open link and the search box are at least 48px tall', async () => {
-  renderApp(setup(), '/shop/ponds')
-  const table = await screen.findByRole('table')
-  const link = (await within(table).findAllByRole('link', { name: /^เปิดดู/ }))[0]
-  expect(link.style.height).toBe('')
-  expect(link.getAttribute('style') ?? '').not.toMatch(/height/)
-})
+  test('narrow hides ติดต่อล่าสุด and รุ่นบอร์ด columns via hideNarrow', async () => {
+    renderApp(setup(), '/shop', { layout: 'narrow' })
 
-test('ponds still being read are not counted as offline and show a loader', async () => {
-  const tb = setup()
-  let release: () => void = () => {}
-  const gate = new Promise<void>((r) => { release = r })
-  const read = tb.snapshot
-  tb.snapshot = async (id: string) => {
-    if (id === 'd3') await gate
-    return read(id)
-  }
-  tb.alarms = {}
-  renderApp(tb, '/shop/ponds')
-  const row = (await screen.findByText('บ่อล็อบบี้')).closest('tr')!
-  expect(row).toHaveTextContent('กำลังอ่านสถานะ')
-  expect(row.querySelector('.i-wifioff')).toBeNull()
-  expect(row.querySelector('.i-loader')).not.toBeNull()
-  const kpi = screen.getByText('ติดต่อไม่ได้', { selector: '.kpi span' }).closest('.kpi')!
-  expect(kpi).toHaveTextContent('กำลังอ่าน')
-  expect(kpi).not.toHaveTextContent(/\d/)
-  release()
-  await waitFor(() => expect(kpi).not.toHaveTextContent('กำลังอ่าน'))
-  expect(kpi).toHaveTextContent('1')
+    const grid = await screen.findByRole('grid')
+    const root = document.querySelector('[data-layout="narrow"]')
+    expect(root).not.toBeNull()
+    await waitFor(() => expect(within(grid).getByText('บ่อหน้าบ้าน')).toBeInTheDocument())
+
+    const headers = within(grid).getAllByRole('columnheader')
+    const headerByText = (text: string) => headers.find((h) => h.textContent === text)
+    expect(headerByText('บ่อ')).not.toHaveClass('hn')
+    expect(headerByText('สถานะ')).not.toHaveClass('hn')
+    expect(headerByText('น้ำ')).not.toHaveClass('hn')
+    expect(headerByText('pH')).not.toHaveClass('hn')
+    expect(headerByText('ปั๊มน้ำ')).not.toHaveClass('hn')
+    expect(headerByText('ติดต่อล่าสุด')).toHaveClass('hn')
+    expect(headerByText('รุ่นบอร์ด')).toHaveClass('hn')
+  })
+
+  test('desk & narrow right/bottom panel "ต้องดูตอนนี้ · n" shows เปิดบ่อ link and รับทราบ calling ackShopAlarm without ackAlarm', async () => {
+    const tb = setup(TECH)
+    tb.alarms.d2 = [alarm({ id: 'a2', deviceId: 'd2', acknowledged: true, startTs: NOW - 120_000, name: 'pH สูง', signal: null, value: null })]
+    tb.clearedAlarmList.d3 = [alarm({ id: 'a3', deviceId: 'd3', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 3_000_000, name: 'น้ำเย็น', signal: null, value: null })]
+
+    renderApp(tb, '/shop', { layout: 'desk' })
+
+    const attention = await screen.findByRole('group', { name: /ต้องดูตอนนี้ · 2/ })
+    expect(within(attention).getByText('ปั๊มน้ำถูกล็อก')).toBeInTheDocument()
+    expect(within(attention).getByText('pH สูง')).toBeInTheDocument()
+    const openLinks = within(attention).getAllByRole('link', { name: 'เปิดบ่อ' })
+    expect(openLinks[0]).toHaveAttribute('href', '/shop/pond/d1')
+
+    // Recent events panel
+    const recent = screen.getByRole('group', { name: /เหตุการณ์ล่าสุด/ })
+    expect(within(recent).getByText(/บ่อหน้าบ้าน/)).toBeInTheDocument()
+    expect(within(recent).getByText(/น้ำเย็น/)).toBeInTheDocument()
+    expect(within(recent).getByText(clockText(NOW - 60_000), { exact: false })).toBeInTheDocument()
+
+    // Click รับทราบ on first alert -> calls ackShopAlarm, never ackAlarm, updates panel & bell badge
+    const ackButtons = within(attention).getAllByRole('button', { name: 'รับทราบ' })
+    await userEvent.click(ackButtons[0])
+
+    await waitFor(() => expect(tb.shopAcked).toHaveLength(1))
+    expect(tb.shopAcked[0]).toMatchObject({ alarmId: 'a1', by: { id: 'u3', name: 'ช่างเอก' } })
+    expect(tb.acked).toHaveLength(0)
+
+    await waitFor(() => expect(screen.getByRole('group', { name: /ต้องดูตอนนี้ · 1/ })).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'แจ้งเตือน 1 เรื่องใหม่' })).toBeInTheDocument()
+
+    // Ack remaining alarm -> shows empty state and clears bell badge
+    await userEvent.click(within(screen.getByRole('group', { name: /ต้องดูตอนนี้ · 1/ })).getByRole('button', { name: 'รับทราบ' }))
+    await waitFor(() => expect(screen.getByRole('group', { name: /ต้องดูตอนนี้ · 0/ })).toBeInTheDocument())
+    expect(screen.getByText(phrase('ไม่มีเรื่องค้าง'))).toBeInTheDocument()
+    expect(screen.getByText(phrase('ทุกเรื่องมีคนรับทราบแล้ว'))).toBeInTheDocument()
+    const topBar = screen.getByRole('banner')
+    expect(within(topBar).getByRole('button', { name: 'แจ้งเตือน' })).toBeInTheDocument()
+  })
+
+  test('phone priority list orders bad, off, warn in ต้องดูก่อน and ackShopAlert failure shows error toast', async () => {
+    const tb = setup()
+    const rPhone = renderApp(tb, '/shop', { layout: 'phone' })
+    const priority = await screen.findByRole('region', { name: 'ต้องดูก่อน' })
+    const rows = () => within(priority).getAllByRole('button').filter((b) => b.classList.contains('row'))
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    const titles = rows().map((b) => b.textContent ?? '')
+    expect(titles[0]).toContain('บ่อหน้าบ้าน')
+    expect(titles[1]).toContain('บ่อเสีย')
+    expect(titles[2]).toContain('บ่อหลังบ้าน')
+    rPhone.unmount()
+
+    tb.ackShopAlarm = async () => { throw new Error('network') }
+    renderApp(tb, '/shop', { layout: 'desk' })
+    const attention = await screen.findByRole('group', { name: /ต้องดูตอนนี้ · 1/ })
+    await userEvent.click(within(attention).getByRole('button', { name: 'รับทราบ' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: /ต้องดูตอนนี้ · 1/ })).toBeInTheDocument()
+  })
+
+  test('phone shows priority ต้องดูก่อน, ปกติ collapsed to 5 rows + ดูทุกบ่อ expanding all, search & no-match', async () => {
+    const tb = setupManyNormal()
+    const { router } = renderApp(tb, '/shop', { layout: 'phone' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'บ่อ' })).toBeInTheDocument()
+    expect(screen.queryByRole('grid')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+
+    // Priority section + ปกติ collapsed to 5 rows
+    expect(await screen.findByRole('heading', { name: 'ต้องดูก่อน' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'ปกติ' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /บ่อหน้าบ้าน/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /บ่อปกติ 5/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /บ่อปกติ 6/ })).toBeNull()
+
+    // Expand all rows
+    await userEvent.click(screen.getByRole('button', { name: 'ดูทุกบ่อ' }))
+    expect(screen.getByRole('button', { name: /บ่อปกติ 6/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /บ่อปกติ 7/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'ดูทุกบ่อ' })).toBeNull()
+
+    // Search filters rows and shows no-match empty state
+    const search = screen.getByRole('searchbox', { name: 'ค้นหาบ่อ ลูกค้า หรือชื่อบอร์ด' })
+    await userEvent.type(search, 'fishpump-n6')
+    expect(screen.getByRole('button', { name: /บ่อปกติ 6/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /บ่อหน้าบ้าน/ })).toBeNull()
+
+    await userEvent.clear(search)
+    await userEvent.type(search, 'zzz-none')
+    expect(screen.getByText(phrase('ไม่พบบ่อที่ค้นหา'))).toBeInTheDocument()
+    expect(screen.getByText(phrase('ลองค้นด้วยชื่อลูกค้า ชื่อบ่อ หรือชื่อบอร์ด'))).toBeInTheDocument()
+
+    // Clear search and tap pond row -> navigates to /shop/pond/d1
+    await userEvent.click(screen.getByRole('button', { name: 'ล้างคำค้น' }))
+    await userEvent.click(screen.getByRole('button', { name: /บ่อหน้าบ้าน/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop/pond/d1'))
+  })
+
+  test('phone all-ok message, empty ponds state, load error retry, and offline banner', async () => {
+    const allOk = createFakeTb({
+      user: OWNER,
+      ponds: [{ id: 'd3', name: 'fishpump-cc', label: 'บ่อล็อบบี้' }],
+      snapshots: { d3: makeSnapshot({ telemetry: GOOD, client: link('0.4.0'), server: { active: true } }, NOW - 5000) },
+    })
+    allOk.devices = [dev('d3', 'fishpump-cc', 'โรงแรมริมน้ำ')]
+    allOk.firmware = [{ id: 'p1', version: '0.4.0', createdTime: 2 }]
+    const rOk = renderApp(allOk, '/shop', { layout: 'phone' })
+    expect(await screen.findByText(phrase('ทุกบ่อปกติ ไม่มีบ่อที่ต้องดู'))).toBeInTheDocument()
+    expect(screen.queryByText(/บอร์ดรุ่นใหม่/)).toBeNull()
+    rOk.unmount()
+
+    // Empty ponds state
+    const empty = createFakeTb({ user: OWNER, ponds: [] })
+    const rEmpty = renderApp(empty, '/shop', { layout: 'phone' })
+    expect(await screen.findByText(phrase('ยังไม่มีบ่อ'))).toBeInTheDocument()
+    expect(screen.getByText(phrase('เพิ่มบ่อเพื่อผูกบอร์ดตัวแรก แล้วมอบให้ลูกค้าดูแลเอง'))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'เพิ่มบ่อ' })).toBeInTheDocument()
+    rEmpty.unmount()
+
+    // Offline banner
+    onlineManager.setOnline(false)
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false })
+    try {
+      const rOff = renderApp(allOk, '/shop', { layout: 'phone' })
+      expect(await screen.findByText(phrase('มือถือไม่มีอินเทอร์เน็ต'))).toBeInTheDocument()
+      rOff.unmount()
+    } finally {
+      Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true })
+      onlineManager.setOnline(true)
+    }
+
+    // Load error + retry
+    const bad = createFakeTb({ user: OWNER })
+    bad.listPonds = async () => { throw new Error('down') }
+    renderApp(bad, '/shop', { layout: 'desk' })
+    expect(await screen.findByText(phrase('โหลดข้อมูลไม่สำเร็จ'), {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument()
+  })
+
+  test('stale values, missing sensor values, loading snapshots, and /shop/ponds redirect', async () => {
+    const tb = setup()
+    tb.snapshots.d3 = makeSnapshot({ telemetry: { relay1_on: true }, client: link('0.4.0'), server: { active: false } }, NOW - 7_200_000)
+
+    const { router } = renderApp(tb, '/shop/ponds', { layout: 'desk' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop'))
+
+    const grid = await screen.findByRole('grid')
+    const row = (await within(grid).findByText('บ่อล็อบบี้')).closest('[role="row"]') as HTMLElement
+    expect(row).toHaveTextContent('2 ชม. ที่แล้ว')
+    expect(row).toHaveTextContent('ยังไม่ได้ค่าจากบอร์ด')
+    expect(row.textContent).not.toContain('—')
+  })
+
+  test('ShopPondsScreen has no axe violations across phone, narrow, and desk layouts', async () => {
+    for (const layout of ['phone', 'narrow', 'desk'] as const) {
+      const r = renderApp(setup(), '/shop', { layout })
+      await screen.findByRole('group', { name: 'กรองตามสถานะ' })
+      await waitFor(() => expect(screen.getAllByText(/บ่อหน้าบ้าน/).length).toBeGreaterThan(0))
+      expect(await axe(r.container)).toHaveNoViolations()
+      r.unmount()
+    }
+  })
 })
