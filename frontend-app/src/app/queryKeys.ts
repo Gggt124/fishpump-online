@@ -34,13 +34,18 @@ export const qk = {
   addDevices: () => ['add-devices'] as const,
   addSnap: (deviceId: string | null) => ['add-snap', deviceId] as const,
   userSettings: () => ['user-settings'] as const,
+  notify: () => ['notify', 'me'] as const,
+  notifyTelegram: () => ['notify', 'telegram'] as const,
+  notifyMutes: () => ['notify', 'mutes'] as const,
+  pondPeople: (deviceId: string) => ['notify', 'pond-people', deviceId] as const,
+  ruleMeta: (pondId: string) => ['rule-meta', pondId] as const,
 }
 
 export type QkRoot =
   | 'ponds' | 'pond-summary' | 'alarms' | 'alarms-cleared' | 'graph' | 'today' | 'history' | 'alarmCount'
   | 'shop' | 'pond-history' | 'shop-customers' | 'customer-users' | 'shop-devices' | 'shop-profile'
   | 'fw-packages' | 'device-fw' | 'device-firmware' | 'tenant-admins' | 'provision-info'
-  | 'add-devices' | 'add-snap' | 'user-settings'
+  | 'add-devices' | 'add-snap' | 'user-settings' | 'notify' | 'rule-meta'
 
 /** the first element alone, to invalidate a whole group of keys */
 export const qkRoot = (name: QkRoot) => [name] as const

@@ -22,7 +22,7 @@ const LOGIN_TEXT: Record<LoginErrorKind, string> = {
 
 const RESEND_S = 60
 
-export function LoginScreen({ onSignedIn }: { onSignedIn: (u: TbUser) => void }) {
+export function LoginScreen({ onSignedIn, redirectTo = '/' }: { onSignedIn: (u: TbUser) => void; redirectTo?: string }) {
   const tb = useTb()
   const navigate = useNavigate()
   const reduced = useReducedMotion()
@@ -75,12 +75,12 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (u: TbUser) => void })
   const goToPond = () => {
     const r = submitRef.current?.getBoundingClientRect()
     if (reduced || !r) {
-      navigate('/', { replace: true })
+      navigate(redirectTo, { replace: true })
       return
     }
     setBloom({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
     setTimeout(() => {
-      if (mounted.current) navigate('/', { replace: true })
+      if (mounted.current) navigate(redirectTo, { replace: true })
     }, 900)
   }
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { createBrowserRouter, createMemoryRouter, createRoutesFromElements, Navigate, Outlet, Route, type RouteObject } from 'react-router'
+import { createBrowserRouter, createMemoryRouter, createRoutesFromElements, Navigate, Outlet, Route, useLocation, type RouteObject } from 'react-router'
 import { LoginScreen } from '@/screens/login/LoginScreen'
 import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
 import { AlertDetailScreen } from '@/screens/alerts/AlertDetailScreen'
@@ -29,6 +29,7 @@ import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
 import { RequireShop } from '@/screens/shop/ShopShell'
 import { ShopSettingsScreen } from '@/screens/shop/ShopSettingsScreen'
 import { SessionProvider, useSession } from '@/app/session'
+import { safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
 import { LoadError, Splash, ThemeProvider } from '@/app/theme'
 
@@ -47,9 +48,13 @@ export function RootLayout() {
 
 function RequireSession({ theme }: { theme?: ThemeChoice }) {
   const { status, retry } = useSession()
+  const location = useLocation()
   if (status === 'loading') return <ThemeProvider theme={theme ?? 'light'}><Splash /></ThemeProvider>
   if (status === 'error') return <ThemeProvider theme={theme ?? 'light'}><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={retry} /></ThemeProvider>
-  if (status === 'signedOut') return <Navigate to="/login" replace />
+  if (status === 'signedOut') {
+    const from = safeFrom(`${location.pathname}${location.search}${location.hash}`)
+    return <Navigate to="/login" replace state={from ? { from } : undefined} />
+  }
   return (
     <DisplayProvider>
       <SignedInShell />
@@ -86,10 +91,12 @@ function homeOf(role: Role | null) {
 
 function LoginRoute() {
   const s = useSession()
+  const location = useLocation()
+  const from = safeFrom((location.state as { from?: unknown } | null)?.from)
   if (s.status === 'loading') return <ThemeProvider theme="light"><Splash /></ThemeProvider>
   if (s.status === 'error') return <ThemeProvider theme="light"><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} /></ThemeProvider>
-  if (s.status === 'signedIn' && !s.fresh) return <Navigate to={homeOf(s.role)} replace />
-  return <LoginScreen onSignedIn={s.setUser} />
+  if (s.status === 'signedIn' && !s.fresh) return <Navigate to={from ?? homeOf(s.role)} replace />
+  return <LoginScreen onSignedIn={s.setUser} redirectTo={from ?? '/'} />
 }
 
 function ActivateRoute({ mode }: { mode: 'activate' | 'reset' }) {

@@ -49,6 +49,7 @@ export interface TbClient extends Auth {
   provisionInfo(): Promise<{ key: string; secret: string } | null>
   auditLog(entity: { type: 'DEVICE' | 'ASSET'; id: string }, sinceTs: number): Promise<AuditRow[]>
   subscribe(deviceId: string, onSnapshot: (s: DeviceSnapshot) => void, onLink?: (up: boolean) => void): () => void
+  token(): Promise<string | null>
 }
 
 export interface TbEnv {
@@ -76,6 +77,7 @@ export function createTbClient(env: TbEnv): TbClient {
     findShopAsset: shop.findShopAsset,
     subscribe: (deviceId, onSnapshot, onLink) =>
       subscribeDevice({ token: () => http.token(), socket: env.socket, url: wsUrl }, deviceId, onSnapshot, onLink),
+    token: () => http.token(),
   }
 }
 

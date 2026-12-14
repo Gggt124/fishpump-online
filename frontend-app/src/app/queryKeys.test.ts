@@ -31,6 +31,12 @@ test('every other key keeps its old array', () => {
   expect(qk.addDevices()).toEqual(['add-devices'])
   expect(qk.addSnap('d1')).toEqual(['add-snap', 'd1'])
   expect(qk.userSettings()).toEqual(['user-settings'])
+  expect(qk.notify()).toEqual(['notify', 'me'])
+  expect(qk.notifyTelegram()).toEqual(['notify', 'telegram'])
+  expect(qk.notifyMutes()).toEqual(['notify', 'mutes'])
+  expect(qk.pondPeople('d1')).toEqual(['notify', 'pond-people', 'd1'])
+  expect(qk.ruleMeta('d1')).toEqual(['rule-meta', 'd1'])
+  expect(qkRoot('notify')).toEqual(['notify'])
   expect(qkRoot('shop-devices')).toEqual(['shop-devices'])
 })
 

@@ -219,6 +219,9 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
         logoutListeners.delete(cb)
       }
     },
+    async token() {
+      return fake.user ? 'fake-jwt' : null
+    },
 
     // Queries
     async listPonds() {
