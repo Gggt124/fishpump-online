@@ -13,6 +13,7 @@ export interface AlarmRule {
   threshold?: number
   hysteresis?: number
   delay_sec?: number
+  stale_sec?: number
   severity: string
   latch?: boolean
   gate?: { signal: string; when: boolean } | null
@@ -151,54 +152,41 @@ export function rangeRuleRequests(
 
 export type RuleOwner = 'range' | 'customer' | 'shop' | 'system'
 
+export const FACTORY_PRESET_MAX_ID = 12
 export const MAX_CUSTOMER_RULES = 8
 
-/** Ownership derived from the firmware rule ID band (spec §9). */
-export function ruleOwner(rule: Pick<AlarmRule, 'id'>): RuleOwner {
+/**
+ * Ownership classification consistent with firmware ID assignment (`alarm_engine` assigns 13+ automatically;
+ * 1..12 are factory presets; 65000+ are system alarms). Range rules (`temp`/`ph` "outside") stay editable
+ * from the Pond screen regardless of their assigned ID.
+ */
+export function ruleOwner(
+  rule: Pick<AlarmRule, 'id'> & Partial<Pick<AlarmRule, 'signal' | 'condition'>>,
+  rules?: AlarmRule[],
+  meta?: RuleMetaMap,
+): RuleOwner {
   const id = rule.id
   if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || id >= 65_000) return 'system'
-  if (id <= 99) return 'range'
-  if (id <= 999) return 'customer'
-  return 'shop'
-}
-
-/** Smallest free customer rule ID in 100..999, or null when the customer already has MAX_CUSTOMER_RULES rules. */
-export function nextCustomerRuleId(rules: AlarmRule[]): number | null {
-  if (rules.filter((r) => ruleOwner(r) === 'customer').length >= MAX_CUSTOMER_RULES) return null
-  const used = new Set(rules.map((r) => r.id).filter((id): id is number => typeof id === 'number'))
-  for (let id = 100; id <= 999; id++) {
-    if (!used.has(id)) return id
+  if (rules) {
+    if (findRangeRule(rules, 'temp')?.id === id || findRangeRule(rules, 'ph')?.id === id) return 'range'
+  } else if (
+    id <= FACTORY_PRESET_MAX_ID &&
+    rule.condition === 'outside' &&
+    (rule.signal === 'water_ph' || rule.signal === 'pt100_temp_c' || rule.signal === 'water_temp_c')
+  ) {
+    return 'range'
   }
-  return null
+  const entry = meta?.[String(id)]
+  const tag = entry?.owner ?? entry?.by
+  if (tag === 'shop') return 'shop'
+  if (tag === 'customer') return 'customer'
+  if (id <= FACTORY_PRESET_MAX_ID || id >= 1000) return 'shop'
+  return 'customer'
 }
 
-export interface RangeMigrationItem {
-  targetId: number
-  oldId: number
-  replacement: AlarmRule
-}
-
-/** Plan to move temp/ph "outside" range rules whose ID is outside 1..99 into range slots 1 (temp) / 2 (ph). */
-export function rangeMigrationPlan(rules: AlarmRule[]): RangeMigrationItem[] {
-  const used = new Set(rules.map((r) => r.id).filter((id): id is number => typeof id === 'number'))
-  const plan: RangeMigrationItem[] = []
-  for (const [kind, preferred] of [['temp', 1], ['ph', 2]] as const) {
-    const rule = findRangeRule(rules, kind)
-    if (!rule || typeof rule.id !== 'number' || ruleOwner(rule) === 'range') continue
-    let targetId: number | null = !used.has(preferred) ? preferred : null
-    if (targetId === null) {
-      for (let id = 1; id <= 99; id++) {
-        if (!used.has(id)) {
-          targetId = id
-          break
-        }
-      }
-    }
-    if (targetId === null) continue
-    used.add(targetId)
-    plan.push({ targetId, oldId: rule.id, replacement: { ...rule, id: targetId } })
-  }
-  return plan
+/** Whether the customer may create another rule without exceeding MAX_CUSTOMER_RULES. */
+export function canAddCustomerRule(rules: AlarmRule[], meta?: RuleMetaMap): boolean {
+  return rules.filter((r) => ruleOwner(r, rules, meta) === 'customer').length < MAX_CUSTOMER_RULES
 }
 
 export interface RuleSignalSpec {
@@ -211,23 +199,24 @@ export interface RuleSignalSpec {
   min: number
   max: number
   defaults: [number, number, number]
+  periodSec?: number
   icon: 'temp' | 'ph' | 'power' | 'cool' | 'plug' | 'pump' | 'cpu'
   tone: 'temp' | 'ph' | 'power' | 'cool' | 'pump' | 'blue'
 }
 
 export const RULE_SIGNALS: readonly RuleSignalSpec[] = [
-  { key: 'pt100_temp_c', label: 'อุณหภูมิน้ำ (PT100)', unit: '°', type: 'numeric', dp: 1, step: 0.5, min: 10, max: 40, defaults: [30, 24, 28], icon: 'temp', tone: 'temp' },
-  { key: 'water_temp_c', label: 'อุณหภูมิน้ำ (หัว pH)', unit: '°', type: 'numeric', dp: 1, step: 0.5, min: 10, max: 40, defaults: [30, 24, 28], icon: 'temp', tone: 'temp' },
-  { key: 'water_ph', label: 'ค่า pH', unit: '', type: 'numeric', dp: 1, step: 0.1, min: 4, max: 10, defaults: [8.2, 7.0, 8.2], icon: 'ph', tone: 'ph' },
-  { key: 'pump_power_w', label: 'กำลังไฟปั๊มน้ำ', unit: ' W', type: 'numeric', dp: 0, step: 10, min: 0, max: 3000, defaults: [300, 50, 300], icon: 'power', tone: 'power' },
-  { key: 'chiller_power_w', label: 'กำลังไฟชิลเลอร์', unit: ' W', type: 'numeric', dp: 0, step: 50, min: 0, max: 3000, defaults: [900, 100, 1100], icon: 'power', tone: 'power' },
-  { key: 'pump_voltage_v', label: 'แรงดันไฟบ้าน', unit: ' V', type: 'numeric', dp: 0, step: 5, min: 150, max: 260, defaults: [245, 200, 245], icon: 'plug', tone: 'power' },
-  { key: 'pump_current_a', label: 'กระแสปั๊มน้ำ', unit: ' A', type: 'numeric', dp: 1, step: 0.1, min: 0, max: 15, defaults: [0.3, 0.3, 2.0], icon: 'pump', tone: 'pump' },
-  { key: 'cooling_duty_pct', label: 'แรงชิลเลอร์', unit: '%', type: 'numeric', dp: 0, step: 5, min: 0, max: 100, defaults: [95, 20, 95], icon: 'cool', tone: 'cool' },
-  { key: 'pt100_fault', label: 'เซนเซอร์อุณหภูมิ', unit: '', type: 'boolean', dp: 0, step: 1, min: 0, max: 1, defaults: [0, 0, 0], icon: 'cpu', tone: 'blue' },
-  { key: 'water_sensor_fault', label: 'เซนเซอร์ pH', unit: '', type: 'boolean', dp: 0, step: 1, min: 0, max: 1, defaults: [0, 0, 0], icon: 'cpu', tone: 'blue' },
-  { key: 'pump_meter_fault', label: 'มิเตอร์ไฟปั๊มน้ำ', unit: '', type: 'boolean', dp: 0, step: 1, min: 0, max: 1, defaults: [0, 0, 0], icon: 'cpu', tone: 'blue' },
-  { key: 'chiller_meter_fault', label: 'มิเตอร์ไฟชิลเลอร์', unit: '', type: 'boolean', dp: 0, step: 1, min: 0, max: 1, defaults: [0, 0, 0], icon: 'cpu', tone: 'blue' },
+  { key: 'pt100_temp_c', label: 'อุณหภูมิน้ำ (PT100)', unit: '°', type: 'numeric', dp: 1, step: 0.5, min: 10, max: 40, defaults: [30, 24, 28], periodSec: 1, icon: 'temp', tone: 'temp' },
+  { key: 'water_temp_c', label: 'อุณหภูมิน้ำ (หัว pH)', unit: '°', type: 'numeric', dp: 1, step: 0.5, min: 10, max: 40, defaults: [30, 24, 28], periodSec: 2, icon: 'temp', tone: 'temp' },
+  { key: 'water_ph', label: 'ค่า pH', unit: '', type: 'numeric', dp: 1, step: 0.1, min: 4, max: 10, defaults: [8.2, 7.0, 8.2], periodSec: 2, icon: 'ph', tone: 'ph' },
+  { key: 'pump_power_w', label: 'กำลังไฟปั๊มน้ำ', unit: ' W', type: 'numeric', dp: 0, step: 10, min: 0, max: 3000, defaults: [300, 50, 300], periodSec: 2, icon: 'power', tone: 'power' },
+  { key: 'chiller_power_w', label: 'กำลังไฟชิลเลอร์', unit: ' W', type: 'numeric', dp: 0, step: 50, min: 0, max: 3000, defaults: [900, 100, 1100], periodSec: 2, icon: 'power', tone: 'power' },
+  { key: 'pump_voltage_v', label: 'แรงดันไฟบ้าน', unit: ' V', type: 'numeric', dp: 0, step: 5, min: 150, max: 260, defaults: [245, 200, 245], periodSec: 2, icon: 'plug', tone: 'power' },
+  { key: 'pump_current_a', label: 'กระแสปั๊มน้ำ', unit: ' A', type: 'numeric', dp: 1, step: 0.1, min: 0, max: 15, defaults: [0.3, 0.3, 2.0], periodSec: 2, icon: 'pump', tone: 'pump' },
+  { key: 'cooling_duty_pct', label: 'แรงชิลเลอร์', unit: '%', type: 'numeric', dp: 0, step: 5, min: 0, max: 100, defaults: [95, 20, 95], periodSec: 1, icon: 'cool', tone: 'cool' },
+  { key: 'pt100_fault', label: 'เซนเซอร์อุณหภูมิ', unit: '', type: 'boolean', dp: 0, step: 1, min: 0, max: 1, defaults: [0, 0, 0], periodSec: 1, icon: 'cpu', tone: 'blue' },
+  { key: 'water_sensor_fault', label: 'เซนเซอร์ pH', unit: '', type: 'boolean', dp: 0, step: 1, min: 0, max: 1, defaults: [0, 0, 0], periodSec: 2, icon: 'cpu', tone: 'blue' },
+  { key: 'pump_meter_fault', label: 'มิเตอร์ไฟปั๊มน้ำ', unit: '', type: 'boolean', dp: 0, step: 1, min: 0, max: 1, defaults: [0, 0, 0], periodSec: 2, icon: 'cpu', tone: 'blue' },
+  { key: 'chiller_meter_fault', label: 'มิเตอร์ไฟชิลเลอร์', unit: '', type: 'boolean', dp: 0, step: 1, min: 0, max: 1, defaults: [0, 0, 0], periodSec: 2, icon: 'cpu', tone: 'blue' },
 ]
 
 export function signalSpec(key: string): RuleSignalSpec | undefined {
@@ -236,6 +225,7 @@ export function signalSpec(key: string): RuleSignalSpec | undefined {
 
 export interface RuleMetaEntry {
   by?: string
+  owner?: 'shop' | 'customer'
   name?: string
   at?: number
 }
@@ -259,6 +249,7 @@ export function parseRuleMeta(attr: unknown): RuleMetaMap {
     const v = val as Record<string, unknown>
     out[id] = {
       by: typeof v.by === 'string' ? v.by : undefined,
+      ...(v.owner === 'shop' || v.owner === 'customer' ? { owner: v.owner } : {}),
       name: typeof v.name === 'string' ? v.name : undefined,
       at: typeof v.at === 'number' && Number.isFinite(v.at) ? v.at : undefined,
     }
@@ -280,12 +271,17 @@ export function formatRuleValue(signal: string, value: number, withUnit = true):
   return `${value.toFixed(dp)}${unit}`
 }
 
-const FAULT_CONDS = new Set(['is_true', 'fault', 'truthy', 'stale'])
+const FAULT_CONDS = new Set(['fault', 'truthy'])
+const isFaultSignal = (signal: string) => signal.endsWith('_fault')
 
 export function ruleConditionText(rule: Pick<AlarmRule, 'signal' | 'condition' | 'lo' | 'hi' | 'threshold'>): string {
-  const spec = signalSpec(rule.signal)
-  if (spec?.type === 'boolean' || FAULT_CONDS.has(rule.condition)) return 'ไม่ส่งค่ามา'
+  if (rule.condition === 'stale') return 'ไม่ส่งค่ามา'
   if (rule.condition === 'is_false') return 'กลับมาปกติ'
+  const spec = signalSpec(rule.signal)
+  if (spec?.type === 'boolean' || isFaultSignal(rule.signal) || FAULT_CONDS.has(rule.condition)) {
+    return isFaultSignal(rule.signal) || rule.condition === 'fault' ? 'ไม่ส่งค่ามา' : 'ทำงาน'
+  }
+  if (rule.condition === 'is_true') return 'ทำงาน'
   if (rule.condition === 'above') return `สูงกว่า ${formatRuleValue(rule.signal, rule.threshold ?? 0)}`
   if (rule.condition === 'below') return `ต่ำกว่า ${formatRuleValue(rule.signal, rule.threshold ?? 0)}`
   const lo = formatRuleValue(rule.signal, rule.lo ?? 0, false)
@@ -318,9 +314,9 @@ export function ruleSummaryText(
   return `${ruleConditionText(rule)}${delay}${gatePhrase(rule.gate)} · ${ruleSeverityLabel(rule.severity)}`
 }
 
-export type RuleCondition = 'above' | 'below' | 'outside' | 'inside' | 'is_true'
+export type RuleCondition = 'above' | 'below' | 'outside' | 'inside' | 'is_true' | 'stale'
 export type RuleSeverity = 'critical' | 'warning' | 'info'
-export type RuleGate = 'any' | 'pump_on' | 'pump_off'
+export type RuleGate = 'any' | 'pump_on' | 'pump_off' | 'chiller_on' | 'chiller_off'
 
 export interface RuleForm {
   id?: number
@@ -333,13 +329,15 @@ export interface RuleForm {
   hi: number
   hysteresis: number
   delaySec: number
+  staleSec: number
   severity: RuleSeverity
   latch: boolean
   gate: RuleGate
 }
 
 function normalizeCondition(signal: string, cond: string): RuleCondition {
-  if (signalSpec(signal)?.type === 'boolean' || FAULT_CONDS.has(cond)) return 'is_true'
+  if (cond === 'stale') return 'stale'
+  if (signalSpec(signal)?.type === 'boolean' || cond === 'is_true' || FAULT_CONDS.has(cond)) return 'is_true'
   if (cond === 'below' || cond === 'outside' || cond === 'inside') return cond
   return 'above'
 }
@@ -364,6 +362,7 @@ export function ruleToForm(rule?: AlarmRule | null): RuleForm {
       hi: def.defaults[2],
       hysteresis: def.step,
       delaySec: DELAY_SEC,
+      staleSec: 60,
       severity: 'warning',
       latch: false,
       gate: 'any',
@@ -371,7 +370,12 @@ export function ruleToForm(rule?: AlarmRule | null): RuleForm {
   }
   const spec = signalSpec(rule.signal)
   const condition = normalizeCondition(rule.signal, rule.condition)
-  const gate: RuleGate = rule.gate?.signal === 'relay1_on' ? (rule.gate.when ? 'pump_on' : 'pump_off') : 'any'
+  const gate: RuleGate =
+    rule.gate?.signal === 'relay1_on'
+      ? (rule.gate.when ? 'pump_on' : 'pump_off')
+      : rule.gate?.signal === 'cooling_on'
+        ? (rule.gate.when ? 'chiller_on' : 'chiller_off')
+        : 'any'
   return {
     ...(rule.id !== undefined ? { id: rule.id } : {}),
     name: rule.name,
@@ -385,6 +389,7 @@ export function ruleToForm(rule?: AlarmRule | null): RuleForm {
       ? rule.hysteresis
       : (spec?.type === 'boolean' ? 0 : (spec?.step ?? 0)),
     delaySec: typeof rule.delay_sec === 'number' && Number.isFinite(rule.delay_sec) ? rule.delay_sec : 0,
+    staleSec: typeof rule.stale_sec === 'number' && Number.isFinite(rule.stale_sec) ? rule.stale_sec : 60,
     severity: normalizeSeverity(rule.severity),
     latch: rule.latch === true,
     gate,
@@ -392,21 +397,40 @@ export function ruleToForm(rule?: AlarmRule | null): RuleForm {
 }
 
 const MAX_RULE_NAME_BYTES = 96
+const MAX_DELAY_SEC = 3600
+const MIN_STALE_SEC = 5
+const MAX_STALE_SEC = 3600
+// Matches alarm_validate.c name_valid(): forbids ASCII control chars (< 0x20, 0x7F), quotes, and backslashes.
+// eslint-disable-next-line no-control-regex
+const FORBIDDEN_NAME_CHARS = /[\u0000-\u001F\u007F"\\]/
 
 export function formToRule(form: RuleForm): { ok: true; rule: AlarmRule } | { ok: false; error: string } {
   const name = form.name.trim()
   if (!name) return { ok: false, error: 'กรุณาตั้งชื่อกฎ' }
-  if (new TextEncoder().encode(name).length > MAX_RULE_NAME_BYTES) {
+  if (FORBIDDEN_NAME_CHARS.test(name)) {
+    return { ok: false, error: 'ชื่อกฎห้ามมีเครื่องหมายคำพูดหรืออักขระพิเศษ' }
+  }
+  if (new TextEncoder().encode(name).length >= MAX_RULE_NAME_BYTES) {
     return { ok: false, error: 'ชื่อกฎยาวเกินไป' }
   }
   const spec = signalSpec(form.signal)
-  const isBool = spec?.type === 'boolean' || form.condition === 'is_true'
-  if (!Number.isFinite(form.delaySec) || form.delaySec < 0 || form.delaySec > 65_535) {
-    return { ok: false, error: 'ระยะเวลาหน่วงไม่ถูกต้อง' }
+  const isBool = spec?.type === 'boolean'
+  const isStale = form.condition === 'stale'
+  if (!isBool && !isStale && form.condition === 'is_true') {
+    return { ok: false, error: 'ค่าที่เลือกไม่รองรับเงื่อนไขนี้' }
+  }
+  if (!Number.isFinite(form.delaySec) || form.delaySec < 0 || form.delaySec > MAX_DELAY_SEC) {
+    return { ok: false, error: 'ระยะเวลาหน่วงต้องอยู่ระหว่าง 0–3600 วินาที' }
   }
 
-  let thresholdFields: Pick<AlarmRule, 'threshold' | 'lo' | 'hi'> = {}
-  if (!isBool) {
+  let thresholdFields: Pick<AlarmRule, 'threshold' | 'lo' | 'hi' | 'stale_sec'> = {}
+  if (isStale) {
+    const minStale = Math.max(MIN_STALE_SEC, 3 * (spec?.periodSec ?? 2))
+    if (!Number.isFinite(form.staleSec) || form.staleSec < minStale || form.staleSec > MAX_STALE_SEC) {
+      return { ok: false, error: `ระยะเวลารอค่าต้องอยู่ระหว่าง ${minStale}–${MAX_STALE_SEC} วินาที` }
+    }
+    thresholdFields = { stale_sec: Math.round(form.staleSec) }
+  } else if (!isBool) {
     if (!Number.isFinite(form.hysteresis) || form.hysteresis < 0) {
       return { ok: false, error: 'ช่วงกันสั่นไม่ถูกต้อง' }
     }
@@ -416,6 +440,9 @@ export function formToRule(form: RuleForm): { ok: true; rule: AlarmRule } | { ok
       }
       if (form.lo >= form.hi) {
         return { ok: false, error: 'ค่าต่ำสุดต้องน้อยกว่าค่าสูงสุด' }
+      }
+      if (!(form.hysteresis < (form.hi - form.lo) / 2)) {
+        return { ok: false, error: 'ช่วงกันสั่นต้องน้อยกว่าครึ่งหนึ่งของช่วงค่า' }
       }
       thresholdFields = { lo: form.lo, hi: form.hi }
     } else {
@@ -431,7 +458,11 @@ export function formToRule(form: RuleForm): { ok: true; rule: AlarmRule } | { ok
       ? { signal: 'relay1_on', when: true }
       : form.gate === 'pump_off'
         ? { signal: 'relay1_on', when: false }
-        : null
+        : form.gate === 'chiller_on'
+          ? { signal: 'cooling_on', when: true }
+          : form.gate === 'chiller_off'
+            ? { signal: 'cooling_on', when: false }
+            : null
 
   return {
     ok: true,
@@ -440,9 +471,9 @@ export function formToRule(form: RuleForm): { ok: true; rule: AlarmRule } | { ok
       name,
       enabled: form.enabled,
       signal: form.signal,
-      condition: isBool ? 'is_true' : form.condition,
+      condition: isStale ? 'stale' : isBool ? 'is_true' : form.condition,
       ...thresholdFields,
-      hysteresis: isBool ? 0 : form.hysteresis,
+      hysteresis: isBool || isStale ? 0 : form.hysteresis,
       delay_sec: Math.round(form.delaySec),
       severity: form.severity,
       latch: form.latch,

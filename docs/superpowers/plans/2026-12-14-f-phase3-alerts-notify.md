@@ -32,9 +32,9 @@
 
 - [ ] **Step 1: Read existing `permissions.ts`, `rules.ts`, `rules.test.ts`, `alerts.ts`, `tb/auth.ts`, and any `alerts.test.ts` (`Select-String` if present)**
 
-- [ ] **Step 2: Write failing tests first (TDD)**
+- [x] **Step 2: Write failing tests first (TDD)**
   - `domain/permissions.test.ts`: test `roleOf(user)` for `'customer'`, `'family'` (`CUSTOMER_USER` + `fishpump_role: 'family'`), `'owner'`, `'technician'`, and missing `fishpumpRole` fallback; test full `can(role, action)` matrix (`rules.editOwn`, `rules.editRange`, `rules.deleteOwn`, `rules.editShop`, `shop.pondEdit`, `shop.techs`, `notify.editSelf`, `alerts.ackCustomer`).
-  - `domain/rules.test.ts`: test `ruleOwner` (`1–99` range, `100–999` customer, `1000–64999` shop, `>=65000` system), `nextCustomerRuleId` (finds free ID in `100..999`, returns `null` at 8 customer rules), `rangeMigrationPlan` (emits new ID `1`/`2` + delete old ID when range rule ID is outside `1–99`), `parseRuleMeta`, `RULE_SIGNALS`, `ruleSentence`, `ruleSummaryText`, and `ruleToForm`/`formToRule`.
+  - `domain/rules.test.ts`: test `ruleOwner` (`>=65000` system, `findRangeRule` range, presets `1..12` / `>=1000` shop, `13..999` customer, with `rule_meta` overrides), `canAddCustomerRule` (`MAX_CUSTOMER_RULES = 8`), `parseRuleMeta`, `RULE_SIGNALS`, `ruleConditionText`/`ruleSentence`/`ruleSummaryText` (`is_false`, `*_fault`, `flow_on`, `stale`, `cooling_on`), and `ruleToForm`/`formToRule` (omits `id` on create, preserves `cooling_on` & `stale`, enforces `alarm_validate.c` bounds: `delay <= 3600`, name UTF-8 `< 96` & no quotes/control chars, `hysteresis < (hi - lo)/2`).
   - `domain/alerts.test.ts`: test `HISTORY_DAYS = 90`, `HISTORY_PAGE_SIZE = 30`, `ruleMeta` attribution, and `alertDetailSections(alarm, view)` generating `happened`, `boardDid`, and `whatNext` in Thai (both for active/cleared normal alarms and dry-run locks).
 
 - [ ] **Step 3: Run focused tests to verify RED failure**
@@ -103,30 +103,29 @@
 
 ---
 
-### Task 4: `DataTable` Empty A11y Fix, `InInspectorContext` (`I4`), `useAlerts` 90d + `ackAll`, & Range Migration
+### Task 4: `DataTable` Empty A11y Fix, `InInspectorContext` (`I4`), `useAlerts` 90d + `ackAll`, & `ruleMeta`
 
 **Files:**
 - Modify: `frontend-app/src/ui/DataTable.tsx`, `frontend-app/src/ui/lists.test.tsx`
 - Modify: `frontend-app/src/ui/Inspector.tsx`, `frontend-app/src/app/frames.tsx`
 - Modify: `frontend-app/src/alerts/useAlerts.ts`, `frontend-app/src/alerts/ack.ts`, `frontend-app/src/alerts/ack.test.ts`
-- Create: `frontend-app/src/alerts/useRangeMigration.ts`, `frontend-app/src/alerts/useAlerts.test.ts`
+- Create: `frontend-app/src/alerts/useAlerts.test.ts`
 
 - [ ] **Step 1: Write failing tests first (TDD)**
   - `ui/lists.test.tsx`: `DataTable` with `rows={[]}` and `onRowClick` passes `axe()` (`aria-required-children`) cleanly.
   - `alerts/useAlerts.test.ts`:
-    - `useAlerts` fetches 90-day cleared history (`HISTORY_DAYS = 90`), supports paginating `hasMore` / `showMore` in 30-row batches (`HISTORY_PAGE_SIZE = 30`).
+    - `useAlerts` fetches 90-day cleared history (`HISTORY_DAYS = 90`), supports paginating `hasMore` / `showMore` in 30-row batches (`HISTORY_PAGE_SIZE = 30`), and exposes `ruleMeta`.
     - `ackAll` calls `ackAlert` sequentially once per unacked eligible alarm (`canAck`), skips dry-run locks, stops/reports individual failures cleanly without resending already-acked alarms.
-    - `useRangeMigration`: detects range rule outside `1..99`, sends `alarms.rules.set` at `id=1`/`2`, then `alarms.rules.delete` on old ID; aborts delete if `set` fails!
     - `DetailFrame` inside `<Inspector>` omits `AppShell` (only renders content area, zero duplicate `header` / `nav`).
 
 - [ ] **Step 2: Implement cleanly and verify**
   - `DataTable.tsx`: render `.tempty` outside `<div role="grid"|"table">` when `data.length === 0 && !loading`.
-  - `app/frames.tsx` & `ui/Inspector.tsx`: add `InEmbeddedContext` (used by `DetailHost`'s `Drawer` AND `Inspector` — keeping `ui/Inspector.tsx` free of `@/app/frames` import via a lightweight shared UI callback/prop or pure context in `ui/` per `arch.test.ts`!). *Check `arch.test.ts`: `ui/` CANNOT import from `@/app/` except `useLayout`! So keep `InEmbeddedContext` in `src/ui/` or provide via `InspectorProvider` in `src/ui/` and read it in `DetailFrame` (`src/app/frames.tsx` CAN import from `src/ui/`!).*
-  - `useAlerts.ts`, `useRangeMigration.ts`.
+  - `app/frames.tsx` & `ui/Inspector.tsx`: add `InEmbeddedContext` (used by `DetailHost`'s `Drawer` AND `Inspector` — keeping `ui/Inspector.tsx` free of `@/app/frames` import via a pure context in `ui/` per `arch.test.ts`!).
+  - `useAlerts.ts`, `ack.ts`.
 
 - [ ] **Step 3: Run tests & commit explicitly**
   `npm test -- src/ui/lists.test.tsx src/alerts/ack.test.ts src/alerts/useAlerts.test.ts src/arch.test.ts`, `npm run typecheck`, `npm run lint`.
-  Commit: `feat(alerts): fix DataTable empty a11y, support Inspector DetailFrame, 90d history, ackAll, and range migration`
+  Commit: `feat(alerts): fix DataTable empty a11y, support Inspector DetailFrame, 90d history, and ackAll`
 
 ---
 

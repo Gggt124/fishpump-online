@@ -1,7 +1,7 @@
 import {
-  DEFAULT_RANGES, DEFAULT_VOLTAGE_RANGE, findRangeRule, findVoltageRange, formToRule, MAX_CUSTOMER_RULES,
-  nextCustomerRuleId, parseRuleMeta, rangeChanges, rangeFormFrom, rangeMigrationPlan, rangeRuleRequests,
-  RULE_SIGNALS, ruleOwner, ruleSentence, ruleSummaryText, rulesFrom, ruleToForm, stepRange, type AlarmRule,
+  canAddCustomerRule, DEFAULT_RANGES, DEFAULT_VOLTAGE_RANGE, findRangeRule, findVoltageRange, formToRule,
+  MAX_CUSTOMER_RULES, parseRuleMeta, rangeChanges, rangeFormFrom, rangeRuleRequests, RULE_SIGNALS,
+  ruleConditionText, ruleOwner, ruleSentence, ruleSummaryText, rulesFrom, ruleToForm, stepRange, type AlarmRule,
 } from './rules'
 
 const PH: AlarmRule = { id: 1, name: 'pH ผิดช่วง', enabled: false, signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8.5, hysteresis: 0.1, delay_sec: 60, severity: 'warning', latch: false }
@@ -149,47 +149,31 @@ test('findVoltageRange prefers enabled pump/chiller voltage outside rules, falls
   expect(findVoltageRange([invalidRule, pumpDisabled])).toEqual([195, 240])
 })
 
-test('ruleOwner classifies ID ranges into range, customer, shop, and system', () => {
-  expect(ruleOwner({ id: 1 })).toBe('range')
-  expect(ruleOwner({ id: 99 })).toBe('range')
-  expect(ruleOwner({ id: 100 })).toBe('customer')
+test('ruleOwner classifies range, presets, customer, shop, and system rules (with optional meta)', () => {
+  expect(ruleOwner({ id: 1 })).toBe('shop')
+  expect(ruleOwner(PH, [PH, HOT])).toBe('range')
+  expect(ruleOwner(TEMP, [PH, TEMP])).toBe('range')
+  expect(ruleOwner(HOT, [PH, HOT])).toBe('shop')
+  expect(ruleOwner({ id: 12 })).toBe('shop')
+  expect(ruleOwner({ id: 13 })).toBe('customer')
   expect(ruleOwner({ id: 999 })).toBe('customer')
+  expect(ruleOwner({ id: 13 }, undefined, { '13': { by: 'shop', name: 'ร้าน' } })).toBe('shop')
   expect(ruleOwner({ id: 1000 })).toBe('shop')
+  expect(ruleOwner({ id: 1000 }, undefined, { '1000': { owner: 'customer' } })).toBe('customer')
   expect(ruleOwner({ id: 64999 })).toBe('shop')
   expect(ruleOwner({ id: 65000 })).toBe('system')
   expect(ruleOwner({ id: 65001 })).toBe('system')
   expect(ruleOwner({})).toBe('system')
 })
 
-test('MAX_CUSTOMER_RULES is 8 and nextCustomerRuleId finds smallest unused ID in 100..999 or null when full', () => {
+test('MAX_CUSTOMER_RULES is 8 and canAddCustomerRule counts only customer-owned rules', () => {
   expect(MAX_CUSTOMER_RULES).toBe(8)
-  expect(nextCustomerRuleId([PH, { ...HOT, id: 1000 }])).toBe(100)
-  expect(nextCustomerRuleId([{ ...HOT, id: 100 }, { ...HOT, id: 101 }, { ...HOT, id: 103 }])).toBe(102)
-  const full = Array.from({ length: 8 }, (_, i) => ({ ...HOT, id: 100 + i }))
-  expect(nextCustomerRuleId(full)).toBeNull()
-})
-
-test('rangeMigrationPlan migrates temp/ph outside rules outside 1..99 without mutating input', () => {
-  const oldTemp: AlarmRule = { ...TEMP, id: 105 }
-  const oldPh: AlarmRule = { ...PH, id: 120 }
-  const input = [oldTemp, oldPh]
-  const plan = rangeMigrationPlan(input)
-  expect(plan).toEqual([
-    { targetId: 1, oldId: 105, replacement: { ...oldTemp, id: 1 } },
-    { targetId: 2, oldId: 120, replacement: { ...oldPh, id: 2 } },
-  ])
-  expect(oldTemp.id).toBe(105)
-  expect(oldPh.id).toBe(120)
-})
-
-test('rangeMigrationPlan skips rules already in 1..99 or absent, and avoids overwriting occupied IDs', () => {
-  expect(rangeMigrationPlan([])).toEqual([])
-  expect(rangeMigrationPlan([{ ...TEMP, id: 1 }, { ...PH, id: 2 }])).toEqual([])
-  expect(rangeMigrationPlan([TEMP, PH])).toEqual([])
-  // PH already occupies id 1 -> temp migrating from 105 should pick id 2 when free, not clobber id 1
-  const oldTemp: AlarmRule = { ...TEMP, id: 105 }
-  const plan = rangeMigrationPlan([PH, oldTemp])
-  expect(plan).toEqual([{ targetId: 2, oldId: 105, replacement: { ...oldTemp, id: 2 } }])
+  expect(canAddCustomerRule([PH, HOT, { ...HOT, id: 1000 }])).toBe(true)
+  const sevenCustomer = Array.from({ length: 7 }, (_, i) => ({ ...HOT, id: 13 + i }))
+  expect(canAddCustomerRule([...sevenCustomer, PH, { ...HOT, id: 1000 }])).toBe(true)
+  const eightCustomer = Array.from({ length: 8 }, (_, i) => ({ ...HOT, id: 13 + i }))
+  expect(canAddCustomerRule(eightCustomer)).toBe(false)
+  expect(canAddCustomerRule(eightCustomer, { '13': { by: 'shop' } })).toBe(true)
 })
 
 test('RULE_SIGNALS covers all water, power, cooling, and fault signals with types and bounds', () => {
@@ -242,12 +226,23 @@ test('ruleSentence and ruleSummaryText format Thai conditions, delays, gates, an
   expect(ruleSentence(faultRule)).toContain('ทันที')
   expect(ruleSummaryText(faultRule)).toContain('ข้อมูล')
 
+  expect(ruleConditionText({ ...faultRule, condition: 'is_false' })).toBe('กลับมาปกติ')
+  expect(ruleConditionText({ signal: 'flow_on', condition: 'is_true' })).toBe('ทำงาน')
+  expect(ruleConditionText({ signal: 'pt100_temp_c', condition: 'stale' })).toBe('ไม่ส่งค่ามา')
+
   const truthyRule: AlarmRule = { ...faultRule, condition: 'truthy', severity: 'MAJOR' }
   expect(ruleSentence(truthyRule)).toContain('ไม่ส่งค่า')
   expect(ruleSummaryText(truthyRule)).toContain('เตือน')
+
+  const chillerGateRule: AlarmRule = { ...HOT, gate: { signal: 'cooling_on', when: true } }
+  expect(ruleSentence(chillerGateRule)).toContain('ตอนชิลเลอร์เปิด')
 })
 
-test('ruleToForm and formToRule round-trip rules and validate bounds and names', () => {
+test('ruleToForm and formToRule round-trip rules, omit id on create, and enforce firmware validation bounds', () => {
+  const blank = formToRule({ ...ruleToForm(), name: 'กฎใหม่' })
+  expect(blank.ok).toBe(true)
+  if (blank.ok) expect('id' in blank.rule).toBe(false)
+
   const form = ruleToForm(TEMP)
   expect(form).toMatchObject({
     id: 30, name: 'น้ำผิดช่วง ของช่าง', enabled: true, signal: 'pt100_temp_c',
@@ -263,10 +258,38 @@ test('ruleToForm and formToRule round-trip rules and validate bounds and names',
     })
   }
 
+  // cooling_on gate round-trips cleanly
+  const chillerForm = ruleToForm({ ...HOT, gate: { signal: 'cooling_on', when: false } })
+  expect(chillerForm.gate).toBe('chiller_off')
+  const chillerBuilt = formToRule(chillerForm)
+  expect(chillerBuilt.ok).toBe(true)
+  if (chillerBuilt.ok) expect(chillerBuilt.rule.gate).toEqual({ signal: 'cooling_on', when: false })
+
+  // stale on periodic numeric stays 'stale' (never coerced into boolean 'is_true')
+  const staleForm = ruleToForm({ id: 15, name: 'ค่าวัดค้าง', enabled: true, signal: 'pt100_temp_c', condition: 'stale', stale_sec: 30, delay_sec: 0, severity: 'warning' })
+  expect(staleForm.condition).toBe('stale')
+  const staleBuilt = formToRule(staleForm)
+  expect(staleBuilt.ok).toBe(true)
+  if (staleBuilt.ok) {
+    expect(staleBuilt.rule.condition).toBe('stale')
+    expect(staleBuilt.rule.stale_sec).toBe(30)
+  }
+
   expect(formToRule({ ...form, name: '   ' }).ok).toBe(false)
+  expect(formToRule({ ...form, name: 'a'.repeat(96) }).ok).toBe(false)
+  expect(formToRule({ ...form, name: 'ก"ข' }).ok).toBe(false)
+  expect(formToRule({ ...form, name: 'ก\\ข' }).ok).toBe(false)
+  expect(formToRule({ ...form, name: 'ก\nข' }).ok).toBe(false)
+  expect(formToRule({ ...form, delaySec: 3601 }).ok).toBe(false)
+  expect(formToRule({ ...form, delaySec: -1 }).ok).toBe(false)
+  expect(formToRule({ ...form, condition: 'outside', lo: 25, hi: 27, hysteresis: 1 }).ok).toBe(false)
+  expect(formToRule({ ...form, condition: 'outside', lo: 25, hi: 27, hysteresis: 0.9 }).ok).toBe(true)
   expect(formToRule({ ...form, condition: 'outside', lo: 29, hi: 25 }).ok).toBe(false)
   expect(formToRule({ ...form, condition: 'outside', lo: 25, hi: 25 }).ok).toBe(false)
   expect(formToRule({ ...form, condition: 'above', threshold: Number.NaN }).ok).toBe(false)
+  expect(formToRule({ ...form, signal: 'pt100_temp_c', condition: 'is_true' }).ok).toBe(false)
+  expect(formToRule({ ...staleForm, staleSec: 4 }).ok).toBe(false)
+  expect(formToRule({ ...staleForm, staleSec: 3601 }).ok).toBe(false)
 
   const faultForm = ruleToForm({ id: 100, name: 'วัดน้ำหลุด', enabled: true, signal: 'water_sensor_fault', condition: 'is_true', delay_sec: 0, severity: 'warning' })
   const builtFault = formToRule(faultForm)

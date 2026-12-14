@@ -50,19 +50,19 @@
 - เพิ่ม `permissions.test.ts` ทดสอบ matrix ทุก role × ทุก action
 
 ### 2.3 `src/domain/rules.ts` (ขยาย)
-- **เจ้าของกฎตามช่วง ID (§9):**
-  - `ruleOwner(rule: AlarmRule): 'range' | 'customer' | 'shop' | 'system'`:
-    - `1..99` → `'range'` (ช่วงปกติ)
-    - `100..999` → `'customer'` (กฎของฉัน, จำกัดในแอป `MAX_CUSTOMER_RULES = 8`)
-    - `1000..64999` → `'shop'` (กฎจากร้าน)
-    - `>= 65000` (หรือไม่มี id ของระบบ) → `'system'`
-  - `nextCustomerRuleId(rules: AlarmRule[]): number | null`: หาเลขว่างถัดไปในช่วง `100..999` (ถ้าใช้ครบ 8 กฎในช่วงลูกค้า คืน `null`)
-- **ย้ายกฎช่วงปกติเดิม (§13):**
-  - `rangeMigrationPlan(rules: AlarmRule[])`: ตรวจหา rule ช่วงปกติ (`temp` / `ph`) ที่มีอยู่แล้วแต่วางอยู่นอก `1..99`; คืนคำสั่งสร้างใหม่ที่ `id = 1` (temp) / `2` (ph) ก่อน แล้วค่อยลบอันเดิมทีละตัว (เฉพาะเมื่อไม่มีความผิดพลาดระหว่างทาง)
+- **เจ้าของกฎตามสัญญาณจริงของบอร์ด (`alarm_engine.c`):**
+  - การสร้างกฎใหม่บนบอร์ด (`alarms.rules.set`) **ห้ามส่ง `id`** ให้บอร์ดกำหนด `next_id` เอง (เริ่มที่ `13+` ถัดจาก factory presets `1..12` ที่มาพร้อมบอร์ด) ส่วนการแก้ไขกฎเดิมส่ง `id` เดิมกลับไป
+  - `ruleOwner(rule, rules?, meta?): 'range' | 'customer' | 'shop' | 'system'`:
+    - `>= 65000` (หรือไม่มี `id` ของระบบ) → `'system'`
+    - ตรงกับ `findRangeRule(rules, 'temp')?.id` หรือ `findRangeRule(rules, 'ph')?.id` → `'range'` (ช่วงปกติ แก้จากหน้าบ่อได้)
+    - ระบุ `by === 'shop'`/`owner === 'shop'` ใน `rule_meta` หรือเป็น factory presets `1..12` / `1000..64999` (ที่ไม่ได้แท็ก `customer`) → `'shop'`
+    - ที่เหลือ (`13..999` หรือแท็ก `customer` ใน `rule_meta`) → `'customer'`
+  - `canAddCustomerRule(rules, meta?): boolean`: นับจำนวนกฎ `'customer'` เทียบกับ `MAX_CUSTOMER_RULES = 8` (ไม่บังคับย้าย `id` ช่วงปกติเข้า `1..2` เพราะบอร์ดไม่อนุญาตให้สร้างกฎด้วยเลข `id` ที่กำหนดเอง; `findRangeRule` หาเจอได้ทุก `id`)
 - **แบบฟอร์มกฎ & สรุปประโยค:**
-  - `RULE_SIGNALS`: รายการสัญญาณที่เลือกได้ (`pt100_temp_c`, `water_temp_c`, `water_ph`, `pump_power_w`, `chiller_power_w`, `pump_voltage_v`, `pump_current_a`, `cooling_duty_pct`, `pt100_fault`, `water_sensor_fault`, `pump_meter_fault`, `chiller_meter_fault`) พร้อมหน่วย ช่วงค่าเริ่มต้น step และประเภท (`numeric` | `boolean`)
-  - `parseRuleMeta(attr)`: อ่าน attribute `rule_meta` (`Record<string, { by?: string; name?: string; at?: number }>`) สำหรับแสดง `"ตั้งโดย {ร้าน} · {วันที่}"`
-  - `ruleSentence(rule)` และ `ruleSummaryText(rule)`: สร้างประโยคสรุปภาษาไทยจากเงื่อนไข (`สูงกว่า`, `ต่ำกว่า`, `นอกช่วง`, `ไม่ส่งค่า`), ค่าที่ตั้ง, ระยะเวลา (`delay_sec`) และระดับ (`CRITICAL` → `อันตราย`, `MAJOR`/`WARNING` → `เตือน`, `INFO` → `ข้อมูล`)
+  - `RULE_SIGNALS`: รายการสัญญาณที่เลือกได้ (`pt100_temp_c`, `water_temp_c`, `water_ph`, `pump_power_w`, `chiller_power_w`, `pump_voltage_v`, `pump_current_a`, `cooling_duty_pct`, `pt100_fault`, `water_sensor_fault`, `pump_meter_fault`, `chiller_meter_fault`) พร้อมหน่วย ช่วงค่าเริ่มต้น step `periodSec` และประเภท (`numeric` | `boolean`)
+  - `parseRuleMeta(attr)`: อ่าน attribute `rule_meta` (`Record<string, { by?: string; owner?: 'shop' | 'customer'; name?: string; at?: number }>`) สำหรับแสดง `"ตั้งโดย {ร้าน} · {วันที่}"` และแยกเจ้าของกฎร่วม
+  - `ruleSentence(rule)`, `ruleConditionText(rule)`, และ `ruleSummaryText(rule)`: สร้างประโยคสรุปภาษาไทยจากเงื่อนไข (`สูงกว่า`, `ต่ำกว่า`, `ออกนอกช่วง`, `อยู่ในช่วง`, `ไม่ส่งค่ามา`, `กลับมาปกติ`, `ทำงาน`), ค่าที่ตั้ง, ระยะเวลา (`delay_sec`), gate (`relay1_on`, `cooling_on`) และระดับ (`CRITICAL` → `อันตราย`, `MAJOR`/`WARNING` → `เตือน`, `INFO` → `ข้อมูล`)
+  - `ruleToForm` / `formToRule`: รองรับ `stale` บนสัญญาณ periodic, gate `cooling_on` และบังคับ bounds ตรง `alarm_validate.c` (`delaySec <= 3600`, ชื่อ `< 96` bytes ไม่มี control char/`"`/`\`, `hysteresis < (hi - lo) / 2` สำหรับ range)
 
 ### 2.4 `src/domain/alerts.ts` (ขยาย)
 - รองรับ history window **90 วัน** (`HISTORY_DAYS = 90`, `HISTORY_PAGE_SIZE = 30`)
