@@ -10,7 +10,7 @@ export interface TbUser {
   /** the tenant the user belongs to; '' when ThingsBoard did not say */
   tenantId: string
   /** additionalInfo.fishpump_role of the user (spec 6.1); null when unset */
-  fishpumpRole: 'owner' | 'technician' | null
+  fishpumpRole: 'owner' | 'technician' | 'family' | null
 }
 
 export const JWT_KEY = 'fp.jwt'

@@ -3,7 +3,36 @@
 import policy from '../../../thingsboard/rpc_policy.json'
 import type { TbUser } from '@/tb/types'
 
-export type Role = 'customer' | 'owner' | 'technician'
+export type Role = 'customer' | 'family' | 'owner' | 'technician'
+
+export type PermissionAction =
+  | 'rules.editOwn'
+  | 'rules.editRange'
+  | 'rules.deleteOwn'
+  | 'rules.editShop'
+  | 'shop.pondEdit'
+  | 'shop.customers'
+  | 'shop.addPond'
+  | 'shop.firmware'
+  | 'shop.techs'
+  | 'shop.info'
+  | 'notify.editSelf'
+  | 'alerts.ackCustomer'
+
+const PERMISSIONS: Record<PermissionAction, Readonly<Record<Role, boolean>>> = {
+  'rules.editOwn': { customer: true, family: false, owner: false, technician: false },
+  'rules.editRange': { customer: true, family: false, owner: false, technician: false },
+  'rules.deleteOwn': { customer: true, family: false, owner: false, technician: false },
+  'rules.editShop': { customer: false, family: false, owner: true, technician: true },
+  'shop.pondEdit': { customer: false, family: false, owner: true, technician: true },
+  'shop.customers': { customer: false, family: false, owner: true, technician: true },
+  'shop.addPond': { customer: false, family: false, owner: true, technician: true },
+  'shop.firmware': { customer: false, family: false, owner: true, technician: true },
+  'shop.techs': { customer: false, family: false, owner: true, technician: false },
+  'shop.info': { customer: false, family: false, owner: true, technician: false },
+  'notify.editSelf': { customer: true, family: true, owner: true, technician: true },
+  'alerts.ackCustomer': { customer: true, family: true, owner: false, technician: false },
+}
 
 /** LOCAL_ONLY on the board (docs/firmware/device-api.md 1.4, 10): never from ThingsBoard */
 const LOCAL_ONLY = new Set(['hardware.map.set', 'wifi.disconnect'])
@@ -24,8 +53,13 @@ export const SHOP_METHOD = {
 } as const
 
 export function roleOf(user: TbUser): Role {
-  if (user.authority !== 'TENANT_ADMIN') return 'customer'
-  return user.fishpumpRole ?? 'owner'
+  if (user.authority !== 'TENANT_ADMIN') return user.fishpumpRole === 'family' ? 'family' : 'customer'
+  return user.fishpumpRole === 'technician' ? 'technician' : 'owner'
+}
+
+/** Single source of truth for UI and action permissions by role. */
+export function can(role: Role, action: PermissionAction): boolean {
+  return PERMISSIONS[action][role]
 }
 
 /** Same test as rpc_policy.is_dangerous and the rule chain: params are read as text. */
@@ -44,6 +78,6 @@ export function canSendDirect(method: string, params?: object): boolean {
 /** May this role change it at all, by any path? */
 export function canChange(role: Role, method: string, params?: object): boolean {
   if (LOCAL_ONLY.has(method)) return false
-  if (role === 'customer') return !isDangerous(method, params)
+  if (role === 'customer' || role === 'family') return !isDangerous(method, params)
   return true
 }

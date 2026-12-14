@@ -22,7 +22,7 @@ import { UnitPriceSheet } from './UnitPriceSheet'
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
 const THEME = { light: 'สว่าง', dark: 'มืด', system: 'ตามมือถือ' } as const
 const SIZE = { normal: 'ปกติ', large: 'ใหญ่', xlarge: 'ใหญ่มาก' } as const
-const ROLE: Record<Role, string> = { customer: 'เจ้าของบ่อ', owner: 'เจ้าของร้าน', technician: 'ช่าง' }
+const ROLE: Record<Role, string> = { customer: 'เจ้าของบ่อ', family: 'คนในบ้าน', owner: 'เจ้าของร้าน', technician: 'ช่าง' }
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj | undefined => (v && typeof v === 'object' ? (v as Obj) : undefined)

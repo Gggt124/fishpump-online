@@ -45,7 +45,7 @@ export function toUser(raw: RawUser): TbUser {
     customerId: cid && cid !== NULL_ID ? cid : null,
     firstName: raw.firstName ?? null,
     tenantId: raw.tenantId?.id ?? '',
-    fishpumpRole: role === 'owner' || role === 'technician' ? role : null,
+    fishpumpRole: role === 'owner' || role === 'technician' || role === 'family' ? role : null,
   }
 }
 

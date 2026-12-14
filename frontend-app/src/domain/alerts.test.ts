@@ -1,4 +1,4 @@
-import { alertView, DRY_RUN_ALARM_TYPE, historyRow, valueText } from './alerts'
+import { alertDetailSections, alertView, DRY_RUN_ALARM_TYPE, HISTORY_DAYS, HISTORY_PAGE_SIZE, historyRow, valueText } from './alerts'
 import { clockText } from './format'
 import type { TbAlarm } from '@/tb/queries'
 
@@ -67,4 +67,46 @@ test('historyRow says yesterday, and gives a short date after that', () => {
   const at = (day: number) => new Date(2026, 10, day, 22, 28).getTime()
   expect(historyRow(alarm({ clearTs: at(29) }), 'บ่อ', NOW).when).toBe('เมื่อวาน')
   expect(historyRow(alarm({ clearTs: at(20) }), 'บ่อ', NOW).when).toBe('20 พ.ย.')
+})
+
+test('history constants use 90 days and 30 rows per page', () => {
+  expect(HISTORY_DAYS).toBe(90)
+  expect(HISTORY_PAGE_SIZE).toBe(30)
+})
+
+test('alertView includes ruleId and optional rule_meta attribution', () => {
+  const v = alertView(alarm({ ruleId: 1005 }), 'บ่อหน้าบ้าน', { '1005': { by: 'shop', name: 'ร้านปลาสวย' } })
+  expect(v.ruleId).toBe(1005)
+  expect(v.ruleBy).toBe('ร้านปลาสวย')
+})
+
+test('alertDetailSections produces happened, boardDid, and whatNext for normal, fault, cleared, and dry-run alarms', () => {
+  const tempAlarm = alarm({ signal: 'pt100_temp_c', value: 31.2, severity: 'CRITICAL', name: 'น้ำร้อนเกิน' })
+  const tempSec = alertDetailSections(tempAlarm, alertView(tempAlarm, 'บ่อหน้าบ้าน'))
+  expect(tempSec.happened).toContain('31.2°')
+  expect(tempSec.boardDid.length).toBeGreaterThan(0)
+  expect(tempSec.whatNext).toContain('ชิลเลอร์')
+
+  const powerAlarm = alarm({ signal: 'pump_power_w', value: 1160, severity: 'WARNING', name: 'ไฟฟ้ารวมสูง', ruleId: 1001 })
+  const powerSec = alertDetailSections(powerAlarm, alertView(powerAlarm, 'บ่อหน้าบ้าน'), { '1001': { name: 'ร้านปลาสวย' } })
+  expect(powerSec.happened).toContain('1160 W')
+  expect(powerSec.happened).toContain('ร้านปลาสวย')
+  expect(powerSec.boardDid).toContain('แจ้งเตือน')
+  expect(powerSec.whatNext.length).toBeGreaterThan(0)
+
+  const faultAlarm = alarm({ signal: 'pt100_fault', value: null, severity: 'CRITICAL', name: 'เซนเซอร์ PT100 ไม่ตอบ' })
+  const faultSec = alertDetailSections(faultAlarm, alertView(faultAlarm, 'บ่อหน้าบ้าน'))
+  expect(faultSec.boardDid).toContain('ชิลเลอร์')
+  expect(faultSec.whatNext).toContain('ช่าง')
+
+  const clearedAlarm = alarm({ status: 'CLEARED', clearTs: NOW - 60_000 })
+  const clearedSec = alertDetailSections(clearedAlarm, alertView(clearedAlarm, 'บ่อหน้าบ้าน'))
+  expect(clearedSec.happened).toContain('กลับมาปกติ')
+  expect(clearedSec.whatNext).toContain('ไม่ต้องทำอะไร')
+
+  const dryRun = alarm({ type: DRY_RUN_ALARM_TYPE, severity: 'CRITICAL', name: 'x', signal: null, value: null, ruleId: 65001 })
+  const drySec = alertDetailSections(dryRun, alertView(dryRun, 'บ่อหน้าบ้าน'))
+  expect(drySec.happened).toContain('ไม่เห็นน้ำไหล')
+  expect(drySec.boardDid).toContain('ล็อกปั๊ม')
+  expect(drySec.whatNext).toContain('ปลดล็อก')
 })

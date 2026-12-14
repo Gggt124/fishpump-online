@@ -1,6 +1,7 @@
 import policy from '../../../thingsboard/rpc_policy.json'
+import { toUser } from '@/tb/auth'
 import type { TbUser } from '@/tb/types'
-import { canChange, canSendDirect, isDangerous, roleOf, SHOP_METHOD, type Role } from './permissions'
+import { can, canChange, canSendDirect, isDangerous, roleOf, SHOP_METHOD, type PermissionAction, type Role } from './permissions'
 
 // spec 6.2, every row
 test.each<[Role, string, object, boolean]>([
@@ -63,10 +64,46 @@ const user = (u: Partial<TbUser>): TbUser => ({
 
 test('roleOf maps authority and fishpump_role', () => {
   expect(roleOf(user({}))).toBe('customer')
+  expect(roleOf(user({ fishpumpRole: 'family' }))).toBe('family')
   expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null }))).toBe('owner')
   expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'technician' }))).toBe('technician')
-  // a customer user is a customer whatever additionalInfo says
+  expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'family' }))).toBe('owner')
+  // a customer user is a customer whatever additionalInfo says unless family
   expect(roleOf(user({ fishpumpRole: 'owner' }))).toBe('customer')
+  expect(roleOf(user({ fishpumpRole: 'technician' }))).toBe('customer')
+})
+
+test('toUser parses family from additionalInfo.fishpump_role', () => {
+  expect(toUser({ id: { id: 'u1' }, email: 'f@b.co', authority: 'CUSTOMER_USER', customerId: { id: 'c1' }, additionalInfo: { fishpump_role: 'family' } }).fishpumpRole).toBe('family')
+  expect(toUser({ id: { id: 'u2' }, email: 'c@b.co', authority: 'CUSTOMER_USER', customerId: { id: 'c1' }, additionalInfo: { fishpump_role: 'unknown' } }).fishpumpRole).toBeNull()
+})
+
+test('family can still send non-dangerous RPCs via canChange, never dangerous ones', () => {
+  expect(canChange('family', 'pump.start', {})).toBe(true)
+  expect(canChange('family', 'cooling.mode.set', { mode: 'auto' })).toBe(true)
+  expect(canChange('family', 'protection.set', {})).toBe(false)
+  expect(canChange('family', 'hardware.map.set', {})).toBe(false)
+})
+
+const PERMISSION_MATRIX: Array<[PermissionAction, Record<Role, boolean>]> = [
+  ['rules.editOwn', { customer: true, family: false, owner: false, technician: false }],
+  ['rules.editRange', { customer: true, family: false, owner: false, technician: false }],
+  ['rules.deleteOwn', { customer: true, family: false, owner: false, technician: false }],
+  ['rules.editShop', { customer: false, family: false, owner: true, technician: true }],
+  ['shop.pondEdit', { customer: false, family: false, owner: true, technician: true }],
+  ['shop.customers', { customer: false, family: false, owner: true, technician: true }],
+  ['shop.addPond', { customer: false, family: false, owner: true, technician: true }],
+  ['shop.firmware', { customer: false, family: false, owner: true, technician: true }],
+  ['shop.techs', { customer: false, family: false, owner: true, technician: false }],
+  ['shop.info', { customer: false, family: false, owner: true, technician: false }],
+  ['notify.editSelf', { customer: true, family: true, owner: true, technician: true }],
+  ['alerts.ackCustomer', { customer: true, family: true, owner: false, technician: false }],
+]
+
+test.each(PERMISSION_MATRIX)('can(%s) matches full role matrix', (action, expected) => {
+  for (const role of ['customer', 'family', 'owner', 'technician'] as const) {
+    expect(can(role, action)).toBe(expected[role])
+  }
 })
 
 test('SHOP_METHOD names the dangerous methods the shop panels send, read from the policy', () => {

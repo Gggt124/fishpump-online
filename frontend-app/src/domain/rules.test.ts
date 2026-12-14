@@ -1,4 +1,8 @@
-import { DEFAULT_RANGES, DEFAULT_VOLTAGE_RANGE, findRangeRule, findVoltageRange, rangeChanges, rangeFormFrom, rangeRuleRequests, rulesFrom, stepRange, type AlarmRule } from './rules'
+import {
+  DEFAULT_RANGES, DEFAULT_VOLTAGE_RANGE, findRangeRule, findVoltageRange, formToRule, MAX_CUSTOMER_RULES,
+  nextCustomerRuleId, parseRuleMeta, rangeChanges, rangeFormFrom, rangeMigrationPlan, rangeRuleRequests,
+  RULE_SIGNALS, ruleOwner, ruleSentence, ruleSummaryText, rulesFrom, ruleToForm, stepRange, type AlarmRule,
+} from './rules'
 
 const PH: AlarmRule = { id: 1, name: 'pH ผิดช่วง', enabled: false, signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8.5, hysteresis: 0.1, delay_sec: 60, severity: 'warning', latch: false }
 const HOT: AlarmRule = { id: 2, name: 'น้ำร้อนเกิน', enabled: false, signal: 'pt100_temp_c', condition: 'above', threshold: 32, hysteresis: 0.5, delay_sec: 60, severity: 'warning', latch: false }
@@ -143,4 +147,132 @@ test('findVoltageRange prefers enabled pump/chiller voltage outside rules, falls
   expect(findVoltageRange([chillerEnabled, pumpEnabled])).toEqual([190, 238])
   expect(findVoltageRange([invalidRule, aboveRule])).toEqual([200, 245])
   expect(findVoltageRange([invalidRule, pumpDisabled])).toEqual([195, 240])
+})
+
+test('ruleOwner classifies ID ranges into range, customer, shop, and system', () => {
+  expect(ruleOwner({ id: 1 })).toBe('range')
+  expect(ruleOwner({ id: 99 })).toBe('range')
+  expect(ruleOwner({ id: 100 })).toBe('customer')
+  expect(ruleOwner({ id: 999 })).toBe('customer')
+  expect(ruleOwner({ id: 1000 })).toBe('shop')
+  expect(ruleOwner({ id: 64999 })).toBe('shop')
+  expect(ruleOwner({ id: 65000 })).toBe('system')
+  expect(ruleOwner({ id: 65001 })).toBe('system')
+  expect(ruleOwner({})).toBe('system')
+})
+
+test('MAX_CUSTOMER_RULES is 8 and nextCustomerRuleId finds smallest unused ID in 100..999 or null when full', () => {
+  expect(MAX_CUSTOMER_RULES).toBe(8)
+  expect(nextCustomerRuleId([PH, { ...HOT, id: 1000 }])).toBe(100)
+  expect(nextCustomerRuleId([{ ...HOT, id: 100 }, { ...HOT, id: 101 }, { ...HOT, id: 103 }])).toBe(102)
+  const full = Array.from({ length: 8 }, (_, i) => ({ ...HOT, id: 100 + i }))
+  expect(nextCustomerRuleId(full)).toBeNull()
+})
+
+test('rangeMigrationPlan migrates temp/ph outside rules outside 1..99 without mutating input', () => {
+  const oldTemp: AlarmRule = { ...TEMP, id: 105 }
+  const oldPh: AlarmRule = { ...PH, id: 120 }
+  const input = [oldTemp, oldPh]
+  const plan = rangeMigrationPlan(input)
+  expect(plan).toEqual([
+    { targetId: 1, oldId: 105, replacement: { ...oldTemp, id: 1 } },
+    { targetId: 2, oldId: 120, replacement: { ...oldPh, id: 2 } },
+  ])
+  expect(oldTemp.id).toBe(105)
+  expect(oldPh.id).toBe(120)
+})
+
+test('rangeMigrationPlan skips rules already in 1..99 or absent, and avoids overwriting occupied IDs', () => {
+  expect(rangeMigrationPlan([])).toEqual([])
+  expect(rangeMigrationPlan([{ ...TEMP, id: 1 }, { ...PH, id: 2 }])).toEqual([])
+  expect(rangeMigrationPlan([TEMP, PH])).toEqual([])
+  // PH already occupies id 1 -> temp migrating from 105 should pick id 2 when free, not clobber id 1
+  const oldTemp: AlarmRule = { ...TEMP, id: 105 }
+  const plan = rangeMigrationPlan([PH, oldTemp])
+  expect(plan).toEqual([{ targetId: 2, oldId: 105, replacement: { ...oldTemp, id: 2 } }])
+})
+
+test('RULE_SIGNALS covers all water, power, cooling, and fault signals with types and bounds', () => {
+  const keys = RULE_SIGNALS.map((s) => s.key)
+  expect(keys).toEqual([
+    'pt100_temp_c', 'water_temp_c', 'water_ph',
+    'pump_power_w', 'chiller_power_w', 'pump_voltage_v', 'pump_current_a',
+    'cooling_duty_pct',
+    'pt100_fault', 'water_sensor_fault', 'pump_meter_fault', 'chiller_meter_fault',
+  ])
+  const ph = RULE_SIGNALS.find((s) => s.key === 'water_ph')!
+  expect(ph.type).toBe('numeric')
+  expect(ph.step).toBe(0.1)
+  expect(ph.min).toBeLessThan(ph.max)
+  expect(ph.defaults).toHaveLength(3)
+
+  const fault = RULE_SIGNALS.find((s) => s.key === 'pt100_fault')!
+  expect(fault.type).toBe('boolean')
+  expect(fault.label).toContain('เซนเซอร์')
+})
+
+test('parseRuleMeta reads JSON or object rule_meta keyed by rule id', () => {
+  expect(parseRuleMeta(undefined)).toEqual({})
+  expect(parseRuleMeta('not-json')).toEqual({})
+  expect(parseRuleMeta(JSON.stringify({ '1000': { by: 'shop', name: 'ร้านปลาสวย', at: 1700000000000 } }))).toEqual({
+    '1000': { by: 'shop', name: 'ร้านปลาสวย', at: 1700000000000 },
+  })
+  expect(parseRuleMeta({ '1001': { name: 'ช่างเอก', at: 'bad' } })).toEqual({
+    '1001': { by: undefined, name: 'ช่างเอก', at: undefined },
+  })
+})
+
+test('ruleSentence and ruleSummaryText format Thai conditions, delays, gates, and severities', () => {
+  expect(ruleSentence(HOT)).toContain('สูงกว่า 32.0°')
+  expect(ruleSentence(HOT)).toContain('1 นาที')
+  expect(ruleSummaryText(HOT)).toContain('สูงกว่า 32.0°')
+  expect(ruleSummaryText(HOT)).toContain('เตือน')
+
+  const cold: AlarmRule = { ...HOT, condition: 'below', threshold: 22, delay_sec: 900, severity: 'critical' }
+  expect(ruleSentence(cold)).toContain('ต่ำกว่า 22.0°')
+  expect(ruleSentence(cold)).toContain('15 นาที')
+  expect(ruleSummaryText(cold)).toContain('อันตราย')
+
+  expect(ruleSentence(TEMP)).toContain('ออกนอกช่วง 25.0–29.0°')
+  expect(ruleSentence(TEMP)).toContain('ตอนปั๊มเปิด')
+  expect(ruleSummaryText(TEMP)).toContain('อันตราย')
+
+  const faultRule: AlarmRule = { id: 1000, name: 'เซนเซอร์เสีย', enabled: true, signal: 'pt100_fault', condition: 'fault', delay_sec: 0, severity: 'INFO' }
+  expect(ruleSentence(faultRule)).toContain('ไม่ส่งค่า')
+  expect(ruleSentence(faultRule)).toContain('ทันที')
+  expect(ruleSummaryText(faultRule)).toContain('ข้อมูล')
+
+  const truthyRule: AlarmRule = { ...faultRule, condition: 'truthy', severity: 'MAJOR' }
+  expect(ruleSentence(truthyRule)).toContain('ไม่ส่งค่า')
+  expect(ruleSummaryText(truthyRule)).toContain('เตือน')
+})
+
+test('ruleToForm and formToRule round-trip rules and validate bounds and names', () => {
+  const form = ruleToForm(TEMP)
+  expect(form).toMatchObject({
+    id: 30, name: 'น้ำผิดช่วง ของช่าง', enabled: true, signal: 'pt100_temp_c',
+    condition: 'outside', lo: 25, hi: 29, hysteresis: 0.5, delaySec: 120,
+    severity: 'critical', latch: true, gate: 'pump_on',
+  })
+  const built = formToRule(form)
+  expect(built.ok).toBe(true)
+  if (built.ok) {
+    expect(built.rule).toMatchObject({
+      id: 30, name: 'น้ำผิดช่วง ของช่าง', condition: 'outside', lo: 25, hi: 29,
+      delay_sec: 120, severity: 'critical', latch: true, gate: { signal: 'relay1_on', when: true },
+    })
+  }
+
+  expect(formToRule({ ...form, name: '   ' }).ok).toBe(false)
+  expect(formToRule({ ...form, condition: 'outside', lo: 29, hi: 25 }).ok).toBe(false)
+  expect(formToRule({ ...form, condition: 'outside', lo: 25, hi: 25 }).ok).toBe(false)
+  expect(formToRule({ ...form, condition: 'above', threshold: Number.NaN }).ok).toBe(false)
+
+  const faultForm = ruleToForm({ id: 100, name: 'วัดน้ำหลุด', enabled: true, signal: 'water_sensor_fault', condition: 'is_true', delay_sec: 0, severity: 'warning' })
+  const builtFault = formToRule(faultForm)
+  expect(builtFault.ok).toBe(true)
+  if (builtFault.ok) {
+    expect(builtFault.rule.condition).toBe('is_true')
+    expect('threshold' in builtFault.rule).toBe(false)
+  }
 })
