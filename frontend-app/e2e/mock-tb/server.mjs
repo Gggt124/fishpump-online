@@ -892,7 +892,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       if (typeof p.signal !== 'string' || typeof p.condition !== 'string') return fail('missing_field', 'signal')
       let rule
       if (p.id === undefined) {
-        const nextId = Math.max(12, ...rules.map((r) => Number(r.id) || 0)) + 1
+        const nextId = Math.max(12, ...rules.map((r) => Number(r.id) || 0).filter((id) => id < 1000)) + 1
         rule = { ...p, id: nextId }
         rules.push(rule)
       } else {

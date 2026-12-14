@@ -71,7 +71,8 @@ test('wide screens get the side menu and narrow ones the bottom tabs', async () 
 
 // bench 2026-12-04 on a real phone: tapping แจ้งเตือน swapped the shop tabs for the customer's, and the display
 // settings were only reachable through that customer bar.
-for (const [route, current] of [['/alerts', 'แจ้งเตือน'], ['/settings', 'ตั้งค่า'], ['/settings/display', 'ตั้งค่า']] as const) {
+// /pond/d1 and /alerts moved to F and are tested below against AppShell's BottomNav.
+for (const [route, current] of [['/settings', 'ตั้งค่า'], ['/settings/display', 'ตั้งค่า']] as const) {
   test(`shop staff keep the shop tabs on ${route}`, async () => {
     width(false)
     renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), route)
@@ -108,4 +109,13 @@ test('shop staff keep the shop tabs on the F pond page, with บ่อ current',
   const nav = screen.getByRole('navigation', { name: 'เมนู' })
   expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(STAFF_TABS)
   expect(within(nav).getByRole('button', { name: 'บ่อ' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('shop staff keep the shop tabs on the F alerts page, with แจ้งเตือน current', async () => {
+  width(false)
+  renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/alerts')
+  await screen.findByRole('tablist', { name: 'หมวดแจ้งเตือน' })
+  const nav = screen.getByRole('navigation', { name: 'เมนู' })
+  expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(STAFF_TABS)
+  expect(within(nav).getByRole('button', { name: 'แจ้งเตือน' })).toHaveAttribute('aria-current', 'page')
 })

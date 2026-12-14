@@ -262,14 +262,14 @@
 }
 .f .tabs button {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 2.75rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: .375rem;
-  padding: 0 .5rem;
+  gap: .25rem;
+  padding: 0 .375rem;
   font-size: .875rem;
   font-weight: 500;
   color: var(--ink3);

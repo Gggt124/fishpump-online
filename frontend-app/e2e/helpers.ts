@@ -39,7 +39,7 @@ export async function openLogin(page: Page) {
 export const mainOf = (page: Page) => page.locator('main.shmain, main.body').first()
 
 /** A tab of the phone's bottom menu: F pages have `nav.nav`, the pages not in F yet `nav.tabs`. */
-export const tabOf = (page: Page, name: string) => page.locator('nav.nav .tab, nav.tabs .tab').filter({ hasText: new RegExp(`^${name}\\s*\\d*$`) })
+export const tabOf = (page: Page, name: string) => page.locator('nav.nav .tab, nav.tabs .tab').filter({ hasText: new RegExp(`^(?:\\d+\\s*)?${name}\\s*\\d*$`) })
 
 /** The pond page's hero (a status line, not a heading) saying all is well. */
 export const safeHero = (page: Page) => page.getByRole('status').filter({ hasText: 'ปลาปลอดภัย' })

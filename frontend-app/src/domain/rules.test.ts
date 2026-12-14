@@ -1,7 +1,7 @@
 import {
   canAddCustomerRule, DEFAULT_RANGES, DEFAULT_VOLTAGE_RANGE, findRangeRule, findVoltageRange, formToRule,
   MAX_CUSTOMER_RULES, parseRuleMeta, rangeChanges, rangeFormFrom, rangeRuleRequests, RULE_SIGNALS,
-  ruleConditionText, ruleOwner, ruleSentence, ruleSummaryText, rulesFrom, ruleToForm, stepRange, type AlarmRule,
+  ruleConditionText, ruleOwner, ruleSentence, ruleSeverityLabel, ruleSummaryText, rulesFrom, ruleToForm, stepRange, type AlarmRule,
 } from './rules'
 
 const PH: AlarmRule = { id: 1, name: 'pH ผิดช่วง', enabled: false, signal: 'water_ph', condition: 'outside', lo: 6.5, hi: 8.5, hysteresis: 0.1, delay_sec: 60, severity: 'warning', latch: false }
@@ -298,4 +298,10 @@ test('ruleToForm and formToRule round-trip rules, omit id on create, and enforce
     expect(builtFault.rule.condition).toBe('is_true')
     expect('threshold' in builtFault.rule).toBe(false)
   }
+
+  // Omitted severity from board/mock JSON defaults safely to warning ('เตือน')
+  const noSeverity = { id: 101, name: 'ไม่มีระดับ', enabled: true, signal: 'water_ph', condition: 'outside', lo: 7, hi: 8.2 } as unknown as AlarmRule
+  expect(ruleSeverityLabel(noSeverity.severity)).toBe('เตือน')
+  expect(ruleSummaryText(noSeverity)).toContain('เตือน')
+  expect(ruleToForm(noSeverity).severity).toBe('warning')
 })

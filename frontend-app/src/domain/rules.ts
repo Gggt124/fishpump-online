@@ -257,8 +257,8 @@ export function parseRuleMeta(attr: unknown): RuleMetaMap {
   return out
 }
 
-export function ruleSeverityLabel(severity: string): string {
-  const s = severity.toUpperCase()
+export function ruleSeverityLabel(severity?: string): string {
+  const s = (severity ?? '').toUpperCase()
   if (s === 'CRITICAL') return 'อันตราย'
   if (s === 'INFO' || s === 'INDETERMINATE') return 'ข้อมูล'
   return 'เตือน'
@@ -342,8 +342,8 @@ function normalizeCondition(signal: string, cond: string): RuleCondition {
   return 'above'
 }
 
-function normalizeSeverity(severity: string): RuleSeverity {
-  const s = severity.toUpperCase()
+function normalizeSeverity(severity?: string): RuleSeverity {
+  const s = (severity ?? '').toUpperCase()
   if (s === 'CRITICAL') return 'critical'
   if (s === 'INFO' || s === 'INDETERMINATE') return 'info'
   return 'warning'

@@ -20,7 +20,7 @@ const ROUTES: Array<{ route: string; shows: string }> = [
   { route: `/pond/${A}/power`, shows: 'ค่าไฟโดยประมาณ' },
   { route: '/graph', shows: 'ช่วงที่ออกนอกปกติ' },
   { route: '/graph/power', shows: 'ค่าไฟช่วงนี้ประมาณ' },
-  { route: '/alerts', shows: 'ต้องจัดการ' },
+  { route: '/alerts', shows: 'ใหม่' },
   { route: '/alerts/al-lay', shows: 'ค่าที่บอร์ดเห็น 29.3°' },
   { route: '/settings', shows: 'ช่างประจำบ่อ' },
   { route: '/settings/pond-a/pump', shows: 'ชุดเวลา 1' },
@@ -61,7 +61,7 @@ async function open(page: Page, route: string, fontSize: string | null, shows?: 
     await expect(page.getByText('ไม่สำเร็จ'), `${route} shows no load error`).toHaveCount(0)
     await expect(page.getByText('ยังไม่ได้ค่าจากบอร์ด'), `${route} has every board value`).toHaveCount(0)
   }
-  await expect(page.locator('main .card, main .tile, main .list, main .wg').first()).toBeVisible()
+  await expect(page.locator('main .card, main .tile, main .list, main .lst, main .wg').first()).toBeVisible()
   await expect(page.getByText('กำลังโหลด…')).toHaveCount(0)
   if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f }, fontSize)
   await page.evaluate(() => document.fonts.ready)
@@ -307,12 +307,17 @@ test('L11 at 360 px and 200% the five staff tabs share one row and their labels 
   await expect(page).toHaveURL(/\/shop$/, { timeout: 10_000 })
   for (const route of ['/shop', '/alerts', '/settings']) {
     await open(page, route, '200%')
-    const labels = await page.locator('nav.tabs .tab').evaluateAll((els) => els.map((e) => {
+    const labels = await page.locator('nav.nav .tab, nav.tabs .tab').evaluateAll((els) => els.map((e) => {
       const cs = getComputedStyle(e)
-      return { text: (e.textContent ?? '').replace(e.querySelector('.badge')?.textContent ?? '', ''), h: e.getBoundingClientRect().height, top: e.getBoundingClientRect().top, lh: parseFloat(cs.lineHeight), pill: e.querySelector('.pill')!.getBoundingClientRect().height }
+      const label = e.querySelector('.btw') as HTMLElement | null
+      const pill = e.querySelector('.pill') ?? e.closest('nav')!.querySelector('.pill')
+      const text = label ? (label.textContent ?? '') : (e.textContent ?? '').replace(e.querySelector('.badge')?.textContent ?? '', '')
+      const h = label ? label.getBoundingClientRect().height : e.getBoundingClientRect().height - pill!.getBoundingClientRect().height - 4
+      const lh = parseFloat(label ? getComputedStyle(label).lineHeight : cs.lineHeight)
+      return { text, h, top: e.getBoundingClientRect().top, lh }
     }))
     expect(labels.map((l) => l.text), `${route} has the staff tabs`).toEqual(['ภาพรวม', 'บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า'])
-    for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.pill + 4 + l.lh * 1.5)
+    for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.lh * 1.5)
     // the bar was a 4-column grid, so the fifth tab dropped to a second row (screenshot sweep 2026-12-04)
     for (const l of labels) expect(Math.abs(l.top - labels[0].top), `${l.text} on ${route} sits in the one row`).toBeLessThan(2)
     await expectNoSideScroll(page)

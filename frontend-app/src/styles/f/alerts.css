@@ -2,8 +2,9 @@
 
 .f .al-stack { display: flex; flex-direction: column; gap: .75rem; }
 .f .al-sec { display: flex; flex-direction: column; gap: .625rem; }
-.f .al-sech { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.f .al-sech .sh { flex: 1; }
+.f .al-sech { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem .75rem; }
+.f .al-sech .sh { flex: 1 1 8rem; min-width: 0; margin-inline: 0; }
+.f .al-sech .btn { margin-left: auto; }
 .f .chips { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .f .al-acts { display: flex; flex-wrap: wrap; gap: .625rem; }
 .f .al-foot { display: flex; justify-content: center; margin-top: .5rem; }

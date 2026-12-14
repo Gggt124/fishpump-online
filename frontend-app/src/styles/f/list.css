@@ -67,7 +67,8 @@
 .f .cload { display: flex; flex-direction: column; gap: .5rem; }
 
 /* PowerCard (6.2) */
-.f .caside { flex: none; margin-left: auto; font-size: var(--fs-caption); color: var(--ink3); white-space: nowrap; }
+.f .caside { flex: 0 1 auto; max-width: 100%; margin-left: auto; font-size: var(--fs-caption); color: var(--ink3); }
+.f .caside .pkh { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; max-width: 100%; }
 /* a head with a note: the title keeps its full width; when the card is too narrow the note and arrow drop to the next line */
 .f .chead.ha { flex-wrap: wrap; row-gap: .125rem; }
 .f .pkwh { display: none; }
@@ -142,6 +143,10 @@
 .f .row.act .rt, .f .row.act .rd, .f .opt .rt, .f .opt .rd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .f .chev { display: inline-flex; flex: none; color: var(--ink3); }
 .f .rtail { display: inline-flex; flex: none; align-items: center; gap: .5rem; }
+/* a row with an action button stays one line at normal text and wraps cleanly at 200% zoom */
+.f .row:has(.rtail .btn) { flex-wrap: wrap; }
+.f .row:has(.rtail .btn) .rtx { flex: 1 1 9rem; min-width: 0; }
+.f .row:has(.rtail .btn) .rtail { margin-left: auto; max-width: 100%; }
 .f .dot { flex: none; width: .5625rem; height: .5625rem; border-radius: 50%; background: var(--danger); }
 
 .f .kv {
