@@ -48,6 +48,27 @@
 
 ## (c) ThingsBoard และแพลตฟอร์ม
 
+### งาน Phase 3 ส่วนที่ 2 — บริการ `fp-notify` และ ThingsBoard (`192.168.1.51`) · บันทึกเพิ่ม 2026-12-14
+
+> **หมายเหตุ:** ฝั่ง Frontend (`src/notify/`, หน้า `/alerts*`, `/notify` Vite proxy) ทำใน Phase 3 ส่วนที่ 1 บน branch `feature/frontend-app-3a` เสร็จก่อน โดยใช้ Mock `/notify/*` และ `fakeNotify` · เมื่อย้ายมาต่อกับเซิร์ฟเวอร์จริงที่ `192.168.1.51` ต้องทำรายการด้านล่างนี้ให้ครบ:
+
+- [ ] **สร้างบริการ `notify/` (`fp-notify`, TypeScript + Node + SQLite)** ตามสเปก [`2026-12-10-f-system-design.md §6`](../superpowers/specs/2026-12-10-f-system-design.md):
+  - REST API ครบชุด: `GET/PUT /me/notify`, `POST /me/telegram/link`, `GET /me/telegram`, `POST /me/telegram/test`, `DELETE /me/telegram`, `GET /me/mutes`, `PUT/DELETE /me/mutes/{device}/{ruleId}`, `GET /ponds/{device}/people`, `POST /events/alarm` (header `X-FP-Secret`), `POST /tg/webhook` (header `X-Telegram-Bot-Api-Secret-Token`), `GET /health`
+  - Auth & Role: ตรวจ JWT กับ `GET /api/auth/user` ของ ThingsBoard (cache ไม่เกิน 5 นาที) + service account `notify@…` สำหรับอ่านรายชื่อผู้ใช้/อีเมล
+  - SQLite schema: `telegram_links`, `link_codes` (16 ตัว 10 นาที ใช้ครั้งเดียว), `prefs`, `mutes`, `outbox` (กันซ้ำ + retry 30s / 2m / 10m + 403 set `broken` แล้วสลับ email)
+  - รองรับโหมด `getUpdates` สำหรับพัฒนาบน LAN ก่อนขึ้น HTTPS webhook จริง และตั้งค่า `FP_NOTIFY_URL=http://192.168.1.51:8787` / nginx `/notify/`
+  - Catch-up ย้อนหลัง 1 ชม. ตอน boot เพื่อส่ง alarm อันตรายที่ยังไม่ ack
+- [ ] **แก้ ThingsBoard Rule Chain (`thingsboard/`)** ตาม [`2026-12-10-f-system-design.md §7, §8, §9`](../superpowers/specs/2026-12-10-f-system-design.md):
+  - เพิ่ม REST API call ส่ง `POST /notify/events/alarm` พร้อม `X-FP-Secret` เมื่อเกิด alarm, กลับปกติ และ `ALARM_ACK` + test ใน `test_rule_chains.py`
+  - ขยาย `rpc_policy.json` / node กันคำสั่งตรงสำหรับ `alarms.rules.set` และ `alarms.rules.delete` ที่มี `id` ในช่วงของร้าน (`1000–64999`) + เพิ่ม case ใน `rpc_guard_test.py`
+- [ ] **พิสูจน์บน bench (`192.168.1.51` + ThingsBoard CE 4.3.1)** ตาม `§12`:
+  - ทดสอบ `POST /api/alarm` เขียน `details.shop_ack` โดยไม่เปลี่ยนสถานะ ack ของลูกค้า/บอร์ด และลูกค้าอ่านเห็น `details`
+  - ทดสอบสิทธิ์ลูกค้าอ่าน `shop_info` บน Customer และเขียน `rule_meta` บน device ของตัวเอง (ถ้าไม่ได้ ให้จำกัดเขียน `rule_meta` เฉพาะกฎร้าน)
+  - ทดสอบเชื่อม Telegram `getUpdates` / webhook กับ Bot จริง (เก็บ Bot token ใน env เท่านั้น) และทดสอบข้อความแจ้งเตือน เกิด / หาย / ack (`editMessageText`)
+- [ ] **Tenant profile TTL 90 วัน & data retention:** ตั้ง alarm TTL 90 วันใน ThingsBoard และตรวจ `FP_NOTIFY_URL` + nginx `location /notify/` บนเครื่องจริง
+
+---
+
 - [ ] **การเก็บข้อมูลใน ThingsBoard และการ deploy จริงบน VPS:** ตอนนี้ข้อมูลไม่มีวันถูกลบ ประมาณ 10 GB ต่อปีต่ออุปกรณ์ แผนอยู่ใน [`thingsboard-data-and-deploy.md`](thingsboard-data-and-deploy.md) ทำหลัง frontend ก่อนเปิดใช้กับลูกค้าหลายราย
 - [ ] **แก้ก่อนใช้ alarm ของ ThingsBoard ส่งแจ้งเตือนจริง:**
   - เหตุการณ์ที่ส่งเข้า outbox ของ MQTT แล้วอาจหายใน 2 กรณี:

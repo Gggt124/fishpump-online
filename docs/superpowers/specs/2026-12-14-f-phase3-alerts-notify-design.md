@@ -2,7 +2,7 @@
 
 **วันที่:** 2026-12-14  
 **สาขา:** `feature/frontend-app-3a`  
-**ขอบเขต:** **ส่วนที่ 1 (ฝั่ง Frontend + Mock `/notify/*`)** — แยกบริการ `notify/` (`fp-notify`) และ ThingsBoard rule chains เป็นส่วนที่ 2 เมื่อติดตั้งและเชื่อมต่อบนเครื่องจริง `192.168.1.51`
+**ขอบเขต:** **ส่วนที่ 1 (ฝั่ง Frontend + Mock `/notify/*`)** — งานส่วนที่ 2 (`notify/` service `fp-notify`, ThingsBoard rule chains, และการทดสอบ bench บนเครื่องจริง `192.168.1.51`) ถูกบันทึกติดตามไว้ครบใน [after-frontend.md](../../backlog/after-frontend.md#งาน-phase-3-ส่วนที่-2--บริการ-fp-notify-และ-thingsboard-192168151--บันทึกเพิ่ม-2026-12-14) เพื่อไม่ให้ตกหล่นเมื่อเชื่อมต่อระบบจริง
 
 **อ้างอิงหลัก:**
 - [2026-12-10-f-screens.md](2026-12-10-f-screens.md) (§4.1, §6.1, §6.9–§6.13)
@@ -124,6 +124,9 @@
 - **คอม:**
   - `PageHeader` `"แจ้งเตือน"` + `Tabs` 3 ส่วน
   - `DataTable` แบ่งกลุ่ม **ยังไม่รับทราบ** / **รับทราบแล้ว** + `Inspector` ด้านขวาแสดง `/alerts/:alarmId` (เปิดเรื่องแรกอัตโนมัติเมื่อยังไม่ได้เลือก)
+  - **หมายเหตุจาก Phase 0 (`f-phase0-carry.md` I4 + DataTable):**
+    - `DetailFrame` / รายละเอียดภายใน `Inspector` ต้องตรวจ context `InInspector` (แบบเดียวกับ `InDrawerContext` ใน `app/frames.tsx`) เพื่อไม่ให้ซ้อน `AppShell` เข้าไปใน panel ด้านขวา
+    - ตรวจ `DataTable` ตอนที่รายการว่าง (`.empty`) ให้ไม่ชนกฎ accessibility `aria-required-children` ของ `vitest-axe` (`role="grid"` เฉพาะตอนมีแถวที่กดได้ หรือวาง empty state นอก gridbody)
 
 ### 4.3 `/alerts/:alarmId`
 - หัวเรื่อง: ไอคอนระดับ · ชื่อเรื่อง · ระดับ · เวลา · สถานะ (`ยังไม่แก้` / `รับทราบแล้ว` / `กลับมาปกติ`)
