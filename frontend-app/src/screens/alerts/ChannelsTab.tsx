@@ -4,11 +4,11 @@ import { useLayout } from '@/app/layout'
 import { useNotifyPrefs } from '@/notify/useNotify'
 import { useNotifyWrite } from '@/notify/useNotifyWrite'
 import { AlertStrip } from '@/ui/AlertStrip'
-import { Badge } from '@/ui/Badge'
 import { Button } from '@/ui/Button'
 import { Dialog } from '@/ui/Dialog'
 import { Skeleton } from '@/ui/Feedback'
-import { KeyValueRow, List, ListRow, SectionHeader } from '@/ui/List'
+import { Icon } from '@/ui/Icon'
+import { List, ListRow, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { Switch } from '@/ui/Switch'
@@ -50,68 +50,85 @@ export function ChannelsTab() {
 
   const controls = (
     <div className="al-stack">
-      <section className="al-sec" aria-label="Telegram">
-        <SectionHeader title="Telegram" />
-        {me.telegram.state === 'none' && (
-          <List>
+      <section className="al-sec" aria-label="ส่งแจ้งเตือนทางไหน">
+        <SectionHeader title="ส่งแจ้งเตือนทางไหน" />
+        <List>
+          {me.telegram.state === 'none' && (
             <ListRow
               icon="tg"
               tone="blue"
-              title="ยังไม่ได้เชื่อม Telegram"
-              detail="รับข้อความเตือนบนมือถือทันที"
+              title="Telegram · ช่องทางหลัก"
+              detail={
+                <span className="al-rdcol">
+                  <span>ยังไม่ได้เชื่อม Telegram</span>
+                  <span>รับข้อความเตือนบนมือถือทันที</span>
+                </span>
+              }
               trailing={
                 <Button variant="primary" size="sm" onClick={() => navigate('/alerts/telegram')}>
                   เชื่อม Telegram
                 </Button>
               }
             />
-          </List>
-        )}
-        {me.telegram.state === 'linked' && (
-          <div className="al-stack">
-            <List>
+          )}
+          {me.telegram.state === 'linked' && (
+            <>
               <ListRow
                 icon="tg"
-                tone="guard"
-                title={`เชื่อมแล้ว${me.telegram.username ? ` (@${me.telegram.username})` : ''}`}
-                detail="พร้อมส่งข้อความแจ้งเตือน"
-                trailing={<Badge level="ok">เชื่อมแล้ว</Badge>}
+                tone="blue"
+                title="Telegram · ช่องทางหลัก"
+                detail={<span>{`เชื่อมแล้ว${me.telegram.username ? ` (@${me.telegram.username})` : ''}`}</span>}
+                trailing={
+                  <Button variant="link" size="sm" busy={notifyWrite.busy} onClick={() => void notifyWrite.testTelegram()}>
+                    ส่งทดสอบ
+                  </Button>
+                }
               />
-            </List>
-            <div className="al-acts">
-              <Button variant="secondary" size="sm" busy={notifyWrite.busy} onClick={() => void notifyWrite.testTelegram()}>
-                ส่งทดสอบ
-              </Button>
-              <Button variant="danger" size="sm" disabled={notifyWrite.busy} onClick={() => setConfirmUnlink(true)}>
-                เลิกเชื่อม Telegram
-              </Button>
+              <button
+                type="button"
+                className="row act al-danger-row"
+                disabled={notifyWrite.busy}
+                onClick={() => setConfirmUnlink(true)}
+              >
+                <span className="rico" aria-hidden="true" />
+                <span className="rtx">
+                  <span className="rt">เลิกเชื่อม Telegram</span>
+                </span>
+              </button>
+            </>
+          )}
+          {me.telegram.state === 'broken' && (
+            <div style={{ padding: '.625rem' }}>
+              <AlertStrip
+                level="warn"
+                icon="tg"
+                title="Telegram หลุด · ข้อความเตือนอาจส่งไม่ถึง"
+                detail={me.telegram.username ? `บัญชี @${me.telegram.username} ส่งข้อความไม่ผ่าน กดเชื่อมใหม่` : 'กดเชื่อมใหม่เพื่อรับข้อความต่อ'}
+                action={{ label: 'เชื่อมใหม่', onClick: () => navigate('/alerts/telegram') }}
+              />
             </div>
-          </div>
-        )}
-        {me.telegram.state === 'broken' && (
-          <AlertStrip
-            level="warn"
-            icon="tg"
-            title="Telegram หลุด · ข้อความเตือนอาจส่งไม่ถึง"
-            detail={me.telegram.username ? `บัญชี @${me.telegram.username} ส่งข้อความไม่ผ่าน กดเชื่อมใหม่` : 'กดเชื่อมใหม่เพื่อรับข้อความต่อ'}
-            action={{ label: 'เชื่อมใหม่', onClick: () => navigate('/alerts/telegram') }}
+          )}
+          <ListRow
+            icon="mail"
+            tone="blue"
+            title="Email · ช่องทางสำรอง"
+            detail={
+              <span className="al-rdcol">
+                <span>{me.email}</span>
+                <span>ส่งซ้ำเฉพาะเรื่องอันตราย</span>
+              </span>
+            }
           />
-        )}
-      </section>
-
-      <section className="al-sec" aria-label="อีเมล">
-        <SectionHeader title="อีเมล" />
-        <List>
-          <KeyValueRow label="อีเมล" value={me.email} />
         </List>
-        <Note level="info">บัญชีนี้อ่านอย่างเดียว อยากเปลี่ยนอีเมลให้ติดต่อร้าน</Note>
+        <p className="al-cap"><Phrases text="email ใช้อันเดียวกับที่เข้าระบบ ถ้าจะเปลี่ยน ติดต่อร้าน" /></p>
       </section>
 
-      <section className="al-sec" aria-label="ระดับที่ส่ง">
-        <SectionHeader title="ระดับที่ส่ง" />
+      <section className="al-sec" aria-label="เรื่องระดับไหนบ้าง">
+        <SectionHeader title="เรื่องระดับไหนบ้าง" note="ใช้กับทุกช่องทาง" />
         <List>
           <div className="row al-rrow">
             <div className="al-rmain" style={{ cursor: 'default' }}>
+              <span className="rico"><Icon name="bad" size={22} style="duo" tone="bad" /></span>
               <span className="rtx">
                 <span className="rt">อันตราย</span>
                 <span className="rd">ส่งทุกช่องทางเสมอ ปิดไม่ได้</span>
@@ -121,6 +138,7 @@ export function ChannelsTab() {
           </div>
           <div className="row al-rrow">
             <div className="al-rmain" style={{ cursor: 'default' }}>
+              <span className="rico"><Icon name="warn" size={22} style="duo" tone="warn" /></span>
               <span className="rtx">
                 <span className="rt">เตือน</span>
                 <span className="rd">ค่าน้ำออกนอกช่วงหรือเครื่องผิดปกติ</span>
@@ -135,6 +153,7 @@ export function ChannelsTab() {
           </div>
           <div className="row al-rrow">
             <div className="al-rmain" style={{ cursor: 'default' }}>
+              <span className="rico"><Icon name="info" size={22} style="duo" tone="blue" /></span>
               <span className="rtx">
                 <span className="rt">ข้อมูล</span>
                 <span className="rd">บันทึกทั่วไป เช่น กลับมาปกติ</span>
@@ -155,9 +174,10 @@ export function ChannelsTab() {
         <List>
           <div className="row al-rrow">
             <div className="al-rmain" style={{ cursor: 'default' }}>
+              <span className="rico"><Icon name="moon" size={22} style="duo" tone="cool" /></span>
               <span className="rtx">
-                <span className="rt">{`ปิดเสียง ${me.quiet.from}–${me.quiet.to}`}</span>
-                <span className="rd">ส่งแบบปิดเสียงตอนกลางคืน ยกเว้นระดับอันตราย</span>
+                <span className="rt">{`ช่วงเงียบ ${me.quiet.from}–${me.quiet.to}`}</span>
+                <span className="rd">Telegram ส่งแบบไม่มีเสียงตอนกลางคืน ยกเว้นระดับอันตราย</span>
               </span>
             </div>
             <Switch
@@ -175,10 +195,26 @@ export function ChannelsTab() {
   const preview = (
     <aside className="al-sec" aria-label="ตัวอย่างข้อความ Telegram">
       <SectionHeader title="ตัวอย่างข้อความ Telegram" />
-      <div className="al-box al-stack">
-        <b>FishPump Alert</b>
-        <p><Phrases text="น้ำร้อนกว่าปกติ · บ่อหน้าบ้าน · 31.2° · ตั้งแต่ 21:44 น." /></p>
-        <p><Phrases text={me.telegram.state === 'linked' ? `จะส่งเข้าแชท Telegram (@${me.telegram.username ?? 'เชื่อมแล้ว'})` : 'เชื่อม Telegram เพื่อรับข้อความแบบนี้บนมือถือทันที'} /></p>
+      <div className="al-box al-tgprev">
+        <span className="al-cap" style={{ margin: 0 }}>ข้อความแบบนี้จะเด้งเข้า Telegram ทันทีที่มีเรื่อง</span>
+        <div className="al-tgb">
+          <b className="bad">อันตราย · บ่อหน้าบ้าน</b>
+          <br />
+          <b>น้ำร้อน 31.2° เกินช่วงปกติ 24–28°</b>
+          <br />
+          บอร์ดทำแล้ว: สั่งชิลเลอร์เต็มแรง และเปิดปั๊มค้างไว้
+          <br />
+          ควรทำ: ดูว่าชิลเลอร์มีลมเย็นออกไหม ถ้าไม่ลดใน 30 นาที โทรหาช่าง
+        </div>
+        <span className="al-tgk">ดูในแอป</span>
+        <div className="al-tgb">
+          <b className="warn">เตือน · บ่อหลังบ้าน</b>
+          <br />
+          pH 8.4 สูงกว่าช่วงปกติ 7.0–8.2 นาน 5 นาที
+        </div>
+        <p className="al-cap">
+          <Phrases text={me.telegram.state === 'linked' ? `ส่งเข้า @${me.telegram.username ?? 'Telegram'} · เรื่องอันตรายส่ง email ซ้ำด้วยเสมอ` : 'เรื่องอันตรายส่ง email ซ้ำด้วยเสมอ · ช่วงเงียบส่งแบบไม่มีเสียง ยกเว้นอันตราย'} />
+        </p>
       </div>
     </aside>
   )

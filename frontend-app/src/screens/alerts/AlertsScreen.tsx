@@ -26,8 +26,14 @@ export function AlertsScreen({ tab = 'feed' }: { tab?: AlertsTab }) {
   const frameState: FrameState = a.error ? 'loadError' : a.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
 
   return (
-    <PageFrame title="แจ้งเตือน" state={frameState} onRetry={a.refetch} bell={bell}>
-      {popover}
+    <PageFrame
+      title="แจ้งเตือน"
+      description={phone ? undefined : 'ทุกบ่อของคุณ · เรื่องใหม่ส่งเข้า Telegram ทันที'}
+      state={frameState}
+      onRetry={a.refetch}
+      bell={phone ? undefined : bell}
+    >
+      {!phone && popover}
       <div className="al-stack">
         <Tabs
           label="หมวดแจ้งเตือน"

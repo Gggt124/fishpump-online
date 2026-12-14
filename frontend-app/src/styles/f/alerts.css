@@ -1,31 +1,118 @@
 /* F alerts, rules & channels screens (Phase 3). Uses only design tokens from tokens.css. */
 
 .f .al-stack { display: flex; flex-direction: column; gap: .75rem; }
-.f .al-sec { display: flex; flex-direction: column; gap: .625rem; }
+.f .al-sec { display: flex; flex-direction: column; gap: .5rem; }
 .f .al-sech { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem .75rem; }
-.f .al-sech .sh { flex: 1 1 8rem; min-width: 0; margin-inline: 0; }
+.f .al-sech .sh { flex: 1 1 8rem; min-width: 0; margin: .75rem 0 .25rem; }
 .f .al-sech .btn { margin-left: auto; }
 .f .chips { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.f .al-cap { margin: .25rem .25rem 0; font-size: var(--fs-small); line-height: 1.45; color: var(--ink3); }
+.f .al-cap-end { margin-left: auto; font-size: var(--fs-caption); color: var(--ink3); }
 .f .al-acts { display: flex; flex-wrap: wrap; gap: .625rem; }
+.f .al-acts.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
+.f .al-acts.pair > * { width: 100%; }
 .f .al-foot { display: flex; justify-content: center; margin-top: .5rem; }
 
 .f .al-split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 27.5rem;
+  grid-template-columns: minmax(0, 1fr) 26rem;
   gap: 1.25rem;
   align-items: start;
 }
 
+.f .al-narrow { max-width: 32rem; width: 100%; margin: 0 auto; }
+
 .f .al-box {
-  padding: 1.125rem;
+  padding: 1rem;
   border-radius: var(--r-card-phone);
   background: var(--surface);
   box-shadow: var(--shadow-ring-card);
   color: var(--ink);
 }
-.f .al-box p { margin: 0; font-size: var(--fs-body); line-height: 1.55; color: var(--ink2); }
+.f .al-box p { margin: 0; font-size: var(--fs-body); line-height: 1.5; color: var(--ink2); }
 .f.fd .al-box { border-radius: var(--r-card-desk); }
 .f .drw .al-box, .f .insp .al-box { box-shadow: 0 0 0 1px var(--hair); border-radius: var(--r-md); }
+
+/* Alert detail: Canvas-aligned compact header + unified 3-row explanation card */
+.f .al-det-head {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  padding: 1rem;
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+}
+.f.fd .al-det-head { border-radius: var(--r-card-desk); }
+.f .drw .al-det-head, .f .insp .al-det-head { box-shadow: 0 0 0 1px var(--hair); border-radius: var(--r-md); }
+.f .al-det-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--r-lg);
+}
+.f .al-det-ico.bad { background: var(--ai-bad); color: var(--bad); }
+.f .al-det-ico.warn { background: var(--ai-warn); color: var(--warn); }
+.f .al-det-ico.info { background: var(--ai-blue); color: var(--primary-ink); }
+.f .al-det-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.f .al-det-meta h2 { margin: 0; font-size: var(--fs-title-s); font-weight: 600; color: var(--ink); line-height: 1.3; }
+.f .al-det-sub { font-size: var(--fs-small); color: var(--ink3); line-height: 1.35; }
+.f .al-det-state { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; font-size: var(--fs-caption); font-weight: 600; }
+.f .al-det-state.bad { color: var(--bad); }
+.f .al-det-state.warn { color: var(--warn); }
+.f .al-det-state.ok { color: var(--ok); }
+.f .al-det-state.off { color: var(--ink3); }
+
+.f .al-steps {
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+  overflow: hidden;
+}
+.f.fd .al-steps { border-radius: var(--r-card-desk); }
+.f .drw .al-steps, .f .insp .al-steps { box-shadow: 0 0 0 1px var(--hair); border-radius: var(--r-md); }
+.f .al-step {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: .875rem 1rem;
+}
+.f .al-step + .al-step { border-top: 1px solid var(--line); }
+.f .al-step-ic { flex: none; margin-top: .125rem; }
+.f .al-step-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1875rem; }
+.f .al-step-tx h2 { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
+.f .al-step-tx p { margin: 0; font-size: var(--fs-small); line-height: 1.5; color: var(--ink2); }
+
+/* Desktop feed row title + pond subline + unread dot */
+.f .al-tcell { display: flex; align-items: center; gap: .625rem; min-width: 0; }
+.f .al-tcell .dot { flex: none; }
+.f .al-tcell-txt { display: flex; flex-direction: column; min-width: 0; }
+.f .al-tcell-txt b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f .al-tcell-txt small { font-size: var(--fs-caption); color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Rule editor preview & card container */
+.f .al-prev-card { display: flex; align-items: flex-start; gap: .75rem; }
+.f .al-prev-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.f .al-prev-lvl { font-size: var(--fs-small); color: var(--ink3); }
+.f .al-prev-lvl b { font-weight: 600; }
+.f .al-prev-lvl b.bad { color: var(--bad); }
+.f .al-prev-lvl b.warn { color: var(--warn); }
+.f .al-prev-lvl b.info { color: var(--primary-ink); }
+.f .al-prev-sent { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--ink); line-height: 1.45; }
+
+.f .al-formcard {
+  display: flex;
+  flex-direction: column;
+  gap: .875rem;
+  padding: 1rem;
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+}
+.f.fd .al-formcard { border-radius: var(--r-card-desk); }
+.f .drw .al-formcard { box-shadow: 0 0 0 1px var(--hair); border-radius: var(--r-md); }
 
 .f .al-rrow { display: flex; align-items: center; gap: .5rem; padding-right: .875rem; }
 .f .al-rmain {
@@ -36,6 +123,88 @@
 .f .al-rmain .rtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .125rem; }
 .f .al-rmain .rt { font-weight: 600; color: var(--ink); }
 .f .al-rmain .rd { font-size: var(--fs-small); color: var(--ink3); }
+.f .al-rdcol { display: flex; flex-direction: column; }
 .f .al-field { display: flex; flex-direction: column; gap: .375rem; }
 .f .al-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .f .al-adv { display: flex; flex-direction: column; gap: .75rem; padding-top: .25rem; }
+
+/* Channels: unlink row + Telegram desktop chat preview + onboarding hero */
+.f .row.act.al-danger-row .rt { color: var(--bad); text-align: left; }
+
+.f .al-tgprev { display: flex; flex-direction: column; gap: .625rem; }
+.f .al-tgb {
+  padding: .75rem .875rem;
+  border-radius: var(--r-md);
+  background: var(--th-bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.f .al-tgb b { color: var(--ink); font-weight: 600; }
+.f .al-tgb .bad { color: var(--bad); }
+.f .al-tgb .warn { color: var(--warn); }
+.f .al-tgk {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: .25rem .75rem;
+  border-radius: var(--r-sm);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+
+.f .al-tg-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  padding: 1.5rem 1.25rem;
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+}
+.f.fd .al-tg-hero { border-radius: var(--r-card-desk); }
+.f .al-tg-top { text-align: center; display: flex; flex-direction: column; align-items: center; gap: .375rem; }
+.f .al-tg-top h2 { margin: 0; font-size: var(--fs-title); font-weight: 600; color: var(--ink); }
+.f .al-tg-top p { margin: 0; font-size: var(--fs-small); color: var(--ink3); line-height: 1.4; }
+.f .al-tg-ico {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  margin-bottom: .375rem;
+  border-radius: var(--r-xl);
+  background: var(--ai-blue);
+}
+.f .al-ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+.f .al-ol li {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font-size: var(--fs-body);
+  color: var(--ink);
+  line-height: 1.4;
+}
+.f .al-ol li i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: var(--r-full);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-style: normal;
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.f .al-tg-hint { margin: -.375rem 0 0; text-align: center; font-size: var(--fs-caption); color: var(--ink3); line-height: 1.45; }

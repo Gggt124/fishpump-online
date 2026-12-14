@@ -37,3 +37,13 @@ If you catch yourself thinking:
 - "The skill is overkill"
 
 **STOP immediately and invoke the required skill first.**
+
+---
+
+## 🎨 Canvas Look Check — Mandatory per Frontend Phase
+
+At the end of **every F frontend phase**, BEFORE final completion/handoff:
+
+1. **Always compare against the Canvas boards** (`design/canvas/project/F-CustPhone.dc.html`, `F-CustDesk.dc.html`, and the corresponding `F-Shop*` boards) using `design/canvas/shoot.mjs` + live screenshots of the running app (`390x844` phone and `1440x900` desk, light & dark themes).
+2. **Inspect rendered screenshots directly** and fix genuine visual, layout, component, and copy mismatches cleanly without breaking spec or test contracts.
+3. **Re-run full verification** (typecheck, lint, build, Vitest, Playwright E2E, and look-check shots) after the final edit.

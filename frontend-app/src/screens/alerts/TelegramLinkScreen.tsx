@@ -5,7 +5,7 @@ import { useTelegramLinkPoll, useTelegramStatus } from '@/notify/useNotify'
 import { useNotifyWrite } from '@/notify/useNotifyWrite'
 import { Button } from '@/ui/Button'
 import { Spinner } from '@/ui/Feedback'
-import { KeyValueRow, List } from '@/ui/List'
+import { Icon } from '@/ui/Icon'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { StatusHero } from '@/ui/StatusHero'
@@ -32,7 +32,7 @@ export function TelegramLinkScreen() {
 
   return (
     <DetailFrame title="เชื่อม Telegram" backTo="/alerts/channels">
-      <div className="al-stack">
+      <div className="al-stack al-narrow">
         {unavailable ? (
           <>
             <Note level="info">ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง</Note>
@@ -78,16 +78,35 @@ export function TelegramLinkScreen() {
             </div>
           </>
         ) : (
-          <>
-            <List>
-              <KeyValueRow label="ขั้นที่ 1" value="กดปุ่ม เปิด Telegram ด้านล่าง" />
-              <KeyValueRow label="ขั้นที่ 2" value="กด Start ในแชทบอท FishPump" />
-              <KeyValueRow label="ขั้นที่ 3" value="กลับมาที่หน้านี้จะเชื่อมให้อัตโนมัติ" />
-            </List>
+          <section className="al-tg-hero">
+            <div className="al-tg-top">
+              <div className="al-tg-ico" aria-hidden="true">
+                <Icon name="tg" size={34} style="duo" tone="blue" />
+              </div>
+              <h2>รับแจ้งเตือนทาง Telegram</h2>
+              <p><Phrases text="เรื่องของบ่อจะเด้งถึงมือถือทันที แม้ไม่ได้เปิดแอป" /></p>
+            </div>
+            <ol className="al-ol">
+              <li>
+                <i>1</i>
+                <span>กดปุ่มด้านล่าง แอปจะเปิด Telegram ให้</span>
+              </li>
+              <li>
+                <i>2</i>
+                <span>กด <b>Start</b> ในแชทกับบอท FishPump</span>
+              </li>
+              <li>
+                <i>3</i>
+                <span>กลับมาที่หน้านี้จะเชื่อมให้อัตโนมัติ</span>
+              </li>
+            </ol>
             <Button variant="primary" icon="tg" busy={notifyWrite.busy} onClick={() => void startLink()}>
               เปิด Telegram
             </Button>
-          </>
+            <p className="al-tg-hint">
+              <Phrases text="ยังไม่มี Telegram โหลดได้จาก App Store หรือ Play Store แล้วกลับมากดอีกครั้ง" />
+            </p>
+          </section>
         )}
       </div>
     </DetailFrame>

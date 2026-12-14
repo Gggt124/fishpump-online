@@ -237,6 +237,10 @@ function ShopOrReadOnlyRuleView({
   const canToggleMute = !!role && can(role, 'notify.editSelf') && owner === 'shop' && ruleId !== undefined && !mutes.unavailable
   const spec = signalSpec(rule.signal)
   const shopDisplay = shopName ?? 'ร้าน'
+  const shopSevText = ruleSeverityLabel(rule.severity)
+  const shopSevKey = critical ? 'bad' : (rule.severity ?? '').toUpperCase().includes('INFO') ? 'info' : 'warn'
+  const shopSevIcon = shopSevKey === 'bad' ? 'bad' : shopSevKey === 'info' ? 'info' : 'warn'
+  const shopSevTone = shopSevKey === 'bad' ? 'bad' : shopSevKey === 'info' ? 'blue' : 'warn'
 
   const byText = metaEntry
     ? `${metaEntry.name ?? shopDisplay}${metaEntry.at ? ` · ${clockText(metaEntry.at)}` : ''}`
@@ -245,8 +249,12 @@ function ShopOrReadOnlyRuleView({
   return (
     <DetailFrame title={rule.name}>
       <div className="al-stack">
-        <div className="al-box">
-          <p><Phrases text={ruleSentence(rule)} /></p>
+        <div className="al-box al-prev-card">
+          <Icon name={shopSevIcon} size={22} style="duo" tone={shopSevTone} />
+          <div className="al-prev-body">
+            <span className="al-prev-lvl">บอร์ดจะแจ้งระดับ <b className={shopSevKey}>{shopSevText}</b></span>
+            <p className="al-prev-sent"><Phrases text={ruleSentence(rule)} /></p>
+          </div>
         </div>
 
         <List>
@@ -420,6 +428,9 @@ function CustomerRuleEditor({
           { value: 'pump_off', text: 'ปั๊มปิด' },
         ]
 
+  const formSevOpt = sevOptions.find((o) => o.value === form.severity) ?? sevOptions[1]
+  const formSevCls = formSevOpt.value === 'critical' ? 'bad' : formSevOpt.value === 'info' ? 'info' : 'warn'
+
   return (
     <FormFrame
       title={isNew ? 'เพิ่มกฎแจ้งเตือน' : existing.name}
@@ -429,11 +440,16 @@ function CustomerRuleEditor({
       <div className="al-stack">
         {!online && <Note level="warn">ติดต่อบ่อไม่ได้ตอนนี้ บันทึกลงบอร์ดไม่ได้</Note>}
 
-        <div className="al-box" aria-live="polite">
-          <p><Phrases text={previewSentence(form)} /></p>
+        <div className="al-box al-prev-card" aria-live="polite">
+          <Icon name={formSevOpt.icon} size={22} style="duo" tone={formSevOpt.tone} />
+          <div className="al-prev-body">
+            <span className="al-prev-lvl">บอร์ดจะแจ้งระดับ <b className={formSevCls}>{formSevOpt.text}</b></span>
+            <p className="al-prev-sent"><Phrases text={previewSentence(form)} /></p>
+          </div>
         </div>
 
-        <TextField
+        <div className="al-formcard">
+          <TextField
           label="ชื่อกฎ"
           value={form.name}
           onChange={(name) => {
@@ -543,6 +559,7 @@ function CustomerRuleEditor({
             options={sevOptions}
             onChange={(severity) => set({ severity })}
           />
+        </div>
         </div>
 
         <div className="al-sec">

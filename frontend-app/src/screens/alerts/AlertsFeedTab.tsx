@@ -37,8 +37,9 @@ type FeedRow = {
   key: string
   alarmId: string
   active: boolean
+  unread: boolean
   title: string
-  pond: string
+  sub: string
   when: string
   chipLevel: BadgeLevel
   chipText: string
@@ -117,6 +118,9 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
         <Button variant="link" size="sm" onClick={clearFilters}>
           ล้างตัวกรอง
         </Button>
+      )}
+      {!phone && (
+        <span className="al-cap-end">เก็บเรื่องย้อนหลัง 90 วัน</span>
       )}
     </div>
   )
@@ -207,6 +211,9 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
           ลองอีกครั้ง
         </Button>
       </div>
+      {!phone && (
+        <span className="al-cap-end">เก็บเรื่องย้อนหลัง 90 วัน</span>
+      )}
     </div>
   )
 
@@ -245,7 +252,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
                 <div className="al-sech">
                   <SectionHeader title="ใหม่" note={`${newAlerts.length} เรื่อง`} />
                   {eligibleRaw.length > 0 && (
-                    <Button variant="secondary" size="sm" busy={ackAll.busy} onClick={() => void handleAckAll()}>
+                    <Button variant="link" size="sm" busy={ackAll.busy} onClick={() => void handleAckAll()}>
                       รับทราบทั้งหมด
                     </Button>
                   )}
@@ -322,8 +329,9 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
     key: v.id,
     alarmId: v.id,
     active: true,
+    unread: kind === 'new',
     title: v.title,
-    pond: v.pondName,
+    sub: v.sub,
     when: clockText(v.since),
     chipLevel: kind === 'ack' ? 'ok' : v.level === 'bad' ? 'bad' : v.level === 'warn' ? 'warn' : 'blue',
     chipText: kind === 'ack' ? 'รับทราบแล้ว' : SEV_LABEL[v.level],
@@ -336,8 +344,9 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
       key: `clr:${c.id}`,
       alarmId: c.id,
       active: false,
+      unread: false,
       title: c.row.title,
-      pond: c.row.pond,
+      sub: c.row.pond && !c.row.sub.includes(c.row.pond) ? [c.row.pond, c.row.sub].filter(Boolean).join(' · ') : c.row.sub,
       when: c.row.when,
       chipLevel: 'ok' as const,
       chipText: 'ปกติแล้ว',
@@ -358,10 +367,22 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
   ]
 
   const columns: DataTableColumn<FeedRow>[] = [
+    {
+      key: 'title',
+      header: 'เรื่อง · ตอนนี้',
+      width: 'minmax(0,1fr)',
+      render: (r) => (
+        <span className="al-tcell">
+          {r.unread && <span className="dot" aria-label="ยังไม่รับทราบ" />}
+          <span className="al-tcell-txt">
+            <b>{r.title}</b>
+            <small>{r.sub}</small>
+          </span>
+        </span>
+      ),
+    },
     { key: 'level', header: 'ระดับ', width: '7.5rem', render: (r) => <StatusChip level={r.chipLevel}>{r.chipText}</StatusChip> },
-    { key: 'title', header: 'เรื่อง', width: '2fr', render: (r) => r.title },
-    { key: 'pond', header: 'บ่อ', width: '1fr', hideNarrow: true, render: (r) => r.pond },
-    { key: 'when', header: 'เวลา', width: '7.5rem', align: 'end', render: (r) => <span className="num">{r.when}</span> },
+    { key: 'when', header: 'เวลา', width: '6.5rem', align: 'end', render: (r) => <span className="num">{r.when}</span> },
   ]
 
   const effectiveId = selectedId ?? (desk && !deskDismissed ? tableRows.find((r) => r.active)?.alarmId ?? null : null)
@@ -389,7 +410,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
         count={tableRows.length > 0 ? `${tableRows.length} เรื่อง` : undefined}
         tools={
           eligibleRaw.length > 0 ? (
-            <Button variant="secondary" size="sm" busy={ackAll.busy} onClick={() => void handleAckAll()}>
+            <Button variant="link" size="sm" busy={ackAll.busy} onClick={() => void handleAckAll()}>
               รับทราบทั้งหมด
             </Button>
           ) : undefined

@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { explainError } from '@/domain/errors'
 import { can } from '@/domain/permissions'
 import {
-  canAddCustomerRule, isCriticalSeverity, MAX_CUSTOMER_RULES, parseRuleMeta, ruleOwner, rulesFrom, ruleSummaryText,
-  signalSpec, type AlarmRule,
+  canAddCustomerRule, formatRuleValue, isCriticalSeverity, MAX_CUSTOMER_RULES, parseRuleMeta, rangeOfRule,
+  ruleOwner, rulesFrom, ruleSummaryText, signalSpec, type AlarmRule,
 } from '@/domain/rules'
 import { useMutes } from '@/notify/useNotify'
 import { useCurrentPond } from '@/pond/useCurrentPond'
@@ -20,8 +21,9 @@ import { Empty, Skeleton } from '@/ui/Feedback'
 import { FilterChip } from '@/ui/FilterChip'
 import type { Tone } from '@/ui/Icon'
 import { Icon } from '@/ui/Icon'
-import { List, ListRow, OptionRow, SectionHeader } from '@/ui/List'
+import { List, ListRow, KeyValueRow, OptionRow, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
+import { Phrases } from '@/ui/Phrases'
 import { Sheet } from '@/ui/Sheet'
 import { Switch } from '@/ui/Switch'
 import { useToast } from '@/ui/Toast'
@@ -102,6 +104,7 @@ export function RulesTab() {
 }
 
 function RulesForPond({ pondId, role, shopName }: { pondId: string; role: ReturnType<typeof useSession>['role']; shopName: string | null }) {
+  const layout = useLayout()
   const navigate = useNavigate()
   const toast = useToast()
   const live = usePond(pondId)
@@ -168,9 +171,9 @@ function RulesForPond({ pondId, role, shopName }: { pondId: string; role: Return
 
   const shopLabel = shopName ?? 'ร้าน'
 
-  return (
+  const mainCol = (
     <div className="al-stack">
-      <Note level="info">บอร์ดตรวจกฎเหล่านี้เองตลอดเวลา แม้ปิดแอปหรือเน็ตหลุด</Note>
+      <p className="al-cap"><Phrases text="บอร์ดตรวจกฎเหล่านี้เองตลอดเวลา แม้ปิดแอปหรือเน็ตหลุด" /></p>
       {!online && <Note level="warn">ติดต่อบ่อไม่ได้ตอนนี้ แก้กฎบนบอร์ดไม่ได้</Note>}
       {mutes.unavailable && <Note level="info">ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง</Note>}
 
@@ -180,7 +183,7 @@ function RulesForPond({ pondId, role, shopName }: { pondId: string; role: Return
           <SectionHeader title="กฎของฉัน" note={`ใช้ไป ${customerRules.length}/${MAX_CUSTOMER_RULES}`} />
           {canEditOwn && (
             <Button
-              variant="secondary"
+              variant="link"
               size="sm"
               icon={canAdd ? 'add' : undefined}
               disabled={!canAdd || !online}
@@ -308,6 +311,41 @@ function RulesForPond({ pondId, role, shopName }: { pondId: string; role: Return
           })}
         </List>
       </section>
+    </div>
+  )
+
+  if (layout !== 'desk') return mainCol
+
+  return (
+    <div className="al-split">
+      {mainCol}
+      <aside className="al-sec" aria-label="ช่วงปกติของน้ำ">
+        <SectionHeader title="ช่วงปกติของน้ำ" />
+        <div className="al-box al-stack">
+          {rangeRules.length > 0 ? (
+            <List>
+              {rangeRules.map((r) => {
+                const spec = signalSpec(r.signal)
+                const band = rangeOfRule(r)
+                const val = band
+                  ? `${formatRuleValue(r.signal, band[0], false)}–${formatRuleValue(r.signal, band[1], true)}`
+                  : ruleSummaryText(r)
+                return <KeyValueRow key={r.id ?? r.name} label={spec?.label ?? r.name} value={val} />
+              })}
+            </List>
+          ) : (
+            <p><Phrases text="ยังไม่พบกฎช่วงปกติบนบ่อ ตั้งค่าได้จากหน้าตั้งค่าช่วงปลอดภัย" /></p>
+          )}
+          <p className="al-cap"><Phrases text="ช่วงนี้อ้างอิงจากกฎช่วงปลอดภัยบนบ่อ" /></p>
+          {canEditRange && (
+            <div>
+              <Button variant="secondary" size="sm" onClick={() => navigate(`/settings/${pondId}/safe`)}>
+                ปรับช่วงปกติ
+              </Button>
+            </div>
+          )}
+        </div>
+      </aside>
     </div>
   )
 }

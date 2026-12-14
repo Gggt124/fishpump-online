@@ -21,7 +21,7 @@ import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
 import { useEmbedded } from '@/ui/embedded'
 import { Icon } from '@/ui/Icon'
-import { List, ListRow, SectionHeader } from '@/ui/List'
+import { List, ListRow } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { StatusHero } from '@/ui/StatusHero'
@@ -154,31 +154,56 @@ function DetailBody({
     </List>
   )
 
+  const headIcon: { name: 'bad' | 'warn' | 'info'; tone: 'bad' | 'warn' | 'blue'; cls: string } =
+    view.level === 'bad'
+      ? { name: 'bad', tone: 'bad', cls: 'bad' }
+      : view.level === 'warn'
+        ? { name: 'warn', tone: 'warn', cls: 'warn' }
+        : { name: 'info', tone: 'blue', cls: 'info' }
+  const stateClass = view.acked ? 'ok' : view.level === 'bad' ? 'bad' : view.level === 'warn' ? 'warn' : 'off'
+  const dualActions = (view.canAck && canAckRole) && !!phone
+
   return (
     <DetailFrame title={view.title} subtitle={view.pondName}>
       <div className="al-stack">
-        <StatusHero level={heroLevel} title={view.acked ? 'รับทราบแล้ว' : 'ยังไม่แก้'} detail={detailLine} />
+        {view.isDryRun ? (
+          <StatusHero level={heroLevel} title={view.acked ? 'รับทราบแล้ว' : 'ยังไม่แก้'} detail={detailLine} />
+        ) : (
+          <section className="al-det-head" aria-label={view.title}>
+            <span className={`al-det-ico ${headIcon.cls}`} aria-hidden="true">
+              <Icon name={headIcon.name} size={28} style="duo" tone={headIcon.tone} />
+            </span>
+            <div className="al-det-meta">
+              <h2>{view.title}</h2>
+              <span className="al-det-sub"><Phrases text={detailLine} /></span>
+              <span className={`al-det-state ${stateClass}`}>{view.acked ? 'รับทราบแล้ว' : 'ยังไม่แก้'}</span>
+            </div>
+          </section>
+        )}
 
-        <section className="al-sec">
-          <SectionHeader title="เกิดอะไรขึ้น" />
-          <div className="al-box">
-            <p><Phrases text={sections.happened} /></p>
-          </div>
-        </section>
-
-        <section className="al-sec">
-          <SectionHeader title="บอร์ดทำอะไรไปแล้ว" />
-          <div className="al-box">
-            <p><Phrases text={sections.boardDid} /></p>
-          </div>
-        </section>
-
-        <section className="al-sec">
-          <SectionHeader title="ควรทำอะไรต่อ" />
-          <div className="al-box">
-            <p><Phrases text={sections.whatNext} /></p>
-          </div>
-        </section>
+        <div className="al-steps">
+          <section className="al-step">
+            <span className="al-step-ic"><Icon name="info" size={20} style="duo" tone="blue" /></span>
+            <div className="al-step-tx">
+              <h2>เกิดอะไรขึ้น</h2>
+              <p><Phrases text={sections.happened} /></p>
+            </div>
+          </section>
+          <section className="al-step">
+            <span className="al-step-ic"><Icon name="cpu" size={20} style="duo" tone="guard" /></span>
+            <div className="al-step-tx">
+              <h2>บอร์ดทำอะไรไปแล้ว</h2>
+              <p><Phrases text={sections.boardDid} /></p>
+            </div>
+          </section>
+          <section className="al-step">
+            <span className="al-step-ic"><Icon name="todo" size={20} style="duo" tone="blue" /></span>
+            <div className="al-step-tx">
+              <h2>ควรทำอะไรต่อ</h2>
+              <p><Phrases text={sections.whatNext} /></p>
+            </div>
+          </section>
+        </div>
 
         {links}
 
@@ -188,9 +213,9 @@ function DetailBody({
           <div className="al-stack">
             {view.canAck && canAckRole && offline && <Note level="info">{OFFLINE_NOTE}</Note>}
             {ack.errors[view.id] && <Note level="bad">{ack.errors[view.id]}</Note>}
-            <div className="al-acts">
+            <div className={dualActions ? 'al-acts pair' : 'al-acts'}>
               {view.canAck && canAckRole ? (
-                <Button variant="primary" busy={ack.busy === view.id} disabled={offline} onClick={() => void onAck()}>
+                <Button variant="primary" full={false} busy={ack.busy === view.id} disabled={offline} onClick={() => void onAck()}>
                   รับทราบ
                 </Button>
               ) : view.acked ? (
@@ -199,7 +224,7 @@ function DetailBody({
                 </Button>
               ) : null}
               {phone && (
-                <a className={layout === 'phone' ? 'btn btns full' : 'btn btns'} href={telHref(phone)}>
+                <a className={layout === 'phone' && !dualActions ? 'btn btns full' : 'btn btns'} href={telHref(phone)}>
                   <Icon name="phone" size={20} style="line" />
                   โทรหาช่าง
                 </a>
