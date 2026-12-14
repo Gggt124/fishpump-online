@@ -32,7 +32,7 @@ export function SettingsNav({ sections }: { sections: Array<{ title: string; ite
 export function SettingsCard({ title, description, footer, children }: {
   title: string
   description?: string
-  footer: ReactNode
+  footer?: ReactNode
   children: ReactNode
 }) {
   const id = useId()
@@ -41,7 +41,7 @@ export function SettingsCard({ title, description, footer, children }: {
       <h2 id={id}>{title}</h2>
       {description && <p className="scd">{description}</p>}
       <div className="scb">{children}</div>
-      <div className="scft">{footer}</div>
+      {footer && <div className="scft">{footer}</div>}
     </section>
   )
 }

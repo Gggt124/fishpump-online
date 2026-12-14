@@ -1,0 +1,85 @@
+/* Phase 4 Onboarding (/start) under .f, tokens strictly from styles/f/tokens.css */
+
+.f .onb-wrap {
+  max-width: 34rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-16);
+}
+
+.f .onb-prog {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: var(--sp-4) 0;
+}
+
+.f .onb-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-6);
+  flex: 1;
+}
+
+.f .onb-bar {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--track);
+  transition: background var(--t-fast);
+}
+
+.f .onb-bar.on { background: var(--primary); }
+.f .onb-bar.done { background: var(--ok); }
+
+.f .onb-stepnum {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--ink3);
+  white-space: nowrap;
+}
+
+.f .onb-card {
+  background: var(--surface);
+  border-radius: var(--r-card-phone);
+  box-shadow: var(--shadow-ring-card);
+  padding: var(--sp-20);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-16);
+}
+.f.fd .onb-card { border-radius: var(--r-card-desk); padding: var(--sp-24); }
+
+.f .onb-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--sp-8);
+}
+
+.f .onb-ico {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-lg);
+  display: grid;
+  place-items: center;
+  background: var(--primary-soft);
+}
+.f .onb-ico.ok { background: var(--ok-bg); }
+
+.f .onb-hero h2 { margin: 0; font-size: var(--fs-title); font-weight: 600; color: var(--ink); }
+.f .onb-hero p { margin: 0; font-size: var(--fs-body); color: var(--ink2); line-height: 1.5; }
+
+.f .onb-acts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+
+.f .onb-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-10);
+}

@@ -14,6 +14,8 @@
 @import "./styles/f/shell.css";
 @import "./styles/f/pond.css";
 @import "./styles/f/alerts.css";
+@import "./styles/f/settings.css";
+@import "./styles/f/start.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

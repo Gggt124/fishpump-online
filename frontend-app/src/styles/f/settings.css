@@ -1,0 +1,92 @@
+/* Phase 4 Settings screens under .f, tokens strictly from styles/f/tokens.css */
+
+.f .st-stack { display: flex; flex-direction: column; gap: var(--sp-16); }
+.f .st-sec { display: flex; flex-direction: column; gap: var(--sp-8); }
+.f .st-pondbar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; }
+.f .st-ver {
+  text-align: center;
+  padding: var(--sp-8) 0 var(--sp-4);
+  font-size: var(--fs-caption);
+  color: var(--ink3);
+}
+
+.f .st-box {
+  background: var(--surface);
+  border-radius: var(--r-card-phone);
+  box-shadow: var(--shadow-ring-card);
+  padding: var(--sp-16);
+}
+.f.fd .st-box { border-radius: var(--r-card-desk); }
+
+.f .st-cardhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); margin-bottom: var(--sp-12); }
+.f .st-cardhead h3 { margin: 0; font-size: var(--fs-title-s); font-weight: 600; color: var(--ink); }
+
+.f .st-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-12); }
+@media (max-width: 480px) {
+  .f .st-g2 { grid-template-columns: minmax(0, 1fr); }
+}
+
+.f .st-fld { display: flex; flex-direction: column; gap: var(--sp-6); }
+.f .st-flb { font-size: var(--fs-small); font-weight: 600; color: var(--ink2); }
+.f .st-hint { font-size: var(--fs-small); color: var(--ink3); line-height: 1.5; margin: 0; }
+.f .st-summary {
+  padding: var(--sp-12) var(--sp-14);
+  border-radius: var(--r-md);
+  background: var(--primary-soft);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.f .st-rng { display: flex; flex-direction: column; gap: var(--sp-6); margin-bottom: var(--sp-12); }
+.f .st-rnghead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-8); font-size: var(--fs-small); }
+.f .st-rnghead b { font-weight: 600; color: var(--ink); }
+.f .st-rnghead span { color: var(--primary-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.f .st-rtrack {
+  position: relative;
+  height: 8px;
+  border-radius: var(--r-full);
+  background: var(--track);
+  overflow: hidden;
+}
+.f .st-rfill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-full);
+  background: var(--primary);
+}
+.f .st-rfill.ph { background: var(--ok); }
+.f .st-rticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-caption);
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+
+.f .st-sheetft { display: flex; flex-direction: column; gap: var(--sp-8); width: 100%; }
+.f .st-acts { display: flex; flex-wrap: wrap; gap: var(--sp-10); align-items: center; }
+
+.f .st-navpond { padding: 0 var(--sp-8) var(--sp-12); margin-bottom: var(--sp-8); border-bottom: 1px solid var(--line); }
+.f .st-navpond-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--sp-8) var(--sp-10);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-well);
+  color: var(--ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.f .st-navpond-btn:hover { background: var(--hover); }
+
+.f .st-mail { overflow-wrap: anywhere; }

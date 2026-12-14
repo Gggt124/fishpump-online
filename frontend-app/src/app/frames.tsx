@@ -24,6 +24,12 @@ type Chrome = Pick<ShellProps, 'subtitle' | 'onTitle' | 'bell' | 'account' | 'cr
 /** Set by DetailHost around the child route in its Drawer: a frame there drops its own AppBar and BottomNav
  *  and gives its title to the Drawer header. */
 const InDrawerContext = createContext<{ setTitle: (t: string) => void } | null>(null)
+const InSettingsPaneContext = createContext(false)
+
+/** Wraps desktop settings child views so FormFrame and DetailFrame render as pane cards instead of nested AppShells. */
+export function SettingsPane({ children }: { children: ReactNode }) {
+  return <InSettingsPaneContext.Provider value>{children}</InSettingsPaneContext.Provider>
+}
 
 function useDrawerTitle(title: string) {
   const drawer = useContext(InDrawerContext)
@@ -114,9 +120,19 @@ export function DetailFrame({ title, subtitle, backTo, state = 'ready', onRetry,
   const shell = useShell()
   const navigate = useNavigate()
   const inDrawer = useDrawerTitle(title)
+  const inSettingsPane = useContext(InSettingsPaneContext)
   const embedded = useEmbedded()
   const body = <StateBody state={state} onRetry={onRetry}>{children}</StateBody>
   if (inDrawer || embedded) return <Area>{body}</Area>
+  if (inSettingsPane) {
+    return (
+      <Area>
+        <SettingsCard title={title} description={subtitle}>
+          {body}
+        </SettingsCard>
+      </Area>
+    )
+  }
   return (
     <AppShell {...shell} title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
       <Area>{body}</Area>
@@ -173,16 +189,18 @@ function BusyFields({ busy, style, children }: { busy: boolean; style: CSSProper
 
 /** A page that ends in a save button. Phone: no BottomNav and a pinned SaveBar. In a Drawer: the button ends the Drawer.
  *  Otherwise on a computer: a SettingsCard with the button at its end. The values cannot be edited while `busy` (doc 3 3.2). */
-export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, children }: StateProps & {
+export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, save, children }: StateProps & {
   title: string
   subtitle?: string
-  save: { onSave(): void; busy: boolean; error: string | null; label?: string }
+  backTo?: string
+  save: { onSave(): void; busy: boolean; error: string | null; label?: string; busyText?: string; disabled?: boolean }
   children: ReactNode
 }) {
   const shell = useShell()
   const layout = useLayout()
   const navigate = useNavigate()
   const inDrawer = useDrawerTitle(title)
+  const inSettingsPane = useContext(InSettingsPaneContext)
   const embedded = useEmbedded()
   const hasForm = state !== 'loading' && state !== 'loadError'
   const fields = (
@@ -193,7 +211,7 @@ export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, chi
   )
   const error = save.error ? <Note level="bad">{save.error}</Note> : null
   const button = (
-    <Button variant="primary" busy={save.busy} busyText="กำลังส่งไปที่บอร์ด…" onClick={save.onSave}>
+    <Button variant="primary" busy={save.busy} busyText={save.busyText ?? 'กำลังส่งไปที่บอร์ด…'} disabled={save.disabled} onClick={save.onSave}>
       {save.label ?? 'บันทึกลงบอร์ด'}
     </Button>
   )
@@ -213,7 +231,7 @@ export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, chi
   }
   if (layout === 'phone') {
     return (
-      <AppShell {...shell} form title={title} subtitle={subtitle} onBack={() => navigate('..')}>
+      <AppShell {...shell} form title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
         <Area>
           <StateBody state={state} onRetry={onRetry}>{fields}</StateBody>
           {hasForm && <SaveBar>{error}{button}</SaveBar>}
@@ -221,20 +239,20 @@ export function FormFrame({ title, subtitle, state = 'ready', onRetry, save, chi
       </AppShell>
     )
   }
+  const card = hasForm ? (
+    <StateBody state={state} onRetry={onRetry}>
+      <SettingsCard title={title} description={subtitle} footer={button}>
+        {fields}
+        {error}
+      </SettingsCard>
+    </StateBody>
+  ) : (
+    <StateBody state={state} onRetry={onRetry}>{null}</StateBody>
+  )
+  if (inSettingsPane) return <Area>{card}</Area>
   return (
     <AppShell {...shell} form title={title}>
-      <Area>
-        {hasForm ? (
-          <StateBody state={state} onRetry={onRetry}>
-            <SettingsCard title={title} footer={button}>
-              {fields}
-              {error}
-            </SettingsCard>
-          </StateBody>
-        ) : (
-          <StateBody state={state} onRetry={onRetry}>{null}</StateBody>
-        )}
-      </Area>
+      <Area>{card}</Area>
     </AppShell>
   )
 }
