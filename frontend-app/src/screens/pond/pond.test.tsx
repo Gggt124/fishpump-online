@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import type { RpcResult, TbAlarm } from '@/tb/client'
+import { createFakeNotify } from '@/test/fakeNotify'
 import { createFakeTb, makeSnapshot, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
@@ -451,4 +452,25 @@ test('another pond in danger and this pond in danger: only one primary button, s
   } finally {
     err.mockRestore()
   }
+})
+
+test('pond shows Telegram invite when none, broken strip when broken, and stays quiet when unavailable', async () => {
+  const none = createFakeNotify()
+  const a = renderApp(pond(), '/pond/p1', { notify: none })
+  expect(await screen.findByText('ยังไม่ได้รับแจ้งเตือนทาง Telegram')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'เชื่อม Telegram' })).toBeInTheDocument()
+  a.unmount()
+
+  const broken = createFakeNotify({
+    state: { telegram: { state: 'broken', username: 'u' }, email: 'a@b', levels: { warning: true, info: false }, quiet: { on: false, from: '22:00', to: '06:00' } },
+  })
+  const b = renderApp(pond(), '/pond/p1', { notify: broken })
+  expect(await screen.findByText(phrase('Telegram หลุด · ข้อความเตือนอาจส่งไม่ถึง'))).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'เชื่อมใหม่' })).toBeInTheDocument()
+  b.unmount()
+
+  const down = createFakeNotify({ unavailable: true })
+  renderApp(pond(), '/pond/p1', { notify: down })
+  expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
+  expect(screen.queryByText(/Telegram/)).toBeNull()
 })

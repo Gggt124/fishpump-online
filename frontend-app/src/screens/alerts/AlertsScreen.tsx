@@ -6,6 +6,7 @@ import { useCustomerBell } from '@/app/shells/customerChrome'
 import { useOnline } from '@/app/useOnline'
 import { Tabs } from '@/ui/Tabs'
 import { AlertsFeedTab } from './AlertsFeedTab'
+import { ChannelsTab } from './ChannelsTab'
 import { RulesTab } from './RulesTab'
 
 export type AlertsTab = 'feed' | 'rules' | 'channels'
@@ -44,7 +45,7 @@ export function AlertsScreen({ tab = 'feed' }: { tab?: AlertsTab }) {
             <RulesTab />
           </DetailHost>
         )}
-        {tab === 'channels' && <Outlet />}
+        {tab === 'channels' && <ChannelsTab />}
       </div>
     </PageFrame>
   )

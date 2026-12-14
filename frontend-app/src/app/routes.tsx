@@ -5,6 +5,7 @@ import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
 import { AlertDetailScreen } from '@/screens/alerts/AlertDetailScreen'
 import { AlertsScreen } from '@/screens/alerts/AlertsScreen'
 import { RuleEditScreen } from '@/screens/alerts/RuleEditScreen'
+import { TelegramLinkScreen } from '@/screens/alerts/TelegramLinkScreen'
 import { GraphScreen } from '@/screens/graph/GraphScreen'
 import { PondIndex } from '@/screens/pond/PondIndex'
 import { PondRoute, WaterRoute } from '@/screens/pond/PondRoute'
@@ -156,6 +157,7 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             <Route path=":ruleId" element={<RuleEditScreen />} />
           </Route>
           <Route path="/alerts/channels" element={<AlertsScreen tab="channels" />} />
+          <Route path="/alerts/telegram" element={<TelegramLinkScreen />} />
         </Route>
         <Route element={<OldLook theme={theme} />}>
           <Route path="/" element={<HomeRedirect />} />

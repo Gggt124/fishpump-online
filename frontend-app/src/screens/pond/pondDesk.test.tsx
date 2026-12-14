@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { axe } from 'vitest-axe'
 import type { TbAlarm } from '@/tb/client'
+import { createFakeNotify } from '@/test/fakeNotify'
 import { createFakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
@@ -495,5 +496,19 @@ describe('desk overview chart pickers', () => {
     await waitFor(() => expect(within(powerWidget).getByText('ยังไม่มีข้อมูล')).toBeInTheDocument())
     expect(powerWidget.textContent).not.toMatch(/0\.0|บาท|kWh/)
     expect(within(powerWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=power&r=30d')
+  })
+
+  test('desk pond shows non-blocking Telegram broken banner and hides it when notify is unavailable', async () => {
+    const broken = createFakeNotify({
+      state: { telegram: { state: 'broken', username: 'u' }, email: 'a@b', levels: { warning: true, info: false }, quiet: { on: false, from: '22:00', to: '06:00' } },
+    })
+    const a = renderApp(pond(), '/pond/p1', { ...desk, notify: broken })
+    expect(await screen.findByText(phrase('Telegram หลุด · ข้อความเตือนอาจส่งไม่ถึง'))).toBeInTheDocument()
+    a.unmount()
+
+    const down = createFakeNotify({ unavailable: true })
+    renderApp(pond(), '/pond/p1', { ...desk, notify: down })
+    expect(await screen.findByRole('button', { name: 'อุณหภูมิน้ำ' })).toBeInTheDocument()
+    expect(screen.queryByText(/Telegram/)).toBeNull()
   })
 })

@@ -5,8 +5,10 @@ import { PageFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { useCustomerBell, useOtherPondDanger } from '@/app/shells/customerChrome'
+import { useTelegramStatus } from '@/notify/useNotify'
 import { useShopContact } from '@/pond/useShopPhone'
 import { Button } from '@/ui/Button'
+import { List, ListRow } from '@/ui/List'
 import { CallShop } from './CallShop'
 import { useOnline } from '@/app/useOnline'
 import type { PondView } from '@/domain/pond'
@@ -91,6 +93,7 @@ export function PondScreen() {
   const other = useOtherPondDanger(pondId)
   const cmds = usePumpCommands()
   const shop = useShopContact()
+  const tg = useTelegramStatus()
   const [picking, setPicking] = useState(false)
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
@@ -160,6 +163,30 @@ export function PondScreen() {
           </>
         ) : (
           <PondDesk pondId={pondId} name={name} view={view} snapshot={live.snapshot} now={live.now} cols={layout === 'desk' ? 12 : 6} pump={pumpControl} open={open} />
+        )}
+        {!tg.unavailable && tg.state === 'broken' && (
+          <AlertStrip
+            level="warn"
+            icon="tg"
+            title="Telegram หลุด · ข้อความเตือนอาจส่งไม่ถึง"
+            detail="กดเชื่อมใหม่เพื่อรับข้อความเตือนทันที"
+            action={{ label: 'เชื่อมใหม่', onClick: () => navigate('/alerts/telegram') }}
+          />
+        )}
+        {!tg.unavailable && tg.state === 'none' && (
+          <List>
+            <ListRow
+              icon="tg"
+              tone="blue"
+              title="ยังไม่ได้รับแจ้งเตือนทาง Telegram"
+              detail="เชื่อมเพื่อรับข้อความเตือนเมื่อค่าน้ำผิดปกติ"
+              trailing={
+                <Button variant="secondary" size="sm" onClick={() => navigate('/alerts/telegram')}>
+                  เชื่อม Telegram
+                </Button>
+              }
+            />
+          </List>
         )}
       </div>
       {popover}
