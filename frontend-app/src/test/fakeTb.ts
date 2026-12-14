@@ -156,7 +156,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     aggCalls: [],
     clearedAlarmList: {},
     acked: [],
-    settings: {},
+    settings: { fishpump: { onboarded_at: 1_700_000_000_000 } },
     savedSettings: [],
     passwordChange: 'ok',
     passwordChanges: [],

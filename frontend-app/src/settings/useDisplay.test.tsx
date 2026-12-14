@@ -35,7 +35,7 @@ afterEach(() => {
   document.documentElement.style.fontSize = ''
 })
 
-const shown = () => document.querySelector('.ph') as HTMLElement
+const shown = () => document.querySelector('.ph, .f') as HTMLElement
 const cached = () => JSON.parse(localStorage.getItem('fp.display') ?? 'null')
 const signedIn = (settings: Record<string, unknown> = {}) => {
   const tb = createFakeTb({ user: CUSTOMER })

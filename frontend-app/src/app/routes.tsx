@@ -27,6 +27,8 @@ import { SafeRangeScreen } from '@/screens/settings/SafeRangeScreen'
 import { ShopInfoScreen } from '@/screens/settings/ShopInfoScreen'
 import { WashTimerScreen } from '@/screens/settings/WashTimerScreen'
 import { WifiScreen } from '@/screens/settings/WifiScreen'
+import { StartScreen } from '@/screens/start/StartScreen'
+import { needsOnboarding } from '@/domain/onboarding'
 import type { Role } from '@/domain/permissions'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
@@ -104,7 +106,7 @@ function LoginRoute() {
   const from = safeFrom((location.state as { from?: unknown } | null)?.from)
   if (s.status === 'loading') return <ThemeProvider theme="light"><Splash /></ThemeProvider>
   if (s.status === 'error') return <ThemeProvider theme="light"><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} /></ThemeProvider>
-  if (s.status === 'signedIn' && !s.fresh) return <Navigate to={from ?? homeOf(s.role)} replace />
+  if (s.status === 'signedIn' && !s.fresh) return <Navigate to={from ?? '/'} replace />
   return <LoginScreen onSignedIn={s.setUser} redirectTo={from ?? '/'} />
 }
 
@@ -115,6 +117,14 @@ function ActivateRoute({ mode }: { mode: 'activate' | 'reset' }) {
 
 function HomeRedirect() {
   const { role } = useSession()
+  const { ready, failed, onboardedAt } = useDisplay()
+  if (role === 'customer') {
+    if (!ready && !failed) return <ThemeProvider theme="light"><Splash /></ThemeProvider>
+    const settings = onboardedAt !== null ? { fishpump: { onboarded_at: onboardedAt } } : {}
+    if (ready && needsOnboarding(role, settings)) {
+      return <Navigate to="/start" replace />
+    }
+  }
   return <Navigate to={homeOf(role)} replace />
 }
 
@@ -165,7 +175,7 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
           </Route>
           <Route path="/alerts/channels" element={<AlertsScreen tab="channels" />} />
           <Route path="/alerts/telegram" element={<TelegramLinkScreen />} />
-          <Route path="/start" element={<div />} />
+          <Route path="/start" element={<StartScreen />} />
           <Route path="/settings" element={<SettingsShell />}>
             <Route index element={<SettingsScreen />} />
             <Route path=":deviceId/safe" element={<SafeRangeScreen />} />

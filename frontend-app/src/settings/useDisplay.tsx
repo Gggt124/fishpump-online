@@ -13,6 +13,7 @@ interface Ctx {
   display: Display
   /** the account copy has loaded, so a change is sent to ThingsBoard */
   ready: boolean
+  failed: boolean
   onboardedAt: number | null
   save(patch: Partial<Display>): Promise<'ok' | 'local_only'>
   markOnboarded(ts?: number): Promise<'ok' | 'local_only'>
@@ -22,6 +23,7 @@ const Context = createContext<Ctx | null>(null)
 const OUTSIDE: Ctx = {
   display: DEFAULT_DISPLAY,
   ready: false,
+  failed: false,
   onboardedAt: null,
   save: async () => 'local_only',
   markOnboarded: async () => 'local_only',
@@ -138,7 +140,14 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
     [saveFishpump],
   )
 
-  return <Context.Provider value={{ display, ready: q.data !== undefined, onboardedAt, save, markOnboarded }}>{children}</Context.Provider>
+  const effectiveOnboarded = onboardedAt ?? onboardedAtFrom(q.data)
+  return (
+    <Context.Provider
+      value={{ display, ready: q.data !== undefined, failed: q.isError, onboardedAt: effectiveOnboarded, save, markOnboarded }}
+    >
+      {children}
+    </Context.Provider>
+  )
 }
 
 /** Outside the provider (login) the defaults apply and nothing is saved. */

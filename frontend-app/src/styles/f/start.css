@@ -78,6 +78,77 @@
   gap: var(--sp-8);
 }
 
+.f .onb-shell {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.f .onb-main {
+  flex: 1;
+  padding: var(--sp-16);
+}
+
+.f .onb-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-14);
+  border-radius: var(--r-md);
+  background: var(--well);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.f .onb-ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-10);
+}
+.f .onb-ol li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: 1.45;
+}
+.f .onb-ol i {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-full);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-style: normal;
+  font-weight: 700;
+  font-size: var(--fs-small);
+  display: grid;
+  place-items: center;
+}
+
+.f .onb-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-12) var(--sp-14);
+  border-radius: var(--r-md);
+  background: var(--primary-soft);
+  color: var(--ink);
+}
+.f .onb-bubble strong { font-size: var(--fs-small); color: var(--primary-ink); }
+.f .onb-bubble span { font-size: var(--fs-body); line-height: 1.45; }
+
+.f .onb-ask {
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .f .onb-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

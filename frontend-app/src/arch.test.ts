@@ -191,7 +191,7 @@ test('the app never writes bench_allow_direct', () => {
 
 test('customer screens have no shop path', () => {
   const offenders = app
-    .filter((p) => /^screens\/(pond|graph|alerts|settings)\//.test(rel(p)))
+    .filter((p) => /^screens\/(pond|graph|alerts|settings|start)\//.test(rel(p)))
     .filter((p) => /\buseShopSave\b|\bapplyViaShop\b/.test(readFileSync(p, 'utf8')))
     .map(rel)
   expect(offenders).toEqual([])
@@ -214,7 +214,7 @@ test('F screens import no old look', () => {
   expect(bad("import { B } from '../../ui/legacy/Icon'", probe)).toEqual(['@/ui/legacy/Icon'])
   expect(bad("import { Icon } from '@/ui/Icon'", probe)).toEqual([])
   const offenders = app
-    .filter((p) => /^screens\/(pond|settings)\//.test(rel(p)))
+    .filter((p) => /^screens\/(pond|settings|start)\//.test(rel(p)))
     .flatMap((p) => bad(readFileSync(p, 'utf8'), p).map((i) => `${rel(p)} -> ${i}`))
   expect(offenders).toEqual([])
 })
