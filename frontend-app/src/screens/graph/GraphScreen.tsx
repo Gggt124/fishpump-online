@@ -28,6 +28,7 @@ import {
   RANGE_OPTIONS,
   resolveRange,
   saveRange,
+  whenText,
 } from './graphHelpers'
 import {
   GraphChartContent,
@@ -115,7 +116,9 @@ export function GraphScreen() {
     </Link>
   )
 
-  const powerMissing = kind === 'power' && !data.loading && !data.error && (!data.energy || data.energy.totalKwh === null)
+  const hasPowerEnergy = !!data.energy && data.energy.totalKwh !== null
+  const hasPowerLines = finiteSeries(data.powerLines.pump).length > 0 || finiteSeries(data.powerLines.chiller).length > 0
+  const powerMissing = kind === 'power' && !data.loading && !data.error && !hasPowerEnergy && !hasPowerLines
   const hasChartData = !data.loading && !data.error && (kind === 'power' ? !powerMissing : finiteSeries(data.points).length > 0)
   const waterStatus = kind !== 'power' && !data.loading && !data.error
     ? !data.stats
@@ -127,7 +130,7 @@ export function GraphScreen() {
 
   return (
     <PageFrame
-      title={phone ? 'กราฟ' : `กราฟบ่อ ${name}`}
+      title={phone ? 'กราฟ' : `กราฟ · ${name}`}
       subtitle={phone ? name : undefined}
       description={!phone && view ? statusLine(view) : undefined}
       onTitle={phone ? () => setPicking(true) : undefined}
@@ -190,10 +193,10 @@ export function GraphScreen() {
               band={band}
               unitPrice={display.unitPrice}
               extraBelow={
-                kind === 'power' && data.energy && data.energy.totalKwh !== null ? (
-                  <PowerDetailsRows range={range} energy={data.energy} bars={data.bars} unitPrice={display.unitPrice} />
+                kind === 'power' && (hasPowerEnergy || data.powerPeak !== null) ? (
+                  <PowerDetailsRows range={range} energy={data.energy} powerPeak={data.powerPeak} unitPrice={display.unitPrice} />
                 ) : kind !== 'power' ? (
-                  <WaterStatsStrip kind={kind} stats={data.stats} band={band} />
+                  <WaterStatsStrip kind={kind} range={range} stats={data.stats} band={band} />
                 ) : undefined
               }
             />
@@ -219,7 +222,7 @@ export function GraphScreen() {
         <div className="gr-desk">
           {!data.loading && !data.error && !powerMissing && (
             <div className="bento">
-              {kind === 'power' && data.energy && data.energy.totalKwh !== null ? (
+              {kind === 'power' && hasPowerEnergy && data.energy && data.energy.totalKwh !== null ? (
                 <>
                   <Widget title="ค่าไฟช่วงนี้ประมาณ" icon="wallet" tone="power" span={3}>
                     <Kpi
@@ -254,11 +257,27 @@ export function GraphScreen() {
                     />
                   </Widget>
                 </>
+              ) : kind === 'power' && data.powerPeak !== null ? (
+                <Widget title="กำลังไฟสูงสุด" icon="power" tone="power" span={3}>
+                  <Kpi
+                    value={String(Math.round(data.powerPeak.totalW))}
+                    unit="W"
+                    level="ok"
+                    status={whenText(data.powerPeak.ts, range)}
+                  />
+                </Widget>
               ) : kind !== 'power' ? (
                 <>
                   {(['min', 'avg', 'max'] as const).map((statKey) => {
                     const statLabel = statKey === 'min' ? 'ต่ำสุด' : statKey === 'avg' ? 'เฉลี่ย' : 'สูงสุด'
                     const v = data.stats?.[statKey]
+                    const ts = statKey === 'min' ? data.stats?.minTs : statKey === 'max' ? data.stats?.maxTs : undefined
+                    const bandCaption = band ? `ช่วงปกติ ${fmtBand(kind, band)}` : undefined
+                    const caption = statKey === 'avg'
+                      ? bandCaption
+                      : ts !== undefined
+                        ? (bandCaption ? `${whenText(ts, range)} · ${bandCaption}` : whenText(ts, range))
+                        : bandCaption
                     const out = v !== undefined && band !== undefined && (v < band[0] || v > band[1])
                     return (
                       <Widget key={statKey} title={statLabel} icon={meta.icon} tone={v === undefined ? 'off' : out ? 'bad' : meta.tone} span={3}>
@@ -267,7 +286,7 @@ export function GraphScreen() {
                           unit={v === undefined ? undefined : meta.unit}
                           level={v === undefined ? 'off' : out ? 'bad' : 'ok'}
                           status={v === undefined ? 'ยังไม่มีข้อมูล' : out ? 'ออกนอกช่วง' : 'ปกติ'}
-                          caption={band ? `ช่วงปกติ ${fmtBand(kind, band)}` : undefined}
+                          caption={caption}
                         />
                       </Widget>
                     )
@@ -314,9 +333,9 @@ export function GraphScreen() {
               </Widget>
 
               {kind === 'power' ? (
-                !data.loading && !data.error && data.energy && data.energy.totalKwh !== null && (
+                !data.loading && !data.error && (hasPowerEnergy || data.powerPeak !== null) && (
                   <Widget title="รายละเอียดมิเตอร์" icon="wallet" tone="power" span={4}>
-                    <PowerDetailsRows range={range} energy={data.energy} bars={data.bars} unitPrice={display.unitPrice} />
+                    <PowerDetailsRows range={range} energy={data.energy} powerPeak={data.powerPeak} unitPrice={display.unitPrice} />
                   </Widget>
                 )
               ) : (

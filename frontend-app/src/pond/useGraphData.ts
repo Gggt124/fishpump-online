@@ -28,6 +28,13 @@ export interface UseGraphDataOpts {
   enabled?: boolean
 }
 
+export interface PowerPeak {
+  ts: number
+  pumpW: number | null
+  chillerW: number | null
+  totalW: number
+}
+
 export interface GraphData {
   kind: GraphKind
   range: RangeId
@@ -38,6 +45,8 @@ export interface GraphData {
   outEvents: OutSpan[]
   bars: EnergyBar[]
   energy: RangeEnergySummary | null
+  powerLines: { pump: TsValue[]; chiller: TsValue[] }
+  powerPeak: PowerPeak | null
   runs24: Runs | null
   dailyRuns: DailyRunHours[]
   loading: boolean
@@ -47,8 +56,36 @@ export interface GraphData {
 
 const BEFORE_MS = 6 * 3_600_000
 const ENERGY_KEYS = ['pump_energy_wh', 'chiller_energy_wh']
+const POWER_KEYS = ['pump_power_w', 'chiller_power_w']
 const RUNS_24H_KEYS = ['relay1_on', 'cooling_on', 'wash_phase']
 const RUNS_DAILY_KEYS = ['relay1_on', 'cooling_on', 'wash_running']
+
+function computePowerPeak(pump: TsValue[], chiller: TsValue[]): PowerPeak | null {
+  const byTs = new Map<number, { pumpW: number | null; chillerW: number | null }>()
+  for (const p of pump) {
+    if (typeof p.value !== 'number' || !Number.isFinite(p.value)) continue
+    const cur = byTs.get(p.ts) ?? { pumpW: null, chillerW: null }
+    cur.pumpW = p.value
+    byTs.set(p.ts, cur)
+  }
+  for (const c of chiller) {
+    if (typeof c.value !== 'number' || !Number.isFinite(c.value)) continue
+    const cur = byTs.get(c.ts) ?? { pumpW: null, chillerW: null }
+    cur.chillerW = c.value
+    byTs.set(c.ts, cur)
+  }
+  if (byTs.size === 0) return null
+  let best: PowerPeak | null = null
+  const timestamps = [...byTs.keys()].sort((a, b) => a - b)
+  for (const ts of timestamps) {
+    const { pumpW, chillerW } = byTs.get(ts)!
+    const totalW = (pumpW ?? 0) + (chillerW ?? 0)
+    if (!best || totalW >= best.totalW) {
+      best = { ts, pumpW, chillerW, totalW }
+    }
+  }
+  return best
+}
 
 /**
  * Shared TanStack Query hook for PondDesk, /graph, and /graph/full so switching views or opening
@@ -117,6 +154,24 @@ export function useGraphData(
     refetchInterval: 5 * 60_000,
   })
 
+  const powerLinesQ = useQuery({
+    queryKey: qk.graphSeries(pondId, range, 'power', 'power_w'),
+    queryFn: async () => {
+      const end = opts.now ?? Date.now()
+      const { start } = rangeWindow(range, end)
+      const res = await tb.aggHistory(pondId, POWER_KEYS, start, end, cfg.bucketMs, 'AVG')
+      return {
+        start,
+        end,
+        pump: res.pump_power_w ?? [],
+        chiller: res.chiller_power_w ?? [],
+      }
+    },
+    enabled: enabled && isPower,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  })
+
   const runs24Q = useQuery({
     queryKey: qk.graphRuns(pondId, '24h'),
     queryFn: () => {
@@ -140,15 +195,18 @@ export function useGraphData(
     refetchInterval: 5 * 60_000,
   })
 
-  const mainQ = isPower ? powerQ : waterQ
   const runsQ = range === '24h' ? runs24Q : runsDailyQ
-  const error = mainQ.isError && mainQ.data === undefined
-  const loading = enabled && !error && (mainQ.isPending || runsQ.isPending)
+  const error = isPower
+    ? (powerQ.isError && powerQ.data === undefined) || (powerLinesQ.isError && powerLinesQ.data === undefined)
+    : waterQ.isError && waterQ.data === undefined
+  const mainLoading = isPower ? powerQ.isPending || powerLinesQ.isPending : waterQ.isPending
+  const loading = enabled && !error && (mainLoading || runsQ.isPending)
 
-  const calcNow = opts.now ?? mainQ.data?.end ?? mountNow
+  const mainData = isPower ? (powerQ.data ?? powerLinesQ.data) : waterQ.data
+  const calcNow = opts.now ?? mainData?.end ?? mountNow
   const fallbackWin = rangeWindow(range, calcNow)
-  const start = mainQ.data?.start ?? fallbackWin.start
-  const end = mainQ.data?.end ?? fallbackWin.end
+  const start = mainData?.start ?? fallbackWin.start
+  const end = mainData?.end ?? fallbackWin.end
 
   const points: TsValue[] = !isPower && waterQ.data ? waterQ.data.avg : []
   const stats = !isPower && waterQ.data
@@ -164,6 +222,10 @@ export function useGraphData(
   const energy = isPower && powerQ.data
     ? rangeEnergySummary(powerQ.data.bars, powerQ.data.beforeBars, unitPrice)
     : null
+  const powerLines = isPower && powerLinesQ.data
+    ? { pump: powerLinesQ.data.pump, chiller: powerLinesQ.data.chiller }
+    : { pump: [], chiller: [] }
+  const powerPeak = isPower ? computePowerPeak(powerLines.pump, powerLines.chiller) : null
 
   const runs24: Runs | null = range === '24h' && runs24Q.data
     ? {
@@ -187,7 +249,12 @@ export function useGraphData(
     : []
 
   const retry = () => {
-    void mainQ.refetch()
+    if (isPower) {
+      void powerQ.refetch()
+      void powerLinesQ.refetch()
+    } else {
+      void waterQ.refetch()
+    }
     void runsQ.refetch()
   }
 
@@ -201,6 +268,8 @@ export function useGraphData(
     outEvents,
     bars,
     energy,
+    powerLines,
+    powerPeak,
     runs24,
     dailyRuns,
     loading,

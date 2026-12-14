@@ -409,9 +409,54 @@ describe('desk overview chart pickers', () => {
     expect(within(phWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=ph&r=24h')
   })
 
-  test('switching metric to ไฟฟ้า and range to 7 วัน displays BarChart + inline power summary and updates link to /graph?k=power&r=7d', async () => {
+  test('switching metric to ไฟฟ้า and range to 7 วัน displays dual-line Watt LineChart + inline power summary and updates link to /graph?k=power&r=7d', async () => {
     const tb = pond()
     tb.settings = { fishpump: { unitPrice: 6 } }
+    const d0 = new Date(NOW)
+    d0.setHours(0, 0, 0, 0)
+    d0.setDate(d0.getDate() - 6)
+    const start7d = d0.getTime()
+    const days = Array.from({ length: 7 }, (_, i) => start7d + i * DAY)
+    const hours = Array.from({ length: 7 * 24 }, (_, i) => start7d + i * HOUR)
+    tb.buckets.p1 = {
+      ...tb.buckets.p1,
+      pump_energy_wh: {
+        MIN: days.map((ts, i) => ({ ts, value: i * 1000 })),
+        MAX: days.map((ts, i) => ({ ts, value: i * 1000 + 1000 })),
+      },
+      chiller_energy_wh: {
+        MIN: days.map((ts, i) => ({ ts, value: i * 2000 })),
+        MAX: days.map((ts, i) => ({ ts, value: i * 2000 + 2000 })),
+      },
+      pump_power_w: { AVG: hours.map((ts) => ({ ts, value: 180 })) },
+      chiller_power_w: { AVG: hours.map((ts) => ({ ts, value: 620 })) },
+      relay1_on: { AVG: days.map((ts) => ({ ts, value: 0.5 })) },
+      cooling_on: { AVG: days.map((ts) => ({ ts, value: 0.25 })) },
+      wash_running: { AVG: days.map((ts) => ({ ts, value: 0.1 })) },
+    }
+
+    renderApp(tb, '/pond/p1', desk)
+    const chartWidget = await screen.findByRole('group', { name: 'อุณหภูมิน้ำ' })
+    await userEvent.click(within(chartWidget).getByRole('radio', { name: 'ไฟฟ้า' }))
+    const powerWidget = await screen.findByRole('group', { name: 'ไฟฟ้า' })
+    await userEvent.click(within(powerWidget).getByRole('radio', { name: '7 วัน' }))
+
+    await waitFor(() => expect(powerWidget.querySelector('.lc .lc-line.p1')).not.toBeNull())
+    expect(powerWidget.querySelector('.lc .lc-line.p2')).not.toBeNull()
+    expect(powerWidget.querySelector('.lc-tbl')).toBeNull()
+    expect(powerWidget.querySelectorAll('.lc-rb.hcc')).toHaveLength(3)
+    expect(within(powerWidget).getByText('ปั๊มน้ำ:')).toBeInTheDocument()
+    expect(within(powerWidget).getByText('ชิลเลอร์:')).toBeInTheDocument()
+    // 7 days * (1 kWh pump + 2 kWh chiller) = 21.0 kWh; at 6 baht/unit = 126 baht
+    expect(within(powerWidget).getByText(/21\.0 kWh/)).toBeInTheDocument()
+    expect(within(powerWidget).getByText(/126 บาท/)).toBeInTheDocument()
+    expect(within(powerWidget).getByText('หน่วยละ 6.00 บาท')).toBeInTheDocument()
+    expect(within(powerWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=power&r=7d')
+  })
+
+  test('power widget renders energy summary above fallback notice when only *_energy_wh exists', async () => {
+    const tb = pond()
+    tb.settings = { fishpump: { unitPrice: 5 } }
     const d0 = new Date(NOW)
     d0.setHours(0, 0, 0, 0)
     d0.setDate(d0.getDate() - 6)
@@ -423,10 +468,6 @@ describe('desk overview chart pickers', () => {
         MIN: days.map((ts, i) => ({ ts, value: i * 1000 })),
         MAX: days.map((ts, i) => ({ ts, value: i * 1000 + 1000 })),
       },
-      chiller_energy_wh: {
-        MIN: days.map((ts, i) => ({ ts, value: i * 2000 })),
-        MAX: days.map((ts, i) => ({ ts, value: i * 2000 + 2000 })),
-      },
     }
 
     renderApp(tb, '/pond/p1', desk)
@@ -435,11 +476,9 @@ describe('desk overview chart pickers', () => {
     const powerWidget = await screen.findByRole('group', { name: 'ไฟฟ้า' })
     await userEvent.click(within(powerWidget).getByRole('radio', { name: '7 วัน' }))
 
-    await waitFor(() => expect(powerWidget.querySelector('.bc svg')).not.toBeNull())
-    // 7 days * (1 kWh pump + 2 kWh chiller) = 21.0 kWh; at 6 baht/unit = 126 baht
-    expect(within(powerWidget).getByText(/21\.0 kWh/)).toBeInTheDocument()
-    expect(within(powerWidget).getByText(/126 บาท/)).toBeInTheDocument()
-    expect(within(powerWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=power&r=7d')
+    await waitFor(() => expect(within(powerWidget).getByText(/7\.0 kWh/)).toBeInTheDocument())
+    expect(within(powerWidget).getByText('หน่วยละ 5.00 บาท')).toBeInTheDocument()
+    expect(within(powerWidget).getByText(phrase('ยังไม่มีประวัติกำลังไฟ (W) ช่วงนี้ · ดูสรุปหน่วยไฟด้านบน'))).toBeInTheDocument()
   })
 
   test('switching range to 30 วัน preserves clean Empty state when data is absent (no 0.0 / บาท / kWh fabricated)', async () => {

@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react'
 import { pondLook } from '@/app/shells/customerChrome'
-import { barLabel, costBaht, type EnergyBar, type RangeEnergySummary } from '@/domain/energy'
+import { costBaht, type RangeEnergySummary } from '@/domain/energy'
 import { clockText, durationText } from '@/domain/format'
 import { RANGES, type RangeId, type SeriesStats, type Span as OutSpan } from '@/domain/history'
 import { spanSeconds, type DailyRunHours } from '@/domain/runs'
-import type { GraphData, GraphKind } from '@/pond/useGraphData'
+import type { GraphData, GraphKind, PowerPeak } from '@/pond/useGraphData'
 import { sortedPonds, type PondItem } from '@/pond/usePonds'
 import type { Runs } from '@/pond/useRuns'
 import { pondName } from '@/tb/queries'
-import { BarChart } from '@/ui/BarChart'
 import { Button } from '@/ui/Button'
 import { Empty, Skeleton } from '@/ui/Feedback'
 import { Icon } from '@/ui/Icon'
@@ -66,24 +65,26 @@ export function PondSwitchSheet({ open, onClose, ponds, current, onPick }: {
 }
 
 /** Min / Avg / Max strip for temperature and pH; renders dashes (never 0.0) when data is missing. */
-export function WaterStatsStrip({ kind, stats, band }: {
+export function WaterStatsStrip({ kind, range, stats, band }: {
   kind: 'temp' | 'ph'
+  range: RangeId
   stats: SeriesStats | null
   band?: [number, number]
 }) {
-  const items: Array<[string, number | undefined]> = [
-    ['ต่ำสุด', stats?.min],
-    ['เฉลี่ย', stats?.avg],
-    ['สูงสุด', stats?.max],
+  const items: Array<{ label: string; value: number | undefined; ts: number | undefined }> = [
+    { label: 'ต่ำสุด', value: stats?.min, ts: stats?.minTs },
+    { label: 'เฉลี่ย', value: stats?.avg, ts: undefined },
+    { label: 'สูงสุด', value: stats?.max, ts: stats?.maxTs },
   ]
   return (
     <dl className="wsum">
-      {items.map(([label, v]) => {
+      {items.map(({ label, value: v, ts }) => {
         const out = v !== undefined && band !== undefined && (v < band[0] || v > band[1])
         return (
           <div key={label}>
             <dt className="pcap">{label}</dt>
             <dd className={`num${out ? ' bad' : ''}`}>{v === undefined ? '–' : fmtMetric(kind, v)}</dd>
+            {ts !== undefined && <dd className="pcap num wsum-t">{whenText(ts, range)}</dd>}
           </div>
         )
       })}
@@ -221,29 +222,37 @@ export function RunsContent({ range, runs24, dailyRuns, now }: {
   )
 }
 
-/** Power details rows: unit price, peak/low bars, and prior-period comparison or incomplete notice. */
-export function PowerDetailsRows({ range, energy, bars, unitPrice }: {
+/** Power details rows: kWh split, total + cost, peak Watt timestamp, comparison or incomplete notice. */
+export function PowerDetailsRows({ range, energy, powerPeak, unitPrice }: {
   range: RangeId
-  energy: RangeEnergySummary
-  bars: EnergyBar[]
+  energy: RangeEnergySummary | null
+  powerPeak: PowerPeak | null
   unitPrice: number
 }) {
-  const { label, energyBucketMs } = RANGES[range]
-  const drawn = bars
-    .filter((b) => b.pumpWh !== null || b.chillerWh !== null)
-    .map((b) => ({ label: barLabel(b.ts, energyBucketMs, range), kwh: ((b.pumpWh ?? 0) + (b.chillerWh ?? 0)) / 1000 }))
-  const most = drawn.length > 0 ? drawn.reduce((a, b) => (b.kwh > a.kwh ? b : a), drawn[0]) : null
-  const least = drawn.length > 0 ? drawn.reduce((a, b) => (b.kwh < a.kwh ? b : a), drawn[0]) : null
-  const incomplete = energy.hasGaps || energy.incompleteBefore || !energy.compare
+  const { label } = RANGES[range]
+  const hasEnergy = !!energy && energy.totalKwh !== null
+  const incomplete = hasEnergy && (energy.hasGaps || energy.incompleteBefore || !energy.compare)
+  const totalCost = hasEnergy ? (energy.costBaht ?? costBaht(energy.totalKwh!, unitPrice)) : null
+  const totalText = hasEnergy
+    ? totalCost !== null
+      ? `${energy.totalKwh!.toFixed(1)} kWh · ประมาณ ${totalCost} บาท`
+      : `${energy.totalKwh!.toFixed(1)} kWh`
+    : null
 
   return (
     <div className="gr-pwr-meta">
       <List>
-        <KeyValueRow label="ปั๊มน้ำ" value={energy.pumpKwh !== null ? `${energy.pumpKwh.toFixed(1)} kWh` : '—'} numeric />
-        <KeyValueRow label="ชิลเลอร์" value={energy.chillerKwh !== null ? `${energy.chillerKwh.toFixed(1)} kWh` : '—'} numeric />
-        {drawn.length > 1 && most && <KeyValueRow label="ใช้มากที่สุด" value={`${most.label} · ${most.kwh.toFixed(1)} kWh`} numeric />}
-        {drawn.length > 1 && least && <KeyValueRow label="ใช้น้อยที่สุด" value={`${least.label} · ${least.kwh.toFixed(1)} kWh`} numeric />}
-        {!incomplete && energy.compare && (
+        {hasEnergy && (
+          <>
+            <KeyValueRow label="ปั๊มน้ำ" value={energy.pumpKwh !== null ? `${energy.pumpKwh.toFixed(1)} kWh` : '—'} numeric />
+            <KeyValueRow label="ชิลเลอร์" value={energy.chillerKwh !== null ? `${energy.chillerKwh.toFixed(1)} kWh` : '—'} numeric />
+            {totalText && <KeyValueRow label="รวมทั้งหมด" value={totalText} numeric />}
+          </>
+        )}
+        {powerPeak !== null && (
+          <KeyValueRow label="กำลังไฟสูงสุด" value={`${whenText(powerPeak.ts, range)} · ${Math.round(powerPeak.totalW)} W`} numeric />
+        )}
+        {hasEnergy && !incomplete && energy.compare && (
           <KeyValueRow
             label={`เทียบ ${label} ก่อน`}
             value={<StatusWord level={energy.compare.level}>{energy.compare.text}</StatusWord>}
@@ -253,14 +262,16 @@ export function PowerDetailsRows({ range, energy, bars, unitPrice }: {
       {incomplete && (
         <Note level="info">ข้อมูลไม่ครบบางช่วง</Note>
       )}
-      <p className="pcap gr-rate">
-        <Phrases text={`ค่าไฟคิดจาก ${unitPrice.toFixed(2)} บาทต่อหน่วย แก้ได้ที่ ตั้งค่า › ค่าไฟต่อหน่วย ตัวเลขเป็นค่าประมาณ อาจไม่ตรงกับบิลการไฟฟ้า`} />
-      </p>
+      {hasEnergy && (
+        <p className="pcap gr-rate">
+          <Phrases text={`ค่าไฟคิดจาก ${unitPrice.toFixed(2)} บาทต่อหน่วย แก้ได้ที่ ตั้งค่า › ค่าไฟต่อหน่วย ตัวเลขเป็นค่าประมาณ อาจไม่ตรงกับบิลการไฟฟ้า`} />
+        </p>
+      )}
     </div>
   )
 }
 
-/** Shared chart renderer (loading, error, empty power, BarChart, or LineChart) used on /graph and /graph/full. */
+/** Shared chart renderer (loading, error, empty power, or LineChart) used on /graph and /graph/full. */
 export function GraphChartContent({ kind, range, data, band, unitPrice, table = true, showPowerHeader = false, extraBelow }: {
   kind: GraphKind
   range: RangeId
@@ -272,7 +283,7 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
   extraBelow?: ReactNode
 }) {
   const meta = GRAPH_META[kind]
-  const label = RANGES[range].label
+  const runs = toRunsLanes(data.runs24, data.dailyRuns, range)
 
   if (data.loading) {
     return (
@@ -293,7 +304,11 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
   }
 
   if (kind === 'power') {
-    if (!data.energy || data.energy.totalKwh === null) {
+    const pumpSeries = finiteSeries(data.powerLines.pump)
+    const chillerSeries = finiteSeries(data.powerLines.chiller)
+    const hasLines = pumpSeries.length > 0 || chillerSeries.length > 0
+    const hasEnergy = !!data.energy && data.energy.totalKwh !== null
+    if (!hasEnergy && !hasLines) {
       return (
         <Empty
           icon="power"
@@ -302,19 +317,32 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
         />
       )
     }
-    const cost = data.energy.costBaht ?? costBaht(data.energy.totalKwh, unitPrice)
+    const cost = hasEnergy ? (data.energy!.costBaht ?? costBaht(data.energy!.totalKwh!, unitPrice)) : null
     return (
       <div className="gbody">
-        {showPowerHeader && (
+        {showPowerHeader && hasEnergy && data.energy && data.energy.totalKwh !== null && (
           <div className="gpwr">
             <span className="gpwr-main">
               <b className="num">{data.energy.totalKwh.toFixed(1)} kWh</b>
-              <span className="gpwr-cost num">ประมาณ {cost} บาท</span>
+              {cost !== null && <span className="gpwr-cost num">ประมาณ {cost} บาท</span>}
             </span>
             <span className="pcap num">หน่วยละ {unitPrice.toFixed(2)} บาท</span>
           </div>
         )}
-        <BarChart bars={data.bars} label={`กราฟแท่ง${meta.title} ${label}`} rangeId={range} />
+        {hasLines ? (
+          <LineChart
+            series={pumpSeries}
+            secondary={{ label: 'ชิลเลอร์', series: chillerSeries, gapMs: RANGES[range].gapMs }}
+            primaryLabel="ปั๊มน้ำ"
+            unit="W"
+            label={meta.title}
+            gapMs={RANGES[range].gapMs}
+            runs={runs}
+            table={table}
+          />
+        ) : (
+          <Note level="info">ยังไม่มีประวัติกำลังไฟ (W) ช่วงนี้ · ดูสรุปหน่วยไฟด้านล่าง</Note>
+        )}
         {extraBelow}
       </div>
     )
@@ -328,7 +356,7 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
         unit={meta.unit}
         label={meta.title}
         gapMs={RANGES[range].gapMs}
-        runs={toRunsLanes(data.runs24, range)}
+        runs={runs}
         table={table}
       />
       {extraBelow}

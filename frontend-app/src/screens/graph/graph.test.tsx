@@ -72,13 +72,31 @@ const START_P24 = rangeWindow('24h', NOW).start
 const PREV_P24 = START_P24 - 24 * HOUR
 
 /** this 24 h: pump 100 Wh an hour (2.4 kWh), chiller 500 (1000 in hour 5, total 12.5 kWh); prior 24 h: 100 + 600 (16.8 kWh) */
-function powerBuckets() {
+function powerEnergyOnlyBuckets() {
   const chiller = Array(24).fill(500) as number[]
   chiller[5] = 1000
   const idle = (wh: number) => Array(24).fill(wh) as number[]
   return {
     pump_energy_wh: both(meter(START_P24, idle(100)), meter(PREV_P24, idle(100))),
     chiller_energy_wh: both(meter(START_P24, chiller), meter(PREV_P24, idle(600))),
+  }
+}
+
+const PEAK_POWER_TS = START_P24 + 5 * HOUR
+
+function powerBuckets() {
+  const pumpW = Array.from({ length: N24 }, (_, k) => ({
+    ts: START_P24 + k * MIN5,
+    value: START_P24 + k * MIN5 === PEAK_POWER_TS ? 180 : 100,
+  }))
+  const chillerW = Array.from({ length: N24 }, (_, k) => ({
+    ts: START_P24 + k * MIN5,
+    value: START_P24 + k * MIN5 === PEAK_POWER_TS ? 1020 : 500,
+  }))
+  return {
+    ...powerEnergyOnlyBuckets(),
+    pump_power_w: { AVG: pumpW },
+    chiller_power_w: { AVG: chillerW },
   }
 }
 
@@ -101,7 +119,10 @@ function runs24History() {
 
 describe('/graph phone F layout', () => {
   test('renders F PageFrame with metric and range Segmented pickers defaulted to temp/24h, LineChart table, full-screen link, and 24h runs', async () => {
-    const tb = pondTb(steady('pt100_temp_c', 26), runs24History())
+    const offsets = Array(N24).fill(0) as number[]
+    offsets[4] = -0.7
+    offsets[20] = 0.9
+    const tb = pondTb(steady('pt100_temp_c', 26, 0.2, offsets), runs24History())
     const { container } = renderApp(tb, '/graph')
 
     expect(await screen.findByRole('radiogroup', { name: 'เลือกค่าที่ดู' })).toBeInTheDocument()
@@ -122,9 +143,13 @@ describe('/graph phone F layout', () => {
     await waitFor(() => expect(container.querySelector('.lc .lc-plot')).not.toBeNull())
     expect(container.querySelector('details.lc-tbl')).not.toBeNull()
     expect(screen.getAllByText(/°C/).length).toBeGreaterThanOrEqual(1)
-    expect(await screen.findByText('25.8°')).toBeInTheDocument()
-    expect(screen.getByText('26.0°')).toBeInTheDocument()
-    expect(screen.getByText('26.2°')).toBeInTheDocument()
+    const statsList = container.querySelector('dl.wsum') as HTMLElement
+    expect(statsList).not.toBeNull()
+    expect(await within(statsList).findByText('25.1°')).toBeInTheDocument()
+    expect(within(statsList).getByText('26.0°')).toBeInTheDocument()
+    expect(within(statsList).getByText('27.1°')).toBeInTheDocument()
+    expect(within(statsList).getByText(clockText(START24 + 4 * MIN5))).toBeInTheDocument()
+    expect(within(statsList).getByText(clockText(START24 + 20 * MIN5))).toBeInTheDocument()
     expect(screen.getByText(phrase('24 ชม. นี้ไม่มีช่วงไหนออกนอกช่วงปกติ'))).toBeInTheDocument()
 
     // 24h runs summary
@@ -187,27 +212,37 @@ describe('/graph phone F layout', () => {
     expect(screen.getByRole('link', { name: /เต็มจอ/ })).toHaveAttribute('href', '/graph/full?k=ph&r=24h')
   })
 
-  test('switching metric to ไฟฟ้า updates URL and displays kWh, cost baht, unit price, split, and comparison', async () => {
+  test('switching metric to ไฟฟ้า updates URL and displays dual-line Watt LineChart, kWh, cost baht, peak W, and comparison', async () => {
     const tb = pondTb(powerBuckets(), runs24History())
     tb.settings = { fishpump: { unitPrice: 4 } }
-    const { router } = renderApp(tb, '/graph')
+    const { container, router } = renderApp(tb, '/graph')
 
     await userEvent.click(await screen.findByRole('radio', { name: 'ไฟฟ้า' }))
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/graph?k=power&r=24h')
 
+    await waitFor(() => expect(container.querySelector('.lc .lc-line.p1')).not.toBeNull())
+    expect(container.querySelector('.lc .lc-line.p2')).not.toBeNull()
+    expect(container.querySelector('details.lc-tbl')).not.toBeNull()
+    expect(screen.getAllByText(/ปั๊มน้ำ \(W\)/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(/ชิลเลอร์ \(W\)/).length).toBeGreaterThanOrEqual(1)
+
     // pump 2.4 kWh + chiller 12.5 kWh = 14.9 kWh; 14.9 * 4 = 60 baht
     expect(await screen.findByText('14.9 kWh')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText(/60 บาท/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText(/60 บาท/).length).toBeGreaterThanOrEqual(1))
     expect(screen.getAllByText(/4\.00 บาทต่อหน่วย/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/12\.5 kWh/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/2\.4 kWh/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('รวมทั้งหมด')).toBeInTheDocument()
+    expect(screen.getByText(/14\.9 kWh · ประมาณ 60 บาท/)).toBeInTheDocument()
+    expect(screen.getByText('กำลังไฟสูงสุด')).toBeInTheDocument()
+    expect(screen.getByText(`${clockText(PEAK_POWER_TS)} · 1200 W`)).toBeInTheDocument()
     // prior 24h: 24 * (100 + 600) = 16.8 kWh vs 14.9 -> น้อยลง 11%
     expect(screen.getByText(phrase('เทียบ 24 ชม. ก่อน'))).toBeInTheDocument()
     expect(screen.getByText(phrase('น้อยลง 11%'))).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /เต็มจอ/ })).toHaveAttribute('href', '/graph/full?k=power&r=24h')
   })
 
-  test('switching range to 7 วัน and 30 วัน updates URL, persists session range, and shows daily run hours', async () => {
+  test('switching range to 7 วัน and 30 วัน updates URL, persists session range, and shows daily run hours + intensity strips', async () => {
     const { start: start7 } = rangeWindow('7d', NOW)
     const days7 = Array.from({ length: 7 }, (_, i) => start7 + i * DAY)
     const { start: start30 } = rangeWindow('30d', NOW)
@@ -220,17 +255,20 @@ describe('/graph phone F layout', () => {
       wash_running: { AVG: days30.map((ts) => ({ ts, value: 0.1 })) },
     })
 
-    const { router, unmount } = renderApp(tb, '/graph')
+    const { container, router, unmount } = renderApp(tb, '/graph')
     await userEvent.click(await screen.findByRole('radio', { name: '7 วัน' }))
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/graph?k=temp&r=7d')
     expect(sessionStorage.getItem('fp.range')).toBe('7d')
 
     await waitFor(() => expect(screen.getAllByText(/ชม\.\/วัน/).length).toBe(3))
+    await waitFor(() => expect(container.querySelectorAll('.lc-rb.hcc')).toHaveLength(3))
+    expect(container.querySelectorAll('.lc-rb.hcc.sm')).toHaveLength(0)
     expect(tb.aggCalls.some((c) => c.keys.includes('relay1_on') && c.intervalMs === DAY && c.agg === 'AVG')).toBe(true)
 
     await userEvent.click(screen.getByRole('radio', { name: '30 วัน' }))
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/graph?k=temp&r=30d')
     expect(sessionStorage.getItem('fp.range')).toBe('30d')
+    await waitFor(() => expect(container.querySelectorAll('.lc-rb.hcc.sm')).toHaveLength(3))
     expect(days7).toHaveLength(7)
 
     // Omitting ?r= remembers the saved session range; explicit ?r= overrides it
@@ -271,10 +309,12 @@ describe('/graph/full lazy full-screen view', () => {
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/graph?k=temp&r=7d')
   })
 
-  test('renders BarChart on /graph/full?k=power&r=24h and clean Empty when missing meters', async () => {
+  test('renders dual-line Watt LineChart on /graph/full?k=power&r=24h and clean Empty when missing meters', async () => {
     const first = renderApp(pondTb(powerBuckets()), '/graph/full?k=power&r=24h')
-    await waitFor(() => expect(first.container.querySelector('.bc svg')).not.toBeNull())
+    await waitFor(() => expect(first.container.querySelector('.lc .lc-line.p1')).not.toBeNull())
+    expect(first.container.querySelector('.lc .lc-line.p2')).not.toBeNull()
     expect(first.container.querySelector('details.lc-tbl')).toBeNull()
+    expect(first.container.querySelector('.gpwr')).toHaveTextContent('14.9 kWh')
     first.unmount()
 
     const empty = renderApp(pondTb({}), '/graph/full?k=power&r=24h')
@@ -286,11 +326,14 @@ describe('/graph/full lazy full-screen view', () => {
 describe('/graph desktop layout', () => {
   const desk = { layout: 'desk' as const }
 
-  test('renders PageHeader with pickers, KPI summary strip, 8-col chart widget, and 4-col side panel', async () => {
-    const tb = pondTb(steady('pt100_temp_c', 26), runs24History())
+  test('renders PageHeader with pickers, KPI summary strip with min/max timestamps, 8-col chart widget, and 4-col side panel', async () => {
+    const offsets = Array(N24).fill(0) as number[]
+    offsets[3] = -0.6
+    offsets[18] = 0.8
+    const tb = pondTb(steady('pt100_temp_c', 26, 0.2, offsets), runs24History())
     const { container } = renderApp(tb, '/graph?k=temp&r=24h', desk)
 
-    expect(await screen.findByRole('heading', { name: 'กราฟบ่อ บ่อหน้าบ้าน' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'กราฟ · บ่อหน้าบ้าน' })).toBeInTheDocument()
     const header = container.querySelector('.phd') as HTMLElement
     expect(within(header).getByRole('radiogroup', { name: 'เลือกค่าที่ดู' })).toBeInTheDocument()
     expect(within(header).getByRole('radiogroup', { name: 'ช่วงเวลา' })).toBeInTheDocument()
@@ -298,6 +341,8 @@ describe('/graph desktop layout', () => {
     await waitFor(() => expect(container.querySelector('.lc .lc-plot')).not.toBeNull())
     expect(container.querySelectorAll('.kpi').length).toBeGreaterThanOrEqual(3)
     expect(container.querySelector('.wg.c8')).not.toBeNull()
+    expect(screen.getByText(new RegExp(clockText(START24 + 3 * MIN5)))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(clockText(START24 + 18 * MIN5)))).toBeInTheDocument()
 
     const side = container.querySelector('.gr-side') as HTMLElement
     expect(side).not.toBeNull()
@@ -305,16 +350,20 @@ describe('/graph desktop layout', () => {
     expect(within(side).getByText('ช่วงที่ออกนอกปกติ')).toBeInTheDocument()
   })
 
-  test('desktop power view renders KPI strip and meter details side widget', async () => {
+  test('desktop power view renders dual-line Watt LineChart, KPI strip, and meter details side widget', async () => {
     const tb = pondTb(powerBuckets(), runs24History())
     tb.settings = { fishpump: { unitPrice: 4 } }
     const { container } = renderApp(tb, '/graph?k=power&r=24h', desk)
 
-    await waitFor(() => expect(container.querySelector('.bc svg')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.lc .lc-line.p1')).not.toBeNull())
+    expect(container.querySelector('.lc .lc-line.p2')).not.toBeNull()
     expect(container.querySelectorAll('.kpi').length).toBeGreaterThanOrEqual(3)
     const side = container.querySelector('.gr-side') as HTMLElement
     expect(within(side).getByText('เครื่องทำงานช่วงนี้')).toBeInTheDocument()
     expect(within(side).getByText('รายละเอียดมิเตอร์')).toBeInTheDocument()
+    expect(within(side).getByText('รวมทั้งหมด')).toBeInTheDocument()
+    expect(within(side).getByText('กำลังไฟสูงสุด')).toBeInTheDocument()
+    expect(within(side).getByText(`${clockText(PEAK_POWER_TS)} · 1200 W`)).toBeInTheDocument()
     expect(within(side).getByText(/4\.00 บาทต่อหน่วย/)).toBeInTheDocument()
     expect(within(side).getByText(phrase('น้อยลง 11%'))).toBeInTheDocument()
   })
@@ -338,6 +387,13 @@ describe('empty, incomplete, and error states', () => {
     const { container } = renderApp(pondTb({}), '/graph?k=power&r=24h')
     expect(await screen.findByText(phrase('ยังไม่มีข้อมูลไฟฟ้าช่วงนี้ ตรวจว่ามิเตอร์ไฟต่ออยู่'))).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/0\.0|บาท|kWh/)
+  })
+
+  test('energy-only fixture shows fallback notice above energy summary without crashing', async () => {
+    const { container } = renderApp(pondTb(powerEnergyOnlyBuckets()), '/graph?k=power&r=24h')
+    expect(await screen.findByText(phrase('ยังไม่มีประวัติกำลังไฟ (W) ช่วงนี้ · ดูสรุปหน่วยไฟด้านล่าง'))).toBeInTheDocument()
+    expect(screen.getByText('14.9 kWh')).toBeInTheDocument()
+    expect(container.querySelector('.lc')).toBeNull()
   })
 
   test('missing prior power window shows ข้อมูลไม่ครบบางช่วง with no comparison line', async () => {

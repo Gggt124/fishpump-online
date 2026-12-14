@@ -68,12 +68,30 @@ export function whenText(ts: number, range: RangeId): string {
   return `${barLabel(ts, DAY, range)} ${clockText(ts)}`
 }
 
-export function toRunsLanes(runs24: Runs | null, range: RangeId) {
-  if (range !== '24h' || !runs24) return undefined
+function normalizeCells(values: Array<number | null>, maxRef?: number): number[] {
+  const finite = values.filter((v): v is number => v !== null && Number.isFinite(v) && v > 0)
+  const denom = maxRef ?? (finite.length > 0 ? Math.max(...finite) : 0)
+  return values.map((v) => {
+    if (v === null || !Number.isFinite(v) || v <= 0 || denom <= 0) return 0
+    return Math.max(0.12, Math.min(1, v / denom))
+  })
+}
+
+export function toRunsLanes(runs24: Runs | null, dailyRuns: DailyRunHours[], range: RangeId) {
+  if (range === '24h') {
+    if (!runs24) return undefined
+    return [
+      { label: 'ปั๊มน้ำ', icon: 'pump' as const, tone: 'pump' as const, spans: runs24.pump },
+      { label: 'ชิลเลอร์', icon: 'cool' as const, tone: 'cool' as const, spans: runs24.chiller },
+      { label: 'ล้างกรอง', icon: 'wash' as const, tone: 'wash' as const, ticks: true, spans: runs24.wash },
+    ]
+  }
+  const hasAny = dailyRuns.some((d) => d.pumpHrs !== null || d.chillerHrs !== null || d.washHrs !== null)
+  if (!hasAny) return undefined
   return [
-    { label: 'ปั๊มน้ำ', icon: 'pump' as const, tone: 'pump' as const, spans: runs24.pump },
-    { label: 'ชิลเลอร์', icon: 'cool' as const, tone: 'cool' as const, spans: runs24.chiller },
-    { label: 'ล้างกรอง', icon: 'wash' as const, tone: 'wash' as const, ticks: true, spans: runs24.wash },
+    { label: 'ปั๊มน้ำ', icon: 'pump' as const, tone: 'pump' as const, cells: normalizeCells(dailyRuns.map((d) => d.pumpHrs), 24) },
+    { label: 'ชิลเลอร์', icon: 'cool' as const, tone: 'cool' as const, cells: normalizeCells(dailyRuns.map((d) => d.chillerHrs), 24) },
+    { label: 'ล้างกรอง', icon: 'wash' as const, tone: 'wash' as const, cells: normalizeCells(dailyRuns.map((d) => d.washHrs)) },
   ]
 }
 

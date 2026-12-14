@@ -173,6 +173,8 @@ describe('useGraphData', () => {
       d1: {
         pump_energy_wh: { MIN: pumpMin, MAX: pumpMax },
         chiller_energy_wh: { MIN: chillerMin, MAX: chillerMax },
+        pump_power_w: { AVG: allDays.slice(30).map((ts, i) => ({ ts, value: i === 5 ? 220 : 160 })) },
+        chiller_power_w: { AVG: allDays.slice(30).map((ts, i) => ({ ts, value: i === 5 ? 780 : 500 })) },
         relay1_on: { AVG: allDays.slice(30).map((ts) => ({ ts, value: 0.5 })) },
         cooling_on: { AVG: allDays.slice(30).map((ts) => ({ ts, value: 0.25 })) },
         wash_running: { AVG: allDays.slice(30).map((ts) => ({ ts, value: 0 })) },
@@ -198,6 +200,14 @@ describe('useGraphData', () => {
       incompleteBefore: false,
       hasGaps: false,
     })
+    expect(result.current.powerLines.pump).toHaveLength(30)
+    expect(result.current.powerLines.chiller).toHaveLength(30)
+    expect(result.current.powerPeak).toEqual({
+      ts: allDays[35],
+      pumpW: 220,
+      chillerW: 780,
+      totalW: 1000,
+    })
 
     const energyCalls = tb.aggCalls.filter((c) => c.keys.includes('pump_energy_wh'))
     expect(energyCalls.map((c) => c.agg).sort()).toEqual(['MAX', 'MIN'])
@@ -206,6 +216,52 @@ describe('useGraphData', () => {
       expect(c.endTs).toBe(NOW)
       expect(c.intervalMs).toBe(DAY)
     }
+
+    const wattCall = tb.aggCalls.find((c) => c.keys.includes('pump_power_w'))
+    expect(wattCall).toMatchObject({
+      keys: ['pump_power_w', 'chiller_power_w'],
+      startTs: start,
+      endTs: NOW,
+      intervalMs: DAY,
+      agg: 'AVG',
+    })
+  })
+
+  test('power 24h: powerPeak ignores non-finite values and handles single-meter points', async () => {
+    const { tb, wrapper } = setup()
+    const { start } = rangeWindow('24h', NOW)
+    const bucket = 5 * 60_000
+    tb.buckets = {
+      d1: {
+        pump_power_w: {
+          AVG: [
+            { ts: start, value: 180 },
+            { ts: start + bucket, value: Number.NaN },
+            { ts: start + 2 * bucket, value: 190 },
+          ],
+        },
+        chiller_power_w: {
+          AVG: [
+            { ts: start, value: 700 },
+            { ts: start + bucket, value: 800 },
+          ],
+        },
+      },
+    }
+
+    const { result } = renderHook(
+      () => useGraphData('d1', 'power', '24h', { now: NOW }),
+      { wrapper },
+    )
+
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.energy?.totalKwh).toBeNull()
+    expect(result.current.powerPeak).toEqual({
+      ts: start,
+      pumpW: 180,
+      chillerW: 700,
+      totalW: 880,
+    })
   })
 
   test('power 30d: marks incompleteBefore when prior window has no data', async () => {

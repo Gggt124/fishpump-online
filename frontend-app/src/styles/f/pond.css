@@ -63,6 +63,7 @@
 .f .wends { display: flex; justify-content: space-between; font-size: var(--fs-caption); color: var(--ink3); }
 .f .wsum dt { margin: 0; }
 .f .wsum dd { margin: 0; font-size: 1.25rem; font-weight: 500; }
+.f .wsum dd.wsum-t { margin-top: .125rem; font-size: var(--fs-caption); font-weight: 400; color: var(--ink3); }
 
 /* the pump page (doc 3 6.3): the ring with the time left, the state beside it, the lock card and its three checks */
 .f a.btn { text-decoration: none; }

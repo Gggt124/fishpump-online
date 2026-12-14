@@ -24,12 +24,12 @@ import {
 } from '@/screens/graph/graphHelpers'
 import { useDisplay } from '@/settings/useDisplay'
 import type { DeviceSnapshot } from '@/tb/live'
-import { BarChart } from '@/ui/BarChart'
 import { Button } from '@/ui/Button'
 import { DataTable, type DataTableColumn } from '@/ui/DataTable'
 import { Empty, Skeleton } from '@/ui/Feedback'
 import { Icon } from '@/ui/Icon'
 import { KeyValueRow } from '@/ui/List'
+import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { PumpButton } from '@/ui/PumpButton'
 import { Segmented } from '@/ui/Segmented'
@@ -194,7 +194,11 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
     now,
   })
 
-  const runs = toRunsLanes(data.runs24, range)
+  const runs = toRunsLanes(data.runs24, data.dailyRuns, range)
+  const pumpPower = finiteSeries(data.powerLines.pump)
+  const chillerPower = finiteSeries(data.powerLines.chiller)
+  const hasPowerLines = pumpPower.length > 0 || chillerPower.length > 0
+  const hasEnergy = !!data.energy && data.energy.totalKwh !== null
 
   return (
     <section className="wg c8 r2 fcol" role="group" aria-label={meta.title} aria-busy={data.loading ? 'true' : undefined}>
@@ -225,7 +229,7 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
         <Empty icon="cloudx" tone="off" title="โหลดกราฟไม่ได้" action={{ label: 'ลองใหม่', onClick: data.retry }} />
       ) : kind === 'power' ? (
         <div className="gbody">
-          {data.energy && data.energy.totalKwh !== null && (
+          {hasEnergy && data.energy && data.energy.totalKwh !== null && (
             <div className="gpwr">
               <span className="gpwr-main">
                 <b className="num">{data.energy.totalKwh.toFixed(1)} kWh</b>
@@ -233,10 +237,23 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
                   <span className="gpwr-cost num">ประมาณ {data.energy.costBaht} บาท</span>
                 )}
               </span>
-              <span className="pcap num">หน่วยละ {display.unitPrice} บาท</span>
+              <span className="pcap num">หน่วยละ {display.unitPrice.toFixed(2)} บาท</span>
             </div>
           )}
-          <BarChart bars={data.bars} label="ไฟฟ้า" rangeId={range} />
+          {hasPowerLines || !hasEnergy ? (
+            <LineChart
+              series={pumpPower}
+              primaryLabel="ปั๊มน้ำ"
+              secondary={{ label: 'ชิลเลอร์', series: chillerPower, gapMs: RANGES[range].gapMs }}
+              unit="W"
+              label={meta.title}
+              gapMs={RANGES[range].gapMs}
+              runs={runs}
+              table={false}
+            />
+          ) : (
+            <Note level="info">ยังไม่มีประวัติกำลังไฟ (W) ช่วงนี้ · ดูสรุปหน่วยไฟด้านบน</Note>
+          )}
         </div>
       ) : (
         <LineChart
