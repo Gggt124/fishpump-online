@@ -51,14 +51,16 @@ function Brand({ name }: { name?: string }) {
 }
 
 /** Doc 2 7.5, computer 1024 and up: 244 wide. */
-export function SideNav({ brand, sections, footer }: {
+export function SideNav({ brand, header, sections, footer }: {
   brand: string
+  header?: ReactNode
   sections: Array<{ title?: string; count?: number; items: NavItemProps[] }>
   footer?: ReactNode
 }) {
   return (
     <div className="sb">
       <Brand name={brand} />
+      {header}
       <nav className="sbn" aria-label="เมนู">
         {sections.map((s, i) => (
           <div key={s.title ?? i} className="nsg">

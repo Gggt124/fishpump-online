@@ -90,7 +90,7 @@ export function PumpCard({ view, pump, onOpen }: {
           </span>
           <span className="pcap"><Phrases text={t.sub} /></span>
         </span>
-        <PumpButton state={pump.state} label={pump.label} onClick={pump.onTap} />
+        <PumpButton state={pump.state} label={pump.label} disabled={pump.disabled} onClick={pump.onTap} />
       </div>
       {pump.why && <p className="pwhy"><Phrases text={pump.why} /></p>}
       <div className="pguard">

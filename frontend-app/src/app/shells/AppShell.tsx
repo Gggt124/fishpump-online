@@ -39,6 +39,8 @@ export type ShellProps = {
   crumbs?: Array<{ text: string; onClick?: () => void }>
   /** computer TopBar search (Ctrl K) */
   search?: ComponentProps<typeof SearchField> & { results?: SearchResult[] }
+  /** computer sidebar header directly under brand (e.g. shop identity card) */
+  navHeader?: ReactNode
   /** computer sidebar sections under เมนู, e.g. บ่อของฉัน with each pond's state */
   navSections?: ComponentProps<typeof SideNav>['sections']
   /** computer sidebar footer, e.g. the shop card and the account */
@@ -51,7 +53,7 @@ export type ShellProps = {
  *  Narrow (768-1023): SideRail + TopBar. Desk: SideNav + TopBar. Its main area is the only scroll area on the page.
  *  An `ownerOnly` tab is locked for a technician: a lock, and a press shows a toast instead of going there (doc 3 3.1).
  *  Layout only: the ToastHost is above it, in ShellProvider (the route-level shell). */
-export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, crumbs, search, navSections, navFooter, railPonds, children }: ShellProps & { children: ReactNode }) {
+export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, crumbs, search, navHeader, navSections, navFooter, railPonds, children }: ShellProps & { children: ReactNode }) {
   const layout = useLayout()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -127,7 +129,7 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
       ) : (
         <>
           {layout === 'desk' ? (
-            <SideNav brand="FishPump" sections={[{ title: 'เมนู', items }, ...(navSections ?? [])]} footer={navFooter} />
+            <SideNav brand="FishPump" header={navHeader} sections={[{ title: 'เมนู', items }, ...(navSections ?? [])]} footer={navFooter} />
           ) : (
             <SideRail items={items} ponds={railPonds} />
           )}

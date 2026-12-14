@@ -8,6 +8,7 @@ import { useOnline } from '@/app/useOnline'
 import { powerTotal } from '@/domain/power'
 import { findVoltageRange, rulesFrom } from '@/domain/rules'
 import { usePondLive } from '@/pond/usePondLive'
+import { usePondReadOnly } from '@/pond/preview'
 import { usePower } from '@/pond/usePower'
 import { Card } from '@/ui/Card'
 import { Icon } from '@/ui/Icon'
@@ -61,6 +62,7 @@ export function PowerScreen() {
   const phoneOnline = useOnline()
   const navigate = useNavigate()
   const power = usePower(pondId, now)
+  const { readOnly } = usePondReadOnly()
   const [pricing, setPricing] = useState(false)
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
@@ -137,7 +139,7 @@ export function PowerScreen() {
 
         <List>
           <ListRow icon="graph" tone="blue" title="ดูกราฟไฟฟ้า" detail="24 ชม. / 7 วัน / 30 วัน" trailing="chevron" onClick={() => navigate('/graph?k=power')} />
-          <ListRow icon="wallet" tone="power" title="ค่าไฟต่อหน่วย" detail={`${power.unitPrice} บาท`} trailing="chevron" onClick={() => setPricing(true)} />
+          <ListRow icon="wallet" tone="power" title="ค่าไฟต่อหน่วย" detail={`${power.unitPrice} บาท`} trailing={readOnly ? undefined : 'chevron'} onClick={readOnly ? undefined : () => setPricing(true)} />
         </List>
       </div>
       <UnitPriceSheet open={pricing} onClose={() => setPricing(false)} />

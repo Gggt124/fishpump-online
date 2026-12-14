@@ -4,14 +4,16 @@ export type PumpButtonState = 'on' | 'off' | 'busy' | 'locked' | 'dead'
 
 /** Round pump power control matching the F board `.pbtn` (78px phone, 64px computer).
  *  Busy keeps focus with aria-busy / aria-disabled; dead disables input when offline or waiting. */
-export function PumpButton({ state, label, onClick }: {
+export function PumpButton({ state, label, disabled, onClick }: {
   state: PumpButtonState
   label: string
+  disabled?: boolean
   onClick: () => void
 }) {
   const busy = state === 'busy'
   const dead = state === 'dead'
   const locked = state === 'locked'
+  const off = dead || !!disabled
   return (
     <button
       type="button"
@@ -21,9 +23,9 @@ export function PumpButton({ state, label, onClick }: {
       aria-pressed={state === 'on'}
       aria-busy={busy ? 'true' : undefined}
       aria-disabled={busy ? 'true' : undefined}
-      disabled={dead}
+      disabled={off}
       onClick={() => {
-        if (busy || dead) return
+        if (busy || off) return
         onClick()
       }}
     >

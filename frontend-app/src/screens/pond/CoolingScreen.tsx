@@ -7,6 +7,7 @@ import { clockText } from '@/domain/format'
 import { coolingStored } from '@/domain/shopForms'
 import { bool, num, str } from '@/domain/values'
 import { useCoolingMode, type CoolMode } from '@/pond/useCoolingMode'
+import { usePondReadOnly } from '@/pond/preview'
 import { usePondLive } from '@/pond/usePondLive'
 import { useShopPhone } from '@/pond/useShopPhone'
 import { buzz, useDisplay } from '@/settings/useDisplay'
@@ -89,6 +90,7 @@ export function CoolingScreen() {
   const cool = useCoolingMode(pondId)
   const phoneOnline = useOnline()
   const { display } = useDisplay()
+  const { readOnly } = usePondReadOnly()
   const phone = useShopPhone()
   const [asking, setAsking] = useState(false)
 
@@ -97,6 +99,7 @@ export function CoolingScreen() {
   const { mode, testing, busy } = cool
 
   const choose = (m: CoolMode) => {
+    if (readOnly) return
     if (m === 'force_off') setAsking(true)
     else {
       buzz(display)
@@ -185,7 +188,7 @@ export function CoolingScreen() {
             value={mode}
             options={OPTIONS}
             onChange={choose}
-            disabled={!online || !phoneOnline || testing || busy}
+            disabled={readOnly || !online || !phoneOnline || testing || busy}
           />
           {busy ? (
             <span className="pcap" role="status">กำลังส่งไปที่บอร์ด…</span>

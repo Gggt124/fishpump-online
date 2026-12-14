@@ -1,0 +1,146 @@
+/* Phase 5 Shop App (/shop*) under .f, tokens strictly from styles/f/tokens.css */
+
+.f .shop-storebox {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  margin-top: var(--sp-10);
+  padding: var(--sp-10);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hair);
+}
+.f .shop-storebox .rico {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.f .shop-storebox .rtx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.f .shop-storebox .rtx b {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.f .shop-storebox .rtx span {
+  font-size: var(--fs-caption);
+  color: var(--ink3);
+}
+
+.f .shop-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-12);
+  min-width: 0;
+}
+.f.fd .shop-stack {
+  gap: var(--sp-16);
+}
+
+.f .shop-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-10);
+}
+.f.fd .shop-filter-bar {
+  gap: var(--sp-16);
+}
+
+.f .shop-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-16);
+  align-items: start;
+}
+.f.fd .shop-split {
+  grid-template-columns: minmax(0, 1fr) 21.25rem;
+  gap: var(--sp-20);
+}
+
+.f .shop-insp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-16);
+  align-items: start;
+}
+.f.fd .shop-insp-split {
+  grid-template-columns: minmax(0, 1fr) 27.5rem;
+  gap: var(--sp-20);
+}
+
+.f .shop-curve {
+  position: relative;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-well);
+  padding: var(--sp-12) var(--sp-12) var(--sp-8);
+}
+
+.f .shop-roles {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+  overflow: hidden;
+}
+.f.fd .shop-roles {
+  border-radius: var(--r-card-desk);
+}
+.f .shop-roles-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 4.125rem);
+  align-items: center;
+  min-height: 2.875rem;
+  padding: 0 var(--sp-14);
+  font-size: var(--fs-body);
+  color: var(--ink);
+  border-top: 1px solid var(--line);
+}
+.f .shop-roles-row:first-child {
+  border-top: 0;
+}
+.f .shop-roles-row.hd {
+  min-height: 2.5rem;
+  background: var(--th-bg);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--ink3);
+}
+.f .shop-roles-row > span:not(:first-child) {
+  display: grid;
+  place-items: center;
+}
+
+.f .shop-steps4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-6);
+}
+.f .shop-steps4 i {
+  display: block;
+  height: .3125rem;
+  border-radius: var(--r-full);
+  background: var(--track);
+}
+.f .shop-steps4 i.on {
+  background: var(--primary);
+}
+.f .shop-steps4 i.done {
+  background: var(--ok);
+}
+
+.f .shop-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}

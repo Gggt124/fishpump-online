@@ -16,6 +16,7 @@
 @import "./styles/f/alerts.css";
 @import "./styles/f/settings.css";
 @import "./styles/f/start.css";
+@import "./styles/f/shop.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

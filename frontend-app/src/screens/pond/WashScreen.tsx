@@ -8,6 +8,7 @@ import { clockText, countdownText } from '@/domain/format'
 import { washClock, washCycleText, washDuration, washStartText } from '@/domain/wash'
 import { num } from '@/domain/values'
 import { usePondLive } from '@/pond/usePondLive'
+import { usePondReadOnly } from '@/pond/preview'
 import { useWash } from '@/pond/useWash'
 import { useWashDay } from '@/pond/useWashDay'
 import { buzz, useDisplay } from '@/settings/useDisplay'
@@ -30,6 +31,7 @@ export function WashScreen() {
   const wash = useWash(pondId)
   const phoneOnline = useOnline()
   const { display } = useDisplay()
+  const { readOnly } = usePondReadOnly()
   const navigate = useNavigate()
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
@@ -79,6 +81,7 @@ export function WashScreen() {
 
   const sendOff = !phoneOnline
   const press = (go: () => Promise<void>) => () => {
+    if (readOnly) return
     buzz(display)
     void go()
   }
@@ -114,13 +117,13 @@ export function WashScreen() {
             </div>
           </div>
           {online && (state === 'washing' || state === 'waiting') && (
-            <Button variant="secondary" icon="pause" busy={busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={press(wash.stop)}>
+            <Button variant="secondary" icon="pause" busy={busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={readOnly || sendOff} onClick={press(wash.stop)}>
               หยุดรอบล้างกรอง
             </Button>
           )}
           {online && state === 'stopped' && (
             <>
-              <Button variant="primary" icon="play" busy={busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={press(wash.start)}>
+              <Button variant="primary" icon="play" busy={busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={readOnly || sendOff} onClick={press(wash.start)}>
                 เริ่มรอบล้างกรอง
               </Button>
               {view.startPhase !== null && onSec !== null && offSec !== null && (
@@ -147,7 +150,7 @@ export function WashScreen() {
             <KeyValueRow label="รอบถัดไป" value={next} numeric />
           </List>
           <List>
-            <ListRow icon="timer" tone="wash" title="ตั้งเวลาล้างกรอง" detail="ล้างครั้งละกี่นาที เว้นนานเท่าไร" trailing="chevron" onClick={() => navigate(`/settings/${pondId}/pump`)} />
+            <ListRow icon="timer" tone="wash" title="ตั้งเวลาล้างกรอง" detail="ล้างครั้งละกี่นาที เว้นนานเท่าไร" trailing={readOnly ? undefined : 'chevron'} onClick={readOnly ? undefined : () => navigate(`/settings/${pondId}/pump`)} />
           </List>
         </section>
 

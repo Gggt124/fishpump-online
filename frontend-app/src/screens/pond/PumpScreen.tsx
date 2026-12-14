@@ -7,6 +7,7 @@ import { clockText, countdownText, durationText } from '@/domain/format'
 import type { PondView } from '@/domain/pond'
 import { bool, num, phaseOf, remainingSec } from '@/domain/values'
 import { jobKey, useJob, type JobKind } from '@/pond/jobs'
+import { usePondReadOnly } from '@/pond/preview'
 import { usePondLive } from '@/pond/usePondLive'
 import { usePumpCommands } from '@/pond/usePumpCommands'
 import { usePumpDay } from '@/pond/usePumpDay'
@@ -58,6 +59,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const phone = useShopPhone()
   const day = usePumpDay(pondId, now, { locked: view.online && view.dryRunLocked, trips: num(t.dry_run_trips) })
   const { display } = useDisplay()
+  const { readOnly } = usePondReadOnly()
   const running = useJob(jobKey(pondId, job ?? 'start'))
   // a start already on its way: its button waits, wherever the page is now (a second tap sends nothing)
   const starting = useJob(jobKey(pondId, 'start'))?.phase === 'sending'
@@ -112,6 +114,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const powerText = powerW !== null ? `${Math.round(powerW)} W` : '–'
   const meterBroken = powerW === null && online && view.powerFault.pump
   const unlock = () => {
+    if (readOnly) return
     buzz(display)
     cmds.startJob('unlock')
   }
@@ -142,12 +145,12 @@ export function PumpScreen({ job }: { job?: JobKind }) {
           </div>
           {cycleNote && <Note>{cycleNote}</Note>}
           {!job && online && !locked && tile.action === 'stop' && (
-            <Button variant="secondary" icon="pause" busy={cmds.busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={cmds.openStop}>
+            <Button variant="secondary" icon="pause" busy={cmds.busy} busyText="กำลังส่งไปที่บอร์ด…" disabled={readOnly || sendOff} onClick={() => !readOnly && cmds.openStop()}>
               หยุดปั๊มน้ำ
             </Button>
           )}
           {!job && online && !locked && tile.action === 'start' && (
-            <Button variant="primary" icon="play" busy={starting} busyText="กำลังส่งไปที่บอร์ด…" disabled={sendOff} onClick={() => !starting && cmds.startJob('start')}>
+            <Button variant="primary" icon="play" busy={starting} busyText="กำลังส่งไปที่บอร์ด…" disabled={readOnly || sendOff} onClick={() => !readOnly && !starting && cmds.startJob('start')}>
               เปิดปั๊มน้ำ
             </Button>
           )}
@@ -173,7 +176,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
                   </li>
                 ))}
               </ul>
-              <Button variant="primary" pulse icon="unlock" disabled={sendOff} onClick={unlock}>
+              <Button variant="primary" pulse icon="unlock" disabled={readOnly || sendOff} onClick={unlock}>
                 ปลดล็อกและเปิดปั๊ม
               </Button>
               <CallShop phone={phone} />
@@ -219,16 +222,16 @@ export function PumpScreen({ job }: { job?: JobKind }) {
             tone="pump"
             title="ตั้งเวลาปั๊ม"
             detail={times ? `ชุดเวลา ${set} · เปิด ${durationText(times.on)} · พัก ${durationText(times.off)}` : 'เวลาเปิดและเวลาพัก'}
-            trailing="chevron"
-            onClick={() => navigate(`/settings/${pondId}/pump`)}
+            trailing={readOnly ? undefined : 'chevron'}
+            onClick={readOnly ? undefined : () => navigate(`/settings/${pondId}/pump`)}
           />
           <ListRow
             icon="guard"
             tone="guard"
             title="กันปั๊มเดินแห้ง"
             detail="ช่างตั้งไว้ · ดูอย่างเดียว"
-            trailing="chevron"
-            onClick={() => navigate(`/settings/${pondId}/guard`)}
+            trailing={readOnly ? undefined : 'chevron'}
+            onClick={readOnly ? undefined : () => navigate(`/settings/${pondId}/guard`)}
           />
         </List>
       </div>

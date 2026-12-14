@@ -11,6 +11,7 @@ export type ShellValue = {
   kind: 'customer' | 'shop'
   tabs: NavTab[]
   role?: Role
+  navHeader?: ShellProps['navHeader']
   navSections?: ShellProps['navSections']
   navFooter?: ShellProps['navFooter']
   railPonds?: RailPond[]

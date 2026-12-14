@@ -78,19 +78,19 @@ function PumpWidget({ view, pump, onOpen, onSchedule }: {
   view: PondView
   pump: PumpControlView
   onOpen: () => void
-  onSchedule: () => void
+  onSchedule?: () => void
 }) {
   const t = view.pump
   const g = view.guard
   const lit = view.online && t.level === 'ok'
   return (
-    <Widget title="ปั๊มน้ำ" icon="pump" tone={lit ? 'pump' : 'off'} span={3} alarm={view.dryRunLocked} note={lastSeen(view)} link={{ label: 'ตั้งเวลา', onClick: onSchedule }} onOpen={onOpen}>
+    <Widget title="ปั๊มน้ำ" icon="pump" tone={lit ? 'pump' : 'off'} span={3} alarm={view.dryRunLocked} note={lastSeen(view)} link={onSchedule ? { label: 'ตั้งเวลา', onClick: onSchedule } : undefined} onOpen={onOpen}>
       <div className="prun">
         <span className="ptxt">
           <span className={`pword ${TILE[t.level]}`}>{view.dryRunLocked ? 'ล็อกอยู่' : t.state}</span>
           <span className="pcap"><Phrases text={t.sub} /></span>
         </span>
-        <PumpButton state={pump.state} label={pump.label} onClick={pump.onTap} />
+        <PumpButton state={pump.state} label={pump.label} disabled={pump.disabled} onClick={pump.onTap} />
       </div>
       {pump.why && pump.state !== 'locked' && <p className="pwhy"><Phrases text={pump.why} /></p>}
       <div className="pguard-dk">
@@ -336,7 +336,7 @@ function RecentAlerts({ pondId, name }: { pondId: string; name: string }) {
 }
 
 /** What the pond uses now, read from the board's own attributes; "—" for what it has not sent. */
-function SettingsInUse({ snapshot, onMore }: { snapshot: DeviceSnapshot; onMore: () => void }) {
+function SettingsInUse({ snapshot, onMore }: { snapshot: DeviceSnapshot; onMore?: () => void }) {
   const rules = rulesFrom(snapshot.client.alarm_rules?.value) ?? []
   const t = rangeOfRule(findRangeRule(rules, 'temp'))
   const ph = rangeOfRule(findRangeRule(rules, 'ph'))
@@ -345,7 +345,7 @@ function SettingsInUse({ snapshot, onMore }: { snapshot: DeviceSnapshot; onMore:
   const guard = prot?.pump
   const trip = typeof guard?.dry_trip_sec === 'number' ? guard.dry_trip_sec : null
   return (
-    <Widget title="ค่าที่บ่อนี้ใช้อยู่" icon="tune" tone="blue" span={4} link={{ label: 'ตั้งค่า', onClick: onMore }}>
+    <Widget title="ค่าที่บ่อนี้ใช้อยู่" icon="tune" tone="blue" span={4} link={onMore ? { label: 'ตั้งค่า', onClick: onMore } : undefined}>
       <KeyValueRow label="ช่วงอุณหภูมิ" value={t ? `${range(t)} °C` : '—'} numeric />
       <KeyValueRow label="ช่วง pH" value={ph ? range(ph, true) : '—'} numeric />
       <KeyValueRow label="รอบปั๊ม" value={f ? `เปิด ${durationText(f.set1On)} · พัก ${durationText(f.set1Off)}` : '—'} />
@@ -355,7 +355,7 @@ function SettingsInUse({ snapshot, onMore }: { snapshot: DeviceSnapshot; onMore:
   )
 }
 
-export function PondDesk({ pondId, name, view, snapshot, now, cols, pump, open }: {
+export function PondDesk({ pondId, name, view, snapshot, now, cols, pump, open, readOnly }: {
   pondId: string
   name: string
   view: PondView
@@ -364,6 +364,7 @@ export function PondDesk({ pondId, name, view, snapshot, now, cols, pump, open }
   cols: 6 | 12
   pump: PumpControlView
   open: (page: string) => void
+  readOnly?: boolean
 }) {
   const navigate = useNavigate()
   return (
@@ -371,12 +372,12 @@ export function PondDesk({ pondId, name, view, snapshot, now, cols, pump, open }
       <GaugeWidget title="อุณหภูมิน้ำ" icon="temp" tone="temp" g={view.temp} view={view} onOpen={() => open('water/temp')} />
       <GaugeWidget title="ค่า pH" icon="ph" tone="ph" g={view.ph} view={view} onOpen={() => open('water/ph')} />
       <PowerWidget pondId={pondId} now={now} view={view} onOpen={() => open('power')} />
-      <PumpWidget view={view} pump={pump} onOpen={() => open('pump')} onSchedule={() => navigate(`/settings/${pondId}/pump`)} />
+      <PumpWidget view={view} pump={pump} onOpen={() => open('pump')} onSchedule={readOnly ? undefined : () => navigate(`/settings/${pondId}/pump`)} />
       <ChartWidget pondId={pondId} view={view} now={now} />
       <OtherDevices view={view} snapshot={snapshot} now={now} open={open} />
       <RunsWidget pondId={pondId} now={now} />
       <RecentAlerts pondId={pondId} name={name} />
-      <SettingsInUse snapshot={snapshot} onMore={() => navigate('/settings')} />
+      <SettingsInUse snapshot={snapshot} onMore={readOnly ? undefined : () => navigate('/settings')} />
     </div>
   )
 }

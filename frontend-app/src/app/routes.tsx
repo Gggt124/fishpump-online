@@ -32,19 +32,21 @@ import { needsOnboarding } from '@/domain/onboarding'
 import type { Role } from '@/domain/permissions'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
-import { AddPondScreen } from '@/screens/shop/AddPondScreen'
-import { CustomersScreen } from '@/screens/shop/CustomersScreen'
-import { FirmwareScreen } from '@/screens/shop/FirmwareScreen'
-import { OverviewScreen } from '@/screens/shop/OverviewScreen'
-import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
-import { RequireShop } from '@/screens/shop/ShopShell'
-import { ShopSettingsScreen } from '@/screens/shop/ShopSettingsScreen'
 import { SessionProvider, useSession } from '@/app/session'
 import { safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
 import { LoadError, Splash, ThemeProvider } from '@/app/theme'
 
 const GraphFullScreen = lazy(() => import('@/screens/graph/GraphFullScreen'))
+const LazyShopF = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopF })))
+const LazyRequireShop = lazy(() => import('./shopRoutes').then((m) => ({ default: m.RequireShop })))
+const LazyShopOverview = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyOverviewRoute })))
+const LazyShopPond = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyShopPondRoute })))
+const LazyShopCustomers = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyCustomersRoute })))
+const LazyShopAdd = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyAddPondRoute })))
+const LazyShopFirmware = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyFirmwareRoute })))
+const LazyShopSettings = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyShopSettingsRoute })))
+const LazyShopAlertsStub = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopAlertsStub })))
 
 export type AppRouter = ReturnType<typeof createBrowserRouter>
 
@@ -191,19 +193,33 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             <Route path="unit-price" element={<UnitPriceScreen />} />
           </Route>
         </Route>
+        <Route
+          element={
+            <Suspense fallback={<div className="f p-4" role="status" aria-busy="true">กำลังโหลด…</div>}>
+              <LazyShopF theme={theme} />
+            </Suspense>
+          }
+        >
+          <Route element={<LazyRequireShop />}>
+            <Route path="/shop" element={<LazyShopOverview theme={theme} />} />
+            <Route path="/shop/ponds" element={<LazyShopOverview theme={theme} all />} />
+            <Route path="/shop/pond/:deviceId/*" element={<LazyShopPond theme={theme} />} />
+            <Route path="/shop/customers" element={<LazyShopCustomers theme={theme} />} />
+            <Route path="/shop/customers/:userId" element={<LazyShopCustomers theme={theme} />} />
+            <Route path="/shop/alerts" element={<LazyShopAlertsStub />} />
+            <Route path="/shop/alerts/:alarmId" element={<LazyShopAlertsStub />} />
+            <Route path="/shop/add" element={<LazyShopAdd theme={theme} />} />
+            <Route path="/shop/firmware" element={<LazyShopFirmware theme={theme} />} />
+            <Route path="/shop/settings/firmware" element={<LazyShopFirmware theme={theme} />} />
+            <Route path="/shop/settings/roles" element={<LazyShopSettings theme={theme} />} />
+          </Route>
+          <Route element={<LazyRequireShop ownerOnly />}>
+            <Route path="/shop/settings" element={<LazyShopSettings theme={theme} />} />
+            <Route path="/shop/settings/info" element={<LazyShopSettings theme={theme} />} />
+          </Route>
+        </Route>
         <Route element={<OldLook theme={theme} />}>
           <Route path="/" element={<HomeRedirect />} />
-          <Route element={<RequireShop />}>
-            <Route path="/shop" element={<OverviewScreen />} />
-            <Route path="/shop/ponds" element={<OverviewScreen all />} />
-            <Route path="/shop/pond/:deviceId" element={<ShopPondScreen />} />
-            <Route path="/shop/customers" element={<CustomersScreen />} />
-            <Route path="/shop/add" element={<AddPondScreen />} />
-            <Route path="/shop/firmware" element={<FirmwareScreen />} />
-          </Route>
-          <Route element={<RequireShop ownerOnly />}>
-            <Route path="/shop/settings" element={<ShopSettingsScreen />} />
-          </Route>
           {/* the old addresses did not say which pond: back to the settings, where it is chosen */}
           {['pump', 'safe', 'guard', 'wifi', 'wash', 'people', 'shop'].map((old) => (
             <Route key={old} path={`/settings/${old}`} element={<Navigate to="/settings" replace />} />

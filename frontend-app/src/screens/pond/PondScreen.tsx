@@ -14,6 +14,7 @@ import { useOnline } from '@/app/useOnline'
 import type { PondView } from '@/domain/pond'
 import { num } from '@/domain/values'
 import { usePondLive } from '@/pond/usePondLive'
+import { PondPreviewBanner, usePondReadOnly } from '@/pond/preview'
 import { usePonds } from '@/pond/usePonds'
 import { usePumpCommands } from '@/pond/usePumpCommands'
 import { AlertStrip } from '@/ui/AlertStrip'
@@ -29,6 +30,7 @@ export interface PumpControlView {
   state: PumpButtonState
   label: string
   why: string | null
+  disabled?: boolean
   onTap: () => void
 }
 
@@ -55,6 +57,7 @@ function pumpControlFor(
   phoneOnline: boolean,
   cmds: ReturnType<typeof usePumpCommands>,
   openPump: () => void,
+  readOnly: boolean,
 ): PumpControlView {
   const hereOff = whyOff(view, phoneOnline)
   const state: PumpButtonState = cmds.busy
@@ -68,15 +71,18 @@ function pumpControlFor(
           : view.pump.action === 'stop'
             ? 'on'
             : 'off'
-  const onTap = state === 'locked'
-    ? openPump
-    : view.pump.action === 'stop'
-      ? cmds.openStop
-      : () => cmds.startJob('start')
+  const onTap = readOnly
+    ? () => {}
+    : state === 'locked'
+      ? openPump
+      : view.pump.action === 'stop'
+        ? cmds.openStop
+        : () => cmds.startJob('start')
   return {
     state,
     label: PUMP_LABEL[state],
-    why: cmds.busy ? 'กำลังส่งไปที่บอร์ด…' : hereOff,
+    why: readOnly ? (hereOff ?? 'ดูอย่างเดียว') : cmds.busy ? 'กำลังส่งไปที่บอร์ด…' : hereOff,
+    disabled: readOnly,
     onTap,
   }
 }
@@ -94,16 +100,17 @@ export function PondScreen() {
   const cmds = usePumpCommands()
   const shop = useShopContact()
   const tg = useTelegramStatus()
+  const { readOnly } = usePondReadOnly()
   const [picking, setPicking] = useState(false)
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
-  const open = (page: string) => navigate(`/pond/${pondId}/${page}`)
+  const open = (page: string) => navigate(readOnly ? `/pond/${pondId}/${page}?preview=1` : `/pond/${pondId}/${page}`)
   // a lock is dated by its dry-run alarm
   const since = lockedSince(live.alarms)
   const hero = heroText(view, live.now, { trips: num(live.snapshot.telemetry.dry_run_trips), since })
   // a locked pump's "ดู" goes to the pump page (where the unlock is), even when another alarm is critical too
   const seeAlarm = view.online && view.level === 'bad' && !view.dryRunLocked ? view.dangerAlarm : null
-  const pumpControl = pumpControlFor(view, phoneOnline, cmds, () => open('pump'))
+  const pumpControl = pumpControlFor(view, phoneOnline, cmds, () => open('pump'), readOnly)
 
   return (
     <PageFrame
@@ -118,7 +125,7 @@ export function PondScreen() {
         layout === 'phone' ? undefined : (
           <>
             <CallShop phone={shop.phone ?? null} label="โทรหาร้าน" />
-            <Button variant="secondary" icon="tune" onClick={() => navigate(`/settings/${pondId}/safe`)}>ช่วงปกติ</Button>
+            <Button variant="secondary" icon="tune" disabled={readOnly} onClick={() => navigate(`/settings/${pondId}/safe`)}>ช่วงปกติ</Button>
           </>
         )
       }
@@ -126,6 +133,7 @@ export function PondScreen() {
       onRetry={live.reload}
     >
       <div className={layout === 'phone' ? 'flex flex-col gap-3' : 'flex flex-col gap-4'}>
+        <PondPreviewBanner />
         {other && (
           <AlertStrip
             level="bad"
@@ -162,9 +170,9 @@ export function PondScreen() {
             <TempChartCard pondId={pondId} view={view} now={live.now} />
           </>
         ) : (
-          <PondDesk pondId={pondId} name={name} view={view} snapshot={live.snapshot} now={live.now} cols={layout === 'desk' ? 12 : 6} pump={pumpControl} open={open} />
+          <PondDesk pondId={pondId} name={name} view={view} snapshot={live.snapshot} now={live.now} cols={layout === 'desk' ? 12 : 6} pump={pumpControl} open={open} readOnly={readOnly} />
         )}
-        {!tg.unavailable && tg.state === 'broken' && (
+        {!readOnly && !tg.unavailable && tg.state === 'broken' && (
           <AlertStrip
             level="warn"
             icon="tg"
@@ -173,7 +181,7 @@ export function PondScreen() {
             action={{ label: 'เชื่อมใหม่', onClick: () => navigate('/alerts/telegram') }}
           />
         )}
-        {!tg.unavailable && tg.state === 'none' && (
+        {!readOnly && !tg.unavailable && tg.state === 'none' && (
           <List>
             <ListRow
               icon="tg"

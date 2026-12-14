@@ -7,6 +7,7 @@ import { ageMs } from '@/domain/freshness'
 import { gaugeReason, type GaugeView } from '@/domain/pond'
 import { findRangeRule, rulesFrom } from '@/domain/rules'
 import { useWaterDay } from '@/pond/useWaterDay'
+import { usePondReadOnly } from '@/pond/preview'
 import { usePondLive } from '@/pond/usePondLive'
 import { Button } from '@/ui/Button'
 import { Card } from '@/ui/Card'
@@ -33,6 +34,7 @@ function wordOf(g: GaugeView, old: boolean): { level: StatusLevel; text: string;
 export function WaterScreen({ kind }: { kind: WaterKind }) {
   const live = usePondLive()
   const navigate = useNavigate()
+  const { readOnly } = usePondReadOnly()
   const { view, now, pondId } = live
   const temp = kind === 'temp'
   const g = temp ? view.temp : view.ph
@@ -114,8 +116,8 @@ export function WaterScreen({ kind }: { kind: WaterKind }) {
             tone="blue"
             title="ช่วงปกติและการแจ้งเตือน"
             detail={`${rangeText} · แจ้งเมื่อออกนอกช่วง${delayMin > 0 ? `นาน ${delayMin} นาที` : ''}`}
-            trailing="chevron"
-            onClick={() => navigate(`/settings/${pondId}/safe`)}
+            trailing={readOnly ? undefined : 'chevron'}
+            onClick={readOnly ? undefined : () => navigate(`/settings/${pondId}/safe`)}
           />
         </List>
       </div>

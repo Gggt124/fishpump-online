@@ -13,10 +13,10 @@ export const CUSTOMER_TABS: NavTab[] = [
 /** Doc 3 4.3, shop app: four tabs (the old fifth, the overview, is folded into บ่อ).
  *  None is `ownerOnly`: a technician opens ร้าน too, and the owner-only pages inside it carry the lock (doc 3 3.1, 7.6). */
 export const SHOP_TABS: NavTab[] = [
-  { to: '/shop', label: 'บ่อ', icon: 'pond' },
+  { to: '/shop', label: 'บ่อ', icon: 'pond', also: ['/pond'] },
   { to: '/shop/customers', label: 'ลูกค้า', icon: 'users' },
   { to: '/shop/alerts', label: 'แจ้งเตือน', icon: 'bell' },
-  { to: '/shop/settings', label: 'ร้าน', icon: 'shop' },
+  { to: '/shop/settings', label: 'ร้าน', icon: 'shop', also: ['/shop/firmware'] },
 ]
 
 /** Shop staff (owner and technician) on a page of the customer app (a pond opened from the shop): the same five tabs

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react'
 import { Outlet, useLocation, useNavigate, useOutlet, useResolvedPath } from 'react-router'
 import { AlertStrip } from '@/ui/AlertStrip'
+import { PondPreviewBanner, usePondReadOnly } from '@/pond/preview'
 import { Button } from '@/ui/Button'
 import { Drawer } from '@/ui/Drawer'
 import { useEmbedded } from '@/ui/embedded'
@@ -122,7 +123,15 @@ export function DetailFrame({ title, subtitle, backTo, state = 'ready', onRetry,
   const inDrawer = useDrawerTitle(title)
   const inSettingsPane = useContext(InSettingsPaneContext)
   const embedded = useEmbedded()
-  const body = <StateBody state={state} onRetry={onRetry}>{children}</StateBody>
+  const { readOnly } = usePondReadOnly()
+  const body = (
+    <StateBody state={state} onRetry={onRetry}>
+      {readOnly && !inDrawer && !inSettingsPane && !embedded && (
+        <div className="mb-3"><PondPreviewBanner /></div>
+      )}
+      {children}
+    </StateBody>
+  )
   if (inDrawer || embedded) return <Area>{body}</Area>
   if (inSettingsPane) {
     return (
