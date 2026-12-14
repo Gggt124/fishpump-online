@@ -97,3 +97,61 @@ export function washEvents(series: { wash_running?: TsValue[]; wash_phase?: TsVa
   })
   return out.sort((a, b) => b.ts - a.ts).slice(0, 5)
 }
+
+export interface WashForm {
+  onSec: number
+  offSec: number
+  startPhase: 'on' | 'off'
+  autoStart: boolean
+}
+
+const MIN_WASH_SEC = 5
+const MAX_WASH_SEC = 86400
+const validWashSec = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= MIN_WASH_SEC && v <= MAX_WASH_SEC ? v : null
+const validPhase = (v: unknown): 'on' | 'off' | null => {
+  const s = typeof v === 'string' ? v.toLowerCase() : ''
+  return s === 'on' || s === 'off' ? s : null
+}
+
+/** The wash timer form from cfg_pump; null when any required wash setting is missing or invalid. */
+export function washFormFrom(cfg: unknown): WashForm | null {
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return null
+  const c = cfg as Record<string, unknown>
+  const onSec = validWashSec(c.wash_on ?? c.wash_on_sec)
+  const offSec = validWashSec(c.wash_off ?? c.wash_off_sec)
+  const startPhase = validPhase(c.wash_start_phase)
+  if (onSec === null || offSec === null || startPhase === null || typeof c.wash_auto_start !== 'boolean') return null
+  return { onSec, offSec, startPhase, autoStart: c.wash_auto_start }
+}
+
+/** True when cfg_pump carries a numeric wash duration outside the supported 5 s..24 h range. */
+export function washCfgOutOfRange(cfg: unknown): boolean {
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return false
+  const c = cfg as Record<string, unknown>
+  return ['wash_on', 'wash_off'].some((k) => typeof c[k] === 'number' && Number.isFinite(c[k]) && validWashSec(c[k]) === null)
+}
+
+export function sameWashForm(a: WashForm, b: WashForm): boolean {
+  return a.onSec === b.onSec && a.offSec === b.offSec && a.startPhase === b.startPhase && a.autoStart === b.autoStart
+}
+
+/** Full pump.config.set payload updating wash settings while keeping water pump and polarity keys under 511 bytes. */
+export function washConfigRequest(cfg: Record<string, unknown>, form: WashForm): Record<string, unknown> {
+  const req: Record<string, unknown> = {
+    water_set1_on: cfg.water_set1_on,
+    water_set1_off: cfg.water_set1_off,
+    water_set2_on: cfg.water_set2_on,
+    water_set2_off: cfg.water_set2_off,
+    water_set1_start_phase: validPhase(cfg.water_set1_start_phase) ?? 'on',
+    water_set2_start_phase: validPhase(cfg.water_set2_start_phase) ?? 'off',
+    water_auto_start: Boolean(cfg.water_auto_start),
+    relay1_polarity: cfg.relay1_polarity,
+    wash_on: form.onSec,
+    wash_off: form.offSec,
+    wash_start_phase: form.startPhase,
+    wash_auto_start: form.autoStart,
+  }
+  if (typeof cfg.min_dwell_sec === 'number') req.min_dwell_sec = cfg.min_dwell_sec
+  return req
+}

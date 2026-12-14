@@ -289,3 +289,20 @@ test('changePassword other 400 is rejected and a dropped connection is network',
   const b = setup({ 'POST /api/auth/changePassword': { networkError: true } })
   expect(await b.auth.changePassword('old-pw', 'new-pw')).toBe('network')
 })
+
+test('toUser reads phone attribute with tel prefix stripped and savePhone posts full user record', async () => {
+  localStorage.setItem('fp.jwt', 'J1')
+  const { auth, ff } = setup({
+    'GET /api/auth/user': {
+      body: { id: { id: 'u1' }, email: 'c@e.test', authority: 'CUSTOMER_USER', phone: 'tel:0812345678', customerId: { id: 'c1' }, tenantId: { id: 't1' } },
+    },
+    'POST /api/user': {
+      body: { id: { id: 'u1' }, email: 'c@e.test', authority: 'CUSTOMER_USER', phone: 'tel:0899998888', customerId: { id: 'c1' }, tenantId: { id: 't1' } },
+    },
+  })
+  const cur = await auth.currentUser()
+  expect(cur?.phone).toBe('0812345678')
+  const updated = await auth.savePhone('0899998888')
+  expect(updated.phone).toBe('0899998888')
+  expect(ff.calls[2].body).toMatchObject({ id: { id: 'u1' }, phone: 'tel:0899998888' })
+})

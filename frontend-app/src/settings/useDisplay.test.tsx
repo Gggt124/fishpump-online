@@ -285,3 +285,17 @@ test('a refetch of the account copy that started before a save cannot put the ol
   })
   expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { unitPrice: 6, theme: 'dark', textSize: 'large' } })
 })
+
+test('markOnboarded saves fishpump.onboarded_at while keeping display choices intact', async () => {
+  const tb = signedIn({ fishpump: { theme: 'dark', unitPrice: 6 } })
+  const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  expect(result.current.onboardedAt).toBeNull()
+  let r: string | undefined
+  await act(async () => {
+    r = await result.current.markOnboarded(1_700_000_000_000)
+  })
+  expect(r).toBe('ok')
+  expect(result.current.onboardedAt).toBe(1_700_000_000_000)
+  expect(tb.settings).toEqual({ fishpump: { theme: 'dark', unitPrice: 6, onboarded_at: 1_700_000_000_000 } })
+})

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { onboardedAtFrom } from '@/domain/onboarding'
 import { useReducedMotion } from '@/ui/useReducedMotion'
 import { useTb } from '@/tb/context'
 import { DEFAULT_DISPLAY, parseDisplay, type Display } from './display'
@@ -12,11 +13,19 @@ interface Ctx {
   display: Display
   /** the account copy has loaded, so a change is sent to ThingsBoard */
   ready: boolean
+  onboardedAt: number | null
   save(patch: Partial<Display>): Promise<'ok' | 'local_only'>
+  markOnboarded(ts?: number): Promise<'ok' | 'local_only'>
 }
 
 const Context = createContext<Ctx | null>(null)
-const OUTSIDE: Ctx = { display: DEFAULT_DISPLAY, ready: false, save: async () => 'local_only' }
+const OUTSIDE: Ctx = {
+  display: DEFAULT_DISPLAY,
+  ready: false,
+  onboardedAt: null,
+  save: async () => 'local_only',
+  markOnboarded: async () => 'local_only',
+}
 
 function readCache(): Display {
   try {
@@ -58,6 +67,7 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   const tb = useTb()
   const qc = useQueryClient()
   const [display, setDisplay] = useState<Display>(readCache)
+  const [onboardedAt, setOnboardedAt] = useState<number | null>(null)
   const latest = useRef(display)
   const pending = useRef(0)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
@@ -77,16 +87,12 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
     const d = parseDisplay(asObject(q.data).fishpump)
     latest.current = d
     setDisplay(d)
+    setOnboardedAt(onboardedAtFrom(q.data))
     writeCache(d)
   }, [q.data])
 
-  const save = useCallback(
-    async (patch: Partial<Display>) => {
-      const next = parseDisplay({ ...latest.current, ...patch })
-      latest.current = next
-      setDisplay(next)
-      writeCache(next)
-      // the account copy has not loaded: this phone only, and nothing is sent
+  const saveFishpump = useCallback(
+    async (patch: Record<string, unknown>) => {
       if (!server.current) return 'local_only' as const
       pending.current++
       const run = queue.current.then(async () => {
@@ -111,7 +117,28 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
     [tb, qc],
   )
 
-  return <Context.Provider value={{ display, ready: q.data !== undefined, save }}>{children}</Context.Provider>
+  const save = useCallback(
+    async (patch: Partial<Display>) => {
+      const next = parseDisplay({ ...latest.current, ...patch })
+      latest.current = next
+      setDisplay(next)
+      writeCache(next)
+      // the account copy has not loaded: this phone only, and nothing is sent
+      return saveFishpump(patch)
+    },
+    [saveFishpump],
+  )
+
+  const markOnboarded = useCallback(
+    async (ts = Date.now()) => {
+      const res = await saveFishpump({ onboarded_at: ts })
+      if (res === 'ok') setOnboardedAt(ts)
+      return res
+    },
+    [saveFishpump],
+  )
+
+  return <Context.Provider value={{ display, ready: q.data !== undefined, onboardedAt, save, markOnboarded }}>{children}</Context.Provider>
 }
 
 /** Outside the provider (login) the defaults apply and nothing is saved. */

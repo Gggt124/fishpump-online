@@ -1,6 +1,8 @@
 import { makeSnapshot } from '@/test/fakeTb'
 import type { TsValue } from '@/tb/live'
-import { washCycleText, washEvents, washStartText, washView } from './wash'
+import {
+  sameWashForm, washCfgOutOfRange, washConfigRequest, washCycleText, washEvents, washFormFrom, washStartText, washView,
+} from './wash'
 
 const NOW = new Date(2026, 11, 12, 15, 0, 0).getTime()
 const T = (v: Record<string, unknown>, ts = NOW) => makeSnapshot({ telemetry: v }, ts).telemetry
@@ -110,5 +112,47 @@ describe('washEvents (the history since midnight)', () => {
   })
   test('nothing recorded = no events', () => {
     expect(washEvents({}, MID)).toEqual([])
+  })
+})
+
+describe('washForm', () => {
+  const cfg = {
+    water_set1_on: 1800,
+    water_set1_off: 1800,
+    water_set2_on: 600,
+    water_set2_off: 3000,
+    water_set1_start_phase: 'on',
+    water_set2_start_phase: 'off',
+    water_auto_start: true,
+    relay1_polarity: 'active_low',
+    wash_on: 180,
+    wash_off: 14400,
+    wash_start_phase: 'on',
+    wash_auto_start: true,
+    min_dwell_sec: 10,
+  }
+
+  test('reads valid cfg_pump wash fields and detects out-of-range wash durations', () => {
+    expect(washFormFrom(cfg)).toEqual({ onSec: 180, offSec: 14400, startPhase: 'on', autoStart: true })
+    expect(washFormFrom({ ...cfg, wash_on: undefined })).toBeNull()
+    expect(washCfgOutOfRange({ ...cfg, wash_on: 2 })).toBe(true)
+    expect(washCfgOutOfRange(cfg)).toBe(false)
+  })
+
+  test('washConfigRequest writes wash fields cleanly while preserving pump fields under 511 bytes', () => {
+    const base = washFormFrom(cfg)!
+    const next = { ...base, onSec: 300, autoStart: false, startPhase: 'off' as const }
+    expect(sameWashForm(base, next)).toBe(false)
+    const req = washConfigRequest(cfg, next)
+    expect(req).toMatchObject({
+      water_set1_on: 1800,
+      relay1_polarity: 'active_low',
+      wash_on: 300,
+      wash_off: 14400,
+      wash_start_phase: 'off',
+      wash_auto_start: false,
+      min_dwell_sec: 10,
+    })
+    expect(JSON.stringify(req).length).toBeLessThan(511)
   })
 })

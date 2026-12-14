@@ -40,6 +40,10 @@ const USERS = [
     email: accounts.technician.email, password: accounts.technician.password, id: 'e2e00000-0000-4000-8000-0000000000a4',
     authority: 'TENANT_ADMIN', customerId: null, firstName: 'ช่างตัวอย่าง', role: 'technician',
   },
+  {
+    email: 'newcustomer@e2e.test', password: accounts.customer.password, id: 'e2e00000-0000-4000-8000-0000000000a5',
+    authority: 'CUSTOMER_USER', customerId: CUSTOMER_ID, firstName: 'ลูกค้าใหม่', role: null,
+  },
 ]
 
 const GOOD_ACTIVATE_TOKEN = 'good-activate-token'
@@ -241,7 +245,8 @@ function makeDevice(id, label, simulate = false) {
   const alarmRules =
     simulate && !RULES.some((r) => r.signal === 'pump_voltage_v') ? [...RULES, SIM_VOLTAGE_RULE] : RULES
   const dev = {
-    id, name: id, label, type: 'fishpump', customerId: CUSTOMER_ID, active: true, ageSec: 0, firmwareId: null, server: {},
+    id, name: id, label, type: 'fishpump', customerId: CUSTOMER_ID, active: true, ageSec: 0, firmwareId: null,
+    server: entries({ tech: { name: 'ช่างเอ', phone: '0891112222' } }),
     telemetry: entries(HEALTHY),
     client: entries({
       alarm_rules: alarmRules,
@@ -262,7 +267,15 @@ const castLikeTb = (b) =>
   Object.fromEntries(Object.entries(b).map(([k, v]) => [k, typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v]))
 
 function freshState(simulate = false) {
-  const shop = { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678' } // what the customer reads about the shop
+  const shop = {
+    shop_name: 'ร้านปลาคราฟ',
+    shop_phone: '0812345678',
+    shop_info: JSON.stringify({
+      since: 'ต.ค. 2568',
+      hours: '09:00–18:00 ทุกวัน',
+      after_hours: 'เรื่องอันตรายติดต่อได้ตลอด 24 ชม.',
+    }),
+  } // what the customer reads about the shop
   return {
     devices: new Map([
       ['pond-a', makeDevice('pond-a', 'บ่อหน้าบ้าน', simulate)],
@@ -294,7 +307,8 @@ function freshState(simulate = false) {
     otaOutcome: new Map(), // device id or '*' -> 'ok' | 'rollback'
     measures: new Map(), // device id -> { startedAt, stopped, outcome, suggested }
     seq: 0,
-    userSettings: new Map(), // email -> the settings object ThingsBoard keeps per user
+    userSettings: new Map([[accounts.customer.email, { fishpump: { onboarded_at: 1_760_000_000_000 } }]]), // email -> the settings object ThingsBoard keeps per user
+    userPhones: new Map([[accounts.customer.email, 'tel:0891234567']]), // email -> self-updated phone string
     passwords: new Map(), // email -> a password set by changePassword (a reset forgets it)
     acks: [], // alarms acknowledged over REST, as { alarmId, email }
     wifiScan: [
@@ -404,6 +418,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
     firstName: u.firstName,
     lastName: null,
     name: u.email,
+    phone: state.userPhones.get(u.email) ?? u.phone ?? null,
     additionalInfo: {
       ...(u.role ? { fishpump_role: u.role } : {}),
       ...(full ? { userActivated: u.activated !== false, userCredentialsEnabled: u.activated !== false } : {}),
@@ -758,6 +773,15 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       }
       state.extraUsers.push(u)
       return send(res, 200, { ok: true, id: u.id })
+    }
+    if (path === '/__mock/onboarding') {
+      const targetEmail = typeof body.email === 'string' ? body.email : accounts.customer.email
+      const cur = state.userSettings.get(targetEmail) ?? {}
+      const fp = { ...(cur.fishpump && typeof cur.fishpump === 'object' ? cur.fishpump : {}) }
+      if (body.onboardedAt === null) delete fp.onboarded_at
+      else fp.onboarded_at = typeof body.onboardedAt === 'number' ? body.onboardedAt : now()
+      state.userSettings.set(targetEmail, { ...cur, fishpump: fp })
+      return send(res, 200, { ok: true })
     }
     if (path === '/__mock/notify') {
       if (typeof body.unavailable === 'boolean') state.notifyUnavailable = body.unavailable
@@ -1431,6 +1455,17 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       if (typeof b?.newPassword !== 'string' || b.newPassword.length < 6) return tbError(res, 400, 'Password must be at least 6 characters long', 45)
       state.passwords.set(user.email, b.newPassword)
       return tokenPairFor(res, user)
+    }
+    if (m === 'POST' && path === '/api/user') {
+      const b = await readJson(req)
+      if (!b || typeof b !== 'object' || (b.id?.id && b.id.id !== user.id && user.authority !== 'TENANT_ADMIN')) {
+        return tbError(res, 403, "You don't have permission to perform this operation!", 20)
+      }
+      if ('phone' in b) {
+        if (typeof b.phone === 'string' && b.phone.trim()) state.userPhones.set(user.email, b.phone.trim())
+        else state.userPhones.delete(user.email)
+      }
+      return send(res, 200, userJson(user))
     }
     if (path === '/api/user/settings' && (m === 'GET' || m === 'PUT')) {
       if (m === 'GET') return send(res, 200, state.userSettings.get(user.email) ?? {})

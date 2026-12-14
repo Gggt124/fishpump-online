@@ -17,6 +17,7 @@ interface Session {
   /** true right after signing in on this page, so the login page can finish its animation */
   fresh: boolean
   setUser(u: TbUser): void
+  updateUser(u: TbUser): void
   signOut(): void
   /** ask ThingsBoard again after an error */
   retry(): void
@@ -75,11 +76,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus('signedIn')
   }, [])
 
+  const updateUser = useCallback((u: TbUser) => {
+    setUserState(u)
+  }, [])
+
   const signOut = useCallback(() => tb.logout(), [tb])
 
   const value = useMemo<Session>(
-    () => ({ status, user, role: user ? roleOf(user) : null, fresh, setUser, signOut, retry }),
-    [status, user, fresh, setUser, signOut, retry],
+    () => ({ status, user, role: user ? roleOf(user) : null, fresh, setUser, updateUser, signOut, retry }),
+    [status, user, fresh, setUser, updateUser, signOut, retry],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

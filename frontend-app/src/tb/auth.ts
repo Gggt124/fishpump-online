@@ -1,4 +1,5 @@
 import { AuthLostError, HttpError, type Http } from './http'
+import { phoneFromAttr, phoneToAttr } from './phoneAttr'
 import { JWT_KEY, NULL_ID, REFRESH_KEY, type TbUser } from './types'
 
 export type LoginErrorKind = 'bad_credentials' | 'locked' | 'network' | 'server'
@@ -20,6 +21,7 @@ export interface Auth {
   activate(token: string, password: string): Promise<TbUser>
   resetPassword(token: string, password: string): Promise<TbUser>
   changePassword(current: string, next: string): Promise<'ok' | 'wrong_current' | 'rejected' | 'network'>
+  savePhone(phone: string | null): Promise<TbUser>
   passwordPolicy(): Promise<{ minimumLength: number }>
   /** called on logout and when the session is lost */
   onLogout(cb: () => void): () => void
@@ -32,6 +34,7 @@ interface RawUser {
   customerId?: { id?: string } | null
   tenantId?: { id?: string } | null
   firstName?: string | null
+  phone?: unknown
   additionalInfo?: { fishpump_role?: unknown } | null
 }
 
@@ -44,6 +47,7 @@ export function toUser(raw: RawUser): TbUser {
     authority: raw.authority ?? 'CUSTOMER_USER',
     customerId: cid && cid !== NULL_ID ? cid : null,
     firstName: raw.firstName ?? null,
+    phone: phoneFromAttr(raw.phone),
     tenantId: raw.tenantId?.id ?? '',
     fishpumpRole: role === 'owner' || role === 'technician' || role === 'family' ? role : null,
   }
@@ -140,6 +144,13 @@ export function createAuth(http: Http, storage: Storage): Auth {
       }
       if (res.status === 400) return /current password/i.test(String(res.body?.message ?? '')) ? 'wrong_current' : 'rejected'
       return 'rejected'
+    },
+
+    async savePhone(phone) {
+      const cur = await http.get<RawUser & Record<string, unknown>>('/api/auth/user')
+      const res = await http.post<RawUser>('/api/user', { ...cur, phone: phoneToAttr(phone) }, { timeoutMs: 20_000 })
+      if (res.status < 200 || res.status >= 300 || !res.body) throw new HttpError(res.status, res.body)
+      return toUser(res.body)
     },
 
     async passwordPolicy() {

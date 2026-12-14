@@ -1,6 +1,7 @@
 import { createFakeFetch } from '@/test/fakeFetch'
 import { createSocketFactory } from '@/test/fakeSocket'
 import { createTbClient } from './client'
+import { pondTech } from './queries'
 import type { TbUser } from './types'
 
 const customer: TbUser = { id: 'u1', email: 'a@b.co', authority: 'CUSTOMER_USER', customerId: 'c1', firstName: null, tenantId: 't1', fishpumpRole: null }
@@ -176,6 +177,38 @@ test('aggHistory asks ThingsBoard to aggregate and keys buckets by their start',
 test('aggHistory gives an empty list for a key ThingsBoard has no buckets for', async () => {
   const { tb } = setup({ 'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { body: {} } })
   expect(await tb.aggHistory('d1', ['water_ph'], 0, 10, 5, 'MAX')).toEqual({ water_ph: [] })
+})
+
+test('shopContact reads shop_info JSON fields alongside shop_name and shop_phone', async () => {
+  const { tb } = setup({
+    'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': {
+      body: [
+        { key: 'shop_name', value: 'ร้านปลา', lastUpdateTs: 1 },
+        { key: 'shop_phone', value: 'tel:0812345678', lastUpdateTs: 1 },
+        { key: 'shop_info', value: JSON.stringify({ since: 'ต.ค. 2568', hours: '09:00–18:00', after_hours: '24 ชม.' }), lastUpdateTs: 1 },
+      ],
+    },
+  })
+  expect(await tb.shopContact('c1')).toEqual({
+    name: 'ร้านปลา',
+    phone: '0812345678',
+    since: 'ต.ค. 2568',
+    hours: '09:00–18:00',
+    afterHours: '24 ชม.',
+  })
+})
+
+test('snapshot fetches tech key on SERVER_SCOPE and pondTech extracts technician info', async () => {
+  const { ff, tb } = setup({
+    'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { body: {} },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/CLIENT_SCOPE': { body: [] },
+    'GET /api/plugins/telemetry/DEVICE/d1/values/attributes/SERVER_SCOPE': {
+      body: [{ key: 'tech', value: { name: 'ช่างเอ', phone: 'tel:0891112222' }, lastUpdateTs: 1 }],
+    },
+  })
+  const snap = await tb.snapshot('d1')
+  expect(ff.calls.some((c) => c.url.includes('keys=active%2Crule_meta%2Ctech') || c.url.includes('keys=active,rule_meta,tech'))).toBe(true)
+  expect(pondTech(snap)).toEqual({ name: 'ช่างเอ', phone: '0891112222' })
 })
 
 test('clearedAlarms reads the v2 list with CLEARED and maps originator, signal, value and clearTs', async () => {

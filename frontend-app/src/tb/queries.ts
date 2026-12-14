@@ -41,6 +41,24 @@ export interface Bucket {
 export interface ShopContact {
   name: string | null
   phone: string | null
+  since?: string | null
+  hours?: string | null
+  afterHours?: string | null
+}
+
+export interface PondTech {
+  name: string | null
+  phone: string | null
+}
+
+/** Parse assigned pond technician stored on device SERVER_SCOPE attribute `tech`. */
+export function pondTech(snapshot: DeviceSnapshot): PondTech {
+  const raw = snapshot.server.tech?.value
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { name: null, phone: null }
+  const r = raw as Record<string, unknown>
+  const name = typeof r.name === 'string' && r.name.trim() ? r.name.trim() : null
+  const phone = phoneFromAttr(r.phone)
+  return { name, phone }
 }
 
 type Page<T> = { data?: T[]; totalElements?: number }
@@ -189,7 +207,7 @@ export function createQueries(http: Http) {
       const [t, c, s] = await Promise.all([
         telemetry(),
         attrs('CLIENT_SCOPE').catch(() => ({})),
-        attrs('SERVER_SCOPE', { keys: 'active,rule_meta' }),
+        attrs('SERVER_SCOPE', { keys: 'active,rule_meta,tech' }),
       ])
       return { telemetry: t, client: c, server: s }
     },
@@ -205,13 +223,21 @@ export function createQueries(http: Http) {
       try {
         const rows = await http.get<Array<{ key: string; value: unknown }>>(
           `/api/plugins/telemetry/CUSTOMER/${customerId}/values/attributes/SERVER_SCOPE`,
-          { keys: 'shop_name,shop_phone' },
+          { keys: 'shop_name,shop_phone,shop_info' },
         )
+        const raw = (k: string) => rows?.find((r) => r.key === k)?.value
         const get = (k: string) => {
-          const v = rows?.find((r) => r.key === k)?.value
+          const v = raw(k)
           return typeof v === 'string' && v.trim() ? v.trim() : null
         }
-        return { name: get('shop_name'), phone: phoneFromAttr(get('shop_phone')) }
+        const info = parseValue(raw('shop_info'))
+        const rec = info && typeof info === 'object' && !Array.isArray(info) ? (info as Record<string, unknown>) : null
+        const strField = (k: string) => (typeof rec?.[k] === 'string' && (rec[k] as string).trim() ? (rec[k] as string).trim() : null)
+        return {
+          name: get('shop_name'),
+          phone: phoneFromAttr(raw('shop_phone')),
+          ...(rec ? { since: strField('since'), hours: strField('hours'), afterHours: strField('after_hours') } : {}),
+        }
       } catch {
         return { name: null, phone: null }
       }

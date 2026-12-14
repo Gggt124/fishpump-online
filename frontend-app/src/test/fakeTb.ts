@@ -75,6 +75,7 @@ export interface FakeTb extends TbClient {
   /** what changePassword answers; default 'ok' */
   passwordChange: 'ok' | 'wrong_current' | 'rejected' | 'network'
   passwordChanges: Array<{ current: string; next: string }>
+  savedPhones: Array<string | null>
   shop: ShopContact
   // the shop screens (plan 3c)
   customers: Customer[]
@@ -159,6 +160,7 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     savedSettings: [],
     passwordChange: 'ok',
     passwordChanges: [],
+    savedPhones: [],
     shop: init.shop ?? { name: null, phone: null },
     customers: [],
     users: {},
@@ -209,6 +211,11 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     async changePassword(current, next) {
       fake.passwordChanges.push({ current, next })
       return fake.passwordChange
+    },
+    async savePhone(phone) {
+      fake.savedPhones.push(phone)
+      fake.user = { ...(fake.user ?? CUSTOMER), phone }
+      return fake.user
     },
     async passwordPolicy() {
       return { minimumLength: 6 }
