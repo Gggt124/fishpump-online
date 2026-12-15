@@ -134,8 +134,8 @@ describe('ShopAlertsScreen & ShopAlertDetailPanel', () => {
     const { router } = renderApp(tb, '/shop/alerts/a1', { layout: 'phone' })
 
     expect(await screen.findByRole('heading', { name: 'เกิดอะไรขึ้น' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'ระบบทำอะไรให้แล้ว' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'ตอนนี้เป็นยังไง' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'บอร์ดทำอะไรไปแล้ว' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'ร้านควรทำอะไรต่อ' })).toBeInTheDocument()
 
     // Customer tel: link present when phone exists
     expect(screen.getByRole('link', { name: 'โทรหาลูกค้า' })).toHaveAttribute('href', 'tel:0812345678')
@@ -155,7 +155,7 @@ describe('ShopAlertsScreen & ShopAlertDetailPanel', () => {
     expect(screen.queryByRole('button', { name: 'รับทราบ' })).toBeNull()
 
     // Open pond button navigates to /shop/pond/:deviceId
-    await userEvent.click(screen.getByRole('button', { name: /เปิดบ่อ/ }))
+    await userEvent.click(screen.getByRole('button', { name: /เปิดหน้าบ่อนี้/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/shop/pond/d1'))
   })
 
@@ -320,5 +320,28 @@ describe('ShopAlertsScreen & ShopAlertDetailPanel', () => {
 
     renderApp(tb, '/shop/alerts/missing', { layout: 'phone' })
     expect(await screen.findByRole('heading', { name: 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง' })).toBeInTheDocument()
+  })
+
+  test('clears ackShopAlarm failure error when switching to another alarm in desktop inspector', async () => {
+    const tb = setupShop({
+      alarms: {
+        d1: [alarm({ id: 'a1', deviceId: 'd1', name: 'น้ำร้อนเกิน', shopAck: null })],
+        d2: [alarm({ id: 'a2', deviceId: 'd2', name: 'ค่า pH สูง', severity: 'MAJOR', signal: 'water_ph', value: 8.6, startTs: NOW - 10 * 60_000, shopAck: null })],
+      },
+    })
+    tb.ackShopAlarm = async () => {
+      throw new Error('network')
+    }
+
+    renderApp(tb, '/shop/alerts', { layout: 'desk' })
+    const grid = await screen.findByRole('grid', { name: 'เรื่องแจ้ง' })
+    const insp1 = await screen.findByRole('complementary', { name: 'น้ำร้อนเกิน' })
+
+    await userEvent.click(within(insp1).getByRole('button', { name: 'รับทราบ' }))
+    expect(await within(insp1).findByRole('alert')).toBeInTheDocument()
+
+    await userEvent.click(within(grid).getByText('ค่า pH สูง'))
+    const insp2 = await screen.findByRole('complementary', { name: 'ค่า pH สูง' })
+    expect(within(insp2).queryByRole('alert')).toBeNull()
   })
 })

@@ -92,12 +92,7 @@ export function ShopAlertsScreen() {
   const tab: ShopAlertsTab = !paramId && searchParams.get('tab') === 'channels' ? 'channels' : 'feed'
 
   if (phone && paramId) {
-    return (
-      <>
-        <ShopAlertDetailPanel alarmId={paramId} customerByDevice={customerByDevice} />
-        {popover}
-      </>
-    )
+    return <ShopAlertDetailPanel alarmId={paramId} customerByDevice={customerByDevice} />
   }
 
   const unackedShopCount = a.active.filter((v) => v.shopAck === null).length
@@ -220,6 +215,7 @@ function ShopAlertsFeed({
                 icon="pond"
                 tone={tone}
                 title={pondName(p)}
+                detail={customerByDevice[p.id]?.title ?? undefined}
                 selected={pondId === p.id}
                 onSelect={() => {
                   setPondId(p.id)
@@ -354,7 +350,7 @@ function ShopAlertsFeed({
                         title={v.title}
                         detail={
                           v.shopAck
-                            ? `${subWithCustomer(v.deviceId, v.pondName)} · รับทราบโดย ${v.shopAck.name}`
+                            ? `${subWithCustomer(v.deviceId, v.sub)} · รับทราบโดย ${v.shopAck.name}`
                             : subWithCustomer(v.deviceId, v.sub)
                         }
                         trailing="chevron"
@@ -520,7 +516,7 @@ function ShopAlertsFeed({
         <div className="shop-insp-split">
           {tableBlock}
           <Inspector title={inspTitle} onClose={closeInspector}>
-            <ShopAlertDetailPanel alarmId={effectiveId} customerByDevice={customerByDevice} />
+            <ShopAlertDetailPanel key={effectiveId} alarmId={effectiveId} customerByDevice={customerByDevice} />
           </Inspector>
         </div>
       ) : (
@@ -528,7 +524,7 @@ function ShopAlertsFeed({
           {tableBlock}
           {!desk && effectiveId && (
             <Inspector title={inspTitle} onClose={closeInspector}>
-              <ShopAlertDetailPanel alarmId={effectiveId} customerByDevice={customerByDevice} />
+              <ShopAlertDetailPanel key={effectiveId} alarmId={effectiveId} customerByDevice={customerByDevice} />
             </Inspector>
           )}
         </>

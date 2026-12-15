@@ -59,9 +59,9 @@ export function ShopAlertDetailPanel({
     ? 'loadError'
     : a.loading || a.clearedLoading
       ? 'loading'
-      : !phoneOnline
-        ? 'phoneOffline'
-        : 'ready'
+      : embedded || phoneOnline
+        ? 'ready'
+        : 'phoneOffline'
 
   if (a.error || a.loading || a.clearedLoading) {
     return (
@@ -109,6 +109,7 @@ export function ShopAlertDetailPanel({
 
   return (
     <DetailBody
+      key={view.id}
       view={view}
       alarm={a.raw[view.id]}
       meta={a.ruleMeta[view.deviceId]}
@@ -136,6 +137,7 @@ function DetailBody({
   const qc = useQueryClient()
   const toast = useToast()
   const layout = useLayout()
+  const embedded = useEmbedded()
   const { user } = useSession()
   const [acking, setAcking] = useState(false)
   const [ackError, setAckError] = useState<string | null>(null)
@@ -189,7 +191,7 @@ function DetailBody({
   const dualActions = !shopAcked && !!customerPhone
 
   return (
-    <DetailFrame title={view.title} subtitle={subtitle} backTo="/shop/alerts" state={phoneOnline ? 'ready' : 'phoneOffline'}>
+    <DetailFrame title={view.title} subtitle={subtitle} backTo="/shop/alerts" state={embedded || phoneOnline ? 'ready' : 'phoneOffline'}>
       <div className="al-stack">
         <section className="al-det-head" aria-label={view.title}>
           <span className={`al-det-ico ${headIcon.cls}`} aria-hidden="true">
@@ -217,14 +219,14 @@ function DetailBody({
           <section className="al-step">
             <span className="al-step-ic"><Icon name="cpu" size={20} style="duo" tone="guard" /></span>
             <div className="al-step-tx">
-              <h2>ระบบทำอะไรให้แล้ว</h2>
+              <h2>บอร์ดทำอะไรไปแล้ว</h2>
               <p><Phrases text={sections.boardDid} /></p>
             </div>
           </section>
           <section className="al-step">
             <span className="al-step-ic"><Icon name="todo" size={20} style="duo" tone="blue" /></span>
             <div className="al-step-tx">
-              <h2>ตอนนี้เป็นยังไง</h2>
+              <h2>ร้านควรทำอะไรต่อ</h2>
               <p><Phrases text={nowStatusText} /></p>
             </div>
           </section>
@@ -234,7 +236,7 @@ function DetailBody({
           <ListRow
             icon="pond"
             tone="blue"
-            title="เปิดบ่อ"
+            title="เปิดหน้าบ่อนี้"
             detail={subtitle}
             trailing="chevron"
             onClick={() => navigate(`/shop/pond/${view.deviceId}`)}
