@@ -38,6 +38,7 @@ const PERMISSIONS: Record<PermissionAction, Readonly<Record<Role, boolean>>> = {
 const LOCAL_ONLY = new Set(['hardware.map.set', 'wifi.disconnect'])
 
 const DANGEROUS = new Set<string>(policy.dangerous_methods)
+const SHOP_RULE_METHODS = new Set<string>(policy.shop_rule_methods)
 
 const dangerous = (test: (m: string) => boolean): string => {
   const m = policy.dangerous_methods.find(test)
@@ -62,12 +63,29 @@ export function can(role: Role, action: PermissionAction): boolean {
   return PERMISSIONS[action][role]
 }
 
-/** Same test as rpc_policy.is_dangerous and the rule chain: params are read as text. */
+/** Same test as rpc_policy.is_dangerous and the rule chain: blocks dangerous methods, cooling test modes, and shop rule IDs 1000..64999. */
 export function isDangerous(method: string, params?: object): boolean {
   if (DANGEROUS.has(method)) return true
-  if (method !== 'cooling.mode.set') return false
-  const text = JSON.stringify(params ?? {})
-  return policy.dangerous_cooling_modes.some((mode) => text.includes(mode))
+  if (method === 'cooling.mode.set') {
+    const text = JSON.stringify(params ?? {})
+    return policy.dangerous_cooling_modes.some((mode) => text.includes(mode))
+  }
+  if (SHOP_RULE_METHODS.has(method) && params != null) {
+    if (typeof params !== 'object' || Array.isArray(params)) return true
+    const rawId = (params as { id?: unknown }).id
+    if (rawId === undefined || rawId === null) return false
+    let rid: number | null = null
+    if (typeof rawId === 'number') {
+      if (!Number.isInteger(rawId)) return true
+      rid = rawId
+    } else if (typeof rawId === 'string' && /^\d+$/.test(rawId.trim())) {
+      rid = Number(rawId.trim())
+    } else {
+      return true
+    }
+    return rid >= policy.shop_rule_min_id && rid <= policy.shop_rule_max_id
+  }
+  return false
 }
 
 /** May the app send this as a plain RPC? Dangerous ones only go through the shop path (plan 3c). */

@@ -206,12 +206,23 @@ def run_cases(r, args, customer_title):
     for mode in POLICY["dangerous_cooling_modes"]:
         r.expect_direct("G2c cooling.mode.set %s direct is dropped" % mode, "cooling.mode.set", {"mode": mode}, False)
     r.expect_direct("G2d cooling.mode.set auto direct reaches the board", "cooling.mode.set", {"mode": "auto"}, True)
+    # G2e shop-range alarm rules blocked direct, customer-range allowed direct
+    r.expect_direct("G2e alarms.rules.set id=1000 direct is dropped", "alarms.rules.set", {"id": 1000}, False)
+    r.expect_direct("G2e alarms.rules.delete id=1000 direct is dropped", "alarms.rules.delete", {"id": 1000}, False)
+    r.expect_direct("G2e alarms.rules.set id=150 direct reaches the board", "alarms.rules.set", {"id": 150}, True)
+    r.expect_direct("G2e alarms.rules.set empty params direct reaches the board", "alarms.rules.set", {}, True)
     # G3
     rid = new_id("g3")
     since = r.board.mark()
     res = r.apply({"request_id": rid, "method": "protection.set", "params": {"pump": {"enabled": True}}})
     ok = bool(res) and res.get("ok") is True and r.board.reached("protection.set", since)
     r.report("PASS" if ok else "FAIL", "G3 shop path protection.set reaches the board", json.dumps(res))
+    # G3b
+    rid = new_id("g3b")
+    since = r.board.mark()
+    res = r.apply({"request_id": rid, "method": "alarms.rules.set", "params": {"id": 1000, "enabled": True}})
+    ok = bool(res) and res.get("ok") is True and r.board.reached("alarms.rules.set", since)
+    r.report("PASS" if ok else "FAIL", "G3b shop path alarms.rules.set id=1000 reaches the board", json.dumps(res))
     # G4
     r.board.stop()
     try:

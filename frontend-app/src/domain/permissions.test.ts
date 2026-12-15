@@ -43,6 +43,19 @@ test('every dangerous method in rpc_policy.json is refused direct', () => {
   }
 })
 
+test('shop-range alarm rule IDs (1000..64999) are blocked direct while customer range passes', () => {
+  for (const m of policy.shop_rule_methods) {
+    expect(canSendDirect(m, {})).toBe(true)
+    expect(canSendDirect(m, { id: 150 })).toBe(true)
+    expect(canSendDirect(m, { id: 999 })).toBe(true)
+    expect(canSendDirect(m, { id: 1000 })).toBe(false)
+    expect(canSendDirect(m, { id: 64999 })).toBe(false)
+    expect(canSendDirect(m, { id: 65000 })).toBe(true)
+    expect(canChange('customer', m, { id: 1000 })).toBe(false)
+    expect(canChange('owner', m, { id: 1000 })).toBe(true)
+  }
+})
+
 test('cooling test modes are refused direct, auto and force_off are not', () => {
   for (const mode of policy.dangerous_cooling_modes) expect(canSendDirect('cooling.mode.set', { mode })).toBe(false)
   expect(canSendDirect('cooling.mode.set', { mode: 'auto' })).toBe(true)
