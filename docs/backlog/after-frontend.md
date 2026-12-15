@@ -82,6 +82,15 @@
   4. Desktop Topbar ใช้ shared `AppShell` ของ Phase 1–3 (ไม่มี breadcrumb `บ่อ / ตั้งค่า` และไม่มีกระดิ่ง/อวาตาร์ซ้ำมุมขวาบน)
   5. ส่วนที่เพิ่มเพื่อใช้งานจริงตาม Spec: เมนู `ค่าไฟต่อหน่วย`, แยกการ์ดอุณหภูมิ/pH + ปุ่มค่าเริ่มต้น + toggle แจ้งเตือนใน `SafeRangeScreen`, flow `ค้นหา Wi-Fi` + รหัส + saved networks ใน `WifiScreen`, ขนาดอักษร 3 ระดับใน `DisplayScreen`, และแถว `เบอร์ช่าง` ใน `ShopInfoScreen`
 
+### งาน Phase 5 — แอปร้านค้า (/shop*, 192.168.1.51 + ThingsBoard CE 4.3.1)
+
+- [ ] **ตรวจ `POST /api/alarm` (`details.shop_ack`) บน ThingsBoard CE 4.3.1 จริง:** ยืนยันการอัปเดต `alarm.details.shop_ack` (by / at) ผ่าน `POST /api/alarm` โดยไม่เปลี่ยนสถานะ `ACK`/`CLEARED` ของ alarm และฝั่งลูกค้ายังอ่าน `details` ได้ครบโดยไม่กระทบกระดิ่งหรือ `รับทราบ` ของลูกค้า
+- [ ] **ตรวจ `POST /api/plugins/telemetry/DEVICE/{id}/attributes/SERVER_SCOPE` (`tech` `{ name, phone }`) บน TB จริง:** ยืนยันว่าบัญชี `TENANT_ADMIN` / ช่างร้านเขียน attribute `tech` ลงบ่อได้และฝั่งลูกค้าอ่านชื่อ/เบอร์ช่างที่ `ShopInfoScreen` ได้ถูกต้อง
+- [ ] **ตรวจ Customer `SERVER_SCOPE` `shop_info` (`since`, `hours`, `after_hours`) จาก `copyToCustomers`:** ยืนยันการคัดลอก `shop_info` และ `shop_phone` จาก `ShopInfoEditPanel` ไปยังบัญชีลูกค้าทุกรายบน TB จริง และการอ่านค่าในหน้า `ร้านที่ดูแล` ของลูกค้า
+- [ ] **ตรวจ Rule Chain `rpc_guard` บน ThingsBoard CE 4.3.1 (`rpc_policy.json`):** ยืนยันสิทธิ์ RPC `alarms.rules.set` และ `alarms.rules.delete` สำหรับกฎร้าน (`id` ช่วง `1000..64999`) ให้ผ่านได้จากหน้าร้าน (`ShopRulesPanel`) ในขณะที่ปฏิเสธคำสั่งหรือช่วงกฎลูกค้าตามนโยบาย
+- [ ] **ขนาด entry bundle ของแอป (`dist/assets/index-*.js` ปัจจุบัน ~`291.23 kB` gzip > `250 kB`, ส่วน `shopRoutes-*.js` แยก lazy chunk `45.63 kB` gzip):** ลด entry bundle ให้กลับต่ำกว่า `250 kB` gzip ใน Phase 6 หลังลบโค้ด legacy ของฝั่งลูกค้าออกหมด
+- [x] **Canvas Look Check (`F-ShopPhone.dc.html` / `F-ShopDesk.dc.html`):** เทียบภาพ 390×844 และ 1440×900 ทั้งสว่าง/มืดแล้ว แก้ไขการจัดวางตาราง `ทุกบ่อ` บนเดสก์ท็อป (`ShopPondsScreen` + `shop.css`), ตารางสิทธิ์ `ใครทำอะไรได้บ้าง` และหัวข้อ `อัปเดตบอร์ด` บนมือถือ, รวมถึงการตัดบรรทัด `FilterTile` และตัวเลือก `เพิ่มบ่อใหม่` ที่ 360px 200% — ไม่มี variance ที่ค้างเปิดอยู่
+
 ---
 
 - [ ] **การเก็บข้อมูลใน ThingsBoard และการ deploy จริงบน VPS:** ตอนนี้ข้อมูลไม่มีวันถูกลบ ประมาณ 10 GB ต่อปีต่ออุปกรณ์ แผนอยู่ใน [`thingsboard-data-and-deploy.md`](thingsboard-data-and-deploy.md) ทำหลัง frontend ก่อนเปิดใช้กับลูกค้าหลายราย

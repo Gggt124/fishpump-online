@@ -227,15 +227,17 @@ for (const [name, width, height, fontSize] of [['740×351 (phone sideways)', 740
   })
 }
 
-// ---- plan 3c: the shop screens, on a phone (normal and 200% text) and on a computer ----------------------------------
+// ---- phase 5: the shop screens (<ShopF>), on a phone (normal and 200% text) and on a computer -------------------------
 const SHOP_ROUTES: Array<{ route: string; shows: string }> = [
-  { route: '/shop', shows: 'บ่อที่ต้องดูก่อน' },
-  { route: '/shop/ponds', shows: 'บ่อทั้งหมด' },
+  { route: '/shop', shows: 'บ่อหน้าบ้าน' },
+  { route: '/shop/ponds', shows: 'บ่อหน้าบ้าน' },
   { route: `/shop/pond/${A}`, shows: 'กันปั๊มเดินแห้ง' },
   { route: '/shop/customers', shows: 'คุณสมชาย' },
+  { route: '/shop/alerts', shows: 'เรื่องแจ้ง' },
   { route: '/shop/add', shows: 'ตั้งชื่อบ่อและลูกค้า' },
-  { route: '/shop/firmware', shows: 'รุ่นที่จะส่ง' },
+  { route: '/shop/settings/firmware', shows: 'รุ่นที่จะส่ง' },
   { route: '/shop/settings', shows: 'ข้อมูลร้าน' },
+  { route: '/shop/settings/roles', shows: 'ใครทำอะไรได้บ้าง' },
 ]
 
 for (const [name, width, fontSize] of [['360 px', 360, null], ['360 px at 200% text', 360, '200%'], ['1280 px', 1280, null]] as const) {
@@ -287,15 +289,15 @@ test('L10 at 360 px the shop search boxes are one field high', async ({ page, re
   await page.getByLabel('รหัสผ่าน', { exact: true }).fill(accounts.owner.password)
   await loginButton(page).click()
   await expect(page).toHaveURL(/\/shop$/, { timeout: 10_000 })
-  for (const route of ['/shop/ponds', '/shop/customers']) {
+  for (const route of ['/shop', '/shop/customers']) {
     await page.goto(route)
-    const box = await page.locator('label.search').boundingBox()
+    const box = await page.locator('.srch').first().boundingBox()
     expect(box, `${route} has a search box`).not.toBeNull()
     expect(box!.height, `${route} search height`).toBeLessThanOrEqual(64)
   }
 })
 
-test('L11 at 360 px and 200% the five staff tabs share one row and their labels stay on one line, on shop and pond screens', async ({ page, request }) => {
+test('L11 at 360 px and 200% the four ShopF tabs share one row and their labels stay on one line, on shop and preview pond screens', async ({ page, request }) => {
   test.setTimeout(120_000)
   await seedShop(request)
   await page.setViewportSize({ width: 360, height: 800 })
@@ -305,20 +307,14 @@ test('L11 at 360 px and 200% the five staff tabs share one row and their labels 
   await page.getByLabel('รหัสผ่าน', { exact: true }).fill(accounts.owner.password)
   await loginButton(page).click()
   await expect(page).toHaveURL(/\/shop$/, { timeout: 10_000 })
-  for (const route of ['/shop', '/alerts', '/settings']) {
+  for (const route of ['/shop', '/shop/customers', '/shop/alerts', '/shop/settings', `/pond/${A}?preview=1`]) {
     await open(page, route, '200%')
-    const labels = await page.locator('nav.nav .tab, nav.tabs .tab').evaluateAll((els) => els.map((e) => {
-      const cs = getComputedStyle(e)
-      const label = e.querySelector('.btw') as HTMLElement | null
-      const pill = e.querySelector('.pill') ?? e.closest('nav')!.querySelector('.pill')
-      const text = label ? (label.textContent ?? '') : (e.textContent ?? '').replace(e.querySelector('.badge')?.textContent ?? '', '')
-      const h = label ? label.getBoundingClientRect().height : e.getBoundingClientRect().height - pill!.getBoundingClientRect().height - 4
-      const lh = parseFloat(label ? getComputedStyle(label).lineHeight : cs.lineHeight)
-      return { text, h, top: e.getBoundingClientRect().top, lh }
+    const labels = await page.locator('nav.nav .tab').evaluateAll((els) => els.map((e) => {
+      const label = e.querySelector('.btw') as HTMLElement
+      return { text: label.textContent ?? '', h: label.getBoundingClientRect().height, top: e.getBoundingClientRect().top, lh: parseFloat(getComputedStyle(label).lineHeight) }
     }))
-    expect(labels.map((l) => l.text), `${route} has the staff tabs`).toEqual(['ภาพรวม', 'บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า'])
+    expect(labels.map((l) => l.text), `${route} has the shop F tabs`).toEqual(['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ร้าน'])
     for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.lh * 1.5)
-    // the bar was a 4-column grid, so the fifth tab dropped to a second row (screenshot sweep 2026-12-04)
     for (const l of labels) expect(Math.abs(l.top - labels[0].top), `${l.text} on ${route} sits in the one row`).toBeLessThan(2)
     await expectNoSideScroll(page)
   }

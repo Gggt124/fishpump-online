@@ -47,7 +47,7 @@
 
 .f .shop-filter-bar {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(3.7rem, 1fr));
   gap: var(--sp-10);
 }
 .f.fd .shop-filter-bar {
@@ -61,8 +61,17 @@
   align-items: start;
 }
 .f.fd .shop-split {
-  grid-template-columns: minmax(0, 1fr) 21.25rem;
-  gap: var(--sp-20);
+  grid-template-columns: minmax(0, 1fr) 19.5rem;
+  gap: var(--sp-16);
+}
+@media (max-width: 1240px) {
+  .f.fd .shop-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.f .shop-split .tr {
+  gap: .5rem;
+  padding: .5rem .875rem;
 }
 .f[data-layout="narrow"] .shop-split {
   grid-template-columns: minmax(0, 1fr);
@@ -178,8 +187,8 @@
 .f .shop-fw-cell {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-6);
-  flex-wrap: wrap;
+  gap: var(--sp-4);
+  white-space: nowrap;
 }
 .f .shop-val-stale {
   color: var(--ink3);
@@ -730,6 +739,32 @@
   gap: var(--sp-4);
   white-space: nowrap;
 }
+@media (max-width: 640px) {
+  .f .shop-roles-tbl th,
+  .f .shop-roles-tbl td {
+    padding: var(--sp-10) var(--sp-6);
+  }
+  .f .shop-roles-tbl th:first-child,
+  .f .shop-roles-tbl td:first-child {
+    padding-left: var(--sp-12);
+  }
+  .f .shop-roles-tbl th:last-child,
+  .f .shop-roles-tbl td:last-child {
+    padding-right: var(--sp-12);
+  }
+  .f .shop-roles-tbl th:not(:first-child),
+  .f .shop-roles-tbl td:not(:first-child) {
+    text-align: center;
+  }
+  .f .shop-roles-tbl th:not(:first-child) {
+    white-space: nowrap;
+  }
+  .f .shop-role-cell {
+    justify-content: center;
+    white-space: normal;
+    font-size: var(--fs-caption);
+  }
+}
 .f .shop-role-cell.ok {
   color: var(--ink);
   font-weight: 500;
@@ -745,6 +780,7 @@
 }
 .f .shop-wiz-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-8);
@@ -760,6 +796,7 @@
 }
 .f .shop-wiz-custhead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-8);
@@ -774,6 +811,10 @@
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--hair);
   padding: var(--sp-4);
+}
+.f .shop-wiz-opts .rt,
+.f .shop-wiz-opts .rd {
+  overflow-wrap: anywhere;
 }
 .f .shop-wiz-cols {
   display: grid;

@@ -1,18 +1,18 @@
-// The shop screens (plan 3c) against the mock ThingsBoard: overview, one pond with the dry-run guard and the cooling curve
-// through the shop path, customers and invites, adding a pond, firmware, shop settings, and a customer kept out.
+// Phase 5 Shop App (<ShopF>) E2E specs against mock-tb across phone (390x844), narrow (768x1024), and desk (1440x900).
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import {
-  accounts, allCalls, mainOf, mock, mockGet, openLogin, requestsOf, resetMock, seedShop, signInAny, signInShop, submitLogin, watchErrors,
+  accounts, allCalls, mainOf, mock, mockGet, openLogin, requestsOf, resetMock, seedShop, signInAny, signInShop, submitLogin, tabOf, watchErrors,
 } from './helpers'
 
-test.use({ viewport: { width: 1280, height: 900 } })
+test.use({ viewport: { width: 1440, height: 900 } })
 
 const SAVED = 'บอร์ดใช้ค่าใหม่แล้ว'
 const A = 'pond-a'
-const guard = (page: Page) => page.getByRole('region', { name: 'กันปั๊มเดินแห้ง' })
-const cooling = (page: Page) => page.getByRole('region', { name: 'กราฟความเย็น' })
-const stepper = (scope: ReturnType<typeof guard>, label: string) => scope.getByRole('group', { name: label, exact: true })
 const SEND = 'ส่งลิงก์เชิญทางอีเมล'
+const SAVE_BOARD = 'บันทึกลงบอร์ด'
+
+const stepper = (scope: Page | ReturnType<Page['getByRole']>, label: string) =>
+  scope.getByRole('group', { name: label, exact: true })
 
 let errors: string[]
 test.beforeEach(async ({ page, request }) => {
@@ -25,7 +25,9 @@ test.afterEach(() => {
 })
 
 async function signOutShop(page: Page) {
+  await page.goto('/shop/settings')
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ออกจากระบบ' }).click()
   await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true })).toBeVisible()
 }
 
@@ -46,63 +48,124 @@ async function activate(page: Page, link: string, password: string) {
   await page.getByRole('button', { name: 'ตั้งรหัสผ่านและเข้าสู่ระบบ' }).click()
 }
 
-test('O1 the owner lands on the shop, the locked pond is the first row, search finds by customer, a phone gets the phone layout', async ({ page, request }) => {
-  // pond B belongs to a second customer and is the locked one
+async function forgetSession(page: Page) {
+  await page.evaluate(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+}
+
+test('O1 owner lands on /shop, locked pond first, filter tiles & customer search work across desk, narrow, and phone 390x844', async ({ page, request }) => {
   await mock(request, 'addCustomer', { title: 'คุณวิไล', devices: ['pond-b'] })
   await mock(request, 'device', { id: 'pond-b', telemetry: { dry_run_state: 'locked', dry_run_trips: 3, flow_on: false, relay1_on: false } })
   await signInShop(page)
-  await expect(page.getByRole('region', { name: 'บ่อที่ต้องดูก่อน' })).toBeVisible()
-  const first = page.locator('table.tbl tbody tr').first()
-  await expect(first).toContainText('บ่อหลังบ้าน')
-  await expect(first).toContainText('คุณวิไล')
 
-  await page.goto('/shop/ponds')
-  await expect(page.locator('table.tbl tbody tr')).toHaveCount(2)
-  await page.getByRole('searchbox').fill('สมชาย')
-  await expect(page.locator('table.tbl tbody tr')).toHaveCount(1)
-  await expect(page.locator('table.tbl tbody tr')).toContainText('บ่อหน้าบ้าน')
-  await page.getByRole('searchbox').fill('วิไล')
-  await expect(page.locator('table.tbl tbody tr')).toHaveCount(1)
-  await expect(page.locator('table.tbl tbody tr')).toContainText('บ่อหลังบ้าน')
-  await page.getByRole('searchbox').fill('ไม่มีคนนี้')
+  // Desk 1440x900: DataTable grid, locked pond sorted first
+  const grid = page.getByRole('grid', { name: 'ทุกบ่อ' })
+  await expect(grid).toBeVisible()
+  const rows = grid.locator('[role="row"].act')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('บ่อหลังบ้าน')
+  await expect(rows.first()).toContainText('คุณวิไล')
+
+  // FilterTile toggle
+  const filterGroup = page.getByRole('group', { name: 'กรองตามสถานะ' })
+  await filterGroup.getByRole('button', { name: /อันตราย 1 บ่อ/ }).click()
+  await expect(page.getByRole('grid', { name: 'อันตราย' }).locator('[role="row"].act')).toHaveCount(1)
+  await filterGroup.getByRole('button', { name: /อันตราย 1 บ่อ/ }).click()
+  await expect(grid.locator('[role="row"].act')).toHaveCount(2)
+
+  // TopBar global search finds pond by customer name
+  const topSearch = page.getByRole('searchbox', { name: 'ค้นหา' })
+  await topSearch.fill('สมชาย')
+  const results = page.getByRole('list', { name: 'ผลค้นหา' })
+  await expect(results).toContainText('บ่อหน้าบ้าน')
+  await expect(results).toContainText('คุณสมชาย')
+  await topSearch.fill('วิไล')
+  await expect(results).toContainText('บ่อหลังบ้าน')
+  await topSearch.fill('ไม่มีคนนี้')
+  await expect(results).toContainText('ไม่พบ')
+  await page.getByRole('button', { name: 'ล้างคำค้น' }).click()
+
+  // Narrow 768x1024: DataTable hides hideNarrow columns
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await expect(page.locator('.f[data-layout="narrow"]')).toBeVisible()
+  await expect(grid.getByRole('columnheader', { name: 'ติดต่อล่าสุด' })).toBeHidden()
+  await expect(grid.getByRole('columnheader', { name: 'รุ่นบอร์ด' })).toBeHidden()
+
+  // Phone 390x844: BottomNav + compact ListRow + in-page SearchField
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.f[data-layout="phone"]')).toBeVisible()
+  await expect(page.locator('nav.nav')).toBeVisible()
+  await expect(tabOf(page, 'บ่อ')).toBeVisible()
+  await expect(tabOf(page, 'ลูกค้า')).toBeVisible()
+  await expect(tabOf(page, 'แจ้งเตือน')).toBeVisible()
+  await expect(tabOf(page, 'ร้าน')).toBeVisible()
+  await expect(page.locator('.sb')).toHaveCount(0)
+
+  const phoneRows = page.locator('section[aria-label="ต้องดูก่อน"] .lst .row')
+  await expect(phoneRows.first()).toContainText('บ่อหลังบ้าน')
+  await expect(phoneRows.first()).toContainText('คุณวิไล')
+
+  const phoneSearch = page.getByRole('searchbox', { name: /ค้นหาบ่อ/ })
+  await phoneSearch.fill('สมชาย')
+  await expect(page.locator('.lst .row')).toHaveCount(1)
+  await expect(page.locator('.lst .row')).toContainText('บ่อหน้าบ้าน')
+  await phoneSearch.fill('วิไล')
+  await expect(page.locator('.lst .row')).toHaveCount(1)
+  await expect(page.locator('.lst .row')).toContainText('บ่อหลังบ้าน')
+  await phoneSearch.fill('ไม่มีคนนี้')
   await expect(page.getByText('ไม่พบบ่อที่ค้นหา')).toBeVisible()
-
-  await page.setViewportSize({ width: 360, height: 800 })
-  await page.goto('/shop')
-  await expect(page.locator('nav.tabs')).toBeVisible()
-  await expect(page.locator('.dk')).toHaveCount(0)
-  await expect(page.locator('.list .row').first()).toContainText('บ่อหลังบ้าน')
 })
 
-test('O2 the guard is saved through the shop path only, and the screen shows the board\'s new value', async ({ page, request }) => {
+test('O2 guard is saved through the shop path only, and the screen shows the board\'s new value', async ({ page, request }) => {
   await signInShop(page)
   await page.goto(`/shop/pond/${A}`)
-  const prime = stepper(guard(page), 'รอน้ำขึ้นหลังเปิดปั๊ม')
+  await page.getByRole('tab', { name: 'ตั้งค่าช่าง' }).click()
+  await page.getByRole('button', { name: /กันปั๊มเดินแห้ง/ }).click()
+
+  const drawer = page.getByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
+  await expect(drawer).toBeVisible()
+  const prime = stepper(drawer, 'รอน้ำขึ้นหลังเปิดปั๊ม')
   await expect(prime).toContainText('15 วินาที')
   await prime.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
   await prime.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
   await expect(prime).toContainText('17 วินาที')
-  await guard(page).getByRole('button', { name: 'บันทึก' }).click()
+  await drawer.getByRole('button', { name: SAVE_BOARD }).click()
   await expect(page.getByText(SAVED)).toBeVisible({ timeout: 10_000 })
+
   const calls = (await allCalls(request)).filter((c) => c.method === 'protection.set')
   expect(calls.map((c) => c.via)).toEqual(['shop'])
   expect((calls[0].params as { pump: { prime_sec: number } }).pump.prime_sec).toBe(17)
   await expect(prime).toContainText('17 วินาที')
-  // the board's own value moves the screen too
-  await mock(request, 'push', { id: A, attributes: { cfg_protection: { config_source: 'stored', limits: { prime_sec: [5, 120], dry_trip_sec: [3, 30], retry_wait_min: [1, 60], max_retries: [0, 5] }, pump: { enabled: true, prime_sec: 25, dry_trip_sec: 10, retry_wait_min: 5, retry_backoff: true, max_retries: 3 } } } })
+
+  await mock(request, 'push', {
+    id: A,
+    attributes: {
+      cfg_protection: {
+        config_source: 'stored',
+        limits: { prime_sec: [5, 120], dry_trip_sec: [3, 30], retry_wait_min: [1, 60], max_retries: [0, 5] },
+        pump: { enabled: true, prime_sec: 25, dry_trip_sec: 10, retry_wait_min: 5, retry_backoff: true, max_retries: 3 },
+      },
+    },
+  })
   await expect(prime).toContainText('25 วินาที')
 })
 
 test('O2b measure the water time, then use the suggested value', async ({ page, request }) => {
   await mock(request, 'measure', { id: A, suggested: 12 })
   await signInShop(page)
-  await page.goto(`/shop/pond/${A}`)
-  await guard(page).getByRole('button', { name: 'วัดเวลาน้ำขึ้นใหม่' }).click()
-  await expect(guard(page).getByText(/กำลังวัด/)).toBeVisible({ timeout: 10_000 })
-  await expect(guard(page).getByText(/ค่าแนะนำคือ 12 วินาที/)).toBeVisible({ timeout: 15_000 })
-  await guard(page).getByRole('button', { name: 'ใช้ค่าแนะนำ' }).click()
-  await expect(stepper(guard(page), 'รอน้ำขึ้นหลังเปิดปั๊ม')).toContainText('12 วินาที')
-  await guard(page).getByRole('button', { name: 'บันทึก' }).click()
+  await page.goto(`/shop/pond/${A}/guard`)
+
+  const drawer = page.getByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
+  const meas = drawer.getByRole('group', { name: 'วัดเวลาน้ำขึ้นจริง' })
+  await meas.getByRole('button', { name: 'เริ่มวัด' }).click()
+  await expect(meas.getByText(/กำลังวัด/)).toBeVisible({ timeout: 10_000 })
+  await expect(meas.getByText(/ค่าแนะนำคือ 12 วินาที/)).toBeVisible({ timeout: 15_000 })
+  await meas.getByRole('button', { name: 'ใช้ค่าแนะนำ' }).click()
+  await expect(stepper(drawer, 'รอน้ำขึ้นหลังเปิดปั๊ม')).toContainText('12 วินาที')
+
+  await drawer.getByRole('button', { name: SAVE_BOARD }).click()
   await expect(page.getByText(SAVED)).toBeVisible({ timeout: 10_000 })
   const calls = await allCalls(request)
   expect(calls.filter((c) => c.method === 'protection.measure.set').map((c) => [c.via, (c.params as { action: string }).action])).toEqual([['shop', 'start']])
@@ -113,53 +176,114 @@ test('O2c when the shop path never answers the screen says the result is not kno
   test.setTimeout(75_000)
   await mock(request, 'shopNoReply', { on: true })
   await signInShop(page)
-  await page.goto(`/shop/pond/${A}`)
-  const prime = stepper(guard(page), 'รอน้ำขึ้นหลังเปิดปั๊ม')
+  await page.goto(`/shop/pond/${A}/guard`)
+
+  const drawer = page.getByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
+  const prime = stepper(drawer, 'รอน้ำขึ้นหลังเปิดปั๊ม')
   await expect(prime).toContainText('15 วินาที')
   await prime.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
-  await guard(page).getByRole('button', { name: 'บันทึก' }).click()
-  await expect(guard(page).getByRole('button', { name: 'กำลังส่งถึงบอร์ด…' })).toBeVisible()
-  await expect(guard(page).getByRole('alert')).toContainText('ยังไม่รู้ผล', { timeout: 40_000 })
-  await expect(guard(page).getByRole('alert')).not.toContainText('ยังไม่ได้บันทึก')
-  await expect(guard(page).getByRole('button', { name: 'บันทึก' })).toBeEnabled()
+  await drawer.getByRole('button', { name: SAVE_BOARD }).click()
+  await expect(drawer.getByRole('button', { name: 'กำลังส่งไปที่บอร์ด…' })).toBeVisible()
+  await expect(drawer.getByRole('alert')).toContainText('ยังไม่รู้ผล', { timeout: 40_000 })
+  await expect(drawer.getByRole('alert')).not.toContainText('ยังไม่ได้บันทึก')
+  await expect(drawer.getByRole('button', { name: SAVE_BOARD })).toBeEnabled()
+
   const writes = (await requestsOf(request)).filter((r) => r.method === 'POST' && /\/ASSET\/.+\/attributes\/SERVER_SCOPE/.test(r.path))
   expect(writes, 'apply_request writes').toHaveLength(1)
   expect((await allCalls(request)).filter((c) => c.method === 'protection.set')).toHaveLength(1)
 })
 
-test('O3 the cooling curve gets a point, and the relay polarity in the request is the stored one', async ({ page, request }) => {
+test('O3 cooling curve add point preserves active_low polarity, shop rules CRUD (1000+), and read-only ?preview=1', async ({ page, request }) => {
   await signInShop(page)
-  await page.goto(`/shop/pond/${A}`)
-  await expect(cooling(page).locator('.cpts tbody tr')).toHaveCount(3)
-  await cooling(page).getByRole('button', { name: 'เพิ่มจุด' }).click()
-  await expect(cooling(page).locator('.cpts tbody tr')).toHaveCount(4)
-  await cooling(page).getByRole('button', { name: 'บันทึก' }).click()
+
+  // Cooling curve
+  await page.goto(`/shop/pond/${A}/cooling`)
+  const coolDrawer = page.getByRole('dialog', { name: 'กราฟความเย็น' })
+  await expect(coolDrawer.getByRole('img')).toBeVisible()
+  await expect(coolDrawer.locator('.shop-cpt')).toHaveCount(3)
+  await coolDrawer.getByRole('button', { name: 'เพิ่มจุด' }).click()
+  await expect(coolDrawer.locator('.shop-cpt')).toHaveCount(4)
+  await coolDrawer.getByRole('button', { name: SAVE_BOARD }).click()
   await expect(page.getByText(SAVED)).toBeVisible({ timeout: 10_000 })
+
   const sent = (await allCalls(request)).filter((c) => c.method === 'cooling.config.set')
   expect(sent.map((c) => c.via)).toEqual(['shop'])
   const p = sent[0].params as { points: unknown[]; cooling_relay_polarity: string; mode?: string }
   expect(p.points).toHaveLength(4)
   expect(p.cooling_relay_polarity).toBe('active_low')
   expect(p.mode).not.toBe('test_on')
-  await expect(cooling(page).locator('.cpts tbody tr')).toHaveCount(4)
+  await expect(coolDrawer.locator('.shop-cpt')).toHaveCount(4)
+
+  // Shop rules CRUD (id 1000..64999)
+  await page.goto(`/shop/pond/${A}/rules`)
+  const rulesDrawer = page.getByRole('dialog', { name: 'กฎจากร้าน' })
+  await rulesDrawer.getByRole('button', { name: 'เพิ่มกฎ' }).click()
+  const editDrawer = page.getByRole('dialog', { name: 'เพิ่มกฎจากร้าน' })
+  await editDrawer.getByLabel('ชื่อกฎ').fill('ไฟตกบ่อหน้า')
+  await editDrawer.getByRole('button', { name: SAVE_BOARD }).click()
+  await expect(page.getByText('เพิ่มกฎแล้ว')).toBeVisible({ timeout: 10_000 })
+
+  const setRuleCalls = (await allCalls(request)).filter((c) => c.method === 'alarms.rules.set')
+  expect(setRuleCalls).toHaveLength(1)
+  const createdId = (setRuleCalls[0].params as { id?: number }).id
+  expect(createdId).toBeGreaterThanOrEqual(1000)
+  expect(createdId).toBeLessThanOrEqual(64999)
+
+  // Delete shop rule
+  await page.getByRole('dialog', { name: 'กฎจากร้าน' }).getByRole('button', { name: /ไฟตกบ่อหน้า/ }).click()
+  const ruleEdit = page.getByRole('dialog', { name: 'ไฟตกบ่อหน้า' })
+  await ruleEdit.getByRole('button', { name: 'ลบกฎนี้' }).click()
+  await page.getByRole('dialog', { name: 'ลบกฎนี้ไหม?' }).getByRole('button', { name: 'ลบกฎ' }).click()
+  await expect(page.getByText('ลบกฎแล้ว')).toBeVisible({ timeout: 10_000 })
+  const delCalls = (await allCalls(request)).filter((c) => c.method === 'alarms.rules.delete')
+  expect(delCalls).toHaveLength(1)
+  expect((delCalls[0].params as { id?: number }).id).toBe(createdId)
+
+  // Read-only customer preview (/pond/:id?preview=1)
+  await page.goto(`/shop/pond/${A}`)
+  await page.getByRole('link', { name: 'ดูแบบที่ลูกค้าเห็น' }).click()
+  await expect(page).toHaveURL(new RegExp(`/pond/${A}\\?preview=1$`))
+  await expect(page.getByText(/กำลังดูหน้าบ่อแบบที่ลูกค้าเห็น/)).toBeVisible()
+  const pumpBtn = page.getByRole('button', { name: /^ปั๊มน้ำ (ทำงานอยู่|หยุดอยู่|สั่งไม่ได้|ถูกล็อก)|กำลังส่งคำสั่งปั๊มน้ำ/ })
+  await expect(pumpBtn).toBeDisabled()
+  await page.getByRole('button', { name: /กลับหน้าบ่อร้าน/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/shop/pond/${A}$`))
 })
 
-test('O4 a customer is added with a pond, sets a password from the mailed link and sees the pond and the shop contact', async ({ page, request }) => {
+test('O4 customer added with pond, family invited, customer activates and sees pond & shop info', async ({ page, request }) => {
   test.setTimeout(75_000)
   await mock(request, 'register', { name: 'fp-free1' })
   await signInShop(page)
   await page.goto('/shop/customers')
+
   await page.getByRole('button', { name: 'เพิ่มลูกค้า' }).click()
-  const drawer = page.getByRole('region', { name: 'เพิ่มลูกค้า' })
+  const drawer = page.getByRole('dialog', { name: 'เพิ่มลูกค้า' })
   await drawer.getByLabel('ชื่อลูกค้าหรือร้าน').fill('คุณมานี')
   await drawer.getByLabel('อีเมล').fill('mani@e2e.test')
   await drawer.getByLabel('เบอร์โทร').fill('0855555555')
   await drawer.getByRole('checkbox', { name: /fp-free1/ }).check()
   await drawer.getByRole('button', { name: SEND }).click()
   await expect(page.getByText('ส่งลิงก์เชิญไปที่ mani@e2e.test แล้ว')).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByText('รอเปิดลิงก์เชิญ')).toBeVisible()
-  const link = await mailedLink(request, 'mani@e2e.test')
 
+  // Select คุณมานี -> inspect detail & invite family
+  await page.getByRole('grid', { name: 'รายชื่อลูกค้า' }).getByText('คุณมานี').click()
+  const insp = page.getByRole('complementary', { name: 'คุณมานี' })
+  await expect(insp.getByText('รอเปิดลิงก์เชิญ', { exact: true })).toBeVisible()
+  await insp.getByRole('button', { name: 'เชิญคนในบ้าน' }).click()
+
+  const famDrawer = page.getByRole('dialog', { name: 'เชิญคนในบ้าน' })
+  await famDrawer.getByLabel('ชื่อ').fill('สมหญิง')
+  await famDrawer.getByLabel('อีเมล').fill('somying@e2e.test')
+  await famDrawer.getByRole('button', { name: SEND }).click()
+  await expect(page.getByText('ส่งลิงก์เชิญไปที่ somying@e2e.test แล้ว')).toBeVisible({ timeout: 10_000 })
+  await expect(insp.getByText('สมหญิง')).toBeVisible()
+  await expect(insp.getByText(/คนในบ้าน · รอเปิดลิงก์เชิญ/)).toBeVisible()
+
+  const users = await mockGet<Array<{ email: string; role?: string | null; additionalInfo?: { fishpump_role?: string } }>>(request, 'users')
+  const famUser = users.find((u) => u.email === 'somying@e2e.test')
+  expect(famUser?.additionalInfo?.fishpump_role ?? famUser?.role).toBe('family')
+
+  const link = await mailedLink(request, 'mani@e2e.test')
   await signOutShop(page)
   await activate(page, link, 'e2e-mani-pass')
   await expect(page).toHaveURL(/\/start$/, { timeout: 15_000 })
@@ -169,43 +293,47 @@ test('O4 a customer is added with a pond, sets a password from the mailed link a
   await page.getByRole('button', { name: 'ไปหน้าบ่อ' }).click()
   await expect(page).toHaveURL(/\/pond\/fp-free1/, { timeout: 15_000 })
   await page.goto('/settings')
-  await page.getByRole('button', { name: 'ร้านที่ดูแล' }).click()
+  await page.getByRole('navigation', { name: 'หมวดตั้งค่า' }).getByRole('button', { name: /ร้านที่ดูแล/ }).click()
   await expect(page).toHaveURL(/\/settings\/fp-free1\/shop$/)
   await expect(page.getByText('ร้านปลาคราฟ')).toBeVisible()
   await expect(page.getByText('0812345678')).toBeVisible()
 })
 
-test('O4b with the mail server off the invite gives a link to copy', async ({ page, request }) => {
+test('O4b with mail server off the invite gives a LAN-safe copy button without displaying raw URL', async ({ page, request }) => {
   await mock(request, 'mailServer', { mode: 'off' })
   await signInShop(page)
   await page.goto('/shop/customers')
   await page.getByRole('button', { name: 'เพิ่มลูกค้า' }).click()
-  const drawer = page.getByRole('region', { name: 'เพิ่มลูกค้า' })
+  const drawer = page.getByRole('dialog', { name: 'เพิ่มลูกค้า' })
   await drawer.getByLabel('ชื่อลูกค้าหรือร้าน').fill('คุณไม่มีเมล')
   await drawer.getByLabel('อีเมล').fill('nomail@e2e.test')
   await drawer.getByRole('button', { name: SEND }).click()
   await expect(drawer.getByText(/ระบบยังส่งอีเมลไม่ได้/)).toBeVisible({ timeout: 10_000 })
   await expect(drawer.getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' })).toBeVisible()
+  await expect(drawer).not.toContainText(/createPassword|http:\/\/|https:\/\//)
+
   const users = await mockGet<Array<{ email: string; activated: boolean }>>(request, 'users')
   expect(users.find((u) => u.email === 'nomail@e2e.test')?.activated).toBe(false)
   expect(await mockGet<unknown[]>(request, 'mails')).toEqual([])
+
   await drawer.getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' }).click()
-  // the link is either copied or, when the browser refuses, shown to copy by hand
-  await expect(drawer.getByText('คัดลอกลิงก์แล้ว').or(drawer.getByLabel('ลิงก์เปิดบัญชี'))).toBeVisible()
+  await expect(drawer.getByText('คัดลอกลิงก์แล้ว').or(drawer.getByText(/คัดลอกไม่สำเร็จ/))).toBeVisible()
 })
 
-test('O5 a board that registers itself appears in the list, is bound, and the customer sees the pond', async ({ page, request }) => {
+test('O5 4-step /shop/add wizard registers board, binds it, and customer sees pond immediately', async ({ page, request }) => {
   test.setTimeout(90_000)
   await signInShop(page)
   await page.goto('/shop/add')
   await page.getByRole('textbox', { name: 'ชื่อบ่อ', exact: true }).fill('บ่อทดสอบ')
-  await page.getByRole('combobox', { name: 'ลูกค้า', exact: true }).selectOption({ label: 'คุณสมชาย' })
+  await page.getByRole('radiogroup', { name: 'ลูกค้า' }).getByRole('radio', { name: /คุณสมชาย/ }).click()
   await page.getByRole('button', { name: 'ถัดไป: ผูกบอร์ด' }).click()
+
   await expect(page.getByText('ยังไม่เห็นบอร์ดใหม่')).toBeVisible({ timeout: 10_000 })
   await mock(request, 'register', { name: 'fp-new5' })
   const radio = page.getByRole('radio', { name: /fp-new5/ })
   await expect(radio).toBeVisible({ timeout: 10_000 })
-  await radio.check()
+  await radio.click()
+
   const list = page.getByRole('list', { name: 'ความคืบหน้าของบอร์ด' })
   await expect(list.locator('li.done')).toHaveCount(3, { timeout: 20_000 })
   await page.getByRole('button', { name: 'ผูกบอร์ดนี้กับ บ่อทดสอบ' }).click()
@@ -224,7 +352,8 @@ test('O5 a board that registers itself appears in the list, is bound, and the cu
 
   await page.getByRole('link', { name: 'เปิดหน้าบ่อนี้' }).click()
   await expect(page).toHaveURL(/\/shop\/pond\/fp-new5/)
-  await expect(page.getByRole('heading', { name: 'บ่อทดสอบ' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'บ่อทดสอบ', level: 1 })).toBeVisible()
+
   await forgetSession(page)
   await openLogin(page)
   await submitLogin(page, accounts.customer.email, accounts.customer.password)
@@ -233,78 +362,100 @@ test('O5 a board that registers itself appears in the list, is bound, and the cu
   await expect(page.locator('header.top')).toContainText('บ่อทดสอบ')
 })
 
-/** forget the stored session so the next sign-in is a customer's */
-async function forgetSession(page: Page) {
-  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
-}
-
-test('O6 two boards are updated: one reaches the new version, the other falls back', async ({ page, request }) => {
+test('O6 batch OTA updater: one reaches new version, the other rolls back cleanly', async ({ page, request }) => {
   test.setTimeout(90_000)
   await mock(request, 'otaOutcome', { id: 'pond-b', mode: 'rollback' })
   await signInShop(page)
-  await page.goto('/shop/firmware')
-  await page.getByRole('checkbox', { name: 'เลือก บ่อหน้าบ้าน' }).check()
-  await page.getByRole('checkbox', { name: 'เลือก บ่อหลังบ้าน' }).check()
-  await page.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }).click()
-  const sheet = page.getByRole('dialog')
-  await expect(sheet).toContainText('ส่งรุ่น 0.6.0 ไปที่ 2 บอร์ด?')
-  expect((await mockGet<Array<{ firmwareId: string | null }>>(request, 'devices')).every((d) => d.firmwareId === null), 'nothing sent before the answer').toBe(true)
-  await sheet.getByRole('button', { name: 'ส่งรุ่น 0.6.0' }).click()
-  await expect(sheet.getByRole('button', { name: 'เสร็จ' })).toBeVisible({ timeout: 10_000 })
-  await sheet.getByRole('button', { name: 'เสร็จ' }).click()
-  const row = (name: string) => page.locator('table.fw tbody tr', { hasText: name })
+  await page.goto('/shop/settings/firmware')
+
+  await page.getByRole('checkbox', { name: 'บ่อหน้าบ้าน' }).check()
+  await page.getByRole('checkbox', { name: 'บ่อหลังบ้าน' }).check()
+  await page.getByRole('button', { name: 'อัปเดต 2 บอร์ดที่เลือก' }).click()
+
+  const dlg = page.getByRole('dialog', { name: 'อัปเดต 2 บอร์ดเป็นรุ่น 0.6.0?' })
+  await expect(dlg).toBeVisible()
+  expect((await mockGet<Array<{ firmwareId: string | null }>>(request, 'devices')).every((d) => d.firmwareId === null), 'nothing sent before confirmation').toBe(true)
+  await dlg.getByRole('button', { name: 'ส่งอัปเดต' }).click()
+  await expect(page.getByText('ส่งงานอัปเดตแล้ว')).toBeVisible({ timeout: 10_000 })
+
+  const row = (name: string) => page.locator('.shop-fw-row', { hasText: name })
   await expect(row('บ่อหน้าบ้าน')).toContainText('อัปเดตแล้ว', { timeout: 40_000 })
   await expect(row('บ่อหลังบ้าน')).toContainText('กลับไปรุ่นเดิม', { timeout: 40_000 })
 })
 
-test('O7 shop settings: a new phone reaches every customer, a technician is added and signs in without the settings menu', async ({ page, request }) => {
+test('O7 shop info (hours, afterHours, phone) syncs to customers, and added technician sees owner-only locks', async ({ page, request }) => {
   test.setTimeout(90_000)
   await signInShop(page)
-  await page.goto('/shop/settings')
-  await page.getByLabel('เบอร์ช่าง').fill('0899998888')
-  await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
-  await expect(page.getByText('บันทึกแล้ว ลูกค้าทุกรายเห็นชื่อร้านและเบอร์ใหม่')).toBeVisible({ timeout: 15_000 })
-  const customers = await mockGet<Array<{ attrs: Record<string, string> }>>(request, 'customers')
-  expect(customers.length).toBeGreaterThan(0)
-  // the mock stores digits-only text as a number like CE 4.3.1, so the phone goes as tel: text
-  for (const c of customers) expect(c.attrs.shop_phone).toBe('tel:0899998888')
-  expect((await mockGet<Record<string, string>>(request, 'tenant')).shop_phone).toBe('tel:0899998888')
-  await page.reload()
-  await expect(page.getByLabel('เบอร์ช่าง')).toHaveValue('0899998888')
+  await page.goto('/shop/settings/info')
 
+  await page.getByLabel('เบอร์ร้าน').fill('0899998888')
+  await page.getByLabel('เวลาเปิดร้าน').fill('08:00–19:00')
+  await page.getByLabel('เรื่องอันตรายนอกเวลา').fill('โทรด่วน 24 ชม.')
+  await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await expect(page.getByText('บันทึกแล้ว ลูกค้าทุกรายเห็นข้อมูลร้านใหม่')).toBeVisible({ timeout: 15_000 })
+
+  const customers = await mockGet<Array<{ attrs: Record<string, unknown> }>>(request, 'customers')
+  expect(customers.length).toBeGreaterThan(0)
+  for (const c of customers) {
+    expect(c.attrs.shop_phone).toBe('tel:0899998888')
+    expect(c.attrs.shop_info).toMatchObject({ hours: '08:00–19:00', after_hours: 'โทรด่วน 24 ชม.' })
+  }
+  expect((await mockGet<Record<string, string>>(request, 'tenant')).shop_phone).toBe('tel:0899998888')
+
+  await page.reload()
+  await expect(page.getByLabel('เบอร์ร้าน')).toHaveValue('0899998888')
+  await expect(page.getByLabel('เวลาเปิดร้าน')).toHaveValue('08:00–19:00')
+  await expect(page.getByLabel('เรื่องอันตรายนอกเวลา')).toHaveValue('โทรด่วน 24 ชม.')
+
+  await page.goto('/shop/settings/techs')
   await page.getByRole('button', { name: 'เพิ่มช่าง' }).click()
-  const sheet = page.getByRole('dialog')
-  await sheet.getByLabel('ชื่อช่าง').fill('ช่างใหม่')
-  await sheet.getByLabel('อีเมล').fill('tech2@e2e.test')
-  await sheet.getByRole('button', { name: SEND }).click()
+  const dlg = page.getByRole('dialog', { name: 'เพิ่มช่าง' })
+  await dlg.getByLabel('ชื่อช่าง').fill('ช่างใหม่')
+  await dlg.getByLabel('อีเมล').fill('tech2@e2e.test')
+  await dlg.getByRole('button', { name: SEND }).click()
   await expect(page.getByText('ส่งลิงก์เชิญไปที่ tech2@e2e.test แล้ว')).toBeVisible({ timeout: 10_000 })
+
   const link = await mailedLink(request, 'tech2@e2e.test')
   await signOutShop(page)
   await activate(page, link, 'e2e-tech2-pass')
   await expect(page).toHaveURL(/\/shop$/, { timeout: 15_000 })
-  await expect(page.getByRole('link', { name: 'อัปเดตบอร์ด' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'ตั้งค่าร้าน' })).toHaveCount(0)
+
+  // Technician sees lock on owner-only settings items and toast on tap
   await page.goto('/shop/settings')
-  await expect(page).toHaveURL(/\/shop$/)
-  await expect(page.getByRole('heading', { name: 'ภาพรวมทุกบ่อ' })).toBeVisible()
+  const techsItem = page.getByRole('button', { name: /ช่างในร้าน.*เฉพาะเจ้าของร้าน/ })
+  const infoItem = page.getByRole('button', { name: /ข้อมูลร้าน.*เฉพาะเจ้าของร้าน/ })
+  await expect(techsItem).toBeVisible()
+  await expect(infoItem).toBeVisible()
+  await techsItem.click()
+  await expect(page.getByText('เฉพาะเจ้าของร้าน').first()).toBeVisible()
+  await expect(page).toHaveURL(/\/shop\/settings$/)
+
+  // Direct deep-link redirects to /shop
+  for (const r of ['/shop/settings/techs', '/shop/settings/info']) {
+    await page.goto(r)
+    await expect(page).toHaveURL(/\/shop$/)
+  }
 })
 
-test('O7b a technician has no shop settings menu, is sent back from its address, and can still change the guard', async ({ page, request }) => {
+test('O7b technician is redirected from owner-only routes and can still change the guard', async ({ page, request }) => {
   await signInShop(page, accounts.technician)
-  await expect(page.getByRole('link', { name: 'ตั้งค่าร้าน' })).toHaveCount(0)
-  await page.goto('/shop/settings')
+  await page.goto('/shop/settings/techs')
   await expect(page).toHaveURL(/\/shop$/)
-  await page.goto(`/shop/pond/${A}`)
-  const prime = stepper(guard(page), 'รอน้ำขึ้นหลังเปิดปั๊ม')
+  await page.goto('/shop/settings/info')
+  await expect(page).toHaveURL(/\/shop$/)
+
+  await page.goto(`/shop/pond/${A}/guard`)
+  const drawer = page.getByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
+  const prime = stepper(drawer, 'รอน้ำขึ้นหลังเปิดปั๊ม')
   await prime.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
-  await guard(page).getByRole('button', { name: 'บันทึก' }).click()
+  await drawer.getByRole('button', { name: SAVE_BOARD }).click()
   await expect(page.getByText(SAVED)).toBeVisible({ timeout: 10_000 })
   expect((await allCalls(request)).filter((c) => c.method === 'protection.set').map((c) => c.via)).toEqual(['shop'])
 })
 
-test('O8 a customer cannot open the shop screens and the server never sees them ask for shop data', async ({ page, request }) => {
+test('O8 customer cannot open /shop* screens and the server sees zero shop API calls', async ({ page, request }) => {
   await signInAny(page, accounts.customer)
-  for (const route of ['/shop', `/shop/pond/${A}`, '/shop/settings']) {
+  for (const route of ['/shop', `/shop/pond/${A}`, '/shop/settings', '/shop/customers', '/shop/alerts']) {
     await page.goto(route)
     await expect(page, route).toHaveURL(/\/pond(\/|$)/, { timeout: 10_000 })
     await expect(mainOf(page)).toBeVisible()
@@ -313,4 +464,38 @@ test('O8 a customer cannot open the shop screens and the server never sees them 
     .filter((r) => r.authority === 'CUSTOMER_USER')
     .filter((r) => /\/api\/(tenant\/assets|asset|assets|assetProfiles|customers|users|relation|tenant\/deviceInfos|device\/|otaPackages)|\/(ASSET|TENANT)\//.test(r.path))
   expect(asked).toEqual([])
+})
+
+test('shop_ack: owner acks alarm on /shop/alerts via POST /api/alarm while customer alarm remains active and unacked', async ({ page, request }) => {
+  await mock(request, 'device', {
+    id: A,
+    alarms: [
+      { id: 'al-shop-1', type: 'rule_2', severity: 'CRITICAL', startTs: Date.now() - 180_000, details: { name: 'น้ำร้อน', rule_id: 2, signal: 'pt100_temp_c', value: 31.2 } },
+    ],
+  })
+  await signInShop(page)
+  await page.goto('/shop/alerts')
+
+  const grid = page.getByRole('grid', { name: 'เรื่องแจ้ง' })
+  await expect(grid).toContainText('ยังไม่มีใครรับทราบ · 1')
+  const insp = page.getByRole('complementary', { name: 'น้ำร้อน' })
+  await expect(insp).toBeVisible()
+  await expect(insp).toContainText('ยังไม่มีใครรับทราบ')
+
+  await insp.getByRole('button', { name: 'รับทราบ' }).click()
+  await expect(insp.getByText('ร้านรับทราบแล้ว ลูกค้ายังเห็นเรื่องนี้เป็นเรื่องใหม่จนกว่าจะกดเอง')).toBeVisible({ timeout: 10_000 })
+  await expect(grid).toContainText('ร้านรับทราบแล้ว')
+
+  // Verify POST /api/alarm wrote details.shop_ack and did NOT touch customer ack
+  const alarmPosts = (await requestsOf(request)).filter((r) => r.method === 'POST' && r.path === '/api/alarm')
+  expect(alarmPosts).toHaveLength(1)
+
+  // Customer still sees the alarm as unacked in /alerts
+  await forgetSession(page)
+  await signInAny(page, accounts.customer)
+  await page.goto('/alerts')
+  await expect(page.getByRole('grid', { name: 'เรื่องแจ้ง' })).toContainText('ยังไม่รับทราบ')
+  await expect(page.getByRole('grid', { name: 'เรื่องแจ้ง' })).toContainText('น้ำร้อน')
+  await expect(page.getByRole('button', { name: 'แจ้งเตือน 1 เรื่องใหม่' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'เมนู' }).getByRole('button', { name: 'แจ้งเตือน 1' })).toBeVisible()
 })

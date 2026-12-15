@@ -207,6 +207,7 @@ test('B5 two devices: signing out on one leaves the other on its pond page', asy
 
     await tabOf(a, 'ตั้งค่า').click()
     await a.getByRole('button', { name: 'ออกจากระบบ' }).click()
+    await a.getByRole('dialog').getByRole('button', { name: 'ออกจากระบบ' }).click()
     await expect(loginButton(a)).toBeVisible()
 
     // B: another tab and back, then a REST refresh
@@ -468,27 +469,29 @@ test('B10 the app never sends a dangerous command', async ({ page, request }) =>
   // settings: pump timer, safe range, Wi-Fi (forget, scan, switch) and an alert acknowledged
   await page.goto('/settings/pond-a/pump')
   await page.getByRole('button', { name: 'เพิ่มชุดเวลา 1 เปิด' }).click()
-  await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await page.getByRole('button', { name: 'บันทึกลงบอร์ด', exact: true }).click()
   await expect(page.getByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeVisible()
   await page.goto('/settings/pond-a/safe')
   await page.getByRole('button', { name: 'เพิ่มอุณหภูมิสูงสุด' }).click()
-  await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await page.getByRole('button', { name: 'บันทึกลงบอร์ด', exact: true }).click()
   await expect(page.getByText('บันทึกแล้ว บอร์ดใช้ค่าใหม่แล้ว')).toBeVisible()
   await page.goto('/settings/pond-a/wifi')
   await page.locator('.row', { hasText: 'Old-Shed' }).getByRole('button', { name: 'ลบ' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'ลบ', exact: true }).click()
   await expect(page.getByText('ลบ Old-Shed ออกจากบอร์ดแล้ว')).toBeVisible()
   await page.getByRole('button', { name: 'ค้นหา Wi‑Fi' }).click()
-  await page.getByLabel('ชื่อ Wi‑Fi').selectOption('Koi-Shed-2G')
-  await page.getByRole('button', { name: 'ลองต่อ Wi‑Fi นี้' }).click()
-  await expect(page.getByText('บอร์ดกำลังเปลี่ยนไปใช้ Koi-Shed-2G รอสักครู่')).toBeVisible()
+  await page.getByRole('radio', { name: /Koi-Shed-2G/ }).click()
+  await page.getByLabel('รหัส Wi‑Fi').fill('bench-wifi-pass-1')
+  await page.getByRole('button', { name: 'ต่อ Wi‑Fi นี้' }).click()
+  await expect(page.getByText('บอร์ดกำลังเปลี่ยนไปใช้ Koi-Shed-2G')).toBeVisible()
   await expect(page.getByText('ต่อ Koi-Shed-2G แล้ว')).toBeVisible({ timeout: 20_000 }) // the board is back, so the alert can be acknowledged
   await mock(request, 'device', {
     id: A, alarms: [{ id: 'al-hot', type: 'rule_2', severity: 'MAJOR', details: { name: 'น้ำร้อน', rule_id: 2, signal: 'pt100_temp_c', value: 29.3 } }],
   })
   await page.goto('/alerts')
-  await page.getByRole('button', { name: 'รับทราบ' }).click()
-  await expect(page.getByText('รับทราบแล้ว')).toBeVisible()
+  await page.getByRole('button', { name: /น้ำร้อน/ }).click()
+  await page.getByRole('button', { name: 'รับทราบ', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'รับทราบแล้ว' }).first()).toBeVisible()
 
   // the screens that send nothing: graphs, the guard, display choices and the password
   await page.goto('/graph')
@@ -531,27 +534,30 @@ test('B10b every shop screen opened and every save pressed: no dangerous command
   await seedShop(request)
   await page.setViewportSize({ width: 1280, height: 900 })
   await signInShop(page)
-  for (const route of ['/shop', '/shop/ponds', '/shop/customers', '/shop/add', '/shop/firmware']) {
+  for (const route of ['/shop', '/shop/ponds', '/shop/customers', '/shop/alerts', '/shop/add', '/shop/settings/firmware']) {
     await page.goto(route)
-    await expect(page.locator('main.main')).toBeVisible()
+    await expect(mainOf(page)).toBeVisible()
   }
   // the pond screen: the guard, a measurement and the cooling curve
-  await page.goto(`/shop/pond/${A}`)
-  const guard = page.getByRole('region', { name: 'กันปั๊มเดินแห้ง' })
-  const curve = page.getByRole('region', { name: 'กราฟความเย็น' })
-  await guard.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
-  await guard.getByRole('button', { name: 'บันทึก' }).click()
+  await page.goto(`/shop/pond/${A}/guard`)
+  const guardDrawer = page.getByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
+  await guardDrawer.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
+  await guardDrawer.getByRole('button', { name: 'บันทึกลงบอร์ด' }).click()
   await expect(page.getByText('บอร์ดใช้ค่าใหม่แล้ว')).toBeVisible({ timeout: 10_000 })
-  await guard.getByRole('button', { name: 'วัดเวลาน้ำขึ้นใหม่' }).click()
-  await expect(guard.getByText(/กำลังวัด/)).toBeVisible({ timeout: 10_000 })
-  await curve.getByRole('button', { name: 'เพิ่มจุด' }).click()
-  await curve.getByRole('button', { name: 'บันทึก' }).click()
+  await guardDrawer.getByRole('button', { name: 'เริ่มวัด' }).click()
+  await expect(guardDrawer.getByText(/กำลังวัด/)).toBeVisible({ timeout: 10_000 })
+
+  await page.goto(`/shop/pond/${A}/cooling`)
+  const coolDrawer = page.getByRole('dialog', { name: 'กราฟความเย็น' })
+  await coolDrawer.getByRole('button', { name: 'เพิ่มจุด' }).click()
+  await coolDrawer.getByRole('button', { name: 'บันทึกลงบอร์ด' }).click()
   await expect.poll(async () => (await allCalls(request)).filter((c) => c.method === 'cooling.config.set').length, { timeout: 10_000 }).toBe(1)
+
   // the shop's own settings
-  await page.goto('/shop/settings')
-  await page.getByLabel('เบอร์ช่าง').fill('0877776666')
+  await page.goto('/shop/settings/info')
+  await page.getByLabel('เบอร์ร้าน').fill('0877776666')
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
-  await expect(page.getByText('บันทึกแล้ว ลูกค้าทุกรายเห็นชื่อร้านและเบอร์ใหม่')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('บันทึกแล้ว ลูกค้าทุกรายเห็นข้อมูลร้านใหม่')).toBeVisible({ timeout: 15_000 })
 
   const calls = await allCalls(request)
   expect(calls.filter((c) => c.dropped), 'dangerous commands dropped by the rule chain').toEqual([])

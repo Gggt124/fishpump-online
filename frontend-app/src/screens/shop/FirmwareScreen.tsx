@@ -1,6 +1,7 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { FormFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
 import { qk, qkRoot } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
 import { useOnline } from '@/app/useOnline'
@@ -49,6 +50,7 @@ const noteOf = (item: Item) => (typeof item.row === 'string' ? '' : item.row.not
 export function FirmwareScreen() {
   const tb = useTb()
   const qc = useQueryClient()
+  const layout = useLayout()
   const online = useOnline()
   const { user } = useSession()
   const selectId = useId()
@@ -145,7 +147,7 @@ export function FirmwareScreen() {
   return (
     <FormFrame
       title="อัปเดตบอร์ด"
-      subtitle="ส่งรุ่นใหม่ไปที่บอร์ดผ่านอินเทอร์เน็ต ลูกค้าไม่ต้องทำอะไร"
+      subtitle={layout === 'phone' ? undefined : 'ส่งรุ่นใหม่ไปที่บอร์ดผ่านอินเทอร์เน็ต ลูกค้าไม่ต้องทำอะไร'}
       backTo="/shop/settings"
       state={frameState}
       onRetry={retryAll}

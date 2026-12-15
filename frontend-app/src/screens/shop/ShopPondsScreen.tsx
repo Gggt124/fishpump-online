@@ -362,7 +362,7 @@ export function ShopPondsScreen() {
     {
       key: 'pond',
       header: 'บ่อ',
-      width: 'minmax(10.5rem, 2fr)',
+      width: 'minmax(6.5rem, 1.4fr)',
       render: (p) => (
         <div className="shop-cell-stack">
           <span className="shop-cell-title">{p.name}</span>
@@ -373,40 +373,40 @@ export function ShopPondsScreen() {
     {
       key: 'status',
       header: 'สถานะ',
-      width: 'minmax(8rem, 1.4fr)',
+      width: 'minmax(7rem, 1.5fr)',
       render: (p) => statusCellNode(p, now),
     },
     {
       key: 'temp',
       header: 'น้ำ',
-      width: '4.5rem',
+      width: '3.25rem',
       align: 'end',
       render: (p) => readingNode(p, 'temp'),
     },
     {
       key: 'ph',
       header: 'pH',
-      width: '4.25rem',
+      width: '2.75rem',
       align: 'end',
       render: (p) => readingNode(p, 'ph'),
     },
     {
       key: 'pump',
       header: 'ปั๊มน้ำ',
-      width: '5.5rem',
+      width: '4.25rem',
       render: (p) => pumpCellNode(p),
     },
     {
       key: 'seen',
       header: 'ติดต่อล่าสุด',
-      width: '6.25rem',
+      width: '4.75rem',
       hideNarrow: true,
       render: (p) => <span className="shop-cell-sub">{lastSeenText(p.lastSeen, now)}</span>,
     },
     {
       key: 'fw',
       header: 'รุ่นบอร์ด',
-      width: '6.5rem',
+      width: '5.75rem',
       hideNarrow: true,
       render: (p) => {
         const isOld = newestFw !== null && p.fw !== null && compareVersion(p.fw, newestFw) < 0

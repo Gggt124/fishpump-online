@@ -144,7 +144,7 @@ export async function signInShop(page: Page, account: Account = accounts.owner) 
   await openLogin(page)
   await submitLogin(page, account.email, account.password)
   await expect(page).toHaveURL(/\/shop$/, { timeout: 10_000 })
-  await expect(page.getByRole('heading', { name: 'ภาพรวมทุกบ่อ' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(บ่อทั้งหมด|บ่อ)$/, level: 1 })).toBeVisible()
 }
 
 /** a cfg_cooling the way the board reports it (3 points, 10 V full scale) */

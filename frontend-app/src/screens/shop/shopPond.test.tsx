@@ -332,10 +332,7 @@ test('guard measurement polls protection.measure.get, uses suggestion, and block
   })
 
   renderApp(tb, '/shop/pond/d1/guard', { layout: 'phone' })
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(50)
-  })
-  const startBtn = screen.getByRole('button', { name: 'เริ่มวัด' })
+  const startBtn = await screen.findByRole('button', { name: 'เริ่มวัด' })
   await user.click(startBtn)
   await act(async () => {
     await vi.advanceTimersByTimeAsync(20)
@@ -538,10 +535,7 @@ test('one failed read of measurement keeps the last known state, and offline dis
   })
 
   renderApp(tb, '/shop/pond/d1/guard', { layout: 'phone' })
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(50)
-  })
-  const startBtn = screen.getByRole('button', { name: 'เริ่มวัด' })
+  const startBtn = await screen.findByRole('button', { name: 'เริ่มวัด' })
   await user.click(startBtn)
   await act(async () => {
     await vi.advanceTimersByTimeAsync(20)
