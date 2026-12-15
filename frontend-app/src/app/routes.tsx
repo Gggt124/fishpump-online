@@ -50,7 +50,7 @@ const LazyShopCustomers = lazy(() => import('./shopRoutes').then((m) => ({ defau
 const LazyShopAdd = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyAddPondRoute })))
 const LazyShopFirmware = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyFirmwareRoute })))
 const LazyShopSettings = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyShopSettingsRoute })))
-const LazyShopAlertsStub = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopAlertsStub })))
+const LazyShopAlerts = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopAlertsRoute })))
 
 export type AppRouter = ReturnType<typeof createBrowserRouter>
 
@@ -216,8 +216,8 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             </Route>
             <Route path="/shop/customers" element={<LazyShopCustomers theme={theme} />} />
             <Route path="/shop/customers/:userId" element={<LazyShopCustomers theme={theme} />} />
-            <Route path="/shop/alerts" element={<LazyShopAlertsStub />} />
-            <Route path="/shop/alerts/:alarmId" element={<LazyShopAlertsStub />} />
+            <Route path="/shop/alerts" element={<LazyShopAlerts />} />
+            <Route path="/shop/alerts/:alarmId" element={<LazyShopAlerts />} />
             <Route path="/shop/add" element={<LazyShopAdd theme={theme} />} />
             <Route path="/shop/firmware" element={<LazyShopFirmware theme={theme} />} />
             <Route path="/shop/settings/firmware" element={<LazyShopFirmware theme={theme} />} />

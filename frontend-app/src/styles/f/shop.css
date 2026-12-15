@@ -534,3 +534,18 @@
   box-shadow: 0 0 0 1px var(--hair);
   overflow: hidden;
 }
+
+.f .shop-tg-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+}
+.f .shop-tg-strip {
+  padding: var(--sp-10);
+}
+.f .shop-ch-static {
+  cursor: default;
+}
+.f .shop-tg-note {
+  margin: 0;
+}
