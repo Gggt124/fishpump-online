@@ -1,93 +1,302 @@
-// Board จ3: the add-customer form. The flow itself (steps, memory of what is done) is in useAddCustomer.
+// F add-customer and invite-family overlays (Sheet on phone, Drawer on narrow/desk).
+// Activation links are copied via the LAN-safe helper and never shown as raw URL text on screen.
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayout } from '@/app/layout'
+import { qk, qkRoot } from '@/app/queryKeys'
+import { copyText } from '@/lib/copyText'
+import { validateEmail } from '@/screens/login/validate'
+import { failText } from '@/shop/failText'
 import type { ShopPond } from '@/shop/useShopPonds'
-import { Button } from '@/ui/legacy/Button'
-import { Icon } from '@/ui/legacy/Icon'
-import { Phrases } from '@/ui/Phrases'
-import { Sheet } from '@/ui/legacy/Sheet'
-import { Input } from './parts'
-import { SEND, type AddFlow } from './useAddCustomer'
+import type { AppUser, Customer } from '@/tb/client'
+import { useTb } from '@/tb/context'
+import { Button } from '@/ui/Button'
+import { Checkbox } from '@/ui/Checkbox'
+import { Drawer } from '@/ui/Drawer'
+import { Note } from '@/ui/Note'
+import { Sheet } from '@/ui/Sheet'
+import { TextField } from '@/ui/TextField'
+import { useToast } from '@/ui/Toast'
+import { isTaken, SEND, type AddFlow } from './useAddCustomer'
 
-function Body({ f, free, onClose }: { f: AddFlow; free: ShopPond[]; onClose: () => void }) {
-  const { busy, created, link } = f
-  const locked = busy || link !== null
-  return (
-    <>
-      <div className="dhead">
-        <h2 id="add-t">เพิ่มลูกค้า</h2>
-        <button className="back" type="button" aria-label="ปิด" onClick={onClose}><Icon name="x" size={22} /></button>
-      </div>
-      <Input label="ชื่อลูกค้าหรือร้าน" error={f.errs.name}>
-        {(a) => <input id={a.id} className="inp" value={f.name} disabled={locked || created} onChange={(e) => f.setName(e.target.value)} aria-invalid={a.invalid} aria-describedby={a.describedBy} autoComplete="off" />}
-      </Input>
-      <Input label="อีเมล" hint="ใช้เข้าสู่ระบบ ลูกค้าตั้งรหัสผ่านเองจากลิงก์ในอีเมล ร้านไม่เห็นรหัสผ่าน" error={f.errs.email}>
-        {(a) => <input id={a.id} className="inp" type="email" value={f.email} disabled={locked} onChange={(e) => f.setEmail(e.target.value)} aria-invalid={a.invalid} aria-describedby={a.describedBy} autoComplete="off" />}
-      </Input>
-      <Input label="เบอร์โทร">
-        {(a) => <input id={a.id} className="inp" type="tel" value={f.phone} disabled={locked || created} onChange={(e) => f.setPhone(e.target.value)} autoComplete="off" />}
-      </Input>
-      <div className="fld">
-        <span className="lb">ให้ดูบ่อไหน</span>
-        {free.length === 0 && !created ? (
-          <p className="note">ไม่มีบ่อที่ยังว่าง เพิ่มบ่อก่อนหรือเพิ่มทีหลังได้</p>
-        ) : (
-          <div className="list">
-            {/* ponds already given in this flow leave the free list: keep showing the ones picked */}
-            {[...free, ...Object.entries(f.picked).filter(([id]) => !free.some((p) => p.id === id)).map(([id, name]) => ({ id, name, deviceName: '' }))].map((p) => (
-              <label className="row pick" key={p.id}>
-                <input
-                  type="checkbox"
-                  checked={p.id in f.picked}
-                  disabled={locked || created}
-                  onChange={(e) => f.setPicked((cur) => {
-                    const { [p.id]: _gone, ...rest } = cur
-                    return e.target.checked ? { ...rest, [p.id]: p.name } : rest
-                  })}
-                />
-                <span className="rt"><b>{p.name}</b>{p.deviceName && <small>{p.deviceName}</small>}</span>
-              </label>
-            ))}
-          </div>
-        )}
-        {created && <span className="hint">ลูกค้าถูกเพิ่มแล้ว เลือกบ่อใหม่ในรอบนี้ไม่ได้ ใช้บ่อที่เลือกไว้ตอนกดครั้งแรก</span>}
-      </div>
-      {!created && f.shop.error && (
-        <div className="note bad" role="alert">
-          <Icon name="alert" size={22} /><span>โหลดข้อมูลร้านไม่สำเร็จ</span>
-          <Button variant="secondary" small onClick={f.shop.retry}>ลองอีกครั้ง</Button>
-        </div>
-      )}
-      {f.problem && <div className="note bad" role="alert"><Icon name="alert" size={22} /><span><Phrases text={f.problem} /></span></div>}
-      {link ? (
-        <>
-          <div className="note warn" role="status"><Icon name="mail" size={22} /><span><Phrases text="ระบบยังส่งอีเมลไม่ได้ ลูกค้าถูกสร้างแล้ว ส่งลิงก์นี้ให้ลูกค้าเองทาง LINE" /></span></div>
-          {link.manual && <input className="inp" readOnly value={link.url} aria-label="ลิงก์เปิดบัญชี" onFocus={(e) => e.currentTarget.select()} />}
-          <Button variant="primary" onClick={f.copy}>คัดลอกลิงก์เปิดบัญชี</Button>
-          {link.copied && <p className="note ok" role="status"><Icon name="check" size={22} /><span>คัดลอกลิงก์แล้ว</span></p>}
-          <Button variant="secondary" onClick={() => { f.reset(); onClose() }}>เสร็จแล้ว</Button>
-        </>
-      ) : (
-        <>
-          <Button variant="primary" busy={busy} busyText="กำลังสร้าง…" disabled={f.blocked} onClick={f.press}>
-            <Icon name="mail" size={20} />{SEND}
-          </Button>
-          {created && <Button variant="secondary" disabled={busy} onClick={f.reset}>เริ่มใหม่</Button>}
-        </>
-      )}
-    </>
-  )
-}
-
-export function InviteDrawer({ wide, flow, free, onClose }: { wide: boolean; flow: AddFlow; free: ShopPond[]; onClose: () => void }) {
-  if (wide) {
+function InviteOverlay({ open, onClose, title, children }: {
+  open: boolean
+  onClose: () => void
+  title: string
+  children: ReactNode
+}) {
+  const phone = useLayout() === 'phone'
+  if (phone) {
     return (
-      <section className="drawer" aria-labelledby="add-t">
-        <Body f={flow} free={free} onClose={onClose} />
-      </section>
+      <Sheet open={open} onClose={onClose} title={title}>
+        {children}
+      </Sheet>
     )
   }
   return (
-    <Sheet open onClose={onClose} labelledBy="add-t">
-      <div className="inv"><Body f={flow} free={free} onClose={onClose} /></div>
-    </Sheet>
+    <Drawer open={open} onClose={onClose} title={title}>
+      {children}
+    </Drawer>
+  )
+}
+
+function AddCustomerBody({ f, free, onClose }: { f: AddFlow; free: ShopPond[]; onClose: () => void }) {
+  const toast = useToast()
+  const { busy, created, link } = f
+  const locked = busy || link !== null
+  const prevCopied = useRef(false)
+
+  useEffect(() => {
+    const nowCopied = !!link?.copied
+    if (nowCopied && !prevCopied.current) {
+      toast.show('คัดลอกแล้ว', { level: 'done' })
+    }
+    prevCopied.current = nowCopied
+  }, [link?.copied, toast])
+
+  // ponds already assigned in a partially completed flow leave the free list: keep showing picked ones
+  const pondOptions = [
+    ...free,
+    ...Object.entries(f.picked)
+      .filter(([id]) => !free.some((p) => p.id === id))
+      .map(([id, name]) => ({ id, name, deviceName: '' })),
+  ]
+
+  return (
+    <div className="shop-inv-form">
+      <TextField
+        label="ชื่อลูกค้าหรือร้าน"
+        value={f.name}
+        onChange={f.setName}
+        error={f.errs.name}
+        disabled={locked || created}
+        autoComplete="off"
+      />
+      <TextField
+        label="อีเมล"
+        value={f.email}
+        onChange={f.setEmail}
+        help="ใช้เข้าสู่ระบบ ลูกค้าตั้งรหัสผ่านเองจากลิงก์ในอีเมล ร้านไม่เห็นรหัสผ่าน"
+        error={f.errs.email}
+        disabled={locked}
+        inputMode="email"
+        autoComplete="off"
+      />
+      <TextField
+        label="เบอร์โทร"
+        value={f.phone}
+        onChange={f.setPhone}
+        disabled={locked || created}
+        inputMode="tel"
+        autoComplete="off"
+      />
+      <div className="fld">
+        <span className="flb">ให้ดูบ่อไหน</span>
+        {free.length === 0 && !created ? (
+          <Note level="info">ไม่มีบ่อที่ยังว่าง เพิ่มบ่อก่อนหรือเพิ่มทีหลังได้</Note>
+        ) : (
+          <div className="shop-inv-ponds">
+            {pondOptions.map((p) => (
+              <Checkbox
+                key={p.id}
+                label={p.deviceName ? `${p.name} (${p.deviceName})` : p.name}
+                checked={p.id in f.picked}
+                disabled={locked || created}
+                onChange={(checked) =>
+                  f.setPicked((cur) => {
+                    const { [p.id]: _gone, ...rest } = cur
+                    return checked ? { ...rest, [p.id]: p.name } : rest
+                  })
+                }
+              />
+            ))}
+          </div>
+        )}
+        {created && (
+          <div className="fmsg">ลูกค้าถูกเพิ่มแล้ว เลือกบ่อใหม่ในรอบนี้ไม่ได้ ใช้บ่อที่เลือกไว้ตอนกดครั้งแรก</div>
+        )}
+      </div>
+
+      {!created && f.shop.error && (
+        <div className="shop-stack">
+          <Note level="bad">โหลดข้อมูลร้านไม่สำเร็จ</Note>
+          <div>
+            <Button variant="secondary" size="sm" full={false} onClick={f.shop.retry}>
+              ลองอีกครั้ง
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {f.problem && <Note level="bad">{f.problem}</Note>}
+
+      {link ? (
+        <div className="shop-stack">
+          <Note level="warn">ระบบยังส่งอีเมลไม่ได้ ลูกค้าถูกสร้างแล้ว ส่งลิงก์นี้ให้ลูกค้าเองทาง LINE</Note>
+          <p className="shop-cap">ลิงก์ใช้ได้ 7 วัน</p>
+          <Button variant="primary" onClick={() => void f.copy()}>
+            คัดลอกลิงก์เปิดบัญชี
+          </Button>
+          {link.manual && <Note level="warn">คัดลอกไม่สำเร็จ ลองกดคัดลอกอีกครั้ง</Note>}
+          {link.copied && <Note level="info">คัดลอกลิงก์แล้ว</Note>}
+          <Button variant="secondary" onClick={() => { f.reset(); onClose() }}>
+            เสร็จแล้ว
+          </Button>
+        </div>
+      ) : (
+        <div className="shop-stack">
+          <Button variant="primary" busy={busy} busyText="กำลังสร้าง…" disabled={f.blocked} onClick={() => void f.press()}>
+            {SEND}
+          </Button>
+          {created && (
+            <Button variant="secondary" disabled={busy} onClick={f.reset}>
+              เริ่มใหม่
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function InviteDrawer({ open = true, flow, free, onClose }: {
+  open?: boolean
+  wide?: boolean
+  flow: AddFlow
+  free: ShopPond[]
+  onClose: () => void
+}) {
+  return (
+    <InviteOverlay open={open} onClose={() => { if (!flow.busy) onClose() }} title="เพิ่มลูกค้า">
+      <AddCustomerBody f={flow} free={free} onClose={onClose} />
+    </InviteOverlay>
+  )
+}
+
+export function FamilyInviteDrawer({ customer, onClose }: {
+  customer: Customer | null
+  onClose: () => void
+}) {
+  if (!customer) return null
+  return <FamilyInviteForm key={customer.id} customer={customer} onClose={onClose} />
+}
+
+function FamilyInviteForm({ customer, onClose }: { customer: Customer; onClose: () => void }) {
+  const tb = useTb()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [errs, setErrs] = useState<{ name?: string; email?: string }>({})
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [link, setLink] = useState<{ url: string; copyFailed: boolean; copied: boolean } | null>(null)
+  const [created, setCreated] = useState(false)
+  const made = useRef<AppUser | null>(null)
+  const running = useRef(false)
+
+  const press = async () => {
+    if (running.current) return
+    const trimmedName = name.trim()
+    const trimmedEmail = email.trim()
+    const next = {
+      name: made.current || trimmedName ? undefined : 'กรอกชื่อ',
+      email: made.current ? undefined : validateEmail(trimmedEmail),
+    }
+    setErrs(next)
+    if (next.name || next.email) return
+
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      if (!made.current) {
+        try {
+          const sent = await tb.inviteUser({
+            email: trimmedEmail,
+            firstName: trimmedName,
+            customerId: customer.id,
+            family: true,
+          })
+          made.current = sent.user
+          setCreated(true)
+          void qc.invalidateQueries({ queryKey: qk.customerUsers(customer.id) })
+          void qc.invalidateQueries({ queryKey: qkRoot('customer-users') })
+          if (sent.mailSent) {
+            toast.show(`ส่งลิงก์เชิญไปที่ ${trimmedEmail} แล้ว`, { level: 'done' })
+            onClose()
+            return
+          }
+        } catch (e) {
+          setProblem(isTaken(e) ? 'อีเมลนี้มีบัญชีอยู่แล้ว ใช้อีเมลอื่น' : `ส่งลิงก์เชิญไม่สำเร็จ ${failText(e)}`)
+          return
+        }
+      }
+      try {
+        setLink({ url: await tb.activationLink(made.current.id), copyFailed: false, copied: false })
+      } catch (e) {
+        setProblem(`ขอลิงก์เปิดบัญชีไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อลองใหม่ บัญชีถูกสร้างแล้ว ${failText(e)}`)
+      }
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  const copy = async () => {
+    if (!link) return
+    try {
+      await copyText(link.url)
+      setLink({ ...link, copied: true, copyFailed: false })
+      toast.show('คัดลอกแล้ว', { level: 'done' })
+    } catch {
+      setLink({ ...link, copied: false, copyFailed: true })
+    }
+  }
+
+  const locked = busy || created
+
+  return (
+    <InviteOverlay open onClose={() => { if (!busy) onClose() }} title="เชิญคนในบ้าน">
+      <div className="shop-inv-form">
+        <Note level="info">{`เห็นบ่อเดียวกับ ${customer.title} · สั่งปั๊มได้ ตั้งกฎไม่ได้`}</Note>
+        <TextField
+          label="ชื่อ"
+          value={name}
+          onChange={setName}
+          error={errs.name}
+          disabled={locked}
+          autoComplete="off"
+        />
+        <TextField
+          label="อีเมล"
+          value={email}
+          onChange={setEmail}
+          help="ใช้เข้าสู่ระบบ ตั้งรหัสผ่านเองจากลิงก์ในอีเมล ร้านไม่เห็นรหัสผ่าน"
+          error={errs.email}
+          disabled={locked}
+          inputMode="email"
+          autoComplete="off"
+        />
+        {problem && <Note level="bad">{problem}</Note>}
+        {link ? (
+          <div className="shop-stack">
+            <Note level="warn">สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้คนในบ้านเปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน</Note>
+            <Button variant="primary" onClick={() => void copy()}>
+              คัดลอกลิงก์เปิดบัญชี
+            </Button>
+            {link.copyFailed && <Note level="warn">คัดลอกไม่สำเร็จ ลองกดคัดลอกอีกครั้ง</Note>}
+            {link.copied && <Note level="info">คัดลอกลิงก์แล้ว</Note>}
+            <Button variant="secondary" onClick={onClose}>
+              เสร็จแล้ว
+            </Button>
+          </div>
+        ) : (
+          <Button variant="primary" busy={busy} busyText="กำลังสร้าง…" onClick={() => void press()}>
+            {SEND}
+          </Button>
+        )}
+      </div>
+    </InviteOverlay>
   )
 }

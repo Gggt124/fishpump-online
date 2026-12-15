@@ -54,8 +54,8 @@ export function ShopRuleEditRoute() {
   return <ShopRuleEditPanel />
 }
 
-export function LegacyCustomersRoute({ theme }: { theme?: ThemeChoice }) {
-  return <LegacyShopWrap theme={theme}><CustomersScreen /></LegacyShopWrap>
+export function LegacyCustomersRoute(_props: { theme?: ThemeChoice }) {
+  return <CustomersScreen />
 }
 
 export function LegacyAddPondRoute({ theme }: { theme?: ThemeChoice }) {

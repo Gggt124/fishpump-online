@@ -491,3 +491,46 @@
 .f .shop-cpt-fld .stp output {
   min-width: 0;
 }
+
+.f .shop-cust-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  min-width: 0;
+}
+.f .shop-cust-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-14);
+}
+.f .shop-cust-av .av {
+  width: 3.25rem;
+  height: 3.25rem;
+  font-size: 1.25rem;
+}
+.f .shop-cust-name {
+  font-size: var(--fs-title-m);
+  font-weight: 600;
+  color: var(--ink);
+}
+.f .shop-cust-acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-10);
+}
+.f .shop-cust-rec {
+  margin-top: var(--sp-8);
+}
+.f .shop-inv-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-14);
+}
+.f .shop-inv-ponds {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hair);
+  overflow: hidden;
+}

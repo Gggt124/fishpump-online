@@ -1,16 +1,17 @@
-// Sending the invite link again to an account that is still waiting (technicians on จ8, customers on จ3/จ6).
-// When the mail cannot go, the activation link itself is the way left: shown to copy, or to select by hand.
+// Sending the invite link again to an account that is still waiting (technicians and customers).
+// When the mail cannot go, the activation link is copied through a LAN-safe helper and never printed as raw text on screen.
 import { useRef, useState } from 'react'
+import { copyText } from '@/lib/copyText'
 import { failText, isAlreadyActive } from '@/shop/failText'
 import { useTb } from '@/tb/context'
-import { Button } from '@/ui/legacy/Button'
-import { Note } from './parts'
-import { copyText } from '@/lib/copyText'
+import { Button } from '@/ui/Button'
+import { Note } from '@/ui/Note'
+import { useToast } from '@/ui/Toast'
 
 export interface InviteRecoveryState {
   id: string
   busy: boolean
-  link: { url: string; manual: boolean; copied: boolean } | null
+  link: { url: string; copyFailed: boolean; copied: boolean } | null
   problem: string | null
 }
 
@@ -19,6 +20,7 @@ export const ALREADY_ACTIVE = 'บัญชีนี้เปิดใช้แ�
 /** onSent: the mail went; onAlreadyActive: ThingsBoard says the account is active, so the list is out of date */
 export function useInviteRecovery(onSent: (message: string) => void, onAlreadyActive: () => void) {
   const tb = useTb()
+  const toast = useToast()
   const [state, setState] = useState<InviteRecoveryState | null>(null)
   const sending = useRef(false)
 
@@ -38,9 +40,9 @@ export function useInviteRecovery(onSent: (message: string) => void, onAlreadyAc
       if (isAlreadyActive(e)) {
         active()
       } else {
-        // the mail could not go: the link itself is the way left
+        // the mail could not go: keep the activation link in memory for the copy button
         try {
-          setState({ id, busy: false, link: { url: await tb.activationLink(id), manual: false, copied: false }, problem: null })
+          setState({ id, busy: false, link: { url: await tb.activationLink(id), copyFailed: false, copied: false }, problem: null })
         } catch (e2) {
           if (isAlreadyActive(e2)) active()
           else setState({ id, busy: false, link: null, problem: `ส่งลิงก์ไม่สำเร็จ ${failText(e2)}` })
@@ -55,17 +57,20 @@ export function useInviteRecovery(onSent: (message: string) => void, onAlreadyAc
     if (!state?.link) return
     try {
       await copyText(state.link.url)
-      setState({ ...state, link: { ...state.link, copied: true, manual: false } })
+      setState({ ...state, link: { ...state.link, copied: true, copyFailed: false } })
+      toast.show('คัดลอกแล้ว', { level: 'done' })
     } catch {
-      setState({ ...state, link: { ...state.link, copied: false, manual: true } })
+      setState({ ...state, link: { ...state.link, copied: false, copyFailed: true } })
     }
   }
 
-  return { state, resend, copy }
+  const reset = () => setState(null)
+
+  return { state, resend, copy, reset }
 }
 
-/** the problem or the link of the account with this id; nothing for any other account */
-export function InviteRecoveryView({ state, id, who, label, onCopy }: {
+/** the problem or the copy action of the account with this id; nothing for any other account */
+export function InviteRecoveryView({ state, id, who, label, onCopy, variant = 'primary' }: {
   state: InviteRecoveryState | null
   id: string
   /** "ช่าง" or "ลูกค้า" */
@@ -73,19 +78,24 @@ export function InviteRecoveryView({ state, id, who, label, onCopy }: {
   /** what names the account on the copy button (its email, or the customer name) */
   label: string
   onCopy: () => void
+  variant?: 'primary' | 'secondary'
 }) {
   if (!state || state.id !== id) return null
   return (
-    <>
-      {state.problem && <Note level="bad" alert text={state.problem} />}
+    <div className="shop-stack">
+      {state.problem && <Note level="bad">{state.problem}</Note>}
       {state.link && (
-        <div className="inv">
-          <Note level="warn" icon="mail" text={`ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้${who}เองทาง LINE`} />
-          {state.link.manual && <input className="inp" readOnly value={state.link.url} aria-label="ลิงก์เปิดบัญชี" onFocus={(e) => e.currentTarget.select()} />}
-          <Button variant="primary" small aria-label={`คัดลอกลิงก์เปิดบัญชี ${label}`} onClick={onCopy}>คัดลอกลิงก์เปิดบัญชี</Button>
-          {state.link.copied && <Note level="ok" icon="check" text="คัดลอกลิงก์แล้ว" />}
+        <div className="shop-stack">
+          <Note level="warn">{`ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้${who}เองทาง LINE`}</Note>
+          <div>
+            <Button variant={variant} size="sm" full={false} aria-label={`คัดลอกลิงก์เปิดบัญชี ${label}`} onClick={onCopy}>
+              คัดลอกลิงก์เปิดบัญชี
+            </Button>
+          </div>
+          {state.link.copyFailed && <Note level="warn">คัดลอกไม่สำเร็จ ลองกดคัดลอกอีกครั้ง</Note>}
+          {state.link.copied && <Note level="info">คัดลอกลิงก์แล้ว</Note>}
         </div>
       )}
-    </>
+    </div>
   )
 }

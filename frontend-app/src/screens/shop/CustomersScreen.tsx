@@ -1,34 +1,40 @@
-// Boards จ3 (computer) and จ6 (phone): who the customers are, how their ponds are, and adding one.
+// F Customers screen (/shop/customers & /shop/customers/:userId):
+// phone uses List + ListRow -> DetailFrame; narrow uses DataTable + Drawer; desk uses DataTable + Inspector.
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { countLevels, lastSeenText } from '@/domain/overview'
+import { useNavigate, useParams } from 'react-router'
+import { PageFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
+import { qk, qkRoot } from '@/app/queryKeys'
+import { useShopBellPopover } from '@/app/shells/shopChrome'
+import { useOnline } from '@/app/useOnline'
+import { countLevels, lastSeenText, levelOf } from '@/domain/overview'
+import type { Level } from '@/domain/pond'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
-import { LoadError, Splash } from '@/app/theme'
-import { Button } from '@/ui/legacy/Button'
-import { Icon } from '@/ui/legacy/Icon'
-import { Toast } from '@/ui/legacy/Toast'
-import { useWide } from '@/ui/legacy/useWide'
-import { InviteDrawer } from './InviteDrawer'
+import { Avatar } from '@/ui/Avatar'
+import { StatusChip, type BadgeLevel } from '@/ui/Badge'
+import { Button } from '@/ui/Button'
+import { Card } from '@/ui/Card'
+import { DataTable, type DataTableColumn } from '@/ui/DataTable'
+import { Empty } from '@/ui/Feedback'
+import type { IconName, Tone } from '@/ui/Icon'
+import { Inspector } from '@/ui/Inspector'
+import { List, ListRow, SectionHeader } from '@/ui/List'
+import { StatusWord } from '@/ui/StatusWord'
+import { SearchField } from '@/ui/TextField'
+import { useToast } from '@/ui/Toast'
+import { CustomerDetailPanel, type CustomerRow } from './CustomerDetailPanel'
+import { FamilyInviteDrawer, InviteDrawer } from './InviteDrawer'
 import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
-import { ShopShell } from './ShopShell'
 import { useAddCustomer } from './useAddCustomer'
-import { qk, qkRoot } from '@/app/queryKeys'
 
-/** not read yet: no status and no failure either */
-const isLoading = (p: ShopPond) => !p.view && !p.failed
+const isLoadingPond = (p: ShopPond) => !p.view && !p.failed
 
-interface Row {
-  customer: Customer
-  /** null while the accounts are still being read */
-  users: AppUser[] | null
-  ponds: ShopPond[]
-}
+const waiting = (r: CustomerRow) => !!r.users && r.users.length > 0 && r.users.every((u) => !u.activated)
 
-const waiting = (r: Row) => !!r.users && r.users.length > 0 && r.users.every((u) => !u.activated)
-
-function secondLine(r: Row): string {
+function secondLine(r: CustomerRow): string {
   const { customer: c, users } = r
   if (users === null) return 'กำลังโหลดบัญชี…'
   if (waiting(r)) return 'รอเปิดลิงก์เชิญ'
@@ -37,180 +43,365 @@ function secondLine(r: Row): string {
   return [email, c.phone].filter(Boolean).join(' · ') || 'ยังไม่มีบัญชี'
 }
 
-function lastLogin(r: Row): number | null {
+function lastLogin(r: CustomerRow): number | null {
   const ts = (r.users ?? []).map((u) => u.lastLoginTs).filter((t): t is number => t !== null)
   return ts.length ? Math.max(...ts) : null
 }
 
-function Status({ ponds }: { ponds: ShopPond[] }) {
-  if (ponds.length === 0) return <span className="none">ยังไม่มีบ่อ</span>
-  const c = countLevels(ponds.filter((p) => !isLoading(p)))
-  if (c.bad > 0) return <span className="st bad"><Icon name="alert" size={15} />{c.bad} ต้องแก้</span>
-  if (ponds.some(isLoading)) return <span className="st"><Icon name="loader" size={15} />กำลังอ่านสถานะ</span>
-  if (c.off > 0) return <span className="st off"><Icon name="wifioff" size={15} />ติดต่อไม่ได้</span>
-  if (c.warn > 0) return <span className="st warn"><Icon name="temp" size={15} />ต้องดู</span>
-  return <span className="st ok"><Icon name="check" size={15} />ปกติ</span>
-}
-
-function Seen({ ts, now, loaded }: { ts: number | null; now: number; loaded: boolean }) {
-  if (!loaded) return <span className="none">กำลังโหลด…</span>
-  return ts === null ? <span className="none">ยังไม่เคยเข้า</span> : <>{lastSeenText(ts, now)}</>
-}
-
-function Resend({ row, busy, onPress }: { row: Row; busy: boolean; onPress: () => void }) {
-  return (
-    <Button variant="secondary" small busy={busy} busyText="กำลังส่ง…" onClick={onPress} aria-label={`ส่งลิงก์อีกครั้ง ${row.customer.title}`}>
-      ส่งลิงก์อีกครั้ง
-    </Button>
-  )
-}
-
-function matches(r: Row, q: string): boolean {
+function matches(r: CustomerRow, q: string): boolean {
   const needle = q.trim().toLowerCase()
   if (!needle) return true
   const { customer: c } = r
-  return [c.title, c.phone ?? '', c.email ?? '', ...(r.users ?? []).map((u) => u.email)].some((t) => t.toLowerCase().includes(needle))
+  return [c.title, c.phone ?? '', c.email ?? '', ...(r.users ?? []).map((u) => u.email)].some((t) =>
+    t.toLowerCase().includes(needle),
+  )
+}
+
+function pondSummary(r: CustomerRow): { level: BadgeLevel | null; icon: IconName; tone: Tone; text: string; loading: boolean } {
+  if (r.ponds.length === 0) return { level: null, icon: 'user', tone: 'off', text: 'ยังไม่มีบ่อ', loading: false }
+  const settled = r.ponds.filter((p) => !isLoadingPond(p))
+  const c = countLevels(settled)
+  if (c.bad > 0) return { level: 'bad', icon: 'bad', tone: 'bad', text: `${c.bad} ต้องแก้`, loading: false }
+  if (r.ponds.some(isLoadingPond)) return { level: null, icon: 'clock', tone: 'off', text: 'กำลังอ่านสถานะ', loading: true }
+  if (c.off > 0) return { level: 'off', icon: 'cloudx', tone: 'off', text: 'ติดต่อไม่ได้', loading: false }
+  if (c.warn > 0) return { level: 'warn', icon: 'warn', tone: 'warn', text: `${c.warn} ต้องดู`, loading: false }
+  return { level: 'ok', icon: 'ok', tone: 'guard', text: 'ปกติ', loading: false }
+}
+
+function phoneRowLook(r: CustomerRow): { icon: IconName; tone: Tone; statusText: string } {
+  if (waiting(r)) return { icon: 'mail', tone: 'warn', statusText: 'รอเปิดลิงก์เชิญ' }
+  const s = pondSummary(r)
+  if (r.ponds.length === 0) return { icon: 'user', tone: 'blue', statusText: s.text }
+  const worst = r.ponds.some(isLoadingPond)
+    ? null
+    : r.ponds.reduce<Level>((acc, p) => {
+        const l = levelOf(p)
+        const order: Record<Level, number> = { bad: 0, off: 1, warn: 2, ok: 3 }
+        return order[l] < order[acc] ? l : acc
+      }, 'ok')
+  if (worst === null) return { icon: 'clock', tone: 'off', statusText: s.text }
+  return { icon: s.icon, tone: s.tone, statusText: s.text }
+}
+
+function StatusCell({ row }: { row: CustomerRow }) {
+  const s = pondSummary(row)
+  if (s.loading) return <StatusWord level="off" icon="clock">{s.text}</StatusWord>
+  if (!s.level) return <span className="shop-val-stale">{s.text}</span>
+  return <StatusChip level={s.level} icon={s.icon}>{s.text}</StatusChip>
+}
+
+function SeenCell({ ts, now, loaded }: { ts: number | null; now: number; loaded: boolean }) {
+  if (!loaded) return <span className="shop-val-stale">กำลังโหลด…</span>
+  if (ts === null) return <span className="shop-val-stale">ยังไม่เคยเข้า</span>
+  return <span className="shop-cell-sub num">{lastSeenText(ts, now)}</span>
 }
 
 export function CustomersScreen() {
   const tb = useTb()
-  const wide = useWide()
+  const qc = useQueryClient()
+  const layout = useLayout()
+  const phone = layout === 'phone'
+  const desk = layout === 'desk'
+  const navigate = useNavigate()
+  const { userId: paramId } = useParams()
+  const online = useOnline()
+  const toast = useToast()
+  const { bell, popover } = useShopBellPopover()
+
   const shop = useShopPonds()
   const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
   const accounts = useQueries({
     queries: (customers.data ?? []).map((c) => ({ queryKey: qk.customerUsers(c.id), queryFn: () => tb.customerUsers(c.id) })),
   })
+
   const [q, setQ] = useState('')
-  const qc = useQueryClient()
   const [adding, setAdding] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [invitingFamily, setInvitingFamily] = useState<Customer | null>(null)
+  const [deskDismissed, setDeskDismissed] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
+
   const recovery = useInviteRecovery(
-    (message) => setToast(message),
+    (message) => toast.show(message, { level: 'done' }),
     () => void qc.invalidateQueries({ queryKey: qkRoot('customer-users') }),
   )
   const flow = useAddCustomer((message) => {
     setAdding(false)
-    setToast(message)
+    toast.show(message, { level: 'done' })
   })
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), 8000)
-    return () => clearTimeout(t)
-  }, [toast])
 
-  if (customers.isError || shop.error) {
-    return (
-      <ShopShell page="customers" title="ลูกค้า">
-        <LoadError title="โหลดรายชื่อลูกค้าไม่สำเร็จ" onRetry={() => { void customers.refetch(); shop.retry() }} />
-      </ShopShell>
-    )
-  }
-  if (customers.isPending || shop.loading) return <ShopShell page="customers" title="ลูกค้า"><Splash /></ShopShell>
-
-  const now = Date.now()
-  const rows: Row[] = (customers.data ?? []).map((c, i) => ({
+  const rows: CustomerRow[] = (customers.data ?? []).map((c, i) => ({
     customer: c,
-    users: accounts[i]?.data ?? null,
+    users: (accounts[i]?.data as AppUser[] | undefined) ?? null,
     ponds: shop.ponds.filter((p) => p.customerId === c.id),
   }))
+
   const pondCount = rows.reduce((n, r) => n + r.ponds.length, 0)
   const shown = rows.filter((r) => matches(r, q))
   const free = shop.ponds.filter((p) => p.customerId === null)
-
-  const resend = (r: Row) => {
-    const target = r.users?.find((u) => !u.activated)
-    if (target) void recovery.resend(target.id, target.email)
-  }
-  const pending = (r: Row) => r.users?.find((u) => !u.activated)
-  const recovering = rows.find((r) => r.users?.some((u) => u.id === recovery.state?.id))
-
-  const search = (
-    <label className="search">
-      <span className="sr-only">ค้นหาชื่อ เบอร์ หรืออีเมล</span>
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อ เบอร์ หรืออีเมล" />
-    </label>
-  )
-  const close = () => setAdding(false)
-  const drawer = adding && <InviteDrawer wide={wide} flow={flow} free={free} onClose={close} />
-  const empty = rows.length === 0
-    ? <p className="note">ยังไม่มีลูกค้า กดเพิ่มลูกค้าเพื่อเชิญคนแรก</p>
-    : shown.length === 0 ? <p className="note" role="status">ไม่พบลูกค้าที่ค้นหา</p> : null
-  const messages = (
-    <>
-      {recovering && <InviteRecoveryView state={recovery.state} id={recovery.state?.id ?? ''} who="ลูกค้า" label={recovering.customer.title} onCopy={() => void recovery.copy()} />}
-      {toast && <Toast>{toast}</Toast>}
-    </>
-  )
   const sub = `${rows.length} ราย · ${pondCount} บ่อ`
 
-  if (wide) {
+  const hasError = customers.isError || shop.error
+  const isLoading = customers.isPending || shop.loading
+  const retryAll = () => {
+    void customers.refetch()
+    shop.retry()
+  }
+
+  // Phone sub-route: /shop/customers/:userId
+  if (phone && paramId) {
     return (
-      <ShopShell
-        page="customers"
-        title="ลูกค้า"
-        sub={sub}
-        actions={
-          <>
-            {search}
-            <Button variant="primary" small onClick={() => setAdding(true)} disabled={adding}><Icon name="plus" size={20} />เพิ่มลูกค้า</Button>
-          </>
-        }
-      >
-        {messages}
-        <div className="split">
-          <section className="panel" aria-label="รายชื่อลูกค้า">
-            {empty ?? (
-              <div className="wx">
-                <table className="tbl cust">
-                  <thead><tr><th>ลูกค้า</th><th>บ่อ</th><th>สถานะบ่อ</th><th>เข้าแอปล่าสุด</th><th><span className="sr-only">ส่งลิงก์</span></th></tr></thead>
-                  <tbody>
-                    {shown.map((r) => (
-                      <tr key={r.customer.id}>
-                        <td><b>{r.customer.title}</b><small>{secondLine(r)}</small></td>
-                        <td>{r.ponds.length} บ่อ</td>
-                        <td><Status ponds={r.ponds} /></td>
-                        <td><Seen ts={lastLogin(r)} now={now} loaded={r.users !== null} /></td>
-                        <td>{waiting(r) && <Resend row={r} busy={recovery.state?.id === pending(r)?.id && !!recovery.state?.busy} onPress={() => resend(r)} />}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-          {drawer}
-        </div>
-      </ShopShell>
+      <>
+        <CustomerDetailPanel
+          customerId={paramId}
+          rows={rows}
+          loading={isLoading}
+          error={hasError}
+          onRetry={retryAll}
+          now={now}
+          onInviteFamily={(c) => setInvitingFamily(c)}
+        />
+        <FamilyInviteDrawer customer={invitingFamily} onClose={() => setInvitingFamily(null)} />
+      </>
     )
   }
 
-  return (
-    <ShopShell
-      page="customers"
-      title="ลูกค้า"
-      sub={sub}
-      actions={<button type="button" className="ibtn" aria-label="เพิ่มลูกค้า" onClick={() => setAdding(true)}><Icon name="plus" size={22} /></button>}
-    >
-      {messages}
-      {search}
-      {empty ?? (
-        <div className="list">
-          {shown.map((r) => (
-            <div className="row cust" key={r.customer.id}>
-              <span className="rt">
-                <b>{r.customer.title}</b>
-                <small>{secondLine(r)}</small>
-                <span className="meta">
-                  <Status ponds={r.ponds} />
-                  <span className="when">{r.ponds.length} บ่อ · เข้าแอป <Seen ts={lastLogin(r)} now={now} loaded={r.users !== null} /></span>
-                </span>
-              </span>
-              {waiting(r) && <Resend row={r} busy={recovery.state?.id === pending(r)?.id && !!recovery.state?.busy} onPress={() => resend(r)} />}
-            </div>
-          ))}
+  const frameState: FrameState = hasError ? 'loadError' : isLoading ? 'loading' : !online ? 'phoneOffline' : 'ready'
+
+  const pendingUser = (r: CustomerRow) => r.users?.find((u) => !u.activated)
+  const recovering = rows.find((r) => r.users?.some((u) => u.id === recovery.state?.id))
+
+  const searchBar = (
+    <SearchField
+      label="ค้นหาชื่อ เบอร์ หรืออีเมล"
+      value={q}
+      onChange={setQ}
+      onClear={() => setQ('')}
+      placeholder="ค้นหาชื่อ เบอร์ หรืออีเมล"
+    />
+  )
+
+  const overlays = (
+    <>
+      <InviteDrawer open={adding} flow={flow} free={free} onClose={() => setAdding(false)} />
+      <FamilyInviteDrawer customer={invitingFamily} onClose={() => setInvitingFamily(null)} />
+      {popover}
+    </>
+  )
+
+  if (phone) {
+    return (
+      <PageFrame title="ลูกค้า" bell={bell} state={frameState} onRetry={retryAll}>
+        <div className="shop-stack">
+          {searchBar}
+          {rows.length === 0 ? (
+            <Card>
+              <Empty
+                icon="users"
+                tone="blue"
+                title="ยังไม่มีลูกค้า"
+                detail="กดเพิ่มลูกค้าเพื่อเชิญคนแรก"
+                action={{ label: 'เพิ่มลูกค้า', onClick: () => setAdding(true) }}
+              />
+            </Card>
+          ) : (
+            <>
+              <SectionHeader
+                title={sub}
+                action={{ label: 'เพิ่มลูกค้า', icon: 'add', onClick: () => setAdding(true) }}
+              />
+              {shown.length === 0 ? (
+                <Card>
+                  <Empty icon="search" tone="off" title="ไม่พบลูกค้าที่ค้นหา" detail="ลองค้นด้วยชื่อ เบอร์โทร หรืออีเมล" />
+                </Card>
+              ) : (
+                <List>
+                  {shown.map((r) => {
+                    const look = phoneRowLook(r)
+                    const detail = `${r.ponds.length} บ่อ · ${look.statusText}`
+                    return (
+                      <ListRow
+                        key={r.customer.id}
+                        icon={look.icon}
+                        tone={look.tone}
+                        lit={look.tone !== 'off'}
+                        title={r.customer.title}
+                        detail={detail}
+                        trailing="chevron"
+                        onClick={() => navigate(`/shop/customers/${r.customer.id}`)}
+                      />
+                    )
+                  })}
+                </List>
+              )}
+              <p className="shop-cap">ลูกค้าเปิดบัญชีเองจากลิงก์ที่ร้านส่งให้ ร้านไม่เห็นรหัสผ่านของลูกค้า</p>
+            </>
+          )}
         </div>
+        {overlays}
+      </PageFrame>
+    )
+  }
+
+  const columns: Array<DataTableColumn<CustomerRow>> = [
+    {
+      key: 'customer',
+      header: 'ลูกค้า',
+      width: 'minmax(11rem, 2fr)',
+      render: (r) => (
+        <div className="shop-cust-cell">
+          <Avatar name={r.customer.title} size={32} />
+          <div className="shop-cell-stack">
+            <span className="shop-cell-title">{r.customer.title}</span>
+            <span className="shop-cell-sub">{secondLine(r)}</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'ponds',
+      header: 'บ่อ',
+      width: '4.5rem',
+      render: (r) => <span className="num">{`${r.ponds.length} บ่อ`}</span>,
+    },
+    {
+      key: 'status',
+      header: 'สถานะ',
+      width: 'minmax(7.5rem, 1.2fr)',
+      render: (r) => <StatusCell row={r} />,
+    },
+    {
+      key: 'seen',
+      header: 'เข้าแอปล่าสุด',
+      width: '6.5rem',
+      hideNarrow: true,
+      render: (r) => <SeenCell ts={lastLogin(r)} now={now} loaded={r.users !== null} />,
+    },
+    {
+      key: 'actions',
+      header: 'ส่งลิงก์',
+      width: 'auto',
+      align: 'end',
+      render: (r) => {
+        const target = pendingUser(r)
+        if (!waiting(r) || !target) return null
+        return (
+          <Button
+            variant="secondary"
+            size="sm"
+            busy={recovery.state?.id === target.id && recovery.state.busy}
+            busyText="กำลังส่ง…"
+            aria-label={`ส่งลิงก์อีกครั้ง ${r.customer.title}`}
+            onClick={() => void recovery.resend(target.id, target.email)}
+          >
+            ส่งลิงก์อีกครั้ง
+          </Button>
+        )
+      },
+    },
+  ]
+
+  const matchedByParam = paramId
+    ? rows.find((r) => r.customer.id === paramId || r.users?.some((u) => u.id === paramId))
+    : undefined
+  const selectedRow = matchedByParam ?? (desk && !deskDismissed && !paramId ? shown[0] : undefined)
+  const showInspector = !!paramId || !!selectedRow
+  const inspectorTitle = selectedRow?.customer.title ?? 'รายละเอียดลูกค้า'
+
+  const openCustomer = (r: CustomerRow) => {
+    setDeskDismissed(false)
+    navigate(`/shop/customers/${r.customer.id}`)
+  }
+
+  const closeInspector = () => {
+    if (desk) setDeskDismissed(true)
+    if (paramId) navigate('/shop/customers')
+  }
+
+  const tableBlock = (
+    <div className="shop-stack">
+      {recovering && (
+        <InviteRecoveryView
+          state={recovery.state}
+          id={recovery.state?.id ?? ''}
+          who="ลูกค้า"
+          label={recovering.customer.title}
+          onCopy={() => void recovery.copy()}
+          variant="secondary"
+        />
       )}
-      {drawer}
-    </ShopShell>
+      {searchBar}
+      {rows.length === 0 ? (
+        <Card>
+          <Empty
+            icon="users"
+            tone="blue"
+            title="ยังไม่มีลูกค้า"
+            detail="กดเพิ่มลูกค้าเพื่อเชิญคนแรก"
+            action={{ label: 'เพิ่มลูกค้า', onClick: () => setAdding(true) }}
+          />
+        </Card>
+      ) : (
+        <>
+          <DataTable
+            title="รายชื่อลูกค้า"
+            count={shown.length !== rows.length ? `${shown.length} จาก ${rows.length} ราย` : `${rows.length} ราย`}
+            columns={columns}
+            rows={shown}
+            rowKey={(r) => r.customer.id}
+            selectedKey={selectedRow?.customer.id}
+            onRowClick={openCustomer}
+            empty={<Empty icon="search" tone="off" title="ไม่พบลูกค้าที่ค้นหา" detail="ลองค้นด้วยชื่อ เบอร์โทร หรืออีเมล" />}
+          />
+          <p className="shop-cap">ลูกค้าเปิดบัญชีเองจากลิงก์ที่ร้านส่งให้ ร้านไม่เห็นรหัสผ่านของลูกค้า</p>
+        </>
+      )}
+    </div>
+  )
+
+  const inspectorPanel = showInspector && (
+    <Inspector title={inspectorTitle} onClose={closeInspector}>
+      <CustomerDetailPanel
+        customerId={paramId ?? selectedRow?.customer.id ?? ''}
+        rows={rows}
+        loading={false}
+        error={false}
+        onRetry={retryAll}
+        now={now}
+        onInviteFamily={(c) => setInvitingFamily(c)}
+      />
+    </Inspector>
+  )
+
+  return (
+    <PageFrame
+      title="ลูกค้า"
+      description={rows.length > 0 ? sub : undefined}
+      actions={
+        <Button variant="primary" icon="add" onClick={() => setAdding(true)} disabled={adding}>
+          เพิ่มลูกค้า
+        </Button>
+      }
+      bell={bell}
+      state={frameState}
+      onRetry={retryAll}
+    >
+      {desk && showInspector ? (
+        <div className="shop-insp-split">
+          {tableBlock}
+          {inspectorPanel}
+        </div>
+      ) : (
+        <>
+          {tableBlock}
+          {!desk && inspectorPanel}
+        </>
+      )}
+      {overlays}
+    </PageFrame>
   )
 }
