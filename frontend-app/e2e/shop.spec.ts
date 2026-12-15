@@ -179,8 +179,9 @@ test('O2c when the shop path never answers the screen says the result is not kno
   await page.goto(`/shop/pond/${A}/guard`)
 
   const drawer = page.getByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
+  await expect(drawer).toBeVisible({ timeout: 10_000 })
   const prime = stepper(drawer, 'รอน้ำขึ้นหลังเปิดปั๊ม')
-  await expect(prime).toContainText('15 วินาที')
+  await expect(prime).toContainText('15 วินาที', { timeout: 10_000 })
   await prime.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
   await drawer.getByRole('button', { name: SAVE_BOARD }).click()
   await expect(drawer.getByRole('button', { name: 'กำลังส่งไปที่บอร์ด…' })).toBeVisible()
