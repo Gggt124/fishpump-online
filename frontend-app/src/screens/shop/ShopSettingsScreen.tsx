@@ -5,6 +5,7 @@ import { DetailFrame, PageFrame, SettingsPane } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { qk } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
+import { useOnline } from '@/app/useOnline'
 import { AppShell } from '@/app/shells/AppShell'
 import { useShell } from '@/app/shells/ShellContext'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
@@ -63,9 +64,10 @@ export function ShopSettingsScreen() {
     return <Outlet />
   }
 
-  const isOwner = role !== null && can(role, 'shop.techs')
-  const ownerGate = (to: string) => {
-    if (!isOwner) toast.show('เฉพาะเจ้าของร้าน')
+  const canTechs = role !== null && can(role, 'shop.techs')
+  const canInfo = role !== null && can(role, 'shop.info')
+  const ownerGate = (allowed: boolean, to: string) => {
+    if (!allowed) toast.show('เฉพาะเจ้าของร้าน')
     else navigate(to)
   }
 
@@ -85,17 +87,17 @@ export function ShopSettingsScreen() {
           icon: 'users' as const,
           text: 'ช่างในร้าน',
           tone: 'blue' as const,
-          locked: !isOwner,
+          locked: !canTechs,
           current: pathname === '/shop/settings/techs',
-          onClick: () => ownerGate('/shop/settings/techs'),
+          onClick: () => ownerGate(canTechs, '/shop/settings/techs'),
         },
         {
           icon: 'shop' as const,
           text: 'ข้อมูลร้าน',
           tone: 'power' as const,
-          locked: !isOwner,
+          locked: !canInfo,
           current: pathname === '/shop/settings/info',
-          onClick: () => ownerGate('/shop/settings/info'),
+          onClick: () => ownerGate(canInfo, '/shop/settings/info'),
         },
         {
           icon: 'shield' as const,
@@ -160,7 +162,7 @@ export function ShopSettingsScreen() {
         nav={
           <div className="shop-stack">
             <SettingsNav sections={sections} />
-            {!isOwner && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
+            {(!canTechs || !canInfo) && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
           </div>
         }
       >
@@ -198,13 +200,14 @@ export function ShopSettingsIndex() {
     return <FirmwareScreen />
   }
 
-  const isOwner = role !== null && can(role, 'shop.techs')
+  const canTechs = role !== null && can(role, 'shop.techs')
+  const canInfo = role !== null && can(role, 'shop.info')
   const roleLabel = role === 'owner' ? 'เจ้าของร้าน' : 'ช่าง'
   const shopName = profile?.name || 'ร้านของฉัน'
   const accountDetail = `${roleLabel} · ${shopName}`
 
-  const ownerGate = (to: string) => {
-    if (!isOwner) toast.show('เฉพาะเจ้าของร้าน')
+  const ownerGate = (allowed: boolean, to: string) => {
+    if (!allowed) toast.show('เฉพาะเจ้าของร้าน')
     else navigate(to)
   }
 
@@ -240,10 +243,10 @@ export function ShopSettingsIndex() {
               detail={outdated > 0 ? `ยังเป็นรุ่นเก่า ${outdated} บ่อ` : newestFw ? `รุ่นล่าสุด ${newestFw}` : 'ดูสถานะอัปเดตบอร์ด'}
               trailing={
                 outdated > 0 ? (
-                  <span className="rtail">
+                  <>
                     <Badge level="blue">{outdated}</Badge>
                     <Icon name="right" size={16} />
-                  </span>
+                  </>
                 ) : (
                   'chevron'
                 )
@@ -253,20 +256,20 @@ export function ShopSettingsIndex() {
             <ListRow
               icon="users"
               tone="blue"
-              lit={isOwner}
+              lit={canTechs}
               title="ช่างในร้าน"
               detail="เพิ่มหรือลบบัญชีช่าง"
-              trailing={isOwner ? 'chevron' : lockTail}
-              onClick={() => ownerGate('/shop/settings/techs')}
+              trailing={canTechs ? 'chevron' : lockTail}
+              onClick={() => ownerGate(canTechs, '/shop/settings/techs')}
             />
             <ListRow
               icon="shop"
               tone="power"
-              lit={isOwner}
+              lit={canInfo}
               title="ข้อมูลร้าน"
               detail={profile?.name || 'ชื่อร้าน เบอร์ติดต่อ และเวลาทำการ'}
-              trailing={isOwner ? 'chevron' : lockTail}
-              onClick={() => ownerGate('/shop/settings/info')}
+              trailing={canInfo ? 'chevron' : lockTail}
+              onClick={() => ownerGate(canInfo, '/shop/settings/info')}
             />
             <ListRow
               icon="shield"
@@ -277,7 +280,7 @@ export function ShopSettingsIndex() {
               onClick={() => navigate('/shop/settings/roles')}
             />
           </List>
-          {!isOwner && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
+          {(!canTechs || !canInfo) && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
         </section>
 
         <section className="st-sec" aria-label="แอป">
@@ -333,8 +336,14 @@ export function ShopSettingsIndex() {
 
 /** `/shop/settings/notify`: staff personal Telegram & alert preferences inside Shop Settings. */
 export function ShopNotifySettingsScreen() {
+  const online = useOnline()
   return (
-    <DetailFrame title="การแจ้งเตือนของฉัน" subtitle="ช่างแต่ละคนตั้งช่องทางของตัวเอง" backTo="/shop/settings">
+    <DetailFrame
+      title="การแจ้งเตือนของฉัน"
+      subtitle="ช่างแต่ละคนตั้งช่องทางของตัวเอง"
+      backTo="/shop/settings"
+      state={online ? 'ready' : 'phoneOffline'}
+    >
       <ShopChannelsTab />
     </DetailFrame>
   )

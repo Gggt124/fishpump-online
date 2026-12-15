@@ -52,7 +52,13 @@ function setup(packages = true): FakeTb {
   return tb
 }
 
+function setBrowserOnline(online: boolean) {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: online })
+  window.dispatchEvent(new Event(online ? 'online' : 'offline'))
+}
+
 afterEach(() => {
+  setBrowserOnline(true)
   vi.useRealTimers()
 })
 
@@ -122,6 +128,7 @@ test('เลือกทุกบ่อที่ยังเก่า selects on
   }
 
   await open(tb, 'phone')
+  expect(screen.queryByRole('navigation', { name: 'เมนู' })).toBeNull()
   const goEmpty = screen.getByRole('button', { name: 'เลือกบอร์ดที่จะอัปเดต' })
   expect(goEmpty).toBeDisabled()
 
@@ -250,6 +257,22 @@ test('a failure reported before the board was sent again is not shown as the new
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ส่งอัปเดต' }))
   await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('รอเริ่ม'))
   expect(rowOf('บ่อหน้าบ้าน')).not.toHaveTextContent('กลับไปรุ่นเดิม')
+})
+
+test('offline browser disables update button, bulk select, and cancel actions', async () => {
+  const tb = setup()
+  tb.devices[0] = dev('d1', 'fishpump-aa', 'c1', 'คุณสมชาย', 'p4')
+  tb.deviceFw.d1 = fwOf('0.3.2', 'DOWNLOADING')
+  await open(tb)
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'เลือกทุกบ่อที่ยังเก่า' }))
+  expect(screen.getByRole('button', { name: 'อัปเดต 1 บอร์ดที่เลือก' })).toBeEnabled()
+  expect(within(rowOf('บ่อหน้าบ้าน')).getByRole('button', { name: /ยกเลิก/ })).toBeEnabled()
+
+  act(() => setBrowserOnline(false))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'อัปเดต 1 บอร์ดที่เลือก' })).toBeDisabled())
+  expect(screen.getByRole('checkbox', { name: 'เลือกทุกบ่อที่ยังเก่า' })).toBeDisabled()
+  expect(within(rowOf('บ่อหน้าบ้าน')).getByRole('button', { name: /ยกเลิก/ })).toBeDisabled()
 })
 
 test('firmware screen has no axe violations on phone and desk', async () => {

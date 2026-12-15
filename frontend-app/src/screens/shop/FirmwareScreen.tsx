@@ -1,7 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { DetailFrame, type FrameState } from '@/app/frames'
-import { useLayout } from '@/app/layout'
+import { FormFrame, type FrameState } from '@/app/frames'
 import { qk, qkRoot } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
 import { useOnline } from '@/app/useOnline'
@@ -17,7 +16,6 @@ import { Empty } from '@/ui/Feedback'
 import type { IconName } from '@/ui/Icon'
 import { List, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
-import { SaveBar } from '@/ui/SaveBar'
 import { StatusWord } from '@/ui/StatusWord'
 import { CancelDialog, SendDialog, type Target } from './FirmwareSheets'
 
@@ -51,8 +49,6 @@ const noteOf = (item: Item) => (typeof item.row === 'string' ? '' : item.row.not
 export function FirmwareScreen() {
   const tb = useTb()
   const qc = useQueryClient()
-  const layout = useLayout()
-  const phone = layout === 'phone'
   const online = useOnline()
   const { user } = useSession()
   const selectId = useId()
@@ -146,23 +142,22 @@ export function FirmwareScreen() {
   }
   const asTarget = (it: Item): Target => ({ id: it.pond.id, name: it.pond.name, running: it.running })
 
-  const actionButton = (
-    <Button
-      variant="primary"
-      disabled={sel.length === 0 || !choice}
-      onClick={() => setSending(sel.map(asTarget))}
-    >
-      {sel.length > 0 ? `อัปเดต ${sel.length} บอร์ดที่เลือก` : 'เลือกบอร์ดที่จะอัปเดต'}
-    </Button>
-  )
-
   return (
-    <DetailFrame
+    <FormFrame
       title="อัปเดตบอร์ด"
       subtitle="ส่งรุ่นใหม่ไปที่บอร์ดผ่านอินเทอร์เน็ต ลูกค้าไม่ต้องทำอะไร"
       backTo="/shop/settings"
       state={frameState}
       onRetry={retryAll}
+      save={{
+        label: sel.length > 0 ? `อัปเดต ${sel.length} บอร์ดที่เลือก` : 'เลือกบอร์ดที่จะอัปเดต',
+        busy: false,
+        error: null,
+        disabled: sel.length === 0 || !choice || !online,
+        onSave: () => {
+          if (choice && sel.length > 0 && online) setSending(sel.map(asTarget))
+        },
+      }}
     >
       <div className="shop-stack">
         {newest && (
@@ -214,7 +209,7 @@ export function FirmwareScreen() {
             <Checkbox
               label="เลือกทุกบ่อที่ยังเก่า"
               checked={allPicked}
-              disabled={bulk.length === 0}
+              disabled={!online || bulk.length === 0}
               onChange={toggleAll}
             />
           </div>
@@ -235,7 +230,7 @@ export function FirmwareScreen() {
                       <Checkbox
                         label={it.pond.name}
                         checked={checked}
-                        disabled={!canPick(it)}
+                        disabled={!online || !canPick(it)}
                         onChange={() => toggle(it.pond.id)}
                       />
                     </div>
@@ -253,6 +248,7 @@ export function FirmwareScreen() {
                           variant="secondary"
                           size="sm"
                           full={false}
+                          disabled={!online}
                           aria-label={`ยกเลิกงานอัปเดต ${it.pond.name}`}
                           onClick={() => setCancelling(asTarget(it))}
                         >
@@ -266,12 +262,6 @@ export function FirmwareScreen() {
             </List>
           )}
         </section>
-
-        {phone ? (
-          <SaveBar>{actionButton}</SaveBar>
-        ) : (
-          <div className="shop-fw-foot">{actionButton}</div>
-        )}
       </div>
 
       {sending && choice && (
@@ -291,6 +281,6 @@ export function FirmwareScreen() {
       {cancelling && (
         <CancelDialog board={cancelling} onChanged={refresh} onClose={() => setCancelling(null)} />
       )}
-    </DetailFrame>
+    </FormFrame>
   )
 }

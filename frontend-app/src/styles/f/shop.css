@@ -602,9 +602,9 @@
   margin-left: auto;
   flex-wrap: wrap;
 }
-.f .shop-fw-foot {
-  display: flex;
-  justify-content: flex-end;
+
+.f .scb .al-split {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .f .shop-tech-row {

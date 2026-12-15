@@ -29,7 +29,7 @@ interface CopyState {
   values: { name: string | null; phone: string | null; info: { hours: string | null; afterHours: string | null } }
 }
 
-function ShopInfoForm({ profile, customers }: { profile: ShopProfile; customers: CustomersState }) {
+function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; customers: CustomersState; online: boolean }) {
   const tb = useTb()
   const shop = useShopProfile()
   const toast = useToast()
@@ -61,7 +61,7 @@ function ShopInfoForm({ profile, customers }: { profile: ShopProfile; customers:
   }
 
   const press = async () => {
-    if (running.current) return
+    if (running.current || !online) return
     const bad = PHONE.test(phone) ? undefined : 'เบอร์ใส่ได้เฉพาะตัวเลข ขีด และช่องว่าง'
     setPhoneErr(bad)
     if (bad || customers.state !== 'ready') return
@@ -101,7 +101,7 @@ function ShopInfoForm({ profile, customers }: { profile: ShopProfile; customers:
   }
 
   const retryCopy = async () => {
-    if (running.current || !copy) return
+    if (running.current || !copy || !online) return
     running.current = true
     setBusy(true)
     try {
@@ -117,12 +117,13 @@ function ShopInfoForm({ profile, customers }: { profile: ShopProfile; customers:
       title="ข้อมูลร้าน"
       subtitle="ชื่อร้าน เบอร์ติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์"
       backTo="/shop/settings"
+      state={online ? 'ready' : 'phoneOffline'}
       save={{
         label: 'บันทึก',
         busyText: 'กำลังบันทึก…',
         busy,
         error: problem,
-        disabled: customers.state !== 'ready',
+        disabled: customers.state !== 'ready' || !online,
         onSave: () => void press(),
       }}
     >
@@ -198,7 +199,7 @@ function ShopInfoForm({ profile, customers }: { profile: ShopProfile; customers:
           <div className="shop-stack">
             <Note level="warn">{`ยังคัดลอกไม่ได้ ${copy.failed.length} ราย: ${copy.failed.map((c) => c.title).join(', ')}`}</Note>
             <div>
-              <Button variant="secondary" size="sm" full={false} onClick={() => void retryCopy()}>
+              <Button variant="secondary" size="sm" full={false} disabled={!online} onClick={() => void retryCopy()}>
                 ลองเฉพาะรายที่ยังไม่ได้
               </Button>
             </div>
@@ -247,5 +248,5 @@ export function ShopInfoEditPanel() {
     )
   }
 
-  return <ShopInfoForm profile={shop.profile!} customers={list} />
+  return <ShopInfoForm profile={shop.profile!} customers={list} online={online} />
 }

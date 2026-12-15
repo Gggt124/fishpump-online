@@ -18,7 +18,6 @@ import { Button } from '@/ui/Button'
 import { Dialog } from '@/ui/Dialog'
 import { Drawer } from '@/ui/Drawer'
 import { Empty } from '@/ui/Feedback'
-import { SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { Sheet } from '@/ui/Sheet'
 import { TextField } from '@/ui/TextField'
@@ -216,10 +215,14 @@ export function TechnicianAccounts() {
       onRetry={() => void admins.refetch()}
     >
       <div className="shop-stack">
-        <SectionHeader
-          title={`บัญชีในร้าน · ${sorted.length}`}
-          action={{ label: 'เพิ่มช่าง', icon: 'add', onClick: () => setAdding(true) }}
-        />
+        <div className="sh">
+          <div className="shl">
+            <h2 className="sht">{`บัญชีในร้าน · ${sorted.length}`}</h2>
+          </div>
+          <Button variant="link" icon="add" disabled={!online} onClick={() => setAdding(true)}>
+            เพิ่มช่าง
+          </Button>
+        </div>
 
         {techs.length === 0 && owners.length === 0 ? (
           <Empty icon="users" tone="idle" title="ยังไม่มีบัญชีในร้าน" />
@@ -249,6 +252,7 @@ export function TechnicianAccounts() {
                         variant="secondary"
                         size="sm"
                         full={false}
+                        disabled={!online}
                         busy={recovery.state?.id === u.id && recovery.state.busy}
                         busyText="กำลังส่ง…"
                         aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`}
@@ -262,6 +266,7 @@ export function TechnicianAccounts() {
                         variant="secondary"
                         size="sm"
                         full={false}
+                        disabled={!online}
                         aria-label={`ลบ ${nameOf(u)}`}
                         onClick={() => setDeleting(u)}
                       >

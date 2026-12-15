@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import type { AppUser } from '@/tb/client'
@@ -8,6 +8,15 @@ import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
 const TECH_USER = { ...OWNER, id: 'u3', firstName: 'ช่างเอก', fishpumpRole: 'technician' as const }
+
+function setBrowserOnline(online: boolean) {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: online })
+  window.dispatchEvent(new Event(online ? 'online' : 'offline'))
+}
+
+afterEach(() => {
+  setBrowserOnline(true)
+})
 
 const account = (over: Partial<AppUser>): AppUser => ({
   id: 'a',
@@ -251,6 +260,13 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
     expect(screen.getByRole('button', { name: 'บันทึก' })).toBeDisabled()
     expect(tb.shopProfileValue.name).toBe('ร้านปลาสวย')
   })
+
+  test('offline state disables saving shop info', async () => {
+    await openInfo(setup())
+    expect(screen.getByRole('button', { name: 'บันทึก' })).toBeEnabled()
+    act(() => setBrowserOnline(false))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'บันทึก' })).toBeDisabled())
+  })
 })
 
 describe('TechnicianAccounts (/shop/settings/techs)', () => {
@@ -380,6 +396,26 @@ describe('TechnicianAccounts (/shop/settings/techs)', () => {
     }
     await userEvent.click(within(list).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' }))
     expect(await within(list).findByText(/บัญชีนี้เปิดใช้แล้ว/)).toBeInTheDocument()
+  })
+
+  test('offline state disables add, resend, and delete buttons', async () => {
+    await openTechs(setup())
+    expect(screen.getByRole('button', { name: 'เพิ่มช่าง' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'ลบ ธนี' })).toBeEnabled()
+
+    act(() => setBrowserOnline(false))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'เพิ่มช่าง' })).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'ลบ ธนี' })).toBeDisabled()
+  })
+})
+
+describe('ShopNotifySettingsScreen (/shop/settings/notify)', () => {
+  test('renders personal notification channels inside SettingsCard on desktop', async () => {
+    renderApp(setup(), '/shop/settings/notify', { layout: 'desk' })
+    expect(await screen.findByRole('heading', { name: 'การแจ้งเตือนของฉัน' })).toBeInTheDocument()
+    expect(await screen.findByText('Telegram · ช่องทางหลัก')).toBeInTheDocument()
   })
 })
 
