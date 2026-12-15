@@ -1,23 +1,27 @@
-// Board จ2: the dry-run guard the technician sets, and measuring how long water takes to reach the pump.
-// Everything is sent through the shop path (useShopSave); a board without limits or values is read only.
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
+import { useUnsavedGuard } from '@/app/unsaved'
+import { useOnline } from '@/app/useOnline'
 import { SHOP_METHOD } from '@/domain/permissions'
-import { dryRunState } from '@/domain/values'
 import { primeHitCeiling, protectionFrom, protectionRequest, stepIn, type ProtectionForm } from '@/domain/shopForms'
-import type { PondLive } from '@/pond/usePond'
+import { dryRunState } from '@/domain/values'
+import { usePondLive } from '@/pond/usePondLive'
 import { useShopSave } from '@/shop/useShopSave'
 import { useTb } from '@/tb/context'
-import { Button } from '@/ui/legacy/Button'
-import { Sheet } from '@/ui/legacy/Sheet'
-import { Stepper } from '@/ui/legacy/Stepper'
-import { Switch } from '@/ui/legacy/Switch'
-import { Toast } from '@/ui/legacy/Toast'
-import { Field, None, Note, useFlash } from './parts'
+import { Button } from '@/ui/Button'
+import { Dialog } from '@/ui/Dialog'
+import { Empty } from '@/ui/Feedback'
+import { Icon } from '@/ui/Icon'
+import { List } from '@/ui/List'
+import { Note } from '@/ui/Note'
+import { Stepper } from '@/ui/Stepper'
+import { Switch } from '@/ui/Switch'
+import { useToast } from '@/ui/Toast'
 import { useDraft } from './useDraft'
 
 const OFFLINE_TEXT = 'ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้'
 const MEASURE_EVERY_MS = 2000
-// the board refuses a measure while the dry-run guard holds the pump (dry_run_guard_measure_start)
 const HELD_TEXT = {
   locked: 'ปั๊มถูกล็อกจากการกันเดินแห้ง ปลดล็อกปั๊มก่อนจึงวัดได้',
   wait: 'ปั๊มกำลังรอลองใหม่หลังเดินแห้ง รอให้ครบเวลาก่อนจึงวัดได้',
@@ -37,30 +41,35 @@ function readMeasure(reply: Record<string, unknown> | null): Measure | null {
   }
 }
 
-export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string; live: PondLive; offline: boolean }) {
+/** F Shop Guard edit panel (`/shop/pond/:deviceId/guard`). */
+export function ProtectionPanel() {
+  const live = usePondLive()
+  const deviceId = live.pondId
   const tb = useTb()
+  const layout = useLayout()
+  const phoneOnline = useOnline()
+  const toast = useToast()
   const save = useShopSave(deviceId)
   const measureSave = useShopSave(deviceId)
+
   const base = protectionFrom(live.snapshot.client.cfg_protection?.value)
   const draft = useDraft(base?.form ?? null)
   const [asking, setAsking] = useState(false)
-  const [toast, flash] = useFlash()
   const [measure, setMeasure] = useState<Measure | null>(null)
   const [measureError, setMeasureError] = useState(false)
-  const titleId = useId()
+
+  const offline = !live.view.online || !phoneOnline
   const dry = dryRunState(live.snapshot.telemetry.dry_run_state)
   const held = dry === 'locked' || dry === 'wait' ? HELD_TEXT[dry] : null
-
-  // one read of the last measurement, then every 2 s while it runs
   const running = measure?.state === 'running'
+
   useEffect(() => {
-    if (offline) return
+    if (!live.view.online) return
     let alive = true
     const read = async () => {
       const r = await tb.rpc(deviceId, 'protection.measure.get')
       if (!alive) return
       if (!r.ok) {
-        // one failed look says nothing about the board: keep what is known
         setMeasureError(true)
         return
       }
@@ -78,110 +87,256 @@ export function ProtectionPanel({ deviceId, live, offline }: { deviceId: string;
       alive = false
       clearInterval(t)
     }
-  }, [tb, deviceId, offline, running])
+  }, [tb, deviceId, live.view.online, running])
 
-  const body = (() => {
-    if (!base) return <p><None /></p>
-    const { limits } = base
-    const form = draft.form ?? base.form
-    const readOnly = limits === null
-    const dirty = draft.dirty
-    const edit = (patch: Partial<ProtectionForm>) => draft.edit({ ...form, ...patch })
-    const step = (key: 'primeSec' | 'dryTripSec' | 'retryWaitMin' | 'maxRetries', range: 'primeSec' | 'dryTripSec' | 'retryWaitMin' | 'maxRetries') => (dir: -1 | 1) =>
-      limits && edit({ [key]: stepIn(form[key], dir, limits[range]) })
-    const stepper = (label: string, key: 'primeSec' | 'dryTripSec' | 'retryWaitMin' | 'maxRetries', unit: string) => (
-      <Field label={label}>
-        <Stepper
-          label={label}
-          value={form[key]}
-          text={`${form[key]} ${unit}`}
-          onStep={step(key, key)}
-          min={readOnly || form[key] <= limits![key][0]}
-          max={readOnly || form[key] >= limits![key][1]}
-        />
-      </Field>
-    )
-    const doSave = async () => {
-      const r = await save.save(SHOP_METHOD.protection, protectionRequest(form))
-      if (r.ok) {
-        draft.accept(form)
-        flash()
-      }
+  const backTo = `/shop/pond/${deviceId}`
+  const frameState: FrameState = !phoneOnline ? 'phoneOffline' : 'ready'
+
+  const limits = base?.limits ?? null
+  const readOnly = !base || limits === null
+  const form = draft.form ?? base?.form ?? null
+  const dirty = !readOnly && draft.dirty
+
+  const performSave = async (): Promise<{ ok: boolean }> => {
+    if (!form || readOnly || offline) return { ok: false }
+    const r = await save.save(SHOP_METHOD.protection, protectionRequest(form))
+    if (r.ok) {
+      draft.accept(form)
+      toast.show('บอร์ดใช้ค่าใหม่แล้ว', { level: 'done' })
+      return { ok: true }
     }
-    const startOrStop = async (action: 'start' | 'stop') => {
-      const r = await measureSave.save(SHOP_METHOD.measure, { action })
-      if (r.ok) setMeasure(readMeasure(r.reply) ?? { state: action === 'start' ? 'running' : 'stopped', elapsedSec: 0, suggested: null })
-    }
-    const ceiling = !!limits && measure?.state === 'done' && measure.suggested !== null && primeHitCeiling(measure.suggested, limits)
+    return { ok: false }
+  }
+
+  const { dialog: unsavedDialog, leave } = useUnsavedGuard(dirty, performSave)
+
+  const onSaveClick = async () => {
+    const r = await performSave()
+    if (r.ok && layout === 'phone') leave(backTo)
+  }
+
+  if (!base || !form || readOnly) {
     return (
-      <>
-        {(base.source === 'clamped' || base.source === 'defaults_after_error') && (
-          <Note level="warn" text="ค่าบางตัวในบอร์ดเคยตั้งไว้นอกขีดปลอดภัย บอร์ดปรับให้อยู่ในขีดแล้ว แจ้งช่างให้ตรวจ" />
-        )}
-        {base.source === 'defaults' && <Note level="warn" text="บอร์ดยังใช้ค่าตั้งต้น ช่างยังไม่ได้ตั้งให้เหมาะกับบ่อนี้" />}
-        {readOnly && <Note level="warn" text="บอร์ดรุ่นนี้ไม่บอกขีดปลอดภัย อัปเดตบอร์ดก่อนแก้ค่า" />}
-        <div className="swrow">
-          <span>เปิดการกันปั๊มเดินแห้ง</span>
-          <Switch
-            label="เปิดการกันปั๊มเดินแห้ง"
-            checked={form.enabled}
-            disabled={readOnly}
-            onChange={(on) => (on ? edit({ enabled: true }) : setAsking(true))}
-          />
-        </div>
-        <div className="g2">
-          {stepper('รอน้ำขึ้นหลังเปิดปั๊ม', 'primeSec', 'วินาที')}
-          {stepper('ตัดปั๊มเมื่อไม่มีน้ำนาน', 'dryTripSec', 'วินาที')}
-          {stepper('รอแล้วลองใหม่', 'retryWaitMin', 'นาที')}
-          {stepper('ลองใหม่สูงสุด', 'maxRetries', 'ครั้ง')}
-        </div>
-        <div className="swrow">
-          <span>เว้นนานขึ้นทุกครั้งที่ลอง</span>
-          <Switch label="เว้นนานขึ้นทุกครั้งที่ลอง" checked={form.retryBackoff} disabled={readOnly} onChange={(v) => edit({ retryBackoff: v })} />
-        </div>
-        {limits && (
-          <p className="when">{`ช่วงที่บอร์ดรับ: รอน้ำขึ้น ${limits.primeSec[0]}–${limits.primeSec[1]} วินาที · ตัดปั๊ม ${limits.dryTripSec[0]}–${limits.dryTripSec[1]} วินาที`}</p>
-        )}
-        {measure?.state === 'running' && <Note icon="clock" text={`กำลังวัด ${measure.elapsedSec} วินาที`} />}
-        {measure?.state === 'done' && measure.suggested !== null && (
-          <Note icon="clock" text={`วัดจริงล่าสุด: น้ำขึ้นถึงปั๊มใน ${measure.elapsedSec} วินาที ค่าแนะนำคือ ${measure.suggested} วินาที`} />
-        )}
-        {ceiling && <Note level="warn" text="น้ำเข้าท่อช้าเกินไป ให้ตรวจท่อและปั๊ม" />}
-        {measure?.state === 'no_flow' && <Note level="warn" text="ไม่เห็นน้ำไหลเลยระหว่างวัด ตรวจท่อและปั๊ม" />}
-        {measure?.state === 'stopped' && <Note text="หยุดวัดแล้ว" />}
-        {measureError && <Note level="warn" text="อ่านผลการวัดไม่ได้" />}
-        {held && !running && <Note level="warn" text={held} />}
-        {measureSave.error && <Note level="bad" alert text={measureSave.error} />}
-        {offline && <Note level="warn" text={OFFLINE_TEXT} />}
-        {save.error && <Note level="bad" alert text={save.error} />}
-        <div className="acts">
-          {running ? (
-            <Button variant="ghost" small busy={measureSave.busy} busyText="กำลังส่งถึงบอร์ด…" onClick={() => void startOrStop('stop')}>หยุดวัด</Button>
+      <DetailFrame title="กันปั๊มเดินแห้ง" subtitle={live.name} backTo={backTo} state={frameState}>
+        <div className="shop-stack">
+          {!base ? (
+            <Empty icon="guard" tone="off" title="ยังไม่ได้ค่าจากบอร์ด" />
           ) : (
-            <Button variant="ghost" small disabled={offline || readOnly || !!held} busy={measureSave.busy} busyText="กำลังส่งถึงบอร์ด…" onClick={() => void startOrStop('start')}>วัดเวลาน้ำขึ้นใหม่</Button>
-          )}
-          {!ceiling && measure?.state === 'done' && measure.suggested !== null && limits && (
-            <Button variant="ghost" small disabled={readOnly} onClick={() => edit({ primeSec: stepIn(measure.suggested!, 1, limits.primeSec, 0) })}>ใช้ค่าแนะนำ</Button>
-          )}
-          {!readOnly && (
-            <Button variant="primary" small disabled={!dirty || offline} busy={save.busy} busyText="กำลังส่งถึงบอร์ด…" onClick={() => void doSave()}>บันทึก</Button>
+            <>
+              <Note level="warn">บอร์ดรุ่นนี้ไม่บอกขีดปลอดภัย อัปเดตบอร์ดก่อนแก้ค่า</Note>
+              <List>
+                <div className="row">
+                  <span className="rtx">
+                    <span className="rt">เปิดการกันปั๊มเดินแห้ง</span>
+                    <span className="rd">{form?.enabled ? 'เปิดอยู่' : 'ปิดอยู่'}</span>
+                  </span>
+                  <Switch label="เปิดการกันปั๊มเดินแห้ง" checked={!!form?.enabled} disabled onChange={() => {}} />
+                </div>
+              </List>
+            </>
           )}
         </div>
-        <Sheet open={asking} onClose={() => setAsking(false)} labelledBy={titleId}>
-          <h2 id={titleId}>ปิดการกันปั๊มเดินแห้งไหม?</h2>
-          <p>ถ้าน้ำไม่ไหล ปั๊มจะเดินแห้งจนไหม้ได้ ใช้เฉพาะตอนซ่อม</p>
-          <Button variant="danger" onClick={() => { edit({ enabled: false }); setAsking(false) }}>ปิดการกัน</Button>
-          <Button variant="secondary" onClick={() => setAsking(false)}>ไม่ปิด</Button>
-        </Sheet>
-        {toast && <Toast>บอร์ดใช้ค่าใหม่แล้ว</Toast>}
-      </>
+        {unsavedDialog}
+      </DetailFrame>
     )
-  })()
+  }
+
+  const edit = (patch: Partial<ProtectionForm>) => draft.edit({ ...form, ...patch })
+  const step = (key: 'primeSec' | 'dryTripSec' | 'retryWaitMin' | 'maxRetries') => (dir: -1 | 1) =>
+    edit({ [key]: stepIn(form[key], dir, limits[key]) })
+
+  const startOrStop = async (action: 'start' | 'stop') => {
+    const r = await measureSave.save(SHOP_METHOD.measure, { action })
+    if (r.ok) setMeasure(readMeasure(r.reply) ?? { state: action === 'start' ? 'running' : 'stopped', elapsedSec: 0, suggested: null })
+  }
+
+  const ceiling = measure?.state === 'done' && measure.suggested !== null && primeHitCeiling(measure.suggested, limits)
 
   return (
-    <section className="panel" aria-label="กันปั๊มเดินแห้ง">
-      <div className="ph2"><h2>กันปั๊มเดินแห้ง</h2><span className="st ok">ช่างแก้ได้</span></div>
-      <div className="pbody">{body}</div>
-    </section>
+    <FormFrame
+      title="กันปั๊มเดินแห้ง"
+      subtitle={live.name}
+      backTo={backTo}
+      state={frameState}
+      save={{
+        label: 'บันทึกลงบอร์ด',
+        busy: save.busy,
+        error: save.error,
+        disabled: !dirty || offline,
+        onSave: () => void onSaveClick(),
+      }}
+    >
+      <div className="shop-stack">
+        {(base.source === 'clamped' || base.source === 'defaults_after_error') && (
+          <Note level="warn">ค่าบางตัวในบอร์ดเคยตั้งไว้นอกขีดปลอดภัย บอร์ดปรับให้อยู่ในขีดแล้ว แจ้งช่างให้ตรวจ</Note>
+        )}
+        {base.source === 'defaults' && (
+          <Note level="warn">บอร์ดยังใช้ค่าตั้งต้น ช่างยังไม่ได้ตั้งให้เหมาะกับบ่อนี้</Note>
+        )}
+
+        <List>
+          <div className="row">
+            <span className="rico t-guard">
+              <Icon name="guard" size={22} style={form.enabled ? 'duo' : 'line'} tone={form.enabled ? 'guard' : undefined} />
+            </span>
+            <span className="rtx">
+              <span className="rt">เปิดการกันปั๊มเดินแห้ง</span>
+              <span className="rd">ตัดปั๊มเมื่อน้ำไม่ไหลผ่าน กันปั๊มไหม้</span>
+            </span>
+            <Switch
+              label="เปิดการกันปั๊มเดินแห้ง"
+              checked={form.enabled}
+              onChange={(on) => (on ? edit({ enabled: true }) : setAsking(true))}
+            />
+          </div>
+        </List>
+
+        {!form.enabled && (
+          <Note level="bad">ปิดอยู่ · ถ้าน้ำไม่ไหล ปั๊มจะเดินแห้งจนไหม้ได้ ใช้เฉพาะตอนซ่อม</Note>
+        )}
+
+        <List>
+          <div className="row shop-stp-row">
+            <span className="rtx"><span className="rt">รอน้ำขึ้นหลังเปิดปั๊ม</span></span>
+            <Stepper
+              label="รอน้ำขึ้นหลังเปิดปั๊ม"
+              value={form.primeSec}
+              text={`${form.primeSec} วินาที`}
+              min={limits.primeSec[0]}
+              max={limits.primeSec[1]}
+              onStep={step('primeSec')}
+            />
+          </div>
+          <div className="row shop-stp-row">
+            <span className="rtx"><span className="rt">ตัดปั๊มเมื่อไม่มีน้ำนาน</span></span>
+            <Stepper
+              label="ตัดปั๊มเมื่อไม่มีน้ำนาน"
+              value={form.dryTripSec}
+              text={`${form.dryTripSec} วินาที`}
+              min={limits.dryTripSec[0]}
+              max={limits.dryTripSec[1]}
+              onStep={step('dryTripSec')}
+            />
+          </div>
+          <div className="row shop-stp-row">
+            <span className="rtx"><span className="rt">รอแล้วลองใหม่</span></span>
+            <Stepper
+              label="รอแล้วลองใหม่"
+              value={form.retryWaitMin}
+              text={`${form.retryWaitMin} นาที`}
+              min={limits.retryWaitMin[0]}
+              max={limits.retryWaitMin[1]}
+              onStep={step('retryWaitMin')}
+            />
+          </div>
+          <div className="row shop-stp-row">
+            <span className="rtx"><span className="rt">ลองใหม่สูงสุด</span></span>
+            <Stepper
+              label="ลองใหม่สูงสุด"
+              value={form.maxRetries}
+              text={`${form.maxRetries} ครั้ง`}
+              min={limits.maxRetries[0]}
+              max={limits.maxRetries[1]}
+              onStep={step('maxRetries')}
+            />
+          </div>
+          <div className="row">
+            <span className="rtx">
+              <span className="rt">เว้นนานขึ้นทุกครั้งที่ลอง</span>
+            </span>
+            <Switch
+              label="เว้นนานขึ้นทุกครั้งที่ลอง"
+              checked={form.retryBackoff}
+              onChange={(v) => edit({ retryBackoff: v })}
+            />
+          </div>
+        </List>
+
+        <div className="shop-meas" role="group" aria-label="วัดเวลาน้ำขึ้นจริง">
+          <span className="rico t-blue">
+            <Icon name="clock" size={22} style="duo" tone="blue" />
+          </span>
+          <div className="rtx">
+            {running ? (
+              <>
+                <span className="rt">{`กำลังวัด ${measure.elapsedSec} วินาที`}</span>
+                <span className="rd">รอน้ำไหลผ่านปั๊ม…</span>
+              </>
+            ) : measure?.state === 'done' && measure.suggested !== null ? (
+              <>
+                <span className="rt">{`น้ำขึ้นถึงปั๊มใน ${measure.elapsedSec} วินาที`}</span>
+                <span className="rd">{`ค่าแนะนำคือ ${measure.suggested} วินาที`}</span>
+              </>
+            ) : (
+              <>
+                <span className="rt">วัดเวลาน้ำขึ้นจริง</span>
+                <span className="rd">เปิดปั๊มแล้วจับเวลาจนน้ำไหลผ่าน ใช้ตั้ง &quot;รอน้ำขึ้น&quot; ให้พอดี</span>
+              </>
+            )}
+          </div>
+          <div className="shop-meas-acts">
+            {running ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                busy={measureSave.busy}
+                busyText="กำลังส่ง…"
+                onClick={() => void startOrStop('stop')}
+              >
+                หยุดวัด
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={offline || !!held}
+                busy={measureSave.busy}
+                busyText="กำลังส่ง…"
+                onClick={() => void startOrStop('start')}
+              >
+                เริ่มวัด
+              </Button>
+            )}
+            {!ceiling && measure?.state === 'done' && measure.suggested !== null && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => edit({ primeSec: stepIn(measure.suggested!, 1, limits.primeSec, 0) })}
+              >
+                ใช้ค่าแนะนำ
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <p className="shop-cap num">
+          {`ช่วงที่บอร์ดรับ: รอน้ำขึ้น ${limits.primeSec[0]}–${limits.primeSec[1]} วินาที · ตัดปั๊ม ${limits.dryTripSec[0]}–${limits.dryTripSec[1]} วินาที`}
+        </p>
+
+        {ceiling && <Note level="warn">น้ำเข้าท่อช้าเกินไป ให้ตรวจท่อและปั๊ม</Note>}
+        {measure?.state === 'no_flow' && <Note level="warn">ไม่เห็นน้ำไหลเลยระหว่างวัด ตรวจท่อและปั๊ม</Note>}
+        {measure?.state === 'stopped' && <Note>หยุดวัดแล้ว</Note>}
+        {measureError && <Note level="warn">อ่านผลการวัดไม่ได้</Note>}
+        {held && !running && <Note level="warn">{held}</Note>}
+        {measureSave.error && <Note level="bad">{measureSave.error}</Note>}
+        {!live.view.online && <Note level="warn">{OFFLINE_TEXT}</Note>}
+      </div>
+
+      <Dialog
+        open={asking}
+        title="ปิดการกันปั๊มเดินแห้งไหม?"
+        detail="ถ้าน้ำไม่ไหล ปั๊มจะเดินแห้งจนไหม้ได้ ใช้เฉพาะตอนซ่อม"
+        confirm={{
+          label: 'ปิดการกัน',
+          variant: 'danger',
+          onClick: () => {
+            edit({ enabled: false })
+            setAsking(false)
+          },
+        }}
+        cancel={{ label: 'ไม่ปิด', onClick: () => setAsking(false) }}
+      />
+      {unsavedDialog}
+    </FormFrame>
   )
 }

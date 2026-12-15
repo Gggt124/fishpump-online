@@ -4,10 +4,13 @@ import { PageFrame } from '@/app/frames'
 import { useResolvedTheme } from '@/app/resolvedTheme'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
 import { AddPondScreen } from '@/screens/shop/AddPondScreen'
+import { CoolingPanel } from '@/screens/shop/CoolingPanel'
 import { CustomersScreen } from '@/screens/shop/CustomersScreen'
 import { FirmwareScreen } from '@/screens/shop/FirmwareScreen'
+import { ProtectionPanel } from '@/screens/shop/ProtectionPanel'
 import { ShopPondScreen } from '@/screens/shop/ShopPondScreen'
 import { ShopPondsScreen } from '@/screens/shop/ShopPondsScreen'
+import { ShopRuleEditPanel, ShopRulesPanel } from '@/screens/shop/ShopRulesPanel'
 import { ShopSettingsScreen } from '@/screens/shop/ShopSettingsScreen'
 import type { ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
@@ -31,8 +34,24 @@ export function LegacyOverviewRoute({ all }: { theme?: ThemeChoice; all?: boolea
   return <ShopPondsScreen />
 }
 
-export function LegacyShopPondRoute({ theme }: { theme?: ThemeChoice }) {
-  return <LegacyShopWrap theme={theme}><ShopPondScreen /></LegacyShopWrap>
+export function ShopPondRoute() {
+  return <ShopPondScreen />
+}
+
+export function ShopGuardRoute() {
+  return <ProtectionPanel />
+}
+
+export function ShopCoolingRoute() {
+  return <CoolingPanel />
+}
+
+export function ShopRulesRoute() {
+  return <ShopRulesPanel />
+}
+
+export function ShopRuleEditRoute() {
+  return <ShopRuleEditPanel />
 }
 
 export function LegacyCustomersRoute({ theme }: { theme?: ThemeChoice }) {

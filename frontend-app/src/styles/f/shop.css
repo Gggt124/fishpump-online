@@ -283,3 +283,211 @@
   align-items: center;
   gap: var(--sp-8);
 }
+
+.f .shop-cap {
+  margin: 0 var(--sp-4);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--ink3);
+}
+
+.f .shop-tab-narrow {
+  max-width: 42.5rem;
+  width: 100%;
+}
+
+.f .shop-lock-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-10);
+}
+
+.f .shop-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-12);
+}
+.f .shop-kpi-wide {
+  grid-column: 1 / -1;
+}
+.f .shop-kpi-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-14);
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+}
+.f.fd .shop-kpi-box {
+  border-radius: var(--r-card-desk);
+  padding: var(--sp-16);
+}
+.f .shop-kpi-lbl {
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--ink2);
+}
+.f .shop-kpi-val {
+  font-size: var(--fs-value);
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--ink);
+}
+.f .shop-kpi-val.warn {
+  color: var(--warn);
+}
+.f .shop-kpi-sub {
+  font-size: var(--fs-caption);
+  color: var(--ink3);
+}
+
+.f .shop-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--sp-16);
+  align-items: stretch;
+}
+.f .shop-span-3 { grid-column: span 3; min-width: 0; }
+.f .shop-span-4 { grid-column: span 4; min-width: 0; }
+.f .shop-span-6 { grid-column: span 6; min-width: 0; }
+.f .shop-span-8 { grid-column: span 8; min-width: 0; }
+.f[data-layout="narrow"] .shop-span-3 { grid-column: span 6; }
+.f[data-layout="narrow"] .shop-span-4,
+.f[data-layout="narrow"] .shop-span-6,
+.f[data-layout="narrow"] .shop-span-8 { grid-column: 1 / -1; }
+
+.f .shop-dev-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.f .shop-stp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+}
+
+.f .shop-meas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-14);
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-well);
+}
+.f .shop-meas .rtx {
+  flex: 1 1 11rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.f .shop-meas .rt {
+  font-weight: 600;
+  color: var(--ink);
+}
+.f .shop-meas .rd {
+  font-size: var(--fs-small);
+  color: var(--ink3);
+}
+.f .shop-meas-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+
+.f .shop-curve-hd {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-caption);
+  color: var(--ink3);
+  margin-bottom: var(--sp-6);
+}
+.f .shop-curve-plot {
+  position: relative;
+}
+.f .shop-curve-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.f .shop-curve-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.f .shop-curve-grid.dash {
+  stroke-dasharray: 3 4;
+}
+.f .shop-curve-area {
+  fill: color-mix(in srgb, var(--tone-cool) 12%, transparent);
+}
+.f .shop-curve-line {
+  fill: none;
+  stroke: var(--tone-cool);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.f .shop-curve-dot {
+  fill: var(--surface);
+  stroke: var(--tone-cool);
+  stroke-width: 3;
+}
+.f .shop-curve-x {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--sp-4);
+  font-size: var(--fs-caption);
+  color: var(--ink3);
+}
+.f .shop-curve-ycap {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-caption);
+  color: var(--ink3);
+}
+
+.f .shop-cpt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-16);
+}
+.f .shop-cpt + .shop-cpt {
+  border-top: 1px solid var(--line);
+}
+.f .shop-cpt-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-small);
+  color: var(--ink2);
+}
+.f .shop-cpg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-10);
+}
+@media (max-width: 440px) {
+  .f .shop-cpg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.f .shop-cpt-fld {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.f .shop-cpt-fld .stp output {
+  min-width: 0;
+}

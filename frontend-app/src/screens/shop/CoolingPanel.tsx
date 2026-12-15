@@ -1,133 +1,204 @@
-// Board จ2: the cooling curve the technician sets. Sent through the shop path; the stored millivolts and
-// polarity travel back unchanged (see coolingRequest). Without values from the board it is read only.
+import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
+import { useUnsavedGuard } from '@/app/unsaved'
+import { useOnline } from '@/app/useOnline'
 import { durationText } from '@/domain/format'
 import { SHOP_METHOD } from '@/domain/permissions'
-import { asObject, coolingFrom, coolingStored, coolingRequest, curveProblem, stepIn } from '@/domain/shopForms'
-import type { PondLive } from '@/pond/usePond'
+import { asObject, coolingFrom, coolingRequest, coolingStored, curveProblem, stepIn } from '@/domain/shopForms'
+import { usePondLive } from '@/pond/usePondLive'
 import { useShopSave } from '@/shop/useShopSave'
-import { Button } from '@/ui/legacy/Button'
-import { Stepper } from '@/ui/legacy/Stepper'
-import { Toast } from '@/ui/legacy/Toast'
-import { Field, None, Note, useFlash } from './parts'
+import { Button } from '@/ui/Button'
+import { Empty } from '@/ui/Feedback'
+import { KeyValueRow, List, SectionHeader } from '@/ui/List'
+import { Note } from '@/ui/Note'
+import { Stepper } from '@/ui/Stepper'
+import { useToast } from '@/ui/Toast'
+import { CoolingCurveChart } from './CoolingCurveChart'
 import { useDraft } from './useDraft'
 
 const TEMP_RANGE: [number, number] = [-50, 150]
 const PCT_RANGE: [number, number] = [0, 100]
 
-export function CoolingPanel({ deviceId, live, offline }: { deviceId: string; live: PondLive; offline: boolean }) {
+/** F Shop Cooling curve panel (`/shop/pond/:deviceId/cooling`). */
+export function CoolingPanel() {
+  const live = usePondLive()
+  const deviceId = live.pondId
+  const layout = useLayout()
+  const phoneOnline = useOnline()
+  const toast = useToast()
   const save = useShopSave(deviceId)
+
   const attr = live.snapshot.client.cfg_cooling?.value
   const base = coolingFrom(attr)
   const cfg = asObject(attr)
   const draft = useDraft(base?.form ?? null)
-  const [toast, flash] = useFlash()
 
-  const body = (() => {
-    if (!base || !cfg) {
-      // a board that sends the curve but no limits: show what is stored, change nothing
-      const stored = coolingStored(attr)
-      if (!stored) return <p><None /></p>
+  const offline = !live.view.online || !phoneOnline
+  const backTo = `/shop/pond/${deviceId}`
+  const frameState: FrameState = !phoneOnline ? 'phoneOffline' : 'ready'
+
+  const form = draft.form ?? base?.form ?? null
+  const limits = base?.limits ?? null
+  const problem = form && limits ? curveProblem(form, limits) : null
+  const dirty = !!base && !!cfg && draft.dirty
+
+  const performSave = async (): Promise<{ ok: boolean }> => {
+    if (!form || !limits || !cfg || problem || offline) return { ok: false }
+    const r = await save.save(SHOP_METHOD.cooling, coolingRequest(cfg, form, limits))
+    if (r.ok) {
+      draft.accept(form)
+      toast.show('บอร์ดใช้ค่าใหม่แล้ว', { level: 'done' })
+      return { ok: true }
+    }
+    return { ok: false }
+  }
+
+  const { dialog: unsavedDialog, leave } = useUnsavedGuard(dirty, performSave)
+
+  const onSaveClick = async () => {
+    const r = await performSave()
+    if (r.ok && layout === 'phone') leave(backTo)
+  }
+
+  if (!base || !cfg || !form || !limits) {
+    const stored = coolingStored(attr)
+    if (!stored) {
       return (
-        <>
-          <Note level="warn" text="บอร์ดรุ่นนี้ไม่บอกขีดปลอดภัย อัปเดตบอร์ดก่อนแก้ค่า" />
-          <table className="tbl cpts">
-            <thead><tr><th>อุณหภูมิน้ำ</th><th>แรงทำความเย็น</th></tr></thead>
-            <tbody>
-              {stored.points.map((p, i) => (
-                <tr key={i}>
-                  <td data-label="อุณหภูมิน้ำ">{p.tempC.toFixed(1)}°</td>
-                  <td data-label="แรงทำความเย็น">{`${p.volts} V`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {stored.minOffSec !== null && <p className="when">พักคอมเพรสเซอร์หลังปิด {durationText(stored.minOffSec)}</p>}
-        </>
+        <DetailFrame title="กราฟความเย็น" subtitle={live.name} backTo={backTo} state={frameState}>
+          <Empty icon="cool" tone="off" title="ยังไม่ได้ค่าจากบอร์ด" />
+          {unsavedDialog}
+        </DetailFrame>
       )
     }
-    const { limits } = base
-    const form = draft.form ?? base.form
-    const problem = curveProblem(form, limits)
-    const dirty = draft.dirty
-    const setDraft = draft.edit
-    const setPoint = (i: number, patch: { tempC?: number; pct?: number }) =>
-      setDraft({ ...form, points: form.points.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
-    const last = form.points[form.points.length - 1]
-    const doSave = async () => {
-      const r = await save.save(SHOP_METHOD.cooling, coolingRequest(cfg, form, limits))
-      if (r.ok) {
-        draft.accept(form)
-        flash()
-      }
-    }
+    const maxV = Math.max(...stored.points.map((p) => p.volts), 10)
     return (
-      <>
-        <table className="tbl cpts">
-          <thead><tr><th>อุณหภูมิน้ำ</th><th>แรงทำความเย็น</th><th><span className="sr-only">ลบจุด</span></th></tr></thead>
-          <tbody>
-            {form.points.map((p, i) => (
-              <tr key={i}>
-                <td data-label="อุณหภูมิน้ำ">
+      <DetailFrame title="กราฟความเย็น" subtitle={live.name} backTo={backTo} state={frameState}>
+        <div className="shop-stack">
+          <Note level="warn">บอร์ดรุ่นนี้ไม่บอกขีดปลอดภัย อัปเดตบอร์ดก่อนแก้ค่า</Note>
+          <CoolingCurveChart
+            points={stored.points.map((p) => ({ tempC: p.tempC, pct: Math.round((p.volts / maxV) * 100) }))}
+            minOffSec={stored.minOffSec}
+          />
+          <List>
+            {stored.points.map((p, i) => (
+              <KeyValueRow key={i} label={`${p.tempC.toFixed(1)}°`} value={`${p.volts} V`} numeric />
+            ))}
+          </List>
+          {stored.minOffSec !== null && (
+            <p className="shop-cap">{`พักคอมเพรสเซอร์หลังปิด ${durationText(stored.minOffSec)}`}</p>
+          )}
+        </div>
+        {unsavedDialog}
+      </DetailFrame>
+    )
+  }
+
+  const setPoint = (i: number, patch: { tempC?: number; pct?: number }) =>
+    draft.edit({ ...form, points: form.points.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
+  const last = form.points[form.points.length - 1]
+
+  return (
+    <FormFrame
+      title="กราฟความเย็น"
+      subtitle={live.name}
+      backTo={backTo}
+      state={frameState}
+      save={{
+        label: 'บันทึกลงบอร์ด',
+        busy: save.busy,
+        error: save.error,
+        disabled: !!problem || !dirty || offline,
+        onSave: () => void onSaveClick(),
+      }}
+    >
+      <div className="shop-stack">
+        <p className="shop-cap">ชิลเลอร์เพิ่มแรงตามอุณหภูมิน้ำ ระหว่างจุดบอร์ดไล่แรงให้เอง</p>
+
+        <CoolingCurveChart points={form.points} minOffSec={form.minOffSec} />
+
+        <SectionHeader
+          title={`จุดบนกราฟ · ${form.points.length}`}
+          action={
+            form.points.length < limits.maxPoints
+              ? {
+                  label: 'เพิ่มจุด',
+                  icon: 'add',
+                  onClick: () =>
+                    draft.edit({
+                      ...form,
+                      points: [...form.points, { tempC: Math.min(TEMP_RANGE[1], last.tempC + 1), pct: last.pct }],
+                    }),
+                }
+              : undefined
+          }
+        />
+
+        <List>
+          {form.points.map((p, i) => (
+            <div key={i} className="shop-cpt">
+              <div className="shop-cpt-hd">
+                <b className="num">{`จุด ${i + 1}`}</b>
+                {form.points.length > limits.minPoints && (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    icon="trash"
+                    aria-label={`ลบจุด ${i + 1}`}
+                    onClick={() => draft.edit({ ...form, points: form.points.filter((_, j) => j !== i) })}
+                  >
+                    ลบจุด
+                  </Button>
+                )}
+              </div>
+              <div className="shop-cpg">
+                <div className="shop-cpt-fld">
+                  <span className="shop-cap">อุณหภูมิน้ำ</span>
                   <Stepper
                     label={`อุณหภูมิจุดที่ ${i + 1}`}
                     value={p.tempC}
                     text={`${p.tempC.toFixed(1)}°`}
+                    min={TEMP_RANGE[0]}
+                    max={TEMP_RANGE[1]}
                     onStep={(d) => setPoint(i, { tempC: stepIn(p.tempC, d, TEMP_RANGE, 0.5) })}
-                    min={p.tempC <= TEMP_RANGE[0]}
-                    max={p.tempC >= TEMP_RANGE[1]}
                   />
-                </td>
-                <td data-label="แรงทำความเย็น">
+                </div>
+                <div className="shop-cpt-fld">
+                  <span className="shop-cap">แรงทำความเย็น</span>
                   <Stepper
                     label={`แรงจุดที่ ${i + 1}`}
                     value={p.pct}
                     text={`${p.pct}%`}
+                    min={PCT_RANGE[0]}
+                    max={PCT_RANGE[1]}
                     onStep={(d) => setPoint(i, { pct: stepIn(p.pct, d, PCT_RANGE, 10) })}
-                    min={p.pct <= PCT_RANGE[0]}
-                    max={p.pct >= PCT_RANGE[1]}
                   />
-                </td>
-                <td>
-                  {form.points.length > limits.minPoints && (
-                    <Button variant="ghost" small aria-label={`ลบจุด ${i + 1}`} onClick={() => setDraft({ ...form, points: form.points.filter((_, j) => j !== i) })}>ลบจุด</Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Field label="พักคอมเพรสเซอร์หลังปิด">
-          <Stepper
-            label="พักคอมเพรสเซอร์หลังปิด"
-            value={form.minOffSec}
-            text={durationText(form.minOffSec)}
-            onStep={(d) => setDraft({ ...form, minOffSec: stepIn(form.minOffSec, d, limits.minOff, 60) })}
-            min={form.minOffSec <= limits.minOff[0]}
-            max={form.minOffSec >= limits.minOff[1]}
-          />
-        </Field>
-        {problem && <Note level="warn" text={problem} />}
-        {offline && <Note level="warn" text="ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้" />}
-        {save.error && <Note level="bad" alert text={save.error} />}
-        <div className="acts">
-          {form.points.length < limits.maxPoints && (
-            <Button
-              variant="ghost"
-              small
-              onClick={() => setDraft({ ...form, points: [...form.points, { tempC: Math.min(TEMP_RANGE[1], last.tempC + 1), pct: last.pct }] })}
-            >เพิ่มจุด</Button>
-          )}
-          <Button variant="primary" small disabled={!!problem || !dirty || offline} busy={save.busy} busyText="กำลังส่งถึงบอร์ด…" onClick={() => void doSave()}>บันทึก</Button>
-        </div>
-        {toast && <Toast>บอร์ดใช้ค่าใหม่แล้ว</Toast>}
-      </>
-    )
-  })()
+                </div>
+              </div>
+            </div>
+          ))}
+        </List>
 
-  return (
-    <section className="panel" aria-label="กราฟความเย็น">
-      <div className="ph2"><h2>กราฟความเย็น</h2><span className="st ok">ช่างแก้ได้</span></div>
-      <div className="pbody">{body}</div>
-    </section>
+        <List>
+          <div className="row shop-stp-row">
+            <span className="rtx">
+              <span className="rt">พักคอมเพรสเซอร์หลังปิด</span>
+              <span className="rd">กันชิลเลอร์ติดดับถี่</span>
+            </span>
+            <Stepper
+              label="พักคอมเพรสเซอร์หลังปิด"
+              value={form.minOffSec}
+              text={durationText(form.minOffSec)}
+              min={limits.minOff[0]}
+              max={limits.minOff[1]}
+              onStep={(d) => draft.edit({ ...form, minOffSec: stepIn(form.minOffSec, d, limits.minOff, 60) })}
+            />
+          </div>
+        </List>
+
+        {problem && <Note level="warn">{problem}</Note>}
+        {!live.view.online && <Note level="warn">ติดต่อบ่อไม่ได้ตอนนี้ บันทึกไม่ได้</Note>}
+      </div>
+      {unsavedDialog}
+    </FormFrame>
   )
 }

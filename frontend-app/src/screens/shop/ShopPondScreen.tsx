@@ -1,48 +1,55 @@
-// Board จ2: one customer's pond as the shop sees it. The shop's settings (dry-run guard, cooling curve)
-// are here, sent through the shop path; the customer's own screens stay one link away.
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { DetailHost, PageFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
+import { qk, qkRoot } from '@/app/queryKeys'
+import { useShopBellPopover } from '@/app/shells/shopChrome'
+import { useOnline } from '@/app/useOnline'
+import { explainError } from '@/domain/errors'
+import { durationText } from '@/domain/format'
+import { lastSeenText } from '@/domain/overview'
 import { alarmLines, auditLine, historyTime, recentHistory, type HistoryLine } from '@/domain/pondHistory'
-import type { GaugeView } from '@/domain/pond'
-import { signalWord } from '@/domain/settingsText'
-import { num } from '@/domain/values'
-import { fwOf, rememberPond } from '@/pond/usePonds'
-import { usePond, type PondLive } from '@/pond/usePond'
-import { PondLoading } from '@/screens/legacy/pond/PondLoading'
-import { useShopPonds } from '@/shop/useShopPonds'
+import { powerTotal } from '@/domain/power'
+import { pumpFormFrom } from '@/domain/pumpForm'
+import { findRangeRule, parseRuleMeta, rangeOfRule, ruleOwner, rulesFrom } from '@/domain/rules'
+import { coolingFrom, protectionFrom } from '@/domain/shopForms'
+import { PondLiveProvider } from '@/pond/PondLive'
+import { usePondLive } from '@/pond/usePondLive'
+import { rememberPond } from '@/pond/usePonds'
+import { TempChart } from '@/screens/pond/PondScreen.parts'
+import { usePondTech } from '@/shop/usePondTech'
+import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import { useTb } from '@/tb/context'
-import { LoadError, Splash } from '@/app/theme'
-import { Icon } from '@/ui/legacy/Icon'
+import { pondTech, type PondTech } from '@/tb/queries'
+import { Badge } from '@/ui/Badge'
+import { Button } from '@/ui/Button'
+import { Card } from '@/ui/Card'
+import { Empty, Skeleton } from '@/ui/Feedback'
+import { Icon, type IconName, type Tone } from '@/ui/Icon'
+import { KeyValueRow, List, ListRow, SectionHeader } from '@/ui/List'
+import { Note } from '@/ui/Note'
+import { StatusHero } from '@/ui/StatusHero'
+import { StatusWord } from '@/ui/StatusWord'
+import { Tabs } from '@/ui/Tabs'
+import { TextField } from '@/ui/TextField'
+import { useToast } from '@/ui/Toast'
 import { BoardPanel } from './BoardPanel'
-import { CoolingPanel } from './CoolingPanel'
-import { None, Note } from './parts'
-import { ProtectionPanel } from './ProtectionPanel'
-import { ShopShell } from './ShopShell'
-import { qk } from '@/app/queryKeys'
+
+type PondTab = 'overview' | 'tech' | 'board' | 'history'
 
 const DAY_MS = 86_400_000
-const RESULT_CLASS = { ok: 'st ok', warn: 'st warn', bad: 'st bad', off: 'st off' } as const
 
-function Kpi({ icon, tone, big, sub }: { icon: 'temp' | 'drop' | 'zap' | 'wifi' | 'wifioff'; tone: string; big: React.ReactNode; sub: string }) {
-  return (
-    <div className="kpi">
-      <span className={`circ c48 ${tone}`}><Icon name={icon} size={26} /></span>
-      <div><b>{big}</b><span>{sub}</span></div>
-    </div>
-  )
+const HISTORY_ICON: Record<HistoryLine['result']['level'], { icon: IconName; tone: Tone }> = {
+  ok: { icon: 'ok', tone: 'guard' },
+  warn: { icon: 'warn', tone: 'warn' },
+  bad: { icon: 'bad', tone: 'bad' },
+  off: { icon: 'clock', tone: 'blue' },
 }
 
-function gaugeKpi(g: GaugeView, label: string, digits: number, unit: string) {
-  const range = g.rangeSet ? ` · ปกติ ${g.range[0]}–${g.range[1]}${unit}` : ''
-  return {
-    big: g.value === null ? <None /> : `${g.value.toFixed(digits)}${unit}`,
-    sub: `${label}${range}`,
-  }
-}
-
-function History({ deviceId, live }: { deviceId: string; live: PondLive }) {
+function PondHistoryTab({ deviceId }: { deviceId: string }) {
   const tb = useTb()
+  const live = usePondLive()
   const [since] = useState(() => Date.now() - 7 * DAY_MS)
   const q = useQuery({
     queryKey: qk.pondHistory(deviceId, since),
@@ -63,133 +70,604 @@ function History({ deviceId, live }: { deviceId: string; live: PondLive }) {
     },
     refetchInterval: 60_000,
   })
-  const now = Date.now()
-  // a failed read still shows the alarms already open: they came from the live view, not from this query
+
   const lines = q.data
     ? recentHistory([...alarmLines(live.alarms, q.data.cleared), ...(q.data.audit ?? [])])
-    : q.isError ? recentHistory(alarmLines(live.alarms, [])) : []
+    : q.isError
+      ? recentHistory(alarmLines(live.alarms, []))
+      : []
+
   return (
-    <section className="panel" aria-label="ประวัติของบ่อนี้">
-      <div className="ph2"><h2>ประวัติของบ่อนี้</h2><span className="when">7 วัน</span></div>
-      {q.isError && <div className="pbody"><Note level="warn" text="อ่านประวัติไม่ได้" /></div>}
-      {q.data && q.data.audit === null && <div className="pbody"><Note level="warn" text="อ่านบันทึกการสั่งงานไม่ได้" /></div>}
+    <div className="shop-stack shop-tab-narrow">
+      <SectionHeader title="7 วันที่ผ่านมา" note="ล่าสุดอยู่บน" />
+      {q.isError && <Note level="warn">อ่านประวัติไม่ได้</Note>}
+      {q.data && q.data.audit === null && <Note level="warn">อ่านบันทึกการสั่งงานไม่ได้</Note>}
       {q.isPending ? (
-        <p className="when pbody">กำลังโหลด…</p>
-      ) : lines.length === 0 ? (
-        q.isError ? null : <p className="when pbody">ยังไม่มีเหตุการณ์ใน 7 วัน</p>
-      ) : (
-        <div className="wx">
-          <table className="tbl">
-            <thead><tr><th>เวลา</th><th>เรื่อง</th><th>โดย</th><th>ผล</th></tr></thead>
-            <tbody>
-              {lines.map((l, i) => (
-                <tr key={i}>
-                  <td>{historyTime(l.ts, now)}</td>
-                  <td>{l.text}</td>
-                  <td>{l.by}</td>
-                  <td><span className={RESULT_CLASS[l.result.level]}>{l.result.text}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="shop-stack" aria-busy="true">
+          <Skeleton w="100%" h={56} r={14} />
+          <Skeleton w="100%" h={56} r={14} />
         </div>
+      ) : lines.length === 0 ? (
+        q.isError ? null : <Empty icon="clock" tone="off" title="ยังไม่มีเหตุการณ์ใน 7 วัน" />
+      ) : (
+        <List>
+          {lines.map((l, i) => {
+            const look = HISTORY_ICON[l.result.level]
+            return (
+              <ListRow
+                key={`${l.ts}-${i}`}
+                icon={look.icon}
+                tone={look.tone}
+                title={l.text}
+                detail={`${historyTime(l.ts, live.now)} · ${l.by}`}
+                trailing={<Badge level={l.result.level}>{l.result.text}</Badge>}
+              />
+            )
+          })}
+        </List>
       )}
-    </section>
+    </div>
   )
 }
 
-function Body({ deviceId, name, deviceName, customer, phone, live }: {
+function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string) => void }) {
+  const live = usePondLive()
+  const toast = useToast()
+  const techSave = usePondTech(deviceId)
+  const snapTech = pondTech(live.snapshot)
+  const techAttrTs = live.snapshot.server.tech?.ts
+
+  const [savedOverride, setSavedOverride] = useState<{ ts: number | undefined; tech: PondTech } | null>(null)
+  const baseTech = savedOverride && savedOverride.ts === techAttrTs ? savedOverride.tech : snapTech
+
+  const [draftTech, setDraftTech] = useState<{ baseKey: string; name: string; phone: string } | null>(null)
+  const baseKey = `${baseTech.name ?? ''}|${baseTech.phone ?? ''}`
+  const name = draftTech && draftTech.baseKey === baseKey ? draftTech.name : (baseTech.name ?? '')
+  const phone = draftTech && draftTech.baseKey === baseKey ? draftTech.phone : (baseTech.phone ?? '')
+  const techDirty = name.trim() !== (baseTech.name ?? '') || phone.trim() !== (baseTech.phone ?? '')
+
+  const prot = protectionFrom(live.snapshot.client.cfg_protection?.value)
+  const cool = coolingFrom(live.snapshot.client.cfg_cooling?.value)
+  const rules = rulesFrom(live.snapshot.client.alarm_rules?.value) ?? []
+  const meta = parseRuleMeta(live.snapshot.server.rule_meta?.value ?? live.snapshot.client.rule_meta?.value)
+  const shopRules = rules.filter((r) => ruleOwner(r, rules, meta) === 'shop')
+  const customerRules = rules.filter((r) => ruleOwner(r, rules, meta) === 'customer')
+
+  const guardSub = !prot
+    ? 'ยังไม่ได้ค่าจากบอร์ด'
+    : prot.form.enabled
+      ? `เปิด · ตัดเมื่อไม่มีน้ำ ${prot.form.dryTripSec} วินาที`
+      : 'ปิดอยู่'
+  const coolSub = !cool || cool.form.points.length === 0
+    ? 'ยังไม่ได้ค่าจากบอร์ด'
+    : `เริ่ม ${cool.form.points[0].tempC.toFixed(1)}° · เต็มแรง ${cool.form.points[cool.form.points.length - 1].tempC.toFixed(1)}°`
+  const rulesSub = `${shopRules.filter((r) => r.enabled !== false).length} จาก ${shopRules.length} กฎเปิดอยู่`
+
+  const tempRange = rangeOfRule(findRangeRule(rules, 'temp'))
+  const phRange = rangeOfRule(findRangeRule(rules, 'ph'))
+  const pumpCfg = pumpFormFrom(live.snapshot.client.cfg_pump?.value)
+  const safeRangeText = tempRange || phRange
+    ? [
+        tempRange ? `${tempRange[0].toFixed(1)}–${tempRange[1].toFixed(1)}°` : null,
+        phRange ? `pH ${phRange[0].toFixed(1)}–${phRange[1].toFixed(1)}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : 'ยังไม่ได้ค่าจากบอร์ด'
+  const pumpText = pumpCfg
+    ? `ทำงาน ${durationText(pumpCfg.set1On)} · พัก ${durationText(pumpCfg.set1Off)}`
+    : 'ยังไม่ได้ค่าจากบอร์ด'
+  const washText = pumpCfg?.washOn != null && pumpCfg.washOff != null
+    ? `ล้าง ${durationText(pumpCfg.washOn)} · พัก ${durationText(pumpCfg.washOff)}`
+    : 'ยังไม่ได้ค่าจากบอร์ด'
+
+  const saveTech = async () => {
+    const next: PondTech = { name: name.trim() || null, phone: phone.trim() || null }
+    const res = await techSave.save(next)
+    if (res.ok) {
+      setSavedOverride({ ts: techAttrTs, tech: next })
+      setDraftTech(null)
+      toast.show('บันทึกช่างประจำบ่อแล้ว', { level: 'done' })
+    }
+  }
+
+  return (
+    <div className="shop-stack shop-tab-narrow">
+      <Note level="info">ค่าส่วนนี้ลูกค้าแก้ไม่ได้ เห็นอย่างเดียว · บันทึกแล้วบอร์ดใช้ทันที</Note>
+
+      <section aria-label="ช่างตั้ง">
+        <SectionHeader title="ช่างตั้ง" />
+        <List>
+          <ListRow
+            icon="guard"
+            tone="guard"
+            title="กันปั๊มเดินแห้ง"
+            detail={guardSub}
+            trailing="chevron"
+            onClick={() => onOpen('guard')}
+          />
+          <ListRow
+            icon="cool"
+            tone="cool"
+            title="กราฟความเย็น"
+            detail={coolSub}
+            trailing="chevron"
+            onClick={() => onOpen('cooling')}
+          />
+          <ListRow
+            icon="tune"
+            tone="blue"
+            title="กฎจากร้าน"
+            detail={rulesSub}
+            trailing="chevron"
+            onClick={() => onOpen('rules')}
+          />
+        </List>
+      </section>
+
+      <section aria-label="ช่างประจำบ่อ">
+        <SectionHeader title="ช่างประจำบ่อ" note="ลูกค้าเห็นในหน้า ร้านที่ดูแล" />
+        <Card>
+          <div className="shop-stack">
+            <TextField
+              label="ชื่อช่างประจำบ่อ"
+              value={name}
+              placeholder="เช่น ช่างเอก"
+              onChange={(v) => {
+                techSave.clearError()
+                setDraftTech({ baseKey, name: v, phone })
+              }}
+            />
+            <TextField
+              label="เบอร์ช่างประจำบ่อ"
+              value={phone}
+              inputMode="tel"
+              placeholder="เช่น 089-111-2222"
+              onChange={(v) => {
+                techSave.clearError()
+                setDraftTech({ baseKey, name, phone: v })
+              }}
+            />
+            {techSave.error && <Note level="bad">{techSave.error}</Note>}
+            <div>
+              <Button
+                variant="primary"
+                busy={techSave.busy}
+                busyText="กำลังบันทึก…"
+                disabled={!techDirty}
+                onClick={() => void saveTech()}
+              >
+                บันทึกช่างประจำบ่อ
+              </Button>
+            </div>
+          </div>
+        </Card>
+      </section>
+
+      <section aria-label="ลูกค้าตั้งเอง">
+        <SectionHeader title="ลูกค้าตั้งเอง" note="ดูอย่างเดียว" />
+        <List>
+          <KeyValueRow label="ช่วงปกติของน้ำ" value={safeRangeText} numeric />
+          <KeyValueRow label="ตั้งเวลาปั๊ม" value={pumpText} />
+          <KeyValueRow label="ล้างกรอง" value={washText} />
+          <KeyValueRow label="กฎของลูกค้า" value={`${customerRules.length} กฎ`} numeric />
+        </List>
+      </section>
+    </div>
+  )
+}
+
+function OverviewTab({
+  deviceId,
+  pond,
+  phone,
+  onTab,
+  onOpen,
+}: {
   deviceId: string
-  name: string
-  deviceName: string
-  customer: string | null
+  pond: ShopPond
   phone: string | null
-  live: PondLive
+  onTab: (tab: PondTab) => void
+  onOpen: (sub: string) => void
 }) {
+  const tb = useTb()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const layout = useLayout()
+  const isPhone = layout === 'phone'
+  const live = usePondLive()
+  const phoneOnline = useOnline()
+
+  const [unlockBusy, setUnlockBusy] = useState(false)
   const v = live.view
   const offline = !v.online
-  const t = live.snapshot.telemetry
-  const temp = gaugeKpi(v.temp, 'น้ำ', 1, '°')
-  const ph = gaugeKpi(v.ph, 'pH', 1, '')
-  const watts = [v.powerW.pump, v.powerW.chiller].filter((w): w is number => w !== null)
-  const kw = watts.length ? `${(watts.reduce((a, b) => a + b, 0) / 1000).toFixed(2)} kW` : null
-  const fw = fwOf(live.snapshot.client.tb_link?.value)
-  const signal = signalWord(num(t.wifi_rssi_dbm))
+  const cmdOff = offline || !phoneOnline
+
+  const handleUnlock = async () => {
+    if (unlockBusy || cmdOff) return
+    setUnlockBusy(true)
+    try {
+      const res = await tb.rpc(deviceId, 'pump.start', {})
+      if (res.ok) {
+        live.reloadAlarms()
+        void qc.invalidateQueries({ queryKey: qkRoot('ponds') })
+        toast.show('ปลดล็อกแล้ว ปั๊มทำงาน', { level: 'done' })
+      } else {
+        toast.show(explainError(res.error).text, { level: 'bad' })
+      }
+    } catch {
+      toast.show('ติดต่อเซิร์ฟเวอร์ไม่ได้', { level: 'bad' })
+    } finally {
+      setUnlockBusy(false)
+    }
+  }
+
+  const { totalW } = powerTotal(v.powerW.pump, v.powerW.chiller)
   const watt = (w: number | null) => (w === null ? '–' : `${Math.round(w)}`)
-  const sub = `${customer ?? 'ยังไม่มีลูกค้า'} · บอร์ด ${deviceName}`
-  const call = phone && (
-    <a className="btn sec sm" href={`tel:${phone.replace(/[^\d+]/g, '')}`} style={{ textDecoration: 'none' }}><Icon name="phone" size={20} />โทรหาลูกค้า</a>
+  const heroLevel = offline ? 'off' : v.level === 'bad' ? 'bad' : v.level === 'warn' ? 'warn' : 'ok'
+
+  const prot = protectionFrom(live.snapshot.client.cfg_protection?.value)
+  const cool = coolingFrom(live.snapshot.client.cfg_cooling?.value)
+  const rules = rulesFrom(live.snapshot.client.alarm_rules?.value) ?? []
+  const meta = parseRuleMeta(live.snapshot.server.rule_meta?.value ?? live.snapshot.client.rule_meta?.value)
+  const shopRules = rules.filter((r) => ruleOwner(r, rules, meta) === 'shop')
+  const tech = pondTech(live.snapshot)
+
+  const tempCard = (
+    <div className="shop-kpi-box">
+      <span className="shop-kpi-lbl">อุณหภูมิน้ำ</span>
+      <span className={`shop-kpi-val num ${v.temp.level === 'warn' && !offline ? 'warn' : ''}`}>
+        {v.temp.value === null ? '–' : `${v.temp.value.toFixed(1)}°`}
+      </span>
+      <StatusWord level={offline || v.temp.value === null ? 'off' : v.temp.level === 'warn' ? 'warn' : 'ok'}>
+        {offline ? 'ค่าล่าสุด' : v.temp.value === null ? 'ไม่มีค่า' : v.temp.level === 'warn' ? 'นอกช่วง' : 'ปกติ'}
+      </StatusWord>
+    </div>
   )
+
+  const phCard = (
+    <div className="shop-kpi-box">
+      <span className="shop-kpi-lbl">ค่า pH</span>
+      <span className={`shop-kpi-val num ${v.ph.level === 'warn' && !offline ? 'warn' : ''}`}>
+        {v.ph.value === null ? '–' : v.ph.value.toFixed(1)}
+      </span>
+      <StatusWord level={offline || v.ph.value === null ? 'off' : v.ph.level === 'warn' ? 'warn' : 'ok'}>
+        {offline ? 'ค่าล่าสุด' : v.ph.value === null ? 'ไม่มีค่า' : v.ph.level === 'warn' ? 'นอกช่วง' : 'ปกติ'}
+      </StatusWord>
+    </div>
+  )
+
+  const powerCard = (
+    <div className="shop-kpi-box">
+      <span className="shop-kpi-lbl">ไฟฟ้ารวม</span>
+      <span className="shop-kpi-val num">{totalW === null ? '–' : `${Math.round(totalW)} W`}</span>
+      <span className="shop-kpi-sub num">{`ปั๊ม ${watt(v.powerW.pump)} W · ชิลเลอร์ ${watt(v.powerW.chiller)} W`}</span>
+    </div>
+  )
+
+  const seenCard = (
+    <div className="shop-kpi-box">
+      <span className="shop-kpi-lbl">ติดต่อล่าสุด</span>
+      <span className="shop-kpi-val num">{offline ? 'ไม่ตอบ' : 'ออนไลน์'}</span>
+      <span className="shop-kpi-sub num">{lastSeenText(v.lastTs, live.now)}</span>
+    </div>
+  )
+
+  const devicesList = (
+    <Card title="อุปกรณ์" icon="pump" tone={offline ? 'off' : 'blue'}>
+      <div className="shop-dev-list">
+        <div className="dv2">
+          <span className={`rico ${!offline && v.pump.level === 'ok' ? 't-pump' : 'idle'}`}>
+            <Icon name="pump" size={22} style={!offline && v.pump.level === 'ok' ? 'duo' : 'line'} tone={!offline && v.pump.level === 'ok' ? 'pump' : undefined} />
+          </span>
+          <span className="rtx">
+            <span className="rt">ปั๊มน้ำ</span>
+            <span className="rd">{`${v.pump.state} · ${v.pump.sub}`}</span>
+          </span>
+        </div>
+        <div className="dv2">
+          <span className={`rico ${!offline && v.cool.level === 'ok' ? 't-cool' : 'idle'}`}>
+            <Icon name="cool" size={22} style={!offline && v.cool.level === 'ok' ? 'duo' : 'line'} tone={!offline && v.cool.level === 'ok' ? 'cool' : undefined} />
+          </span>
+          <span className="rtx">
+            <span className="rt">ชิลเลอร์</span>
+            <span className="rd">{`${v.cool.state} · ${v.cool.sub}`}</span>
+          </span>
+        </div>
+        <div className="dv2">
+          <span className={`rico ${!offline && v.wash.level === 'ok' ? 't-wash' : 'idle'}`}>
+            <Icon name="wash" size={22} style={!offline && v.wash.level === 'ok' ? 'duo' : 'line'} tone={!offline && v.wash.level === 'ok' ? 'wash' : undefined} />
+          </span>
+          <span className="rtx">
+            <span className="rt">ล้างกรอง</span>
+            <span className="rd">{`${v.wash.state} · ${v.wash.sub}`}</span>
+          </span>
+        </div>
+        <button type="button" className="dv2 act" onClick={() => onOpen('guard')}>
+          <span className={`rico ${!offline && v.guard.level === 'ok' ? 't-guard' : 'idle'}`}>
+            <Icon name="guard" size={22} style={!offline && v.guard.level === 'ok' ? 'duo' : 'line'} tone={!offline && v.guard.level === 'ok' ? 'guard' : undefined} />
+          </span>
+          <span className="rtx">
+            <span className="rt">กันปั๊มเดินแห้ง</span>
+            <span className="rd">{`${v.guard.state} · ${v.guard.sub}`}</span>
+          </span>
+          <span className="rtail"><Icon name="right" size={16} /></span>
+        </button>
+      </div>
+    </Card>
+  )
+
+  const chartCard = (
+    <Card title="อุณหภูมิน้ำ 24 ชม." icon="graph" tone={offline ? 'off' : 'temp'}>
+      <TempChart pondId={deviceId} view={v} now={live.now} />
+    </Card>
+  )
+
   return (
-    <ShopShell page="ponds" title={name} sub={sub} actions={call || undefined} back={{ to: '/shop/ponds', label: 'บ่อทั้งหมด' }}>
-      {v.level === 'bad' && (
-        <div className="hero bad" role="alert">
-          <span className="circ c56 bg-bad"><Icon name="alert" size={30} /></span>
-          <div className="grow">
-            <h2>{v.title}</h2>
-            <p>{v.detail}</p>
-            {v.dryRunLocked && <Link to={`/pond/${deviceId}/working/unlock`} className="btn red sm" style={{ textDecoration: 'none' }}>ปลดล็อกและเปิดปั๊ม</Link>}
+    <div className="shop-stack">
+      <StatusHero
+        level={heroLevel}
+        title={v.title}
+        detail={v.detail}
+        action={
+          v.dangerAlarm && !v.dryRunLocked
+            ? { label: 'ดู', onClick: () => navigate(`/shop/alerts/${v.dangerAlarm!.id}`) }
+            : undefined
+        }
+      />
+
+      {v.dryRunLocked && (
+        <div className="shop-lock-card">
+          <Note level="bad">
+            ปั๊มถูกล็อก · กันเดินแห้งตัดปั๊มแล้ว ตรวจท่อดูดและระดับน้ำที่บ่อก่อน แล้วค่อยปลดล็อก
+          </Note>
+          <Button
+            variant="danger"
+            icon="unlock"
+            disabled={cmdOff}
+            busy={unlockBusy}
+            busyText="กำลังสั่งบอร์ด…"
+            onClick={() => void handleUnlock()}
+          >
+            ปลดล็อกและเปิดปั๊ม
+          </Button>
+        </div>
+      )}
+
+      {isPhone ? (
+        <>
+          <div className="shop-kpi-grid">
+            {tempCard}
+            {phCard}
+            <div className="shop-kpi-wide">{powerCard}</div>
+          </div>
+          {devicesList}
+          {chartCard}
+          <List>
+            {phone && (
+              <a className="row act" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
+                <span className="rico t-blue"><Icon name="phone" size={22} /></span>
+                <span className="rtx">
+                  <span className="rt">โทรหาลูกค้า</span>
+                  <span className="rd">{`${pond.customerTitle ?? 'ลูกค้า'} · ${phone}`}</span>
+                </span>
+                <span className="chev"><Icon name="right" size={16} /></span>
+              </a>
+            )}
+            <Link className="row act" to={`/pond/${deviceId}?preview=1`}>
+              <span className="rico t-blue"><Icon name="eye" size={22} style="duo" tone="blue" /></span>
+              <span className="rtx">
+                <span className="rt">ดูแบบที่ลูกค้าเห็น</span>
+                <span className="rd">เปิดหน้าบ่อลูกค้าแบบดูอย่างเดียว</span>
+              </span>
+              <span className="chev"><Icon name="right" size={16} /></span>
+            </Link>
+          </List>
+        </>
+      ) : (
+        <div className="shop-bento">
+          <div className="shop-span-3">{tempCard}</div>
+          <div className="shop-span-3">{phCard}</div>
+          <div className="shop-span-3">{powerCard}</div>
+          <div className="shop-span-3">{seenCard}</div>
+          <div className="shop-span-8">{chartCard}</div>
+          <div className="shop-span-4">{devicesList}</div>
+          <div className="shop-span-6">
+            <Card
+              title="ตั้งค่าช่าง"
+              icon="tune"
+              tone="blue"
+              aside={
+                <Button variant="link" size="sm" onClick={() => onTab('tech')}>
+                  เปิดตั้งค่าช่าง
+                  <Icon name="right" size={16} />
+                </Button>
+              }
+            >
+              <List>
+                <KeyValueRow label="กันปั๊มเดินแห้ง" value={prot ? (prot.form.enabled ? `เปิด · ตัด ${prot.form.dryTripSec} วิ` : 'ปิดอยู่') : '–'} />
+                <KeyValueRow label="กราฟความเย็น" value={cool && cool.form.points.length ? `${cool.form.points[0].tempC.toFixed(1)}–${cool.form.points[cool.form.points.length - 1].tempC.toFixed(1)}°` : '–'} numeric />
+                <KeyValueRow label="กฎจากร้าน" value={`${shopRules.length} กฎ`} numeric />
+                <KeyValueRow label="ช่างประจำบ่อ" value={tech.name ?? 'ยังไม่ระบุ'} />
+              </List>
+            </Card>
+          </div>
+          <div className="shop-span-6">
+            <Card
+              title="บอร์ด"
+              icon="cpu"
+              tone={offline ? 'off' : 'blue'}
+              aside={
+                <Button variant="link" size="sm" onClick={() => onTab('board')}>
+                  ดูบอร์ด
+                  <Icon name="right" size={16} />
+                </Button>
+              }
+            >
+              <List>
+                <KeyValueRow label="ชื่อบอร์ด" value={pond.deviceName} numeric />
+                <KeyValueRow label="รุ่นบอร์ด" value={pond.fw ?? 'ยังไม่ได้ค่าจากบอร์ด'} numeric />
+                <KeyValueRow label="ติดต่อล่าสุด" value={lastSeenText(v.lastTs, live.now)} numeric />
+              </List>
+            </Card>
           </div>
         </div>
       )}
-      {v.level === 'off' && (
-        <div className="hero off">
-          <span className="circ c56 bg-off"><Icon name="wifioff" size={30} /></span>
-          <div className="grow"><h2>{v.title}</h2><p>{v.detail}</p></div>
-        </div>
-      )}
-      <div className="kpis">
-        <Kpi icon="temp" tone={v.temp.level === 'warn' ? 'bg-warn' : 'bg-s2'} {...temp} />
-        <Kpi icon="drop" tone={v.ph.level === 'warn' ? 'bg-warn' : 'bg-s2'} {...ph} />
-        <Kpi icon="zap" tone="bg-gold" big={kw ?? <None />} sub={`ปั๊ม ${watt(v.powerW.pump)} W · Chiller ${watt(v.powerW.chiller)} W`} />
-        <Kpi
-          icon={offline ? 'wifioff' : 'wifi'}
-          tone={offline ? 'bg-off' : 'bg-ok'}
-          big={offline ? 'ติดต่อไม่ได้' : 'ออนไลน์'}
-          sub={`${signal.word} · รุ่น ${fw ?? 'ยังไม่ได้ค่าจากบอร์ด'}`}
-        />
-      </div>
-      <div className="links">
-        <Link to={`/pond/${deviceId}`} className="btn ghost sm" style={{ textDecoration: 'none' }}>ดูหน้าบ่อแบบที่ลูกค้าเห็น</Link>
-        <Link to="/graph" className="btn ghost sm" style={{ textDecoration: 'none' }}>กราฟ</Link>
-        <Link to="/settings" className="btn ghost sm" style={{ textDecoration: 'none' }}>ตั้งค่าที่ลูกค้าแก้ได้</Link>
-      </div>
-      <div className="cols">
-        <ProtectionPanel deviceId={deviceId} live={live} offline={offline} />
-        <CoolingPanel deviceId={deviceId} live={live} offline={offline} />
-        <BoardPanel deviceId={deviceId} deviceName={deviceName} live={live} />
-      </div>
-      <History deviceId={deviceId} live={live} />
-    </ShopShell>
+    </div>
   )
 }
 
-function Loaded({ deviceId }: { deviceId: string }) {
-  const tb = useTb()
-  const shop = useShopPonds()
-  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
-  const live = usePond(deviceId)
-  useEffect(() => rememberPond(deviceId), [deviceId])
-  const pond = shop.ponds.find((p) => p.id === deviceId)
+function ShopPondBody({ pond, phone }: { pond: ShopPond; phone: string | null }) {
+  const live = usePondLive()
+  const layout = useLayout()
+  const navigate = useNavigate()
+  const phoneOnline = useOnline()
+  const { bell, popover } = useShopBellPopover()
+  const [tab, setTab] = useState<PondTab>('overview')
 
-  if (shop.error) return <ShopShell page="ponds" title="บ่อ" back={{ to: '/shop/ponds', label: 'บ่อทั้งหมด' }}><LoadError title="โหลดรายการบ่อไม่สำเร็จ" onRetry={shop.retry} /></ShopShell>
-  if (shop.loading) return <ShopShell page="ponds" title="บ่อ" back={{ to: '/shop/ponds', label: 'บ่อทั้งหมด' }}><Splash /></ShopShell>
-  if (!pond) {
-    return (
-      <ShopShell page="ponds" title="บ่อ" back={{ to: '/shop/ponds', label: 'บ่อทั้งหมด' }}>
-        <p className="note" role="status">ไม่พบบ่อนี้ในบัญชี</p>
-        <Link to="/shop/ponds" className="btn sec sm" style={{ textDecoration: 'none' }}>บ่อทั้งหมด</Link>
-      </ShopShell>
-    )
+  const frameState: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
+  const sub = `${pond.customerTitle ?? 'ยังไม่มีลูกค้า'} · บอร์ด ${pond.deviceName}`
+
+  const openChild = (subRoute: string) => {
+    setTab('tech')
+    navigate(`/shop/pond/${pond.id}/${subRoute}`)
   }
-  if (live.loading) {
-    return <ShopShell page="ponds" title={pond.name} back={{ to: '/shop/ponds', label: 'บ่อทั้งหมด' }}><PondLoading live={live} /></ShopShell>
-  }
-  const phone = customers.data?.find((c) => c.id === pond.customerId)?.phone ?? null
-  return <Body deviceId={deviceId} name={pond.name} deviceName={pond.deviceName} customer={pond.customerTitle} phone={phone} live={live} />
+
+  return (
+    <PageFrame
+      title={pond.name}
+      subtitle={sub}
+      description={sub}
+      bell={bell}
+      crumbs={[{ text: 'บ่อทั้งหมด', onClick: () => navigate('/shop') }, { text: pond.name }]}
+      actions={
+        layout === 'phone' ? undefined : (
+          <>
+            {phone && (
+              <a className="btn btns btnsm" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
+                <Icon name="phone" size={18} />
+                โทรหาลูกค้า
+              </a>
+            )}
+            <Link className="btn btns btnsm" to={`/pond/${pond.id}?preview=1`}>
+              <Icon name="eye" size={18} style="duo" tone="blue" />
+              ดูแบบที่ลูกค้าเห็น
+            </Link>
+          </>
+        )
+      }
+      state={frameState}
+      onRetry={live.reload}
+    >
+      <div className="shop-stack">
+        <Tabs
+          label="ส่วนของบ่อ"
+          value={tab}
+          onChange={(v) => setTab(v as PondTab)}
+          tabs={[
+            { value: 'overview', text: 'ภาพรวม' },
+            { value: 'tech', text: 'ตั้งค่าช่าง' },
+            { value: 'board', text: 'บอร์ด' },
+            { value: 'history', text: 'ประวัติ' },
+          ]}
+        />
+        {tab === 'overview' && (
+          <OverviewTab
+            deviceId={pond.id}
+            pond={pond}
+            phone={phone}
+            onTab={setTab}
+            onOpen={openChild}
+          />
+        )}
+        {tab === 'tech' && <TechTab deviceId={pond.id} onOpen={openChild} />}
+        {tab === 'board' && <BoardPanel deviceId={pond.id} deviceName={pond.deviceName} live={live} />}
+        {tab === 'history' && <PondHistoryTab deviceId={pond.id} />}
+      </div>
+      {popover}
+    </PageFrame>
+  )
 }
 
+function PondLoadedGate({ pond, phone }: { pond: ShopPond; phone: string | null }) {
+  const live = usePondLive()
+  const navigate = useNavigate()
+  const { bell, popover } = useShopBellPopover()
+  const sub = `${pond.customerTitle ?? 'ยังไม่มีลูกค้า'} · บอร์ด ${pond.deviceName}`
+
+  if (live.loadFailed || live.loading) {
+    return (
+      <PageFrame
+        title={pond.name}
+        subtitle={sub}
+        description={sub}
+        bell={bell}
+        crumbs={[{ text: 'บ่อทั้งหมด', onClick: () => navigate('/shop') }, { text: pond.name }]}
+        state={live.loadFailed ? 'loadError' : 'loading'}
+        onRetry={live.reload}
+      >
+        {popover}
+      </PageFrame>
+    )
+  }
+
+  return (
+    <DetailHost>
+      <ShopPondBody pond={pond} phone={phone} />
+    </DetailHost>
+  )
+}
+
+/** F Shop Pond Detail (`/shop/pond/:deviceId`) with 4 tabs, `tech` editor, and nested Drawer/phone routes. */
 export function ShopPondScreen() {
-  const { deviceId } = useParams()
-  return deviceId ? <Loaded key={deviceId} deviceId={deviceId} /> : null
+  const { deviceId = '' } = useParams()
+  const tb = useTb()
+  const navigate = useNavigate()
+  const shop = useShopPonds()
+  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
+  const { bell, popover } = useShopBellPopover()
+
+  useEffect(() => {
+    if (deviceId) rememberPond(deviceId)
+  }, [deviceId])
+
+  const pond = shop.ponds.find((p) => p.id === deviceId)
+
+  if (shop.error) {
+    return (
+      <PageFrame title="บ่อ" bell={bell} state="loadError" onRetry={shop.retry}>
+        {popover}
+      </PageFrame>
+    )
+  }
+  if (shop.loading) {
+    return (
+      <PageFrame title="บ่อ" bell={bell} state="loading">
+        {popover}
+      </PageFrame>
+    )
+  }
+  if (!pond) {
+    return (
+      <PageFrame title="ไม่พบบ่อ" bell={bell} crumbs={[{ text: 'บ่อทั้งหมด', onClick: () => navigate('/shop') }]}>
+        <Empty
+          icon="pond"
+          tone="idle"
+          title="ไม่พบบ่อนี้ในบัญชี"
+          detail="กลับไปหน้ารวมบ่อเพื่อเลือกบ่ออื่น"
+          action={{ label: 'บ่อทั้งหมด', onClick: () => navigate('/shop') }}
+        />
+        {popover}
+      </PageFrame>
+    )
+  }
+
+  const phone = customers.data?.find((c) => c.id === pond.customerId)?.phone ?? null
+
+  return (
+    <PondLiveProvider key={pond.id} pondId={pond.id} name={pond.name}>
+      <PondLoadedGate pond={pond} phone={phone} />
+    </PondLiveProvider>
+  )
 }
