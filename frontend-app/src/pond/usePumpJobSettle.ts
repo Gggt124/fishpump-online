@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { DeviceSnapshot, TsValue } from '@/tb/live'
 import { useTb } from '@/tb/context'
 import { FLOW_KEYS, replayFlow, sawPumpOn, unlockProgress } from './commands'
-import { beginGapCheck, DEFAULT_FLOW_LIMIT_MS, endGapCheck, getJob, jobKey, markGap, markSawOn, settleFlow, useJob, watchJob, type JobKind } from './jobs'
+import { advanceBaseline, beginGapCheck, DEFAULT_FLOW_LIMIT_MS, endGapCheck, getJob, jobKey, markGap, markSawOn, settleFlow, useJob, watchJob, type JobKind } from './jobs'
+import { dryRunState } from '@/domain/values'
 import { usePondLive } from './usePondLive'
 
 // read a little from before the baseline, so the replay starts from the values the board had at the command
@@ -43,6 +44,12 @@ function useSettle(kind: JobKind): void {
     const wasOnline = prevOnline.current
     prevOnline.current = online
     const j = getJob(key)
+    if (j?.phase === 'sending') {
+      const dry = snapshot.telemetry.dry_run_state
+      const st = dryRunState(dry)
+      if (dry && (st === 'locked' || st === 'wait')) advanceBaseline(key, j.id, dry.ts)
+      return
+    }
     if (!j || j.phase !== 'waiting_flow' || j.checking) return
     if (!online) return markGap(key, j.id)
     if (!wasOnline && online && j.gap) return beginGapCheck(key, j.id)

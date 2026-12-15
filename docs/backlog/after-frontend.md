@@ -88,8 +88,14 @@
 - [ ] **ตรวจ `POST /api/plugins/telemetry/DEVICE/{id}/attributes/SERVER_SCOPE` (`tech` `{ name, phone }`) บน TB จริง:** ยืนยันว่าบัญชี `TENANT_ADMIN` / ช่างร้านเขียน attribute `tech` ลงบ่อได้และฝั่งลูกค้าอ่านชื่อ/เบอร์ช่างที่ `ShopInfoScreen` ได้ถูกต้อง
 - [ ] **ตรวจ Customer `SERVER_SCOPE` `shop_info` (`since`, `hours`, `after_hours`) จาก `copyToCustomers`:** ยืนยันการคัดลอก `shop_info` และ `shop_phone` จาก `ShopInfoEditPanel` ไปยังบัญชีลูกค้าทุกรายบน TB จริง และการอ่านค่าในหน้า `ร้านที่ดูแล` ของลูกค้า
 - [ ] **ตรวจ Rule Chain `rpc_guard` บน ThingsBoard CE 4.3.1 (`rpc_policy.json`):** ยืนยันสิทธิ์ RPC `alarms.rules.set` และ `alarms.rules.delete` สำหรับกฎร้าน (`id` ช่วง `1000..64999`) ให้ผ่านได้จากหน้าร้าน (`ShopRulesPanel`) ในขณะที่ปฏิเสธคำสั่งหรือช่วงกฎลูกค้าตามนโยบาย
-- [ ] **ขนาด entry bundle ของแอป (`dist/assets/index-*.js` ปัจจุบัน ~`291.23 kB` gzip > `250 kB`, ส่วน `shopRoutes-*.js` แยก lazy chunk `45.63 kB` gzip):** ลด entry bundle ให้กลับต่ำกว่า `250 kB` gzip ใน Phase 6 หลังลบโค้ด legacy ของฝั่งลูกค้าออกหมด
+- [x] **ขนาด entry bundle ของแอป:** ลด initial JS ลงเหลือ ~`230.36 KB` gzip (ต่ำกว่างบ `250 KB` gzip ใน Phase 6 หลังถอด `motion` จาก `Ticker.tsx`, ลบโค้ด legacy, และทำ route-level code splitting พร้อมตรวจผ่าน `npm run size`)
 - [x] **Canvas Look Check (`F-ShopPhone.dc.html` / `F-ShopDesk.dc.html`):** เทียบภาพ 390×844 และ 1440×900 ทั้งสว่าง/มืดแล้ว แก้ไขการจัดวางตาราง `ทุกบ่อ` บนเดสก์ท็อป (`ShopPondsScreen` + `shop.css`), ตารางสิทธิ์ `ใครทำอะไรได้บ้าง` และหัวข้อ `อัปเดตบอร์ด` บนมือถือ, รวมถึงการตัดบรรทัด `FilterTile` และตัวเลือก `เพิ่มบ่อใหม่` ที่ 360px 200% — ไม่มี variance ที่ค้างเปิดอยู่
+
+### งาน Phase 6 — Deploy บน LAN จริง (`192.168.1.51`)
+
+- [ ] **Deploy ขึ้น LAN (`frontend-app/deploy/deploy.sh` -> `192.168.1.51`):** เมื่อพร้อมเชื่อมระบบจริงบน LAN ให้ build + deploy `dist/` และตรวจ `nginx -t` / container `fishpump-app` บน `tb_network` รวมถึงยืนยันว่า proxy `/notify/` (`fp-notify:8787`, ตัด prefix `/notify/`) และ PWA `navigateFallbackDenylist` ทำงานคู่กับบริการ `fp-notify` จริงได้ถูกต้อง
+- [ ] **ตรวจพฤติกรรมจริงบนมือถือ LAN:** ยืนยันหน้า Login (`/login` Koi/Gold) และ PWA standalone mode รวมถึงการตัด WebSocket อัตโนมัติหลังพับแอป/หน้าเบื้องหลังเกิน 60 วินาทีและต่อใหม่ทันทีเมื่อกลับมาเปิดหน้า
+- [ ] **Merge & Release Sign-off:** หลังปรับดีไซน์/ทดสอบบน `192.168.1.51` ครบทุกข้อด้านบนแล้ว ค่อย merge/PR `feature/frontend-app-3a` เข้า `main`
 
 ---
 

@@ -1,6 +1,6 @@
 import type { RpcResult } from '@/tb/client'
 import { AuthLostError } from '@/tb/http'
-import { beginGapCheck, endGapCheck, getJob, jobKey, resetJobs, runJob, settleFlow, watchJob } from './jobs'
+import { advanceBaseline, beginGapCheck, endGapCheck, getJob, jobKey, resetJobs, runJob, settleFlow, watchJob } from './jobs'
 
 const OK: RpcResult = { ok: true, reply: { ok: true } }
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -22,6 +22,23 @@ test('a tap while the command is being sent is ignored', async () => {
   expect(calls).toEqual(['pump.start'])
   resolve(OK)
   await flush()
+})
+
+test('advanceBaseline updates baseline monotonically during sending without going backwards', async () => {
+  let resolve: (r: RpcResult) => void = () => {}
+  const { rpc } = rpcLog(async (m) => (m === 'alarms.ack' ? new Promise<RpcResult>((r) => (resolve = r)) : { ok: true, reply: { active: [{ rule_id: 65001, dry_run: true }] } }))
+  const key = jobKey('d1', 'unlock')
+  runJob(rpc, 'd1', 'unlock', () => 10)
+  await flush()
+  const j = getJob(key)!
+  expect(j.phase).toBe('sending')
+  advanceBaseline(key, j.id, 50)
+  expect(getJob(key)?.baseline).toBe(50)
+  advanceBaseline(key, j.id, 25)
+  expect(getJob(key)?.baseline).toBe(50)
+  resolve(OK)
+  await flush()
+  expect(getJob(key)?.baseline).toBe(50)
 })
 
 test('a new tap after the board accepted the last one starts a new job', async () => {

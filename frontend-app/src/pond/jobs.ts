@@ -165,7 +165,8 @@ export function runJob(
         setStep(key, id, 'start', 'now')
         step = 'start'
         // refresh after ack so a periodic 30 s locked resend during ack is not treated as post-start
-        patch(key, id, { baseline: readBaseline() })
+        const cur = jobs.get(key)
+        patch(key, id, { baseline: Math.max(cur?.baseline ?? 0, readBaseline()) })
       }
       const r = await rpc('pump.start')
       if (!r.ok) return fail(key, id, 'start', explainError(r.error).text, r.error)
@@ -206,6 +207,13 @@ export function markSawOn(key: string, id: number) {
   const cur = jobs.get(key)
   if (!cur || cur.id !== id || cur.sawOn) return
   patch(key, id, { sawOn: true })
+}
+
+/** Advance baseline monotonically while still sending (e.g. a new pond mount sees pre-start locked state). */
+export function advanceBaseline(key: string, id: number, ts: number) {
+  const cur = jobs.get(key)
+  if (!cur || cur.id !== id || cur.phase !== 'sending' || ts <= cur.baseline) return
+  patch(key, id, { baseline: ts })
 }
 
 /** The flow wait was not watched whole (see Job.gap). */
