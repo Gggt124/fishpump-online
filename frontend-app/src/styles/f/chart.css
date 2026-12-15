@@ -128,7 +128,10 @@
 .f .lc .lc-tbl td { padding: .375rem .5rem; border-top: 1px solid var(--line); color: var(--ink); }
 .f .lc .lc-more {
   margin-top: .5rem;
-  padding: .375rem .75rem;
+  min-height: 2.75rem;
+  padding: .5rem .875rem;
+  display: inline-flex;
+  align-items: center;
   border: 1px solid var(--line);
   border-radius: var(--r-xs);
   background: var(--surface);

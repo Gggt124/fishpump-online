@@ -353,11 +353,14 @@ describe('plan 3b: history, alarms, user settings, password, board settings', ()
   it('user settings are kept per user and a PUT merges into them', async () => {
     const owner = await ownerToken()
     const { token: cust } = await (await login('customer@e2e.test', 'e2e-customer-pass')).json()
+    const { token: newCust } = await (await login('newcustomer@e2e.test', 'e2e-customer-pass')).json()
     assert.deepEqual(await (await call('/api/user/settings', { jwt: owner })).json(), {})
+    assert.deepEqual(await (await call('/api/user/settings', { jwt: newCust })).json(), {})
     await call('/api/user/settings', { method: 'PUT', jwt: owner, body: { fishpump: { theme: 'dark' } } })
     await call('/api/user/settings', { method: 'PUT', jwt: owner, body: { other: 1 } })
     assert.deepEqual(await (await call('/api/user/settings', { jwt: owner })).json(), { fishpump: { theme: 'dark' }, other: 1 })
-    assert.deepEqual(await (await call('/api/user/settings', { jwt: cust })).json(), {})
+    assert.deepEqual(await (await call('/api/user/settings', { jwt: newCust })).json(), {})
+    assert.deepEqual(await (await call('/api/user/settings', { jwt: cust })).json(), { fishpump: { onboarded_at: 1_760_000_000_000 } })
   })
 
   it('changePassword: a wrong current password is 400, the right one gives new tokens and the old password stops working until reset', async () => {
