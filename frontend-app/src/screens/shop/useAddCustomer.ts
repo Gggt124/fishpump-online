@@ -79,9 +79,14 @@ export function useAddCustomer(onDone: (message: string) => void) {
       const customer = p.customer
       if (!p.shopDone) {
         const profile = shop.profile
-        if (profile && (profile.name || profile.phone)) {
+        const hasInfo = Boolean(profile?.hours || profile?.afterHours)
+        if (profile && (profile.name || profile.phone || hasInfo)) {
           try {
-            await tb.writeCustomerShop(customer.id, { name: profile.name, phone: profile.phone })
+            await tb.writeCustomerShop(customer.id, {
+              name: profile.name,
+              phone: profile.phone,
+              ...(hasInfo ? { info: { hours: profile.hours ?? null, afterHours: profile.afterHours ?? null } } : {}),
+            })
           } catch (e) {
             return stop(`คัดลอกชื่อและเบอร์ร้านให้ลูกค้าไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อทำต่อ ลูกค้าถูกเพิ่มแล้ว ${failText(e)}`)
           }

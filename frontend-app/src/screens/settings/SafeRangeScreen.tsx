@@ -283,8 +283,8 @@ export function SafeRangeScreen() {
   const navigate = useNavigate()
   const { ponds, loading, error, retry } = usePonds()
   const from = params.get('from')
-  const returnTo = from === '/start' ? '/start?step=3' : undefined
-  const backTo = returnTo ?? '/settings'
+  const returnTo = from === '/start' ? '/start?step=3' : from === '/shop/add' ? '/shop/add?step=4' : undefined
+  const backTo = from === '/shop/add' ? '/shop/add' : returnTo ?? '/settings'
 
   if (loading || error) {
     return (

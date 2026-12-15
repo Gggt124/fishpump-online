@@ -359,7 +359,10 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     },
     async writeCustomerShop(customerId, p) {
       fake.log.push('writeCustomerShop')
-      fake.customerShop[customerId] = p
+      const prevSince = fake.customerShop[customerId]?.info?.since
+      fake.customerShop[customerId] = p.info && p.info.since === undefined && prevSince !== undefined
+        ? { ...p, info: { ...p.info, since: prevSince } }
+        : p
     },
     async setPondTech(deviceId, tech) {
       fake.techWrites.push({ deviceId, tech })

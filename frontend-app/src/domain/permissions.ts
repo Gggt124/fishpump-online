@@ -21,7 +21,7 @@ export type PermissionAction =
 
 const PERMISSIONS: Record<PermissionAction, Readonly<Record<Role, boolean>>> = {
   'rules.editOwn': { customer: true, family: false, owner: false, technician: false },
-  'rules.editRange': { customer: true, family: false, owner: false, technician: false },
+  'rules.editRange': { customer: true, family: false, owner: true, technician: true },
   'rules.deleteOwn': { customer: true, family: false, owner: false, technician: false },
   'rules.editShop': { customer: false, family: false, owner: true, technician: true },
   'shop.pondEdit': { customer: false, family: false, owner: true, technician: true },

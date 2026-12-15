@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { qk, qkRoot } from '@/app/queryKeys'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
@@ -549,7 +549,7 @@ function SafeStep({
   set: (p: Partial<Wiz>) => void
   onLeaveToSafe: (to: string) => void
 }) {
-  const safePath = `/settings/${w.deviceId}/safe`
+  const safePath = `/settings/${w.deviceId}/safe?from=/shop/add`
   return (
     <StepBox title="ช่วงปลอดภัย">
       <p className="shop-cap">ตั้งช่วงที่ปลอดภัยของบ่อนี้ก่อนให้ลูกค้าใช้</p>
@@ -627,17 +627,33 @@ export function AddPondScreen() {
   const phone = layout === 'phone'
   const shell = useShell()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const toast = useToast()
   const { bell, popover } = useShopBellPopover()
-  const [w, set, reset] = useWiz()
+  const [w, set, resetWiz] = useWiz()
+  const returnStep = searchParams.get('step') === '4' && w.deviceId !== null
+  const reset = () => {
+    resetWiz()
+    if (searchParams.has('step')) navigate('/shop/add', { replace: true })
+  }
 
-  const dirty = w.step < 4 && (w.pond.trim().length > 0 || w.customerId !== null || w.deviceId !== null)
+  useEffect(() => {
+    if (returnStep && (w.step !== 4 || w.skippedSafe)) {
+      set({ step: 4, skippedSafe: false })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnStep])
+
+  const step = returnStep ? 4 : w.step
+  const viewW: Wiz = step === w.step ? w : { ...w, step: 4, skippedSafe: false }
+
+  const dirty = step < 4 && (w.pond.trim().length > 0 || w.customerId !== null || w.deviceId !== null)
   const guard = useUnsavedGuard(dirty, async () => {
     toast.show('กด ยกเลิก หรือทำต่อให้ครบ 4 ขั้น', { level: 'info' })
     return { ok: false }
   })
 
-  const title = phone && w.step === 2 ? `ผูกบอร์ดกับ ${w.pond}` : 'เพิ่มบ่อใหม่'
+  const title = phone && step === 2 ? `ผูกบอร์ดกับ ${w.pond}` : 'เพิ่มบ่อใหม่'
 
   return (
     <AppShell
@@ -651,31 +667,31 @@ export function AddPondScreen() {
       {!phone && <PageHeader title={title} description="ทำที่หน้างาน ใช้เวลาประมาณ 10 นาที" />}
       <div className="shop-stack">
         <div className="shop-wiz-head">
-          <Progress steps={4} done={w.step} />
+          <Progress steps={4} done={step} />
           <div className="shop-wiz-meta">
-            <span className="num">{`ขั้นที่ ${w.step} จาก 4`}</span>
-            <span>{STEPS[w.step - 1]}</span>
+            <span className="num">{`ขั้นที่ ${step} จาก 4`}</span>
+            <span>{STEPS[step - 1]}</span>
           </div>
         </div>
 
-        {w.step === 1 && <NameStep w={w} set={set} />}
-        {w.step === 2 && (
+        {step === 1 && <NameStep w={viewW} set={set} />}
+        {step === 2 && (
           <div className="shop-wiz-cols">
             {phone ? (
               <>
-                <WaitStep w={w} set={set} onCancel={() => { reset(); guard.leave('/shop') }} />
+                <WaitStep w={viewW} set={set} onCancel={() => { reset(); guard.leave('/shop') }} />
                 <Instructions />
               </>
             ) : (
               <>
                 <Instructions />
-                <WaitStep w={w} set={set} onCancel={() => { reset(); guard.leave('/shop') }} />
+                <WaitStep w={viewW} set={set} onCancel={() => { reset(); guard.leave('/shop') }} />
               </>
             )}
           </div>
         )}
-        {w.step === 3 && <SafeStep w={w} set={set} onLeaveToSafe={(to) => guard.leave(to)} />}
-        {w.step === 4 && <DoneStep w={w} set={set} reset={reset} />}
+        {step === 3 && <SafeStep w={viewW} set={set} onLeaveToSafe={(to) => guard.leave(to)} />}
+        {step === 4 && <DoneStep w={viewW} set={set} reset={reset} />}
       </div>
       {guard.dialog}
     </AppShell>

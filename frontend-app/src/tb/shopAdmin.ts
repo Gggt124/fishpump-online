@@ -346,23 +346,38 @@ export function createShopAdmin(http: Http) {
     },
 
     /** null is sent as empty text: that clears the old value, and shopContact reads empty text as "none"; the phone goes as tel: text (phoneAttr.ts) */
-    writeCustomerShop: (
+    writeCustomerShop: async (
       customerId: string,
       p: { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null } },
-    ): Promise<void> =>
-      writeAttrs('CUSTOMER', customerId, {
+    ): Promise<void> => {
+      let since = p.info?.since
+      if (p.info && since === undefined) {
+        try {
+          const rows = await http.get<Array<{ key: string; value: unknown }>>(
+            `/api/plugins/telemetry/CUSTOMER/${customerId}/values/attributes/SERVER_SCOPE`,
+            { keys: 'shop_info' },
+          )
+          const parsed = parseValue(rows?.find((r) => r.key === 'shop_info')?.value)
+          const existingSince = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>).since : undefined
+          if (typeof existingSince === 'string' && existingSince.trim()) since = existingSince.trim()
+        } catch {
+          /* preserve caller write if reading existing shop_info is unavailable */
+        }
+      }
+      await writeAttrs('CUSTOMER', customerId, {
         shop_name: p.name ?? '',
         shop_phone: phoneToAttr(p.phone),
         ...(p.info
           ? {
               shop_info: {
-                ...(p.info.since ? { since: p.info.since } : {}),
+                ...(since ? { since } : {}),
                 hours: p.info.hours ?? '',
                 after_hours: p.info.afterHours ?? '',
               },
             }
           : {}),
-      }),
+      })
+    },
 
     /** Write assigned technician name and tel: phone onto device SERVER_SCOPE `tech` attribute. */
     setPondTech: (deviceId: string, tech: { name: string | null; phone: string | null }): Promise<void> =>

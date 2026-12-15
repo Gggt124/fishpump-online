@@ -164,10 +164,11 @@ function OutdatedFirmwareBanner({ newest, outdatedCount, onUpdate }: {
   )
 }
 
-function AttentionPanel({ unacked, ackingId, now, onAck }: {
+function AttentionPanel({ unacked, ackingId, now, online, onAck }: {
   unacked: AlertView[]
   ackingId: string | null
   now: number
+  online: boolean
   onAck: (id: string) => void
 }) {
   const navigate = useNavigate()
@@ -206,6 +207,7 @@ function AttentionPanel({ unacked, ackingId, now, onAck }: {
                   <Button
                     variant="secondary"
                     size="sm"
+                    disabled={!online}
                     busy={ackingId === a.id}
                     busyText="กำลังบันทึก…"
                     onClick={() => onAck(a.id)}
@@ -412,7 +414,7 @@ export function ShopPondsScreen() {
         const isOld = newestFw !== null && p.fw !== null && compareVersion(p.fw, newestFw) < 0
         return (
           <span className="shop-fw-cell num">
-            <span>{p.fw ?? NO_SENSOR_VALUE}</span>
+            <span>{p.fw ?? '–'}</span>
             {isOld && <Badge level="blue">เก่า</Badge>}
           </span>
         )
@@ -634,6 +636,7 @@ export function ShopPondsScreen() {
                 unacked={unackedAlerts}
                 ackingId={ackingId}
                 now={now}
+                online={online}
                 onAck={handleShopAck}
               />
               <RecentEventsPanel alerts={alerts} />

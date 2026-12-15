@@ -454,3 +454,22 @@ test('shopProfile and saveShopProfile handle hours and afterHours, and writeCust
     shop_info: { since: 'ต.ค. 2568', hours: '08:00–17:00', after_hours: '' },
   })
 })
+
+test('writeCustomerShop preserves existing customer shop_info.since when omitted', async () => {
+  const { ff, tb } = setup({
+    'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': {
+      body: [{ key: 'shop_info', value: { since: 'ม.ค. 2568', hours: '08:00–17:00', after_hours: '' } }],
+    },
+    'POST /api/plugins/telemetry/CUSTOMER/c1/attributes/SERVER_SCOPE': { body: {} },
+  })
+  await tb.writeCustomerShop('c1', {
+    name: 'ร้านปลา',
+    phone: '081',
+    info: { hours: '09:00–18:00', afterHours: '24 ชม.' },
+  })
+  expect(sent(ff, 'POST', '/api/plugins/telemetry/CUSTOMER/c1/attributes/SERVER_SCOPE')[0].body).toEqual({
+    shop_name: 'ร้านปลา',
+    shop_phone: 'tel:081',
+    shop_info: { since: 'ม.ค. 2568', hours: '09:00–18:00', after_hours: '24 ชม.' },
+  })
+})

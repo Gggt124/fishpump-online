@@ -242,7 +242,7 @@ test('step 3 links to safe range and keeps step on return, and skip shows warnin
   const tb = setup({ board: 'online' })
   const a = await open(tb)
   expect(screen.getByRole('progressbar', { name: 'ขั้นตอน' })).toHaveAttribute('aria-valuenow', '3')
-  expect(screen.getByRole('link', { name: 'ตั้งช่วงปลอดภัย' })).toHaveAttribute('href', '/settings/new/safe')
+  expect(screen.getByRole('link', { name: 'ตั้งช่วงปลอดภัย' })).toHaveAttribute('href', '/settings/new/safe?from=/shop/add')
   a.unmount()
 
   await open(tb)
@@ -261,6 +261,37 @@ test('step 3 links to safe range and keeps step on return, and skip shows warnin
   await userEvent.click(screen.getByRole('button', { name: 'เพิ่มบ่ออีก' }))
   expect(sessionStorage.getItem('fp.add')).toBeNull()
   expect(screen.getByRole('progressbar', { name: 'ขั้นตอน' })).toHaveAttribute('aria-valuenow', '1')
+})
+
+test('shop staff opening safe range from step 3 can edit, save, and return to step 4', async () => {
+  seed({ step: 3, deviceId: 'new', pickedAt: NOW, done: ['asset', 'label', 'assign'] })
+  const tb = setup({ board: 'online' })
+  tb.ponds = [{ id: 'new', name: 'fishpump-7a2c90', label: 'บ่อสวนญี่ปุ่น' }]
+  tb.snapshots.new = makeSnapshot({
+    client: {
+      alarm_rules: [
+        { id: 1, name: 'temp', signal: 'pt100_temp_c', condition: 'outside_range', lo: 24, hi: 28, delay_sec: 300, severity: 'CRITICAL', enabled: true },
+        { id: 2, name: 'ph', signal: 'water_ph', condition: 'outside_range', lo: 6.8, hi: 8.2, delay_sec: 300, severity: 'MAJOR', enabled: true },
+      ],
+    },
+    server: { active: true },
+  }, NOW - 1000)
+
+  const { router } = await open(tb, 'phone')
+  await userEvent.click(screen.getByRole('link', { name: 'ตั้งช่วงปลอดภัย' }))
+  await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/settings/new/safe?from=/shop/add'))
+
+  expect(await screen.findByRole('heading', { name: 'อุณหภูมิน้ำ' })).toBeInTheDocument()
+  expect(screen.queryByText(/บัญชีคนในบ้านดูช่วงปกติได้อย่างเดียว/)).toBeNull()
+
+  await userEvent.click(screen.getByRole('button', { name: 'ลดอุณหภูมิต่ำสุด' }))
+  const saveBtn = screen.getByRole('button', { name: 'บันทึกลงบอร์ด' })
+  expect(saveBtn).toBeEnabled()
+  await userEvent.click(saveBtn)
+
+  await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/shop/add?step=4'))
+  expect(await screen.findByRole('heading', { name: 'ตรวจและเปิดใช้' })).toBeInTheDocument()
+  expect(screen.getByText('ตั้งค่าแล้ว')).toBeInTheDocument()
 })
 
 test('useUnsavedGuard prompts when navigating away mid-wizard and allows staying or leaving', async () => {

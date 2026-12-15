@@ -308,6 +308,22 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(screen.queryByRole('dialog', { name: 'เพิ่มลูกค้า' })).toBeNull()
   })
 
+  test('adding also copies shop hours and afterHours into shop_info when configured', async () => {
+    const tb = setup()
+    tb.shopProfileValue = { name: 'ร้านปลาสวย', phone: '02-000-0000', server: null, hours: '09:00–18:00', afterHours: '24 ชม.' }
+    await open(tb, 'desk')
+    const d = within(await openAddDrawer())
+    await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
+    await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
+    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ mana@example.com แล้ว'))).toBeInTheDocument()
+    expect(tb.customerShop.c5).toEqual({
+      name: 'ร้านปลาสวย',
+      phone: '02-000-0000',
+      info: { hours: '09:00–18:00', afterHours: '24 ชม.' },
+    })
+  })
+
   test('only ponds without a customer can be chosen', async () => {
     const tb = setup()
     await open(tb, 'desk')

@@ -395,9 +395,9 @@ describe('ShopPondsScreen (/shop)', () => {
     expect(within(grid).getByText('บ่อล็อบบี้')).toBeInTheDocument()
   })
 
-  test('stale values, missing sensor values, and /shop/ponds redirect', async () => {
+  test('stale values, missing sensor/fw values, offline ack disable, and /shop/ponds redirect', async () => {
     const tb = setup()
-    tb.snapshots.d3 = makeSnapshot({ telemetry: { relay1_on: true }, client: link('0.4.0'), server: { active: false } }, NOW - 7_200_000)
+    tb.snapshots.d3 = makeSnapshot({ telemetry: { relay1_on: true }, client: {}, server: { active: false } }, NOW - 7_200_000)
 
     const { router } = renderApp(tb, '/shop/ponds', { layout: 'desk' })
     await waitFor(() => expect(router.state.location.pathname).toBe('/shop'))
@@ -406,7 +406,19 @@ describe('ShopPondsScreen (/shop)', () => {
     const row = (await within(grid).findByText('บ่อล็อบบี้')).closest('[role="row"]') as HTMLElement
     expect(row).toHaveTextContent('2 ชม. ที่แล้ว')
     expect(row).toHaveTextContent('ยังไม่ได้ค่าจากบอร์ด')
+    expect(row).toHaveTextContent('–')
     expect(row.textContent).not.toContain('—')
+
+    const ackBtn = await screen.findByRole('button', { name: 'รับทราบ' })
+    expect(ackBtn).toBeEnabled()
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false })
+    await waitFor(() => window.dispatchEvent(new Event('offline')))
+    try {
+      await waitFor(() => expect(screen.getByRole('button', { name: 'รับทราบ' })).toBeDisabled())
+    } finally {
+      Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true })
+      window.dispatchEvent(new Event('online'))
+    }
   })
 
   test('ShopPondsScreen has no axe violations across phone, narrow, and desk layouts', async () => {
