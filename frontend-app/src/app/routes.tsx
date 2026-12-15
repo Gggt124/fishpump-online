@@ -1,12 +1,5 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
 import { createBrowserRouter, createMemoryRouter, createRoutesFromElements, Navigate, Outlet, Route, useLocation, type RouteObject } from 'react-router'
-import { LoginScreen } from '@/screens/login/LoginScreen'
-import { SetPasswordScreen } from '@/screens/login/SetPasswordScreen'
-import { AlertDetailScreen } from '@/screens/alerts/AlertDetailScreen'
-import { AlertsScreen } from '@/screens/alerts/AlertsScreen'
-import { RuleEditScreen } from '@/screens/alerts/RuleEditScreen'
-import { TelegramLinkScreen } from '@/screens/alerts/TelegramLinkScreen'
-import { GraphScreen } from '@/screens/graph/GraphScreen'
 import { PondIndex } from '@/screens/pond/PondIndex'
 import { PondRoute, WaterRoute } from '@/screens/pond/PondRoute'
 import { CoolingScreen } from '@/screens/pond/CoolingScreen'
@@ -14,20 +7,6 @@ import { WashScreen } from '@/screens/pond/WashScreen'
 import { PowerScreen } from '@/screens/pond/PowerScreen'
 import { PumpScreen } from '@/screens/pond/PumpScreen'
 import { WorkingScreen } from '@/screens/pond/WorkingScreen'
-import { PasswordScreen } from '@/screens/settings/PasswordPanel'
-import { SettingsScreen } from '@/screens/settings/SettingsScreen'
-import { SettingsShell } from '@/screens/settings/SettingsShell'
-import { UnitPriceScreen } from '@/screens/settings/UnitPricePanel'
-import { DisplayScreen } from '@/screens/settings/DisplayScreen'
-import { GuardScreen } from '@/screens/settings/GuardScreen'
-import { PeopleScreen } from '@/screens/settings/PeopleScreen'
-import { PhoneScreen } from '@/screens/settings/PhoneScreen'
-import { PumpTimerScreen } from '@/screens/settings/PumpTimerScreen'
-import { SafeRangeScreen } from '@/screens/settings/SafeRangeScreen'
-import { ShopInfoScreen } from '@/screens/settings/ShopInfoScreen'
-import { WashTimerScreen } from '@/screens/settings/WashTimerScreen'
-import { WifiScreen } from '@/screens/settings/WifiScreen'
-import { StartScreen } from '@/screens/start/StartScreen'
 import { needsOnboarding } from '@/domain/onboarding'
 import type { Role } from '@/domain/permissions'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
@@ -36,6 +15,41 @@ import { SessionProvider, useSession } from '@/app/session'
 import { safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
 import { LoadError, Splash } from '@/app/AppStatus'
+
+const paneLoading = <div className="empty" role="status" aria-busy="true"><p>กำลังโหลด…</p></div>
+
+function lazyRoute<P extends object>(load: () => Promise<ComponentType<P>>, fallback: ReactNode = paneLoading) {
+  const Comp = lazy(() => load().then((c) => ({ default: c })))
+  return function LazyRoute(props: P) {
+    return (
+      <Suspense fallback={fallback}>
+        <Comp {...props} />
+      </Suspense>
+    )
+  }
+}
+
+const LoginScreen = lazyRoute(() => import('@/screens/login/LoginScreen').then((m) => m.LoginScreen), <Splash theme="light" />)
+const SetPasswordScreen = lazyRoute(() => import('@/screens/login/SetPasswordScreen').then((m) => m.SetPasswordScreen), <Splash theme="light" />)
+const AlertDetailScreen = lazyRoute(() => import('@/screens/alerts/AlertDetailScreen').then((m) => m.AlertDetailScreen))
+const AlertsScreen = lazyRoute(() => import('@/screens/alerts/AlertsScreen').then((m) => m.AlertsScreen))
+const RuleEditScreen = lazyRoute(() => import('@/screens/alerts/RuleEditScreen').then((m) => m.RuleEditScreen))
+const TelegramLinkScreen = lazyRoute(() => import('@/screens/alerts/TelegramLinkScreen').then((m) => m.TelegramLinkScreen))
+const GraphScreen = lazyRoute(() => import('@/screens/graph/GraphScreen').then((m) => m.GraphScreen))
+const StartScreen = lazyRoute(() => import('@/screens/start/StartScreen').then((m) => m.StartScreen))
+const SettingsShell = lazyRoute(() => import('@/screens/settings/SettingsShell').then((m) => m.SettingsShell))
+const SettingsScreen = lazyRoute(() => import('@/screens/settings/SettingsScreen').then((m) => m.SettingsScreen))
+const SafeRangeScreen = lazyRoute(() => import('@/screens/settings/SafeRangeScreen').then((m) => m.SafeRangeScreen))
+const PumpTimerScreen = lazyRoute(() => import('@/screens/settings/PumpTimerScreen').then((m) => m.PumpTimerScreen))
+const WashTimerScreen = lazyRoute(() => import('@/screens/settings/WashTimerScreen').then((m) => m.WashTimerScreen))
+const GuardScreen = lazyRoute(() => import('@/screens/settings/GuardScreen').then((m) => m.GuardScreen))
+const WifiScreen = lazyRoute(() => import('@/screens/settings/WifiScreen').then((m) => m.WifiScreen))
+const PeopleScreen = lazyRoute(() => import('@/screens/settings/PeopleScreen').then((m) => m.PeopleScreen))
+const ShopInfoScreen = lazyRoute(() => import('@/screens/settings/ShopInfoScreen').then((m) => m.ShopInfoScreen))
+const PhoneScreen = lazyRoute(() => import('@/screens/settings/PhoneScreen').then((m) => m.PhoneScreen))
+const DisplayScreen = lazyRoute(() => import('@/screens/settings/DisplayScreen').then((m) => m.DisplayScreen))
+const PasswordScreen = lazyRoute(() => import('@/screens/settings/PasswordPanel').then((m) => m.PasswordScreen))
+const UnitPriceScreen = lazyRoute(() => import('@/screens/settings/UnitPricePanel').then((m) => m.UnitPriceScreen))
 
 const GraphFullScreen = lazy(() => import('@/screens/graph/GraphFullScreen'))
 const LazyShopF = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopF })))
