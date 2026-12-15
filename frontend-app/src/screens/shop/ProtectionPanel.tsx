@@ -279,6 +279,7 @@ export function ProtectionPanel() {
               <Button
                 variant="secondary"
                 size="sm"
+                disabled={offline || measureSave.busy}
                 busy={measureSave.busy}
                 busyText="กำลังส่ง…"
                 onClick={() => void startOrStop('stop')}

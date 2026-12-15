@@ -339,7 +339,7 @@ function ShopRuleEditor({
   }
 
   const onDeleteConfirm = async () => {
-    if (!existing?.id || deleting || !canSend) return
+    if (existing?.id === undefined || deleting || !canSend) return
     setDeleting(true)
     const res = await saveBoard('alarms.rules.delete', { id: existing.id })
     setDeleting(false)

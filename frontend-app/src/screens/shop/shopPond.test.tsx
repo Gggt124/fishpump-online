@@ -319,31 +319,49 @@ test('guard measurement polls protection.measure.get, uses suggestion, and block
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   const tb = setup()
-  let reads = 0
-  tb.onRpc('protection.measure.get', () => ({
-    ok: true,
-    reply: reads++ === 0 ? { state: 'idle' } : { state: 'done', elapsed_ms: 14_000, suggested_prime_sec: 20 },
-  }))
-  tb.onShop('protection.measure.set', { ok: true, reply: { state: 'running', elapsed_ms: 1000 } })
+  let started = false
+  let pollAfterStart = 0
+  tb.onRpc('protection.measure.get', () => {
+    if (!started) return { ok: true, reply: { state: 'idle' } }
+    pollAfterStart++
+    return { ok: true, reply: { state: 'done', elapsed_ms: 14_000, suggested_prime_sec: 20 } }
+  })
+  tb.onShop('protection.measure.set', () => {
+    started = true
+    return { ok: true, reply: { state: 'running', elapsed_ms: 1000 } }
+  })
 
   renderApp(tb, '/shop/pond/d1/guard', { layout: 'phone' })
-  await user.click(await screen.findByRole('button', { name: 'เริ่มวัด' }))
-  expect(await screen.findByText(/กำลังวัด 1 วินาที/)).toBeInTheDocument()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50)
+  })
+  const startBtn = screen.getByRole('button', { name: 'เริ่มวัด' })
+  await user.click(startBtn)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20)
+  })
+  expect(screen.getByText(/กำลังวัด 1 วินาที/)).toBeInTheDocument()
   expect(tb.shopCalls.at(-1)).toMatchObject({ method: 'protection.measure.set', params: { action: 'start' } })
 
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2100)
+    await vi.advanceTimersByTimeAsync(50)
   })
-  expect(await screen.findByText(/น้ำขึ้นถึงปั๊มใน 14 วินาที/)).toBeInTheDocument()
+  expect(pollAfterStart).toBeGreaterThanOrEqual(1)
+  expect(screen.getByText(/น้ำขึ้นถึงปั๊มใน 14 วินาที/)).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'ใช้ค่าแนะนำ' }))
   expect(screen.getByText('20 วินาที')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeEnabled()
   cleanup()
+  vi.useRealTimers()
 
   // Locked blocks measure
   renderApp(setup({ telemetry: { dry_run_state: 'locked', dry_run_trips: 3 } }), '/shop/pond/d1/guard', { layout: 'phone' })
   expect(await screen.findByRole('button', { name: 'เริ่มวัด' })).toBeDisabled()
   expect(screen.getByText(phrase('ปั๊มถูกล็อกจากการกันเดินแห้ง ปลดล็อกปั๊มก่อนจึงวัดได้'))).toBeInTheDocument()
+  await act(async () => {
+    await Promise.resolve()
+  })
   cleanup()
 
   // Offline disables save & measure
@@ -437,6 +455,154 @@ test('cooling panel shows read-only curve when board has no limits and disables 
 
   renderApp(setup({ active: false }), '/shop/pond/d1/cooling', { layout: 'phone' })
   expect(await screen.findByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeDisabled()
+})
+
+test('a stepper stops at the board limit and minimum cooling points cannot be removed', async () => {
+  const user = userEvent.setup()
+  renderApp(setup({ client: { cfg_protection: { ...PROTECTION, pump: { ...PROTECTION.pump, max_retries: 5 } } } }), '/shop/pond/d1/guard', { layout: 'phone' })
+  expect(await screen.findByRole('button', { name: 'เพิ่มลองใหม่สูงสุด' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'ลดลองใหม่สูงสุด' }))
+  expect(screen.getByText('4 ครั้ง')).toBeInTheDocument()
+  cleanup()
+
+  renderApp(setup({ client: { cfg_cooling: { ...COOLING, points: COOLING.points.slice(0, 2) } } }), '/shop/pond/d1/cooling', { layout: 'phone' })
+  await screen.findByRole('img', { name: /กราฟความเย็น/ })
+  expect(screen.queryByRole('button', { name: /^ลบจุด/ })).toBeNull()
+})
+
+test('after a save the board reports a clamped value: guard follows the board and clears dirty', async () => {
+  const user = userEvent.setup()
+  const tb = setup()
+  renderApp(tb, '/shop/pond/d1/guard', { layout: 'desk' })
+  const dlg = await screen.findByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
+
+  await user.click(within(dlg).getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }))
+  await user.click(within(dlg).getByRole('button', { name: 'บันทึกลงบอร์ด' }))
+  await waitFor(() => expect(tb.shopCalls).toHaveLength(1))
+  expect(await screen.findByText('บอร์ดใช้ค่าใหม่แล้ว')).toBeInTheDocument()
+  expect(within(dlg).getByText('16 วินาที')).toBeInTheDocument()
+
+  act(() => tb.push('d1', makeSnapshot({ client: { cfg_protection: { ...PROTECTION, pump: { ...PROTECTION.pump, prime_sec: 18 } } } }, Date.now())))
+  expect(await within(dlg).findByText('18 วินาที')).toBeInTheDocument()
+  expect(within(dlg).getByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeDisabled()
+})
+
+test('a change the board reports on guard wins even over a local draft', async () => {
+  const user = userEvent.setup()
+  const tb = setup()
+  renderApp(tb, '/shop/pond/d1/guard', { layout: 'desk' })
+  const dlg = await screen.findByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
+
+  act(() => tb.push('d1', makeSnapshot({ client: { cfg_protection: { ...PROTECTION, pump: { ...PROTECTION.pump, prime_sec: 25 } } } }, Date.now())))
+  expect(await within(dlg).findByText('25 วินาที')).toBeInTheDocument()
+
+  await user.click(within(dlg).getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }))
+  expect(within(dlg).getByText('26 วินาที')).toBeInTheDocument()
+
+  act(() => tb.push('d1', makeSnapshot({ client: { cfg_protection: { ...PROTECTION, pump: { ...PROTECTION.pump, prime_sec: 40 } } } }, Date.now())))
+  expect(await within(dlg).findByText('40 วินาที')).toBeInTheDocument()
+  expect(within(dlg).getByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeDisabled()
+})
+
+test('the cooling panel follows the board after a save and a later push', async () => {
+  const user = userEvent.setup()
+  const tb = setup()
+  renderApp(tb, '/shop/pond/d1/cooling', { layout: 'desk' })
+  const dlg = await screen.findByRole('dialog', { name: 'กราฟความเย็น' })
+
+  await user.click(within(dlg).getByRole('button', { name: 'เพิ่มแรงจุดที่ 1' }))
+  await user.click(within(dlg).getByRole('button', { name: 'บันทึกลงบอร์ด' }))
+  await waitFor(() => expect(tb.shopCalls).toHaveLength(1))
+  expect(await screen.findByText('บอร์ดใช้ค่าใหม่แล้ว')).toBeInTheDocument()
+
+  const pts = (mv: number) => COOLING.points.map((p, i) => (i === 0 ? { ...p, output_mv: mv } : p))
+  act(() => tb.push('d1', makeSnapshot({ client: { cfg_cooling: { ...COOLING, points: pts(2000) } } }, Date.now())))
+  expect(await within(dlg).findByText('20%')).toBeInTheDocument()
+  expect(within(dlg).getByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeDisabled()
+})
+
+test('one failed read of measurement keeps the last known state, and offline disables stop', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  const tb = setup()
+  let started = false
+  let failedReads = 0
+  tb.onRpc('protection.measure.get', () => {
+    if (!started) return { ok: true, reply: { state: 'idle' } }
+    failedReads++
+    return { ok: false, error: 'network', reply: null }
+  })
+  tb.onShop('protection.measure.set', () => {
+    started = true
+    return { ok: true, reply: { state: 'running', elapsed_ms: 1000 } }
+  })
+
+  renderApp(tb, '/shop/pond/d1/guard', { layout: 'phone' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50)
+  })
+  const startBtn = screen.getByRole('button', { name: 'เริ่มวัด' })
+  await user.click(startBtn)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20)
+  })
+  expect(screen.getByRole('button', { name: 'หยุดวัด' })).toBeInTheDocument()
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2100)
+    await vi.advanceTimersByTimeAsync(50)
+  })
+  expect(failedReads).toBeGreaterThanOrEqual(1)
+  expect(screen.getByRole('button', { name: 'หยุดวัด' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'เริ่มวัด' })).toBeNull()
+
+  // Going offline disables stop button while measurement state is running
+  act(() => tb.push('d1', makeSnapshot({ server: { active: false } }, Date.now())))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20)
+  })
+  expect(screen.getByRole('button', { name: 'หยุดวัด' })).toBeDisabled()
+  cleanup()
+  vi.useRealTimers()
+})
+
+test('measurement no_flow and ceiling warning edge cases show diagnostic notes without suggestion button', async () => {
+  const tbNoFlow = setup()
+  tbNoFlow.onRpc('protection.measure.get', { ok: true, reply: { state: 'no_flow', elapsed_ms: 60_000 } })
+  renderApp(tbNoFlow, '/shop/pond/d1/guard', { layout: 'phone' })
+  expect(await screen.findByText(phrase('ไม่เห็นน้ำไหลเลยระหว่างวัด ตรวจท่อและปั๊ม'))).toBeInTheDocument()
+  cleanup()
+
+  const tbCeiling = setup()
+  tbCeiling.onRpc('protection.measure.get', { ok: true, reply: { state: 'done', elapsed_ms: 119_000, suggested_prime_sec: 120 } })
+  renderApp(tbCeiling, '/shop/pond/d1/guard', { layout: 'phone' })
+  expect(await screen.findByText(phrase('น้ำเข้าท่อช้าเกินไป ให้ตรวจท่อและปั๊ม'))).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'ใช้ค่าแนะนำ' })).toBeNull()
+})
+
+test('missing cfg_protection and cfg_cooling show empty states with no default form or save button', async () => {
+  renderApp(setup({ client: { cfg_protection: undefined, cfg_cooling: undefined } }), '/shop/pond/d1/guard', { layout: 'phone' })
+  expect(await screen.findByText('ยังไม่ได้ค่าจากบอร์ด')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeNull()
+  cleanup()
+
+  renderApp(setup({ client: { cfg_protection: undefined, cfg_cooling: undefined } }), '/shop/pond/d1/cooling', { layout: 'phone' })
+  expect(await screen.findByText('ยังไม่ได้ค่าจากบอร์ด')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeNull()
+})
+
+test('a pond without a shop asset shows device history and alarms without error', async () => {
+  const user = userEvent.setup()
+  const tb = setup()
+  tb.shopAssetIds.d1 = null
+  tb.alarms = { d1: [alarm({})] }
+  tb.audit = { d1: [{ ts: NOW - 600_000, user: 'tech@shop.co', action: 'RPC_CALL', data: { method: 'pump.start' }, ok: true }] }
+  renderApp(tb, '/shop/pond/d1', { layout: 'desk' })
+  await user.click(await screen.findByRole('tab', { name: 'ประวัติ' }))
+
+  expect(await screen.findByText(/สั่ง เปิดปั๊มน้ำ/)).toBeInTheDocument()
+  expect(screen.getByText(/น้ำร้อน/)).toBeInTheDocument()
+  expect(screen.queryByText('อ่านบันทึกการสั่งงานไม่ได้')).toBeNull()
 })
 
 test('shop pond overview, guard, and cooling pass axe with 0 violations on phone, narrow, and desk', async () => {
