@@ -137,7 +137,7 @@ describe('/graph phone F layout', () => {
     expect(within(rangeGroup).getAllByRole('radio').map((r) => r.textContent)).toEqual(['24 ชม.', '7 วัน', '30 วัน'])
     expect(within(rangeGroup).getByRole('radio', { name: '24 ชม.' })).toHaveAttribute('aria-checked', 'true')
 
-    const fullLink = screen.getByRole('link', { name: /เต็มจอ/ })
+    const fullLink = await screen.findByRole('link', { name: /เต็มจอ/ })
     expect(fullLink).toHaveAttribute('href', '/graph/full?k=temp&r=24h')
 
     await waitFor(() => expect(container.querySelector('.lc .lc-plot')).not.toBeNull())
