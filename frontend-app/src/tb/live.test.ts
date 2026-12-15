@@ -1,20 +1,42 @@
 import { createSocketFactory } from '@/test/fakeSocket'
-import { parseValue, subscribeDevice, type DeviceSnapshot } from './live'
+import { parseValue, subscribeDevice, type DeviceSnapshot, type VisibilitySource } from './live'
 
 /** let pending promises (the token lookup) run */
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
-function setup(token: () => Promise<string | null> = async () => 'J1') {
+function setup(
+  token: () => Promise<string | null> = async () => 'J1',
+  visibility?: VisibilitySource,
+) {
   const f = createSocketFactory()
   const snaps: DeviceSnapshot[] = []
   const links: boolean[] = []
   const stop = subscribeDevice(
-    { token, socket: f.socket, url: 'ws://app.test/api/ws' },
+    { token, socket: f.socket, url: 'ws://app.test/api/ws', visibility },
     'd1',
     (s) => snaps.push(s),
     (up) => links.push(up),
   )
   return { f, snaps, links, stop }
+}
+
+function fakeVisibility(initialHidden = false) {
+  let isHidden = initialHidden
+  const listeners = new Set<() => void>()
+  return {
+    source: {
+      hidden: () => isHidden,
+      subscribe: (cb: () => void) => {
+        listeners.add(cb)
+        return () => { listeners.delete(cb) }
+      },
+    } satisfies VisibilitySource,
+    setHidden(next: boolean) {
+      isHidden = next
+      for (const cb of [...listeners]) cb()
+    },
+    listenerCount: () => listeners.size,
+  }
 }
 
 test('first frame authenticates and subscribes to latest telemetry, client and server attributes', async () => {
@@ -189,6 +211,67 @@ test('no token yet means a later try, not giving up', async () => {
     token = 'J1'
     await vi.advanceTimersByTimeAsync(1000)
     expect(f.sockets).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('closes the socket after 60 s hidden and reconnects immediately when visible again', async () => {
+  vi.useFakeTimers()
+  try {
+    const vis = fakeVisibility(false)
+    const { f, links, stop } = setup(async () => 'J1', vis.source)
+    await vi.advanceTimersByTimeAsync(0)
+    const first = f.last()
+    first.open()
+    first.message({ subscriptionId: cmdOf(first.sent[0], 'LATEST_TELEMETRY'), data: { water_ph: [[1, '7']] } })
+    expect(links).toEqual([true])
+
+    // Hidden < 60s and visible again: stays open on the same socket
+    vis.setHidden(true)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(first.closedByClient).toBe(false)
+    vis.setHidden(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(f.sockets).toHaveLength(1)
+    expect(first.closedByClient).toBe(false)
+
+    // Hidden >= 60s: closes socket and does not reconnect while hidden
+    vis.setHidden(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(first.closedByClient).toBe(true)
+    expect(links).toEqual([true, false])
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(f.sockets).toHaveLength(1)
+
+    // Visible again: reconnects immediately
+    vis.setHidden(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(f.sockets).toHaveLength(2)
+    f.last().open()
+    expect(JSON.parse(f.last().sent[0]).cmds).toHaveLength(3)
+
+    // Unsubscribe cleans up visibility subscription
+    stop()
+    expect(vis.listenerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('does not connect while already hidden when 60 s elapses, then connects on visible', async () => {
+  vi.useFakeTimers()
+  try {
+    const vis = fakeVisibility(true)
+    const { f } = setup(async () => 'J1', vis.source)
+    await vi.advanceTimersByTimeAsync(0)
+    const first = f.last()
+    first.open()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(first.closedByClient).toBe(true)
+    vis.setHidden(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(f.sockets).toHaveLength(2)
   } finally {
     vi.useRealTimers()
   }

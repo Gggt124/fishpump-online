@@ -13,14 +13,32 @@ export interface DeviceSnapshot {
   server: Record<string, TsValue>
 }
 
+export interface VisibilitySource {
+  hidden: () => boolean
+  subscribe: (onChange: () => void) => () => void
+}
+
 export interface LiveDeps {
   token: () => Promise<string | null>
   socket: (url: string) => WebSocket
   url: string
+  visibility?: VisibilitySource
 }
 
 const BACKOFF_MS = [1000, 2000, 5000, 10000, 30000]
+const BG_CLOSE_MS = 60_000
 const NUMBER = /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/
+
+function defaultVisibility(): VisibilitySource | null {
+  if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return null
+  return {
+    hidden: () => document.visibilityState === 'hidden',
+    subscribe: (onChange) => {
+      document.addEventListener('visibilitychange', onChange)
+      return () => document.removeEventListener('visibilitychange', onChange)
+    },
+  }
+}
 
 /** ThingsBoard sends every value as text. */
 export function parseValue(raw: unknown): unknown {
@@ -55,9 +73,13 @@ export function subscribeDevice(
   let snap = emptySnapshot()
   let ws: WebSocket | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
+  let bgTimer: ReturnType<typeof setTimeout> | null = null
+  let pausedInBg = false
   let attempt = 0
   let stopped = false
   let up = false
+
+  const vis = deps.visibility ?? defaultVisibility()
 
   const setLink = (next: boolean) => {
     if (next === up) return
@@ -65,8 +87,22 @@ export function subscribeDevice(
     onLink?.(next)
   }
 
+  const clearBgTimer = () => {
+    if (bgTimer) clearTimeout(bgTimer)
+    bgTimer = null
+  }
+
+  const closeSocket = () => {
+    const sock = ws
+    ws = null
+    if (!sock) return
+    // Close without triggering scheduleReconnect via pausedInBg/stopped flags
+    sock.close()
+    setLink(false)
+  }
+
   const scheduleReconnect = () => {
-    if (stopped) return
+    if (stopped || pausedInBg) return
     const delay = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]
     attempt += 1
     timer = setTimeout(() => {
@@ -105,7 +141,7 @@ export function subscribeDevice(
 
   const connect = async () => {
     const token = await deps.token()
-    if (stopped) return
+    if (stopped || pausedInBg) return
     if (!token) {
       // signed out or offline: try again later (an unsubscribe stops this)
       scheduleReconnect()
@@ -133,10 +169,40 @@ export function subscribeDevice(
     }
   }
 
+  const onVisibility = () => {
+    if (stopped || !vis) return
+    if (vis.hidden()) {
+      if (bgTimer !== null || pausedInBg) return
+      bgTimer = setTimeout(() => {
+        bgTimer = null
+        if (stopped || !vis.hidden()) return
+        pausedInBg = true
+        if (timer) clearTimeout(timer)
+        timer = null
+        closeSocket()
+      }, BG_CLOSE_MS)
+      return
+    }
+    clearBgTimer()
+    if (!pausedInBg) return
+    pausedInBg = false
+    if (!ws) {
+      attempt = 0
+      if (timer) clearTimeout(timer)
+      timer = null
+      void connect()
+    }
+  }
+
+  const stopVis = vis?.subscribe(onVisibility)
+  onVisibility()
+
   void connect()
 
   return () => {
     stopped = true
+    stopVis?.()
+    clearBgTimer()
     if (timer) clearTimeout(timer)
     timer = null
     const sock = ws
