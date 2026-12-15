@@ -661,7 +661,7 @@ function TelegramLinkBody({ onDone }: { onDone: () => void }) {
   )
 }
 
-function ShopChannelsTab() {
+export function ShopChannelsTab() {
   const layout = useLayout()
   const prefs = useNotifyPrefs()
   const notifyWrite = useNotifyWrite()

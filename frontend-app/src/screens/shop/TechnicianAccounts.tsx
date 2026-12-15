@@ -1,23 +1,30 @@
-// Board จ8: the technician accounts of the shop. The owner adds one by invite and deletes one after being asked.
-import { useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
-import { canDeleteUser } from '@/domain/roles'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState, type ReactNode } from 'react'
+import { DetailFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
+import { qk } from '@/app/queryKeys'
+import { useSession } from '@/app/session'
+import { useOnline } from '@/app/useOnline'
 import { lastSeenText } from '@/domain/overview'
+import { canDeleteUser } from '@/domain/roles'
+import { copyText } from '@/lib/copyText'
 import { validateEmail } from '@/screens/login/validate'
 import { failText } from '@/shop/failText'
-import { useSession } from '@/app/session'
 import type { AppUser } from '@/tb/client'
 import { useTb } from '@/tb/context'
-import { Button } from '@/ui/legacy/Button'
-import { Icon } from '@/ui/legacy/Icon'
-import { Phrases } from '@/ui/Phrases'
-import { Sheet } from '@/ui/legacy/Sheet'
-import { Toast } from '@/ui/legacy/Toast'
-import { useInviteRecovery, InviteRecoveryView } from './inviteRecovery'
-import { Input, Note, useFlash } from './parts'
+import { Avatar } from '@/ui/Avatar'
+import { Badge } from '@/ui/Badge'
+import { Button } from '@/ui/Button'
+import { Dialog } from '@/ui/Dialog'
+import { Drawer } from '@/ui/Drawer'
+import { Empty } from '@/ui/Feedback'
+import { SectionHeader } from '@/ui/List'
+import { Note } from '@/ui/Note'
+import { Sheet } from '@/ui/Sheet'
+import { TextField } from '@/ui/TextField'
+import { useToast } from '@/ui/Toast'
+import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 import { isTaken, SEND } from './useAddCustomer'
-import { copyText } from '@/lib/copyText'
-import { qk } from '@/app/queryKeys'
 
 const nameOf = (u: AppUser) => u.firstName ?? u.email
 
@@ -26,67 +33,58 @@ function secondLine(u: AppUser, now: number): string {
   return `${u.email} · ${u.lastLoginTs === null ? 'ยังไม่เคยเข้าแอป' : `เข้าแอปล่าสุด ${lastSeenText(u.lastLoginTs, now)}`}`
 }
 
-function ConfirmDelete({ user, onClose }: { user: AppUser; onClose: () => void }) {
-  const tb = useTb()
-  const qc = useQueryClient()
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-  const running = useRef(false)
-  const remove = async () => {
-    if (running.current) return
-    running.current = true
-    setBusy(true)
-    setProblem(null)
-    try {
-      await tb.deleteUser(user.id)
-      void qc.invalidateQueries({ queryKey: qk.admins() })
-      onClose()
-    } catch (e) {
-      setProblem(`ลบไม่สำเร็จ ${failText(e)}`)
-    } finally {
-      running.current = false
-      setBusy(false)
-    }
+function TechOverlay({ open, onClose, title, children }: {
+  open: boolean
+  onClose: () => void
+  title: string
+  children: ReactNode
+}) {
+  const phone = useLayout() === 'phone'
+  if (phone) {
+    return (
+      <Sheet open={open} onClose={onClose} title={title}>
+        {children}
+      </Sheet>
+    )
   }
   return (
-    <Sheet open onClose={busy ? () => {} : onClose} labelledBy="del-t">
-      <div className="inv">
-        <h2 id="del-t">ลบบัญชีช่าง {nameOf(user)}?</h2>
-        <p>ช่างคนนี้จะเข้าแอปไม่ได้อีก บันทึกเก่าใน ThingsBoard ยังอยู่</p>
-        {problem && <Note level="bad" alert text={problem} />}
-        <Button variant="danger" busy={busy} busyText="กำลังลบ…" onClick={() => void remove()}>ลบบัญชี</Button>
-        <Button variant="secondary" disabled={busy} onClick={onClose}>ยกเลิก</Button>
-      </div>
-    </Sheet>
+    <Drawer open={open} onClose={onClose} title={title}>
+      {children}
+    </Drawer>
   )
 }
 
-function AddForm({ onClose, onSent }: { onClose: () => void; onSent: (message: string) => void }) {
+function AddTechnicianForm({ onClose, onSent }: { onClose: () => void; onSent: (message: string) => void }) {
   const tb = useTb()
   const qc = useQueryClient()
+  const toast = useToast()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [errs, setErrs] = useState<{ name?: string; email?: string }>({})
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [link, setLink] = useState<{ url: string; manual: boolean; copied: boolean } | null>(null)
-  // the account made by the first press: a press after a failure goes on from there and never invites twice
-  const made = useRef<AppUser | null>(null)
+  const [link, setLink] = useState<{ url: string; copyFailed: boolean; copied: boolean } | null>(null)
+  const [made, setMade] = useState<AppUser | null>(null)
+  const madeRef = useRef<AppUser | null>(null)
   const running = useRef(false)
 
   const press = async () => {
     if (running.current) return
-    const next = { name: made.current || name.trim() ? undefined : 'กรอกชื่อช่าง', email: made.current ? undefined : validateEmail(email) }
+    const next = {
+      name: madeRef.current || name.trim() ? undefined : 'กรอกชื่อช่าง',
+      email: madeRef.current ? undefined : validateEmail(email),
+    }
     setErrs(next)
     if (next.name || next.email) return
     running.current = true
     setBusy(true)
     setProblem(null)
     try {
-      if (!made.current) {
+      if (!madeRef.current) {
         try {
           const sent = await tb.inviteUser({ email: email.trim(), firstName: name.trim(), technician: true })
-          made.current = sent.user
+          madeRef.current = sent.user
+          setMade(sent.user)
           void qc.invalidateQueries({ queryKey: qk.admins() })
           if (sent.mailSent) {
             onSent(`ส่งลิงก์เชิญไปที่ ${email.trim()} แล้ว`)
@@ -98,7 +96,7 @@ function AddForm({ onClose, onSent }: { onClose: () => void; onSent: (message: s
         }
       }
       try {
-        setLink({ url: await tb.activationLink(made.current.id), manual: false, copied: false })
+        setLink({ url: await tb.activationLink(madeRef.current.id), copyFailed: false, copied: false })
       } catch (e) {
         setProblem(`ขอลิงก์เปิดบัญชีไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อลองใหม่ บัญชีช่างถูกสร้างแล้ว ${failText(e)}`)
       }
@@ -112,102 +110,203 @@ function AddForm({ onClose, onSent }: { onClose: () => void; onSent: (message: s
     if (!link) return
     try {
       await copyText(link.url)
-      setLink({ ...link, copied: true, manual: false })
+      setLink({ ...link, copied: true, copyFailed: false })
+      toast.show('คัดลอกแล้ว', { level: 'done' })
     } catch {
-      setLink({ ...link, copied: false, manual: true })
+      setLink({ ...link, copied: false, copyFailed: true })
     }
   }
 
-  const locked = busy || made.current !== null
+  const locked = busy || made !== null
+
   return (
-    <Sheet open onClose={busy ? () => {} : onClose} labelledBy="tech-t">
-    <div className="inv">
-      <div className="dhead">
-        <h2 id="tech-t">เพิ่มช่าง</h2>
-        <button className="back" type="button" aria-label="ปิด" disabled={busy} onClick={onClose}><Icon name="x" size={22} /></button>
+    <TechOverlay open onClose={() => { if (!busy) onClose() }} title="เพิ่มช่าง">
+      <div className="shop-inv-form">
+        <TextField label="ชื่อช่าง" value={name} onChange={setName} error={errs.name} disabled={locked} autoComplete="off" />
+        <TextField
+          label="อีเมล"
+          value={email}
+          onChange={setEmail}
+          help="ใช้เข้าสู่ระบบ ช่างตั้งรหัสผ่านเองจากลิงก์ในอีเมล ร้านไม่เห็นรหัสผ่าน"
+          error={errs.email}
+          disabled={locked}
+          inputMode="email"
+          autoComplete="off"
+        />
+        {problem && <Note level="bad">{problem}</Note>}
+        {link ? (
+          <div className="shop-stack">
+            <Note level="warn">ระบบยังส่งอีเมลไม่ได้ สร้างบัญชีช่างแล้ว ส่งลิงก์นี้ให้ช่างเองทาง LINE</Note>
+            <Button variant="primary" onClick={() => void copy()}>
+              คัดลอกลิงก์เปิดบัญชี
+            </Button>
+            {link.copyFailed && <Note level="warn">คัดลอกไม่สำเร็จ ลองกดคัดลอกอีกครั้ง</Note>}
+            {link.copied && <Note level="info">คัดลอกลิงก์แล้ว</Note>}
+            <Button variant="secondary" onClick={onClose}>
+              เสร็จแล้ว
+            </Button>
+          </div>
+        ) : (
+          <Button variant="primary" icon="mail" busy={busy} busyText="กำลังสร้าง…" onClick={() => void press()}>
+            {SEND}
+          </Button>
+        )}
       </div>
-      <Input label="ชื่อช่าง" error={errs.name}>
-        {(a) => <input id={a.id} className="inp" value={name} disabled={locked} onChange={(e) => setName(e.target.value)} aria-invalid={a.invalid} aria-describedby={a.describedBy} autoComplete="off" />}
-      </Input>
-      <Input label="อีเมล" hint="ใช้เข้าสู่ระบบ ช่างตั้งรหัสผ่านเองจากลิงก์ในอีเมล ร้านไม่เห็นรหัสผ่าน" error={errs.email}>
-        {(a) => <input id={a.id} className="inp" type="email" value={email} disabled={locked} onChange={(e) => setEmail(e.target.value)} aria-invalid={a.invalid} aria-describedby={a.describedBy} autoComplete="off" />}
-      </Input>
-      {problem && <Note level="bad" alert text={problem} />}
-      {link ? (
-        <>
-          <div className="note warn" role="status"><Icon name="mail" size={22} /><span><Phrases text="ระบบยังส่งอีเมลไม่ได้ สร้างบัญชีช่างแล้ว ส่งลิงก์นี้ให้ช่างเองทาง LINE" /></span></div>
-          {link.manual && <input className="inp" readOnly value={link.url} aria-label="ลิงก์เปิดบัญชี" onFocus={(e) => e.currentTarget.select()} />}
-          <Button variant="primary" onClick={() => void copy()}>คัดลอกลิงก์เปิดบัญชี</Button>
-          {link.copied && <Note level="ok" icon="check" text="คัดลอกลิงก์แล้ว" />}
-          <Button variant="secondary" onClick={onClose}>เสร็จแล้ว</Button>
-        </>
-      ) : (
-        <Button variant="primary" busy={busy} busyText="กำลังสร้าง…" onClick={() => void press()}><Icon name="mail" size={20} />{SEND}</Button>
-      )}
-    </div>
-    </Sheet>
+    </TechOverlay>
   )
 }
 
-export function TechnicianAccounts({ admins, loading, error, retry }: { admins: AppUser[]; loading: boolean; error: boolean; retry: () => void }) {
-  const { user: me } = useSession()
+/** `/shop/settings/techs` (owner only): manages technician accounts and invites. */
+export function TechnicianAccounts() {
+  const tb = useTb()
   const qc = useQueryClient()
+  const online = useOnline()
+  const toast = useToast()
+  const { user: me } = useSession()
+  const admins = useQuery({ queryKey: qk.admins(), queryFn: () => tb.tenantAdmins() })
+
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<AppUser | null>(null)
-  const [toast, setToast] = useState<string | null>(null)
-  const [toastOn, flash] = useFlash()
+  const [delBusy, setDelBusy] = useState(false)
+  const delLock = useRef(false)
+  const [now] = useState(() => Date.now())
+
   const recovery = useInviteRecovery(
-    (message) => {
-      setToast(message)
-      flash()
-    },
+    (message) => toast.show(message, { level: 'done' }),
     () => void qc.invalidateQueries({ queryKey: qk.admins() }),
   )
-  const now = Date.now()
-  const techs = admins.filter((u) => u.role === 'technician')
 
-  let body
-  if (error) {
-    body = (
-      <div className="pbody">
-        <Note level="bad" alert text="โหลดบัญชีช่างไม่สำเร็จ" />
-        <Button variant="secondary" small onClick={retry}>ลองอีกครั้ง</Button>
-      </div>
-    )
-  } else if (loading) {
-    body = <div className="pbody"><p role="status" className="none">กำลังโหลด…</p></div>
-  } else if (techs.length === 0) {
-    body = <div className="pbody"><p className="note">ยังไม่มีบัญชีช่าง กดเพิ่มช่างเพื่อเชิญคนแรก</p></div>
-  } else {
-    body = (
-      <ul className="list" aria-label="บัญชีช่าง">
-        {techs.map((u) => (
-          <li className="row tech" key={u.id}>
-            <span className="rt"><b>{nameOf(u)}</b><small>{secondLine(u, now)}</small></span>
-            {!u.activated && (
-              <Button variant="secondary" small busy={recovery.state?.id === u.id && recovery.state.busy} busyText="กำลังส่ง…" aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`} onClick={() => void recovery.resend(u.id, u.email)}>ส่งลิงก์อีกครั้ง</Button>
-            )}
-            <InviteRecoveryView state={recovery.state} id={u.id} who="ช่าง" label={u.email} onCopy={() => void recovery.copy()} />
-            {me && canDeleteUser(me, u) && (
-              <Button variant="secondary" small aria-label={`ลบ ${nameOf(u)}`} onClick={() => setDeleting(u)}>ลบ</Button>
-            )}
-          </li>
-        ))}
-      </ul>
-    )
+  const list = admins.data ?? []
+  const owners = list.filter((u) => u.role === 'owner')
+  const techs = list.filter((u) => u.role === 'technician')
+  const sorted = [...owners, ...techs]
+
+  const frameState: FrameState =
+    admins.isError && !admins.data
+      ? 'loadError'
+      : admins.isPending && !admins.data
+        ? 'loading'
+        : !online
+          ? 'phoneOffline'
+          : 'ready'
+
+  const removeTech = async () => {
+    if (!deleting || delLock.current) return
+    delLock.current = true
+    setDelBusy(true)
+    try {
+      await tb.deleteUser(deleting.id)
+      void qc.invalidateQueries({ queryKey: qk.admins() })
+      toast.show(`ลบบัญชีช่าง ${nameOf(deleting)} แล้ว`, { level: 'info' })
+      setDeleting(null)
+    } catch (e) {
+      toast.show(`ลบไม่สำเร็จ ${failText(e)}`, { level: 'bad' })
+    } finally {
+      delLock.current = false
+      setDelBusy(false)
+    }
   }
+
   return (
-    <section className="panel" aria-labelledby="techs-t">
-      <div className="ph2">
-        <h2 id="techs-t">บัญชีช่าง</h2>
-        <Button variant="primary" small onClick={() => setAdding(true)}><Icon name="plus" size={20} />เพิ่มช่าง</Button>
+    <DetailFrame
+      title="ช่างในร้าน"
+      subtitle="เพิ่มหรือลบบัญชีช่างของร้าน"
+      backTo="/shop/settings"
+      state={frameState}
+      onRetry={() => void admins.refetch()}
+    >
+      <div className="shop-stack">
+        <SectionHeader
+          title={`บัญชีในร้าน · ${sorted.length}`}
+          action={{ label: 'เพิ่มช่าง', icon: 'add', onClick: () => setAdding(true) }}
+        />
+
+        {techs.length === 0 && owners.length === 0 ? (
+          <Empty icon="users" tone="idle" title="ยังไม่มีบัญชีในร้าน" />
+        ) : (
+          <div className="lst" role="list" aria-label="บัญชีช่าง">
+            {sorted.map((u) => {
+              const isOwner = u.role === 'owner'
+              const canDel = !!me && canDeleteUser(me, u)
+              return (
+                <div key={u.id} role="listitem" className="row shop-tech-row">
+                  <Avatar name={nameOf(u)} size={32} />
+                  <div className="rtx">
+                    <span className="rt">{nameOf(u)}</span>
+                    <span className="rd">{secondLine(u, now)}</span>
+                    <InviteRecoveryView
+                      state={recovery.state}
+                      id={u.id}
+                      who="ช่าง"
+                      label={u.email}
+                      onCopy={() => void recovery.copy()}
+                    />
+                  </div>
+                  <div className="shop-tech-acts">
+                    {isOwner && <Badge level="blue">เจ้าของร้าน</Badge>}
+                    {!u.activated && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        full={false}
+                        busy={recovery.state?.id === u.id && recovery.state.busy}
+                        busyText="กำลังส่ง…"
+                        aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`}
+                        onClick={() => void recovery.resend(u.id, u.email)}
+                      >
+                        ส่งลิงก์อีกครั้ง
+                      </Button>
+                    )}
+                    {canDel && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        full={false}
+                        aria-label={`ลบ ${nameOf(u)}`}
+                        onClick={() => setDeleting(u)}
+                      >
+                        ลบ
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <Note level="info">ช่างทุกคนดูทุกบ่อ สั่งงาน และตั้งค่าช่างได้ แต่เข้าเมนูข้อมูลร้านและบัญชีช่างไม่ได้</Note>
       </div>
-      {body}
+
       {adding && (
-        <AddForm onClose={() => setAdding(false)} onSent={(m) => { setAdding(false); setToast(m); flash() }} />
+        <AddTechnicianForm
+          onClose={() => setAdding(false)}
+          onSent={(msg) => {
+            setAdding(false)
+            toast.show(msg, { level: 'done' })
+          }}
+        />
       )}
-      {deleting && <ConfirmDelete user={deleting} onClose={() => setDeleting(null)} />}
-      {toastOn && toast && <Toast>{toast}</Toast>}
-    </section>
+
+      <Dialog
+        open={!!deleting}
+        tone="bad"
+        title={deleting ? `ลบบัญชีช่าง ${nameOf(deleting)}?` : ''}
+        detail="ช่างคนนี้จะเข้าแอปไม่ได้อีก บันทึกเก่าใน ThingsBoard ยังอยู่"
+        confirm={{
+          label: 'ลบบัญชี',
+          variant: 'danger',
+          busy: delBusy,
+          onClick: () => void removeTech(),
+        }}
+        cancel={{
+          label: 'ยกเลิก',
+          disabled: delBusy,
+          onClick: () => {
+            if (!delBusy) setDeleting(null)
+          },
+        }}
+      />
+    </DetailFrame>
   )
 }

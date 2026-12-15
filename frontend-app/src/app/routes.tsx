@@ -40,16 +40,23 @@ import { LoadError, Splash, ThemeProvider } from '@/app/theme'
 const GraphFullScreen = lazy(() => import('@/screens/graph/GraphFullScreen'))
 const LazyShopF = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopF })))
 const LazyRequireShop = lazy(() => import('./shopRoutes').then((m) => ({ default: m.RequireShop })))
-const LazyShopOverview = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyOverviewRoute })))
+const LazyShopOverview = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopOverviewRoute })))
 const LazyShopPond = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopPondRoute })))
 const LazyShopGuard = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopGuardRoute })))
 const LazyShopCooling = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopCoolingRoute })))
 const LazyShopRules = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopRulesRoute })))
 const LazyShopRuleEdit = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopRuleEditRoute })))
-const LazyShopCustomers = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyCustomersRoute })))
-const LazyShopAdd = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyAddPondRoute })))
-const LazyShopFirmware = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyFirmwareRoute })))
-const LazyShopSettings = lazy(() => import('./shopRoutes').then((m) => ({ default: m.LegacyShopSettingsRoute })))
+const LazyShopCustomers = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopCustomersRoute })))
+const LazyShopAdd = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopAddRoute })))
+const LazyShopFirmware = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopFirmwareRoute })))
+const LazyShopSettings = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopSettingsRoute })))
+const LazyShopSettingsIndex = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopSettingsIndexRoute })))
+const LazyShopTechs = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopTechsRoute })))
+const LazyShopInfo = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopInfoRoute })))
+const LazyShopRoles = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopRolesRoute })))
+const LazyShopNotify = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopNotifyRoute })))
+const LazyShopDisplay = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopDisplayRoute })))
+const LazyShopPassword = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopPasswordRoute })))
 const LazyShopAlerts = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopAlertsRoute })))
 
 export type AppRouter = ReturnType<typeof createBrowserRouter>
@@ -205,8 +212,8 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
           }
         >
           <Route element={<LazyRequireShop />}>
-            <Route path="/shop" element={<LazyShopOverview theme={theme} />} />
-            <Route path="/shop/ponds" element={<LazyShopOverview theme={theme} all />} />
+            <Route path="/shop" element={<LazyShopOverview />} />
+            <Route path="/shop/ponds" element={<LazyShopOverview all />} />
             <Route path="/shop/pond/:deviceId" element={<LazyShopPond />}>
               <Route path="guard" element={<LazyShopGuard />} />
               <Route path="cooling" element={<LazyShopCooling />} />
@@ -214,18 +221,24 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
               <Route path="rules/new" element={<LazyShopRuleEdit />} />
               <Route path="rules/:ruleId" element={<LazyShopRuleEdit />} />
             </Route>
-            <Route path="/shop/customers" element={<LazyShopCustomers theme={theme} />} />
-            <Route path="/shop/customers/:userId" element={<LazyShopCustomers theme={theme} />} />
+            <Route path="/shop/customers" element={<LazyShopCustomers />} />
+            <Route path="/shop/customers/:userId" element={<LazyShopCustomers />} />
             <Route path="/shop/alerts" element={<LazyShopAlerts />} />
             <Route path="/shop/alerts/:alarmId" element={<LazyShopAlerts />} />
-            <Route path="/shop/add" element={<LazyShopAdd theme={theme} />} />
-            <Route path="/shop/firmware" element={<LazyShopFirmware theme={theme} />} />
-            <Route path="/shop/settings/firmware" element={<LazyShopFirmware theme={theme} />} />
-            <Route path="/shop/settings/roles" element={<LazyShopSettings theme={theme} />} />
-          </Route>
-          <Route element={<LazyRequireShop ownerOnly />}>
-            <Route path="/shop/settings" element={<LazyShopSettings theme={theme} />} />
-            <Route path="/shop/settings/info" element={<LazyShopSettings theme={theme} />} />
+            <Route path="/shop/add" element={<LazyShopAdd />} />
+            <Route path="/shop/firmware" element={<Navigate to="/shop/settings/firmware" replace />} />
+            <Route path="/shop/settings" element={<LazyShopSettings />}>
+              <Route index element={<LazyShopSettingsIndex />} />
+              <Route path="firmware" element={<LazyShopFirmware />} />
+              <Route path="roles" element={<LazyShopRoles />} />
+              <Route path="notify" element={<LazyShopNotify />} />
+              <Route path="display" element={<LazyShopDisplay />} />
+              <Route path="password" element={<LazyShopPassword />} />
+              <Route element={<LazyRequireShop ownerOnly />}>
+                <Route path="techs" element={<LazyShopTechs />} />
+                <Route path="info" element={<LazyShopInfo />} />
+              </Route>
+            </Route>
           </Route>
         </Route>
         <Route element={<OldLook theme={theme} />}>

@@ -549,3 +549,368 @@
 .f .shop-tg-note {
   margin: 0;
 }
+
+/* ---------- Task 7: Shop Settings, Firmware, Techs, Shop Info, Roles, AddPond Wizard ---------- */
+
+.f .shop-lock-tail {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink3);
+}
+
+.f .shop-select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.f .shop-select:focus-visible {
+  outline: none;
+}
+
+.f .shop-fw-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-12);
+}
+.f .shop-fw-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-10);
+}
+.f .shop-fw-all {
+  display: flex;
+  align-items: center;
+}
+.f .shop-fw-row {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-10);
+}
+.f .shop-fw-pick {
+  flex: 0 1 auto;
+}
+.f .shop-fw-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.f .shop-fw-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.f .shop-tech-row {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-10);
+}
+.f .shop-tech-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.f .shop-pbar {
+  height: .5rem;
+  border-radius: var(--r-full);
+  background: var(--track);
+  overflow: hidden;
+}
+.f .shop-pbar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  transition: width var(--t-base);
+}
+
+.f .shop-roles-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-12);
+}
+@media (max-width: 640px) {
+  .f .shop-roles-counts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.f .shop-role-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  padding: var(--sp-14);
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+  min-width: 0;
+}
+.f.fd .shop-role-count {
+  border-radius: var(--r-card-desk);
+}
+.f .shop-role-who {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  min-width: 0;
+}
+.f .shop-role-avs {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.f .shop-role-avs .av + .av {
+  margin-left: -.375rem;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.f .shop-role-more {
+  margin-left: var(--sp-6);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--ink3);
+}
+
+.f .shop-roles-wrap {
+  border-radius: var(--r-card-phone);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+  overflow-x: auto;
+}
+.f.fd .shop-roles-wrap {
+  border-radius: var(--r-card-desk);
+}
+.f .shop-roles-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  color: var(--ink);
+}
+.f .shop-roles-tbl th,
+.f .shop-roles-tbl td {
+  padding: var(--sp-10) var(--sp-12);
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+.f .shop-roles-tbl thead th {
+  border-top: 0;
+  background: var(--th-bg);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--ink3);
+}
+.f .shop-roles-tbl .grp-row td {
+  background: var(--th-bg);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--ink2);
+}
+.f .shop-role-feat {
+  display: block;
+  font-weight: 500;
+}
+.f .shop-role-hint {
+  display: block;
+  font-size: var(--fs-caption);
+  color: var(--ink3);
+}
+.f .shop-role-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  white-space: nowrap;
+}
+.f .shop-role-cell.ok {
+  color: var(--ink);
+  font-weight: 500;
+}
+.f .shop-role-cell.off {
+  color: var(--ink3);
+}
+
+.f .shop-wiz-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+.f .shop-wiz-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--ink2);
+}
+.f .shop-wiz-h {
+  margin: 0;
+  font-size: var(--fs-title-m);
+  font-weight: 600;
+  color: var(--ink);
+}
+.f .shop-wiz-custhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.f .shop-wiz-custhead .flb {
+  margin: 0;
+}
+.f .shop-wiz-opts {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hair);
+  padding: var(--sp-4);
+}
+.f .shop-wiz-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-16);
+  align-items: start;
+}
+.f.fd .shop-wiz-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.f .shop-wiz-ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-10);
+}
+.f .shop-wiz-ol li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  font-size: var(--fs-body);
+  color: var(--ink);
+}
+.f .shop-wiz-ol i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-style: normal;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+.f .shop-wiz-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-12);
+  border-radius: var(--r-md);
+  background: var(--th-bg);
+  color: var(--ink2);
+  font-size: var(--fs-small);
+}
+.f .shop-wiz-wait p {
+  margin: 0;
+}
+.f .shop-copy-block {
+  display: flex;
+  flex-direction: column;
+}
+.f .shop-copy-val {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.f .shop-copy-msg {
+  padding: 0 var(--sp-14) var(--sp-10);
+}
+.f .shop-ck {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+.f .shop-ck li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  font-size: var(--fs-small);
+  color: var(--ink3);
+}
+.f .shop-ck li.done,
+.f .shop-ck li.now {
+  color: var(--ink);
+}
+.f .shop-ck .m {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.f .shop-bmn {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-8);
+  border-radius: var(--r-md);
+  background: var(--th-bg);
+}
+.f .shop-bmn svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 64px;
+  pointer-events: none;
+}
+.f .shop-bmn line.base {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.f .shop-bmn line.flow {
+  stroke: var(--primary);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 5;
+}
+.f .shop-bmn line.done {
+  stroke: var(--ok);
+  stroke-width: 2.5;
+}
+.f .shop-bmn .nd {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  font-size: var(--fs-caption);
+  color: var(--ink2);
+}
+.f .shop-bmn .circ {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-card);
+}

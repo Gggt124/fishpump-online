@@ -93,9 +93,9 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
   )
 }
 
-export function PasswordScreen() {
+export function PasswordScreen({ backTo = '/settings' }: { backTo?: string }) {
   return (
-    <DetailFrame title="เปลี่ยนรหัสผ่าน" subtitle="ใช้รหัสผ่านใหม่อย่างน้อย 8 ตัว เพื่อความปลอดภัยของบัญชี" backTo="/settings">
+    <DetailFrame title="เปลี่ยนรหัสผ่าน" subtitle="ใช้รหัสผ่านใหม่อย่างน้อย 8 ตัว เพื่อความปลอดภัยของบัญชี" backTo={backTo}>
       <PasswordPanel />
     </DetailFrame>
   )

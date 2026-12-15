@@ -214,7 +214,7 @@ test('F screens import no old look', () => {
   expect(bad("import { B } from '../../ui/legacy/Icon'", probe)).toEqual(['@/ui/legacy/Icon'])
   expect(bad("import { Icon } from '@/ui/Icon'", probe)).toEqual([])
   const offenders = app
-    .filter((p) => /^screens\/(pond|settings|start)\//.test(rel(p)))
+    .filter((p) => /^screens\/(pond|settings|start|shop)\//.test(rel(p)) || rel(p) === 'app/shells/ShopF.tsx' || rel(p) === 'app/shopRoutes.tsx')
     .flatMap((p) => bad(readFileSync(p, 'utf8'), p).map((i) => `${rel(p)} -> ${i}`))
   expect(offenders).toEqual([])
 })

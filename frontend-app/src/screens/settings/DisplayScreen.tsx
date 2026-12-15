@@ -31,7 +31,7 @@ function Sample({ deviceId }: { deviceId: string }) {
   return <StatusHero level={view.level} title={view.title} detail={view.detail} />
 }
 
-export function DisplayScreen() {
+export function DisplayScreen({ backTo = '/settings' }: { backTo?: string }) {
   const { display, save } = useDisplay()
   const { pond } = useCurrentPond()
   const [localOnly, setLocalOnly] = useState(false)
@@ -39,7 +39,7 @@ export function DisplayScreen() {
   const change = async (patch: Partial<Display>) => setLocalOnly((await save(patch)) === 'local_only')
 
   return (
-    <DetailFrame title="หน้าตาแอป" backTo="/settings">
+    <DetailFrame title="หน้าตาแอป" backTo={backTo}>
       <div className="st-stack">
         <div className="st-fld">
           <span className="st-flb">ธีม</span>

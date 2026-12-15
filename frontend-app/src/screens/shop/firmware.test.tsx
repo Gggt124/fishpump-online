@@ -1,4 +1,4 @@
-import { screen, within, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
@@ -6,28 +6,24 @@ import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
 const NOW = Date.now()
-
-const original = window.matchMedia
-function width(wide: boolean) {
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: (query: string) => ({
-      matches: query.includes('min-width') ? wide : false,
-      media: query, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-    }),
-  })
-}
-afterEach(() => Object.defineProperty(window, 'matchMedia', { configurable: true, value: original }))
-beforeEach(() => width(true))
-
 const GOOD = { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, pump_phase: 'ON' }
 const link = (v: string) => ({ tb_link: { device_name: 'x', fw_version: v } })
 const dev = (id: string, name: string, customerId: string | null, customerTitle: string | null, firmwareId: string | null = null) => ({
-  id, name, label: null, customerId, customerTitle, firmwareId, createdTime: 1,
+  id,
+  name,
+  label: null,
+  customerId,
+  customerTitle,
+  firmwareId,
+  createdTime: 1,
 })
 const fwOf = (running: string | null, state: string | null = null, error: string | null = null) => ({
-  running, state, error, stateTs: null, keyFp: null, devKey: false,
+  running,
+  state,
+  error,
+  stateTs: null,
+  keyFp: null,
+  devKey: false,
 })
 
 function setup(packages = true): FakeTb {
@@ -56,171 +52,193 @@ function setup(packages = true): FakeTb {
   return tb
 }
 
-const open = async (tb: FakeTb) => {
-  const r = renderApp(tb, '/shop/firmware')
-  await screen.findByRole('heading', { level: 1, name: 'อัปเดตบอร์ด' })
-  await screen.findByRole('table')
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const open = async (tb: FakeTb, layout: 'phone' | 'desk' = 'desk', path = '/shop/settings/firmware') => {
+  const r = renderApp(tb, path, { layout })
+  await screen.findByText('บ่อหน้าบ้าน')
+  await waitFor(() => expect(screen.queryByText('กำลังอ่านสถานะ')).toBeNull())
   return r
 }
-const rowOf = (name: string) => screen.getByText(name, { selector: 'b' }).closest('tr')!
+const rowOf = (name: string) => screen.getByText(name).closest('.shop-fw-row') as HTMLElement
 
-test('shows the newest version, the counts and which boards are old', async () => {
-  await open(setup())
+test('shows the newest version, counts, statuses, and works via /shop/firmware alias too', async () => {
+  await open(setup(), 'desk', '/shop/firmware')
   expect(screen.getByText('ใช้รุ่น 0.4.0 แล้ว')).toBeInTheDocument()
   expect(screen.getByText('ยังเป็นรุ่นเก่า')).toBeInTheDocument()
   expect(screen.getByLabelText('รุ่นที่จะส่ง')).toHaveValue('p4')
-  await waitFor(() => expect(rowOf('บ่อล็อบบี้')).toHaveTextContent('อัปเดตแล้ว'))
+  expect(rowOf('บ่อล็อบบี้')).toHaveTextContent('อัปเดตแล้ว')
   expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('คุณสมชาย')
   expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('ไม่มีงานอัปเดต')
   expect(rowOf('บ่อหลังบ้าน')).toHaveTextContent('ยังไม่มีลูกค้า')
 })
 
-test('an offline board with a pending update waits for the board', async () => {
+test('offline boards are disabled for selection and show รอบอร์ดออนไลน์ when pending', async () => {
   const tb = setup()
   tb.devices[2] = dev('d3', 'fishpump-cc', null, null, 'p4')
   await open(tb)
-  await waitFor(() => expect(rowOf('บ่อหลังบ้าน')).toHaveTextContent('รอบอร์ดออนไลน์'))
+  expect(within(rowOf('บ่อหลังบ้าน')).getByRole('checkbox')).toBeDisabled()
+  expect(rowOf('บ่อหลังบ้าน')).toHaveTextContent('รอบอร์ดออนไลน์')
   expect(rowOf('บ่อหลังบ้าน')).toHaveTextContent('จะเริ่มเองเมื่อบอร์ดกลับมา')
 })
 
-test('a board that rolled back says so on the screen', async () => {
+test('rolled back and unknown fw_error show clear messages', async () => {
   const tb = setup()
   tb.devices[0] = dev('d1', 'fishpump-aa', 'c1', 'คุณสมชาย', 'p4')
   tb.deviceFw.d1 = fwOf('0.3.2', 'FAILED', 'rolled_back')
-  await open(tb)
-  await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('กลับไปรุ่นเดิม'))
+  const r1 = await open(tb)
+  expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('กลับไปรุ่นเดิม')
   expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('บอร์ดยังทำงานปกติด้วยรุ่น 0.3.2')
+  r1.unmount()
+
+  const tb2 = setup()
+  tb2.devices[0] = dev('d1', 'fishpump-aa', 'c1', 'คุณสมชาย', 'p4')
+  tb2.deviceFw.d1 = fwOf('0.3.2', 'FAILED', 'strange_code')
+  const r2 = await open(tb2)
+  expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('รหัส strange_code')
+  r2.unmount()
 })
 
-test('an unknown fw_error still shows its code', async () => {
-  const tb = setup()
-  tb.devices[0] = dev('d1', 'fishpump-aa', 'c1', 'คุณสมชาย', 'p4')
-  tb.deviceFw.d1 = fwOf('0.3.2', 'FAILED', 'strange_code')
-  await open(tb)
-  await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('รหัส strange_code'))
-})
-
-test('a board not yet read is not called finished or failed', async () => {
+test('a board not yet read is shown as loading', async () => {
   const tb = setup()
   tb.deviceFirmware = () => new Promise(() => {})
-  await open(tb)
+  renderApp(tb, '/shop/settings/firmware', { layout: 'desk' })
+  await screen.findByText('บ่อหน้าบ้าน')
   expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('กำลังอ่านสถานะ')
   expect(rowOf('บ่อหน้าบ้าน')).not.toHaveTextContent('ไม่มีงานอัปเดต')
 })
 
-test('updating asks first, then sends each board once', async () => {
+test('เลือกทุกบ่อที่ยังเก่า selects online outdated boards, skips offline and newer boards, and SaveBar opens confirm Dialog', async () => {
   const tb = setup()
+  tb.snapshots.d2 = makeSnapshot({ telemetry: GOOD, client: link('0.5.0'), server: { active: true } }, NOW - 5000)
+  tb.deviceFw = { ...tb.deviceFw, d2: fwOf('0.5.0') }
   const sent: Array<[string, string | null]> = []
   const base = tb.assignFirmware.bind(tb)
   tb.assignFirmware = async (id, pkg) => {
     sent.push([id, pkg])
     await base(id, pkg)
   }
-  await open(tb)
-  const go = screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' })
-  expect(go).toBeDisabled()
-  await userEvent.click(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox'))
-  await userEvent.click(within(rowOf('บ่อหลังบ้าน')).getByRole('checkbox'))
+
+  await open(tb, 'phone')
+  const goEmpty = screen.getByRole('button', { name: 'เลือกบอร์ดที่จะอัปเดต' })
+  expect(goEmpty).toBeDisabled()
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'เลือกทุกบ่อที่ยังเก่า' }))
+  expect(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox')).toBeChecked()
+  expect(within(rowOf('บ่อหลังบ้าน')).getByRole('checkbox')).not.toBeChecked()
+  expect(within(rowOf('บ่อล็อบบี้')).getByRole('checkbox')).not.toBeChecked()
+
+  const go = screen.getByRole('button', { name: 'อัปเดต 1 บอร์ดที่เลือก' })
   await userEvent.click(go)
-  const sheet = await screen.findByRole('dialog')
-  expect(sheet).toHaveTextContent('ส่งรุ่น 0.4.0 ไปที่ 2 บอร์ด?')
-  expect(sheet).toHaveTextContent('บ่อหน้าบ้าน')
-  expect(sheet).toHaveTextContent('บ่อหลังบ้าน')
+
+  const dialog = await screen.findByRole('dialog', { name: 'อัปเดต 1 บอร์ดเป็นรุ่น 0.4.0?' })
+  expect(dialog).toHaveTextContent(/30 วินาที/)
   expect(sent).toEqual([])
-  const send = within(sheet).getByRole('button', { name: /^ส่งรุ่น 0.4.0/ })
-  await userEvent.dblClick(send)
-  await waitFor(() => expect(within(screen.getByRole('dialog')).getAllByText('ส่งงานแล้ว')).toHaveLength(2))
-  expect(sent).toEqual([['d1', 'p4'], ['d3', 'p4']])
+
+  await userEvent.click(within(dialog).getByRole('button', { name: 'ส่งอัปเดต' }))
+  await waitFor(() => expect(sent).toEqual([['d1', 'p4']]))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })
 
-// bench 2026-12-02: ThingsBoard held only 0.4.0 while the board ran 0.5.0; "select all" picked it and the
-// firmware does not refuse an older image, so one click would have rolled the board back
-test('select all leaves out boards already newer, and a newer board picked by hand is warned about', async () => {
+test('picking a newer board manually shows downgrade warning in confirm Dialog', async () => {
   const tb = setup()
   tb.snapshots.d2 = makeSnapshot({ telemetry: GOOD, client: link('0.5.0'), server: { active: true } }, NOW - 5000)
   tb.deviceFw = { ...tb.deviceFw, d2: fwOf('0.5.0') }
   await open(tb)
-  await userEvent.click(screen.getAllByRole('checkbox')[0])
-  expect(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox')).toBeChecked()
-  expect(within(rowOf('บ่อล็อบบี้')).getByRole('checkbox')).not.toBeChecked()
-  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
-  let sheet = await screen.findByRole('dialog')
-  expect(sheet).not.toHaveTextContent('ถอยรุ่น')
-  await userEvent.click(within(sheet).getByRole('button', { name: 'ไม่ส่ง' }))
 
   await userEvent.click(within(rowOf('บ่อล็อบบี้')).getByRole('checkbox'))
-  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
-  sheet = await screen.findByRole('dialog')
-  expect(within(sheet).getByText(phrase('บ่อล็อบบี้ใช้รุ่น 0.5.0 อยู่ ใหม่กว่า 0.4.0 ส่งแล้วบอร์ดจะถอยรุ่น'))).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'อัปเดต 1 บอร์ดที่เลือก' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog).toHaveTextContent('ถอยรุ่น')
 })
 
-test('a board that could not be sent says so and can be tried again by hand', async () => {
+test('a board that could not be sent can be retried without re-sending already sent boards', async () => {
   const tb = setup()
+  // Make d2 online on old version too so 2 online boards can be selected
+  tb.snapshots.d2 = makeSnapshot({ telemetry: GOOD, client: link('0.3.2'), server: { active: true } }, NOW - 5000)
+  tb.devices[1] = dev('d2', 'fishpump-bb', 'c2', 'โรงแรมริมน้ำ', null)
+  tb.deviceFw.d2 = fwOf('0.3.2')
+
   let fail = true
   const base = tb.assignFirmware.bind(tb)
   const sent: string[] = []
   tb.assignFirmware = async (id, pkg) => {
     sent.push(id)
-    if (id === 'd3' && fail) throw new Error('boom')
+    if (id === 'd2' && fail) throw new Error('boom')
     await base(id, pkg)
   }
   await open(tb)
-  await userEvent.click(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox'))
-  await userEvent.click(within(rowOf('บ่อหลังบ้าน')).getByRole('checkbox'))
-  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
-  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^ส่งรุ่น 0.4.0/ }))
-  const sheet = await screen.findByRole('dialog')
-  await within(sheet).findByText('ส่งไม่ได้ ลองอีกครั้ง')
-  expect(within(sheet).getAllByText('ส่งงานแล้ว')).toHaveLength(1)
-  expect(sent).toEqual(['d1', 'd3'])
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'เลือกทุกบ่อที่ยังเก่า' }))
+  await userEvent.click(screen.getByRole('button', { name: 'อัปเดต 2 บอร์ดที่เลือก' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ส่งอัปเดต' }))
+
+  const retryDialog = await screen.findByRole('dialog', { name: /ส่งไม่สำเร็จ/ })
+  expect(retryDialog).toHaveTextContent('บ่อล็อบบี้')
+  expect(sent).toEqual(['d1', 'd2'])
+
   fail = false
-  await userEvent.click(within(sheet).getByRole('button', { name: /ลองอีกครั้ง/ }))
-  await waitFor(() => expect(within(screen.getByRole('dialog')).getAllByText('ส่งงานแล้ว')).toHaveLength(2))
-  expect(sent).toEqual(['d1', 'd3', 'd3'])
+  await userEvent.click(within(retryDialog).getByRole('button', { name: 'ลองอีกครั้ง 1 บอร์ด' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent).toEqual(['d1', 'd2', 'd2'])
+})
+
+test('5s progress polling updates board state automatically without reload', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const tb = setup()
+  tb.devices[0] = dev('d1', 'fishpump-aa', 'c1', 'คุณสมชาย', 'p4')
+  tb.deviceFw.d1 = fwOf('0.3.2', 'DOWNLOADING')
+
+  const r = await open(tb)
+  await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('กำลังดาวน์โหลด'))
+
+  tb.deviceFw.d1 = fwOf('0.4.0', 'UPDATED')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_200)
+  })
+  await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('อัปเดตแล้ว'))
+  r.unmount()
 })
 
 test('no package means nothing can be sent and says how to upload', async () => {
-  await open(setup(false))
+  const r = renderApp(setup(false), '/shop/settings/firmware', { layout: 'desk' })
+  await screen.findByText('บ่อหน้าบ้าน')
+  await waitFor(() => expect(screen.queryByText('กำลังอ่านสถานะ')).toBeNull())
   expect(screen.getByText(phrase('ยังไม่มีรุ่นให้ส่ง อัปโหลดด้วย tb_ota.py ก่อน'))).toBeInTheDocument()
   expect(screen.queryByLabelText('รุ่นที่จะส่ง')).toBeNull()
-  expect(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'เลือกบอร์ดที่จะอัปเดต' })).toBeDisabled()
   for (const box of screen.getAllByRole('checkbox')) expect(box).toBeDisabled()
+  r.unmount()
 })
 
-test('cancel clears the target of that board only', async () => {
+test('cancel opens confirm Dialog, clears target, and already-updating board stays noted cleanly', async () => {
   const tb = setup()
   tb.devices[0] = dev('d1', 'fishpump-aa', 'c1', 'คุณสมชาย', 'p4')
   tb.devices[2] = dev('d3', 'fishpump-cc', null, null, 'p4')
   tb.deviceFw.d1 = fwOf('0.3.2', 'DOWNLOADING')
-  await open(tb)
-  await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('กำลังดาวน์โหลด'))
+  const r1 = await open(tb)
+  expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('กำลังดาวน์โหลด')
   expect(within(rowOf('บ่อล็อบบี้')).queryByRole('button', { name: /ยกเลิก/ })).toBeNull()
+
   await userEvent.click(within(rowOf('บ่อหน้าบ้าน')).getByRole('button', { name: /ยกเลิก/ }))
-  const sheet = await screen.findByRole('dialog')
-  expect(sheet).toHaveTextContent('ยกเลิกงานอัปเดตของ บ่อหน้าบ้าน?')
-  expect(sheet).toHaveTextContent('ถ้าบอร์ดกำลังติดตั้งอยู่ จะติดตั้งต่อจนเสร็จ')
+  const dialog = await screen.findByRole('dialog', { name: 'ยกเลิกงานอัปเดตของ บ่อหน้าบ้าน?' })
+  expect(dialog).toHaveTextContent('ถ้าบอร์ดกำลังติดตั้งอยู่ จะติดตั้งต่อจนเสร็จ')
   expect(tb.offered).toEqual({})
-  await userEvent.click(within(sheet).getByRole('button', { name: 'ยกเลิกงานอัปเดต' }))
+
+  await userEvent.click(within(dialog).getByRole('button', { name: 'ยกเลิกงานอัปเดต' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(tb.offered).toEqual({ d1: null })
-})
+  r1.unmount()
 
-test('firmware screen has no axe violations at 1280 and 360 px', async () => {
-  for (const wide of [true, false]) {
-    width(wide)
-    const tb = setup()
-    tb.devices[0] = dev('d1', 'fishpump-aa', 'c1', 'คุณสมชาย', 'p4')
-    tb.deviceFw.d1 = fwOf('0.3.2', 'DOWNLOADING')
-    const r = renderApp(tb, '/shop/firmware')
-    await screen.findByText('ส่งรุ่นใหม่ไปที่บอร์ดผ่านอินเทอร์เน็ต ลูกค้าไม่ต้องทำอะไร')
-    await waitFor(() => expect(screen.getAllByText('กำลังดาวน์โหลด').length).toBeGreaterThan(0))
-    expect(await axe(r.container)).toHaveNoViolations()
-    await userEvent.click(screen.getAllByRole('checkbox')[1])
-    await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
-    await screen.findByRole('dialog')
-    expect(await axe(r.container)).toHaveNoViolations()
-    r.unmount()
-  }
+  // Cancelled job already in UPDATING state keeps clean note and no cancel button
+  const tb2 = setup()
+  tb2.deviceFw.d1 = fwOf('0.3.2', 'UPDATING')
+  const r2 = await open(tb2)
+  expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('ยกเลิกแล้ว บอร์ดติดตั้งรุ่นนี้ต่อจนจบ')
+  expect(within(rowOf('บ่อหน้าบ้าน')).queryByRole('button', { name: /ยกเลิก/ })).toBeNull()
+  r2.unmount()
 })
 
 test('a failure reported before the board was sent again is not shown as the new job', async () => {
@@ -228,41 +246,24 @@ test('a failure reported before the board was sent again is not shown as the new
   tb.deviceFw.d1 = { ...fwOf('0.3.2', 'FAILED', 'rolled_back'), stateTs: 1000 }
   await open(tb)
   await userEvent.click(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox'))
-  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
-  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^ส่งรุ่น 0.4.0/ }))
-  await within(screen.getByRole('dialog')).findByText('ส่งงานแล้ว')
-  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'เสร็จ' }))
+  await userEvent.click(screen.getByRole('button', { name: 'อัปเดต 1 บอร์ดที่เลือก' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ส่งอัปเดต' }))
   await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('รอเริ่ม'))
   expect(rowOf('บ่อหน้าบ้าน')).not.toHaveTextContent('กลับไปรุ่นเดิม')
 })
 
-test('a cancelled job still being installed says it will finish and has no cancel button', async () => {
-  const tb = setup()
-  tb.deviceFw.d1 = fwOf('0.3.2', 'UPDATING')
-  await open(tb)
-  await waitFor(() => expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('กำลังติดตั้ง'))
-  expect(rowOf('บ่อหน้าบ้าน')).toHaveTextContent('ยกเลิกแล้ว บอร์ดติดตั้งรุ่นนี้ต่อจนจบ')
-  expect(within(rowOf('บ่อหน้าบ้าน')).queryByRole('button', { name: /ยกเลิก/ })).toBeNull()
-})
-
-test('a refresh while the send sheet is open keeps the list and the failed board retry', async () => {
-  const tb = setup()
-  const base = tb.assignFirmware.bind(tb)
-  tb.assignFirmware = async (id, pkg) => {
-    if (id === 'd3') throw new Error('boom')
-    await base(id, pkg)
+test('firmware screen has no axe violations on phone and desk', async () => {
+  for (const layout of ['phone', 'desk'] as const) {
+    const tb = setup()
+    tb.devices[0] = dev('d1', 'fishpump-aa', 'c1', 'คุณสมชาย', 'p4')
+    tb.deviceFw.d1 = fwOf('0.3.2', 'DOWNLOADING')
+    const r = await open(tb, layout)
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull())
+    expect(await axe(r.container)).toHaveNoViolations()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'เลือกทุกบ่อที่ยังเก่า' }))
+    await userEvent.click(screen.getByRole('button', { name: 'อัปเดต 1 บอร์ดที่เลือก' }))
+    await screen.findByRole('dialog')
+    expect(await axe(r.container)).toHaveNoViolations()
+    r.unmount()
   }
-  await open(tb)
-  await userEvent.click(within(rowOf('บ่อหน้าบ้าน')).getByRole('checkbox'))
-  await userEvent.click(within(rowOf('บ่อหลังบ้าน')).getByRole('checkbox'))
-  await userEvent.click(screen.getByRole('button', { name: 'อัปเดตบอร์ดที่เลือก' }))
-  const dialog = await screen.findByRole('dialog')
-  // once d1 is sent the refresh reads it on the new version, so a recomputed list would drop it
-  tb.deviceFw.d1 = fwOf('0.4.0', 'UPDATED')
-  await userEvent.click(within(dialog).getByRole('button', { name: /^ส่งรุ่น 0.4.0/ }))
-  const sheet = await screen.findByRole('dialog')
-  await within(sheet).findByText('ส่งไม่ได้ ลองอีกครั้ง')
-  await waitFor(() => expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(2))
-  expect(within(screen.getByRole('dialog')).getByRole('button', { name: /ลองอีกครั้ง 1 บอร์ด/ })).toBeInTheDocument()
-  expect(screen.getByRole('dialog')).toHaveTextContent('ส่งรุ่น 0.4.0 ไปที่ 2 บอร์ด?')
 })

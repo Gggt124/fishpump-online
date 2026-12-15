@@ -48,6 +48,6 @@ test('every shop screen reads customers and firmware packages under one key each
     expect(text, f).not.toMatch(/queryKey:\s*\['(customers|shop-customers|firmware-packages|fw-packages)'\]/)
   }
   const uses = (word: string) => src.filter(([, t]) => t.includes(word)).map(([f]) => f)
-  expect(uses('qk.customers()')).toEqual(expect.arrayContaining(['AddPondScreen.tsx', 'CustomersScreen.tsx', 'ShopPondScreen.tsx', 'ShopSettingsScreen.tsx', 'useAddCustomer.ts']))
-  expect(uses('qk.fwPackages()')).toEqual(expect.arrayContaining(['FirmwareScreen.tsx', 'OverviewScreen.tsx']))
+  expect(uses('qk.customers()')).toEqual(expect.arrayContaining(['AddPondScreen.tsx', 'CustomersScreen.tsx', 'ShopInfoEditPanel.tsx', 'ShopPondScreen.tsx', 'useAddCustomer.ts']))
+  expect(uses('qk.fwPackages()')).toEqual(expect.arrayContaining(['FirmwareScreen.tsx', 'ShopPondsScreen.tsx', 'ShopSettingsScreen.tsx']))
 })
