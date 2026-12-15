@@ -212,6 +212,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     tb.resendInvite = async () => {
       throw new HttpError(500, null)
     }
+    const origClipboard = navigator.clipboard
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied') } } })
     const origExec = document.execCommand
     document.execCommand = vi.fn().mockReturnValue(false)
@@ -223,6 +224,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
       expect(screen.queryByRole('textbox', { name: 'ลิงก์เปิดบัญชี' })).toBeNull()
       expect(screen.queryByText(/activateToken=/)).toBeNull()
     } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClipboard })
       document.execCommand = origExec
     }
   })
@@ -548,6 +550,42 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' }))
     expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u-son@gmail.com'])
     expect(await screen.findByText(phrase('คัดลอกแล้ว'))).toBeInTheDocument()
+  })
+
+  test('active customer with pending family member keeps reset action in header and shows resend + recovery on family row', async () => {
+    const tb = setup()
+    tb.users.c1 = [
+      user({ id: 'u1', email: 'somchai@gmail.com', firstName: 'สมชาย', lastLoginTs: NOW - 3 * 3_600_000 - 120_000 }),
+      user({ id: 'u1f', email: 'somying@gmail.com', firstName: 'สมหญิง', role: 'family', activated: false }),
+    ]
+    tb.resendInvite = async () => {
+      throw new HttpError(500, { message: 'Unable to send mail' })
+    }
+    const written: string[] = []
+    const origClipboard = navigator.clipboard
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
+
+    try {
+      renderApp(tb, '/shop/customers/c1', { layout: 'desk' })
+      const inspector = await screen.findByRole('complementary', { name: 'คุณสมชาย' })
+
+      // Header keeps password reset button for active owner
+      expect(within(inspector).getByRole('button', { name: 'ส่งลิงก์ตั้งรหัสใหม่' })).toBeInTheDocument()
+
+      // Pending family member inside คนที่ดูบ่อได้ keeps its own resend button & recovery view
+      const peopleSection = within(inspector).getByRole('region', { name: 'คนที่ดูบ่อได้ คุณสมชาย' })
+      const familyResend = within(peopleSection).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง somying@gmail.com' })
+      await userEvent.click(familyResend)
+
+      expect(await within(peopleSection).findByText(phrase('ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ลูกค้าเองทาง LINE'))).toBeInTheDocument()
+      expect(within(peopleSection).queryByText(/activateToken=/)).toBeNull()
+
+      await userEvent.click(within(peopleSection).getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี สมหญิง' }))
+      expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u1f'])
+      expect(await screen.findByText(phrase('คัดลอกแล้ว'))).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClipboard })
+    }
   })
 
   test('customers screen has no axe violations across phone, narrow, and desk layouts', async () => {

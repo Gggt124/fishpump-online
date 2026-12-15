@@ -147,8 +147,10 @@ function DetailBody({ row, now, onInviteFamily }: {
   const primaryEmail = users?.[0]?.email ?? customer.email
   const contactLine = [customer.phone, primaryEmail].filter(Boolean).join(' · ') || 'ยังไม่มีข้อมูลติดต่อ'
   const status = accountStatusText(users, now)
-  const waitingUser = users?.find((u) => !u.activated)
-  const activeUser = users?.find((u) => u.activated)
+  const activeUser = users?.find((u) => u.role !== 'family' && u.activated) ?? users?.find((u) => u.activated)
+  const waitingOwner = activeUser
+    ? undefined
+    : (users?.find((u) => u.role !== 'family' && !u.activated) ?? users?.find((u) => !u.activated))
 
   const handleReset = async (email: string) => {
     if (resetBusy) return
@@ -192,13 +194,13 @@ function DetailBody({ row, now, onInviteFamily }: {
             โทร
           </Button>
         )}
-        {waitingUser ? (
+        {waitingOwner ? (
           <Button
             variant="secondary"
             icon="mail"
-            busy={recovery.state?.id === waitingUser.id && recovery.state.busy}
+            busy={recovery.state?.id === waitingOwner.id && recovery.state.busy}
             busyText="กำลังส่ง…"
-            onClick={() => void recovery.resend(waitingUser.id, waitingUser.email)}
+            onClick={() => void recovery.resend(waitingOwner.id, waitingOwner.email)}
           >
             ส่งลิงก์อีกครั้ง
           </Button>
@@ -219,10 +221,10 @@ function DetailBody({ row, now, onInviteFamily }: {
         )}
       </div>
 
-      {waitingUser && (
+      {waitingOwner && (
         <InviteRecoveryView
           state={recovery.state}
-          id={waitingUser.id}
+          id={waitingOwner.id}
           who="ลูกค้า"
           label={customer.title}
           onCopy={() => void recovery.copy()}
@@ -287,7 +289,7 @@ function DetailBody({ row, now, onInviteFamily }: {
                     <span className="rt">{displayName}</span>
                     <span className="rd">{userRoleText(u, now)}</span>
                   </span>
-                  {pending && u.id !== waitingUser?.id && (
+                  {pending && u.id !== waitingOwner?.id && (
                     <span className="rtail">
                       <Button
                         variant="secondary"
@@ -306,7 +308,7 @@ function DetailBody({ row, now, onInviteFamily }: {
             })}
           </div>
         )}
-        {users?.filter((u) => !u.activated && u.id !== waitingUser?.id).map((u) => (
+        {users?.filter((u) => !u.activated && u.id !== waitingOwner?.id).map((u) => (
           <div key={`rec-${u.id}`} className="shop-cust-rec">
             <InviteRecoveryView
               state={recovery.state}

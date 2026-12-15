@@ -8,8 +8,7 @@ import { useLayout } from '@/app/layout'
 import { qk, qkRoot } from '@/app/queryKeys'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
 import { useOnline } from '@/app/useOnline'
-import { countLevels, lastSeenText, levelOf } from '@/domain/overview'
-import type { Level } from '@/domain/pond'
+import { countLevels, lastSeenText } from '@/domain/overview'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
 import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
@@ -72,14 +71,7 @@ function phoneRowLook(r: CustomerRow): { icon: IconName; tone: Tone; statusText:
   if (waiting(r)) return { icon: 'mail', tone: 'warn', statusText: 'รอเปิดลิงก์เชิญ' }
   const s = pondSummary(r)
   if (r.ponds.length === 0) return { icon: 'user', tone: 'blue', statusText: s.text }
-  const worst = r.ponds.some(isLoadingPond)
-    ? null
-    : r.ponds.reduce<Level>((acc, p) => {
-        const l = levelOf(p)
-        const order: Record<Level, number> = { bad: 0, off: 1, warn: 2, ok: 3 }
-        return order[l] < order[acc] ? l : acc
-      }, 'ok')
-  if (worst === null) return { icon: 'clock', tone: 'off', statusText: s.text }
+  if (s.loading) return { icon: 'clock', tone: 'off', statusText: s.text }
   return { icon: s.icon, tone: s.tone, statusText: s.text }
 }
 
