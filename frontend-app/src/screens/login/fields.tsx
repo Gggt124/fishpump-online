@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Icon } from '@/ui/legacy/Icon'
+import { LoginIcon as Icon } from './LoginIcon'
 
 /** A field on the glass sheet (board ก2–ก3): the message shows under it after the button is pressed. */
 export function LoginField({ id, label, error, disabled, trailing, ...input }: {
