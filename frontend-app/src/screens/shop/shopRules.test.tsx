@@ -51,7 +51,7 @@ test('ShopRulesPanel opens inside Drawer on desk and toggles a shop rule', async
   const dlg = await screen.findByRole('dialog', { name: 'กฎจากร้าน' })
   await user.click(within(dlg).getByRole('switch', { name: 'เปิดใช้กฎ ไฟตกจากร้าน' }))
   await waitFor(() =>
-    expect(tb.rpcCalls).toEqual([
+    expect(tb.shopCalls).toEqual([
       { deviceId: 'd1', method: 'alarms.rules.set', params: expect.objectContaining({ id: 1000, enabled: false }) },
     ]),
   )
@@ -66,14 +66,14 @@ test('creating a new shop rule assigns ID 1000+ and validates empty name', async
   await user.click(screen.getByRole('button', { name: 'บันทึกลงบอร์ด' }))
   await waitFor(() => expect(screen.getAllByText(phrase('กรุณาตั้งชื่อกฎ')).length).toBeGreaterThanOrEqual(1))
   expect(screen.getByLabelText('ชื่อกฎ')).toHaveAttribute('aria-invalid', 'true')
-  expect(tb.rpcCalls).toHaveLength(0)
+  expect(tb.shopCalls).toHaveLength(0)
 
   await user.type(screen.getByLabelText('ชื่อกฎ'), 'น้ำร้อนมาก')
   expect(screen.getByText(/ถึงร้านและลูกค้า/)).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'บันทึกลงบอร์ด' }))
 
-  await waitFor(() => expect(tb.rpcCalls).toHaveLength(1))
-  expect(tb.rpcCalls[0]).toEqual({
+  await waitFor(() => expect(tb.shopCalls).toHaveLength(1))
+  expect(tb.shopCalls[0]).toEqual({
     deviceId: 'd1',
     method: 'alarms.rules.set',
     params: expect.objectContaining({ id: 1001, name: 'น้ำร้อนมาก' }),
@@ -93,7 +93,7 @@ test('deleting a shop rule opens confirm Dialog and sends alarms.rules.delete', 
   await user.click(within(dlg).getByRole('button', { name: 'ลบกฎ' }))
 
   await waitFor(() =>
-    expect(tb.rpcCalls).toEqual([{ deviceId: 'd1', method: 'alarms.rules.delete', params: { id: 1000 } }]),
+    expect(tb.shopCalls).toEqual([{ deviceId: 'd1', method: 'alarms.rules.delete', params: { id: 1000 } }]),
   )
   await waitFor(() => expect(router.state.location.pathname).toBe('/shop/pond/d1/rules'))
 })

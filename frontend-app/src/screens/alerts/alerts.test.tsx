@@ -93,7 +93,7 @@ test('alerts screen shows F tabs, unacked group (bad first) with ackAll, and ack
   expect(screen.getByRole('heading', { name: 'รับทราบแล้ว' })).toBeInTheDocument()
   expect(screen.getByText('เก็บเรื่องย้อนหลัง 90 วัน')).toBeInTheDocument()
   expect(screen.getByText('pH แกว่ง')).toBeInTheDocument()
-  expect(screen.getByText('ค่า pH ต่ำกว่าปกติ pH 6.8')).toBeInTheDocument()
+  expect(await screen.findByText('ค่า pH ต่ำกว่าปกติ pH 6.8')).toBeInTheDocument()
 })
 
 test('ackAll acknowledges eligible unacked alarms sequentially once and skips dry-run lock', async () => {

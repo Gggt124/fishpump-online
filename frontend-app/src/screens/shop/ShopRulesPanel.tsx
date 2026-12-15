@@ -15,7 +15,7 @@ import {
 } from '@/domain/rules'
 import { num } from '@/domain/values'
 import { usePondLive } from '@/pond/usePondLive'
-import { useBoardSave } from '@/settings/useBoardSave'
+import { useShopSave } from '@/shop/useShopSave'
 import type { DeviceSnapshot } from '@/tb/live'
 import { Button } from '@/ui/Button'
 import { Dialog } from '@/ui/Dialog'
@@ -103,7 +103,7 @@ export function ShopRulesPanel() {
   const phoneOnline = useOnline()
   const toast = useToast()
   const { role } = useSession()
-  const { save: saveBoard } = useBoardSave(deviceId)
+  const { save: saveBoard } = useShopSave(deviceId)
 
   const [stored, setStored] = useState<{ ts: number | undefined; rules: AlarmRule[] } | null>(null)
   const [togglingId, setTogglingId] = useState<number | null>(null)
@@ -294,7 +294,7 @@ function ShopRuleEditor({
 }) {
   const qc = useQueryClient()
   const toast = useToast()
-  const { save: saveBoard, busy, error: boardError } = useBoardSave(pondId)
+  const { save: saveBoard, busy, error: boardError } = useShopSave(pondId)
 
   const [savedForm] = useState<RuleForm>(() => ruleToForm(existing))
   const { draft, set, dirty } = useFormDraft<RuleForm>(savedForm)
