@@ -350,4 +350,44 @@ export class ThingsBoardClient {
     }
     return out
   }
+
+  async getAlarmAckInfo(
+    alarmId: string,
+    deviceId: string,
+  ): Promise<{ acknowledged: boolean; cleared: boolean; ackTs: number; ackBy: string | null } | null> {
+    try {
+      const info = await this.serviceGetJson<{
+        acknowledged?: boolean
+        cleared?: boolean
+        ackTs?: number
+      }>(`/api/alarm/info/${encodeURIComponent(alarmId)}`)
+
+      const acknowledged = Boolean(info.acknowledged)
+      const cleared = Boolean(info.cleared)
+      const ackTs = Number(info.ackTs) || 0
+      if (!acknowledged) {
+        return { acknowledged: false, cleared, ackTs, ackBy: null }
+      }
+
+      let ackBy: string | null = null
+      try {
+        const audit = await this.serviceGetJson<
+          RawPage<{
+            actionType?: string
+            userName?: string
+            actionData?: { entity?: { id?: { id?: string } } }
+          }>
+        >(`/api/audit/logs/entity/DEVICE/${encodeURIComponent(deviceId)}?pageSize=20&page=0`)
+        const hit = (audit.data ?? []).find(
+          (row) => row.actionType === 'ALARM_ACK' && row.actionData?.entity?.id?.id === alarmId,
+        )
+        if (hit?.userName) ackBy = hit.userName
+      } catch {
+        // Audit lookup is best-effort for actor name; acknowledged state still triggers editMessageText.
+      }
+      return { acknowledged: true, cleared, ackTs, ackBy }
+    } catch {
+      return null
+    }
+  }
 }

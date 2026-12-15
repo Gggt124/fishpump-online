@@ -140,6 +140,7 @@ function buildNotifyMe(db: NotifyDb, userId: string, email: string): NotifyMe {
 export function createNotifyServer(deps: NotifyServerDeps): http.Server {
   const { config, db, tb, transport, outbox } = deps
   const nowFn = deps.nowFn ?? Date.now
+  const eventsReceived = { created: 0, cleared: 0, acked: 0 }
 
   const requireAuth = async (req: IncomingMessage) => {
     const jwt = extractBearerJwt(req)
@@ -166,6 +167,7 @@ export function createNotifyServer(deps: NotifyServerDeps): http.Server {
         queuePending: db.countPendingOutbox(),
         dryRunCount: transport.getDryRunCount(),
         lastDeliveryAt: db.getLastDeliveryAt(),
+        eventsReceived: { ...eventsReceived },
       })
       return
     }
@@ -197,7 +199,9 @@ export function createNotifyServer(deps: NotifyServerDeps): http.Server {
         ts: typeof body.ts === 'number' && Number.isFinite(body.ts) ? body.ts : nowFn(),
       }
       const { enqueued } = await outbox.handleAlarmEvent(event)
+      eventsReceived[event.status] += 1
       await outbox.flushOnce()
+      console.log(`[fp-notify] event status=${event.status} alarm=${event.alarm_id} enqueued=${enqueued}`)
       sendJson(res, 200, { ok: true, enqueued })
       return
     }

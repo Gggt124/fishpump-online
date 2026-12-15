@@ -204,11 +204,25 @@ def main():
             else:
                 record("PASS", "C6a fp-notify /health", json.dumps(h0))
                 dry0 = int(h0.get("dryRunCount", 0))
+                ev0 = h0.get("eventsReceived") or {}
 
                 st_me, me_notify = http_json("GET", base_notify + "/me/notify", headers={
                     "Authorization": "Bearer " + api.token,
                 })
                 record("PASS" if st_me == 200 else "FAIL", "C6b fp-notify /me/notify JWT auth", "HTTP %s" % st_me)
+
+                st_ppl, ppl = http_json("GET", base_notify + "/ponds/%s/people" % did, headers={
+                    "Authorization": "Bearer " + api.token,
+                })
+                ppl_ok = (
+                    st_ppl == 200
+                    and isinstance(ppl, list)
+                    and len(ppl) >= 1
+                    and all("email" not in p and "phone" not in p for p in ppl)
+                )
+                record("PASS" if ppl_ok else "FAIL", "C6f fp-notify /ponds/{id}/people",
+                       "count=%s roles=%s" % (len(ppl) if isinstance(ppl, list) else st_ppl,
+                                              [p.get("role") for p in ppl] if isinstance(ppl, list) else []))
 
                 boot_id = secrets.randbelow(100000) + 1
                 mc = MqttClient(host, args.mqtt_port, client_id=DEVICE_NAME, username=mqtt_token)
@@ -241,18 +255,30 @@ def main():
                     time.sleep(1.5)
                     _, h1 = http_json("GET", base_notify + "/health")
                     dry1 = int((h1 or {}).get("dryRunCount", 0))
-                    record("PASS" if dry1 > dry0 else "FAIL",
+                    ev1 = (h1 or {}).get("eventsReceived") or {}
+                    created_ok = dry1 > dry0 and int(ev1.get("created", 0)) > int(ev0.get("created", 0))
+                    record("PASS" if created_ok else "FAIL",
                            "C6c MQTT alarm -> rule chain -> fp-notify",
-                           "dryRunCount %d -> %d" % (dry0, dry1))
+                           "created %d -> %d, dryRun %d -> %d" % (
+                               int(ev0.get("created", 0)), int(ev1.get("created", 0)), dry0, dry1))
 
-                    # Acknowledge alarm to observe whether CE 4.3.1 routes ALARM_ACK to fishpump chain
-                    api.post("/api/alarm/%s/ack" % alarm_obj["id"]["id"])
-                    time.sleep(1.5)
-                    _, h2 = http_json("GET", base_notify + "/health")
-                    dry2 = int((h2 or {}).get("dryRunCount", 0))
-                    record("PASS" if dry2 >= dry1 else "FAIL",
-                           "C6d ALARM_ACK webhook observation",
-                           "dryRunCount %d -> %d" % (dry1, dry2))
+                    # Acknowledge alarm & verify CE 4.3.1 alarm/info + audit log ALARM_ACK fields (used by fp-notify syncPendingAcks)
+                    aid = alarm_obj["id"]["id"]
+                    api.post("/api/alarm/%s/ack" % aid)
+                    info = api.get("/api/alarm/info/%s" % aid)
+                    aud_ack = api.get("/api/audit/logs/entity/DEVICE/%s" % did, {"pageSize": 20, "page": 0}) or {}
+                    ack_hit = next(
+                        (
+                            row for row in aud_ack.get("data", [])
+                            if row.get("actionType") == "ALARM_ACK"
+                            and ((row.get("actionData") or {}).get("entity") or {}).get("id", {}).get("id") == aid
+                        ),
+                        None,
+                    )
+                    acked_ok = bool(info.get("acknowledged")) and bool(ack_hit and ack_hit.get("userName"))
+                    record("PASS" if acked_ok else "FAIL",
+                           "C6d REST /ack exposes alarm/info + ALARM_ACK audit",
+                           "ack=%s actor=%s" % (info.get("acknowledged"), (ack_hit or {}).get("userName")))
 
                     # Clear alarm
                     mc = MqttClient(host, args.mqtt_port, client_id=DEVICE_NAME, username=mqtt_token)
@@ -268,7 +294,13 @@ def main():
                     }))
                     time.sleep(0.2)
                     mc.disconnect()
-                    time.sleep(1.0)
+                    time.sleep(1.5)
+                    _, h3 = http_json("GET", base_notify + "/health")
+                    ev3 = (h3 or {}).get("eventsReceived") or {}
+                    cleared_ok = int(ev3.get("cleared", 0)) > int(ev1.get("cleared", 0))
+                    record("PASS" if cleared_ok else "FAIL",
+                           "C6e cleared -> rule chain -> fp-notify",
+                           "cleared %d -> %d" % (int(ev1.get("cleared", 0)), int(ev3.get("cleared", 0))))
                     api.delete("/api/alarm/%s" % alarm_obj["id"]["id"])
                 else:
                     record("FAIL", "C6c MQTT alarm -> rule chain -> fp-notify", "no rule_1 alarm created")

@@ -342,4 +342,26 @@ export class OutboxEngine {
     }
     return enqueued
   }
+
+  async syncPendingAcks(): Promise<number> {
+    const sinceMs = this.nowFn() - 86_400_000
+    const pending = this.db.listPendingAckCreatedAlarms(sinceMs)
+    if (pending.length === 0) return 0
+
+    let enqueued = 0
+    for (const item of pending) {
+      const ackInfo = await this.tb.getAlarmAckInfo(item.alarmId, item.deviceId)
+      if (!ackInfo || !ackInfo.acknowledged) continue
+      const res = await this.handleAlarmEvent({
+        device: item.deviceId,
+        alarm_id: item.alarmId,
+        severity: item.severity,
+        status: 'acked',
+        ack_by: ackInfo.ackBy,
+        ts: ackInfo.ackTs || this.nowFn(),
+      })
+      enqueued += res.enqueued
+    }
+    return enqueued
+  }
 }

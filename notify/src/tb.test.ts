@@ -234,4 +234,41 @@ describe('ThingsBoardClient', () => {
       },
     ])
   })
+
+  it('reads alarm ack status and resolves ackBy from device audit logs', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      const u = String(url)
+      if (u.endsWith('/api/auth/login')) return jsonRes({ token: 'svc-1' })
+      if (u.includes('/api/alarm/info/al-1')) {
+        return jsonRes({ acknowledged: true, cleared: false, ackTs: 1_700_000_099_000 })
+      }
+      if (u.includes('/api/audit/logs/entity/DEVICE/dev-1')) {
+        return jsonRes({
+          data: [
+            {
+              actionType: 'ALARM_ACK',
+              userName: 'tech@shop.th',
+              actionData: { entity: { id: { id: 'al-1' } } },
+            },
+          ],
+          hasNext: false,
+        })
+      }
+      return jsonRes({}, 404)
+    })
+
+    const client = new ThingsBoardClient({
+      tbUrl: 'http://tb-node:8080',
+      serviceUser: 'notify@shop.th',
+      servicePassword: 'pw',
+      fetchFn: fetchMock,
+    })
+
+    expect(await client.getAlarmAckInfo('al-1', 'dev-1')).toEqual({
+      acknowledged: true,
+      cleared: false,
+      ackTs: 1_700_000_099_000,
+      ackBy: 'tech@shop.th',
+    })
+  })
 })

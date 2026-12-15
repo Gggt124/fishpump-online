@@ -52,29 +52,29 @@
 
 > **หมายเหตุ:** ฝั่ง Frontend (`src/notify/`, หน้า `/alerts*`, `/notify` Vite proxy) ทำใน Phase 3 ส่วนที่ 1 บน branch `feature/frontend-app-3a` เสร็จก่อน โดยใช้ Mock `/notify/*` และ `fakeNotify` · เมื่อย้ายมาต่อกับเซิร์ฟเวอร์จริงที่ `192.168.1.51` ต้องทำรายการด้านล่างนี้ให้ครบ:
 
-- [ ] **สร้างบริการ `notify/` (`fp-notify`, TypeScript + Node + SQLite)** ตามสเปก [`2026-12-10-f-system-design.md §6`](../superpowers/specs/2026-12-10-f-system-design.md):
+- [x] **สร้างบริการ `notify/` (`fp-notify`, TypeScript + Node 24 + `node:sqlite`)** ตามสเปก [`2026-12-10-f-system-design.md §6`](../superpowers/specs/2026-12-10-f-system-design.md):
   - REST API ครบชุด: `GET/PUT /me/notify`, `POST /me/telegram/link`, `GET /me/telegram`, `POST /me/telegram/test`, `DELETE /me/telegram`, `GET /me/mutes`, `PUT/DELETE /me/mutes/{device}/{ruleId}`, `GET /ponds/{device}/people`, `POST /events/alarm` (header `X-FP-Secret`), `POST /tg/webhook` (header `X-Telegram-Bot-Api-Secret-Token`), `GET /health`
-  - Auth & Role: ตรวจ JWT กับ `GET /api/auth/user` ของ ThingsBoard (cache ไม่เกิน 5 นาที) + service account `notify@…` สำหรับอ่านรายชื่อผู้ใช้/อีเมล
-  - SQLite schema: `telegram_links`, `link_codes` (16 ตัว 10 นาที ใช้ครั้งเดียว), `prefs`, `mutes`, `outbox` (กันซ้ำ + retry 30s / 2m / 10m + 403 set `broken` แล้วสลับ email)
-  - รองรับโหมด `getUpdates` สำหรับพัฒนาบน LAN ก่อนขึ้น HTTPS webhook จริง และตั้งค่า `FP_NOTIFY_URL=http://192.168.1.51:8787` / nginx `/notify/`
-  - Catch-up ย้อนหลัง 1 ชม. ตอน boot เพื่อส่ง alarm อันตรายที่ยังไม่ ack
-- [ ] **แก้ ThingsBoard Rule Chain (`thingsboard/`)** ตาม [`2026-12-10-f-system-design.md §7, §8, §9`](../superpowers/specs/2026-12-10-f-system-design.md):
-  - เพิ่ม REST API call ส่ง `POST /notify/events/alarm` พร้อม `X-FP-Secret` เมื่อเกิด alarm, กลับปกติ และ `ALARM_ACK` + test ใน `test_rule_chains.py`
-  - ขยาย `rpc_policy.json` / node กันคำสั่งตรงสำหรับ `alarms.rules.set` และ `alarms.rules.delete` ที่มี `id` ในช่วงของร้าน (`1000–64999`) + เพิ่ม case ใน `rpc_guard_test.py`
+  - Auth & Role: ตรวจ JWT กับ `GET /api/auth/user` ของ ThingsBoard (cache ไม่เกิน 5 นาที) + service account `notify@fishpump.local` สำหรับอ่านรายชื่อผู้ใช้/อีเมล
+  - SQLite schema (`WAL`): `telegram_links`, `link_codes` (16 ตัว 10 นาที ใช้ครั้งเดียว), `prefs`, `mutes`, `outbox` (กันซ้ำ + retry 30s / 2m / 10m + 403 set `broken` แล้วสลับ email)
+  - รองรับโหมด `poll` / `webhook` / `dryrun` บน LAN (`TB_URL=http://tb-node:8080`, `nginx /notify/`) และตรวจจับ ack ทุก 10 วินาทีผ่าน `/api/alarm/info/{id}` + audit log (เพราะ TB CE 4.3.1 REST `/ack` ไม่ยิงเข้า rule chain)
+  - Catch-up ย้อนหลัง 1 ชม. ตอน boot เพื่อส่ง alarm อันตรายที่ยังไม่ ack (unit tests `notify/` ผ่าน 24/24; deploy บน `192.168.1.51` ในโหมด `dryrun` จนกว่าจะใส่ `TG_BOT_TOKEN` / `SMTP_HOST` ใน `.env`)
+- [x] **แก้ ThingsBoard Rule Chain (`thingsboard/`)** ตาม [`2026-12-10-f-system-design.md §7, §8, §9`](../superpowers/specs/2026-12-10-f-system-design.md):
+  - เพิ่ม REST API call ส่ง `POST /events/alarm` พร้อม `X-FP-Secret` (inject จาก env ตอน `tb_setup.py`) เมื่อเกิด alarm และกลับปกติ (`verify_contracts.py` C6c/C6e ผ่าน; `test_rule_chains.py` & `unittest` 34/34 ผ่าน)
+  - ขยาย `rpc_policy.json` / `Direct RPC allowed?` (TBEL แบบไม่ใช้ `try/catch` ตามข้อจำกัด MVEL2 ของ CE 4.3.1) บล็อกคำสั่งตรงสำหรับ `alarms.rules.set` และ `alarms.rules.delete` ที่มี `id` ช่วงของร้าน (`1000–64999`) + ผ่าน `rpc_guard_test.py` G2e/G3b (25/25 PASS)
 - [ ] **พิสูจน์บน bench (`192.168.1.51` + ThingsBoard CE 4.3.1)** ตาม `§12`:
-  - ทดสอบ `POST /api/alarm` เขียน `details.shop_ack` โดยไม่เปลี่ยนสถานะ ack ของลูกค้า/บอร์ด และลูกค้าอ่านเห็น `details`
-  - ทดสอบสิทธิ์ลูกค้าอ่าน `shop_info` บน Customer และเขียน `rule_meta` บน device ของตัวเอง (ถ้าไม่ได้ ให้จำกัดเขียน `rule_meta` เฉพาะกฎร้าน)
-  - ทดสอบเชื่อม Telegram `getUpdates` / webhook กับ Bot จริง (เก็บ Bot token ใน env เท่านั้น) และทดสอบข้อความแจ้งเตือน เกิด / หาย / ack (`editMessageText`)
-- [ ] **Tenant profile TTL 90 วัน & data retention:** ตั้ง alarm TTL 90 วันใน ThingsBoard และตรวจ `FP_NOTIFY_URL` + nginx `location /notify/` บนเครื่องจริง
+  - [x] ทดสอบ `POST /api/alarm` เขียน `details.shop_ack` โดยไม่เปลี่ยนสถานะ ack ของลูกค้า/บอร์ด และลูกค้าอ่านเห็น `details` (`verify_contracts.py` C1)
+  - [x] ทดสอบสิทธิ์ลูกค้าอ่าน `shop_info` บน Customer และเขียน `rule_meta` บน device ของตัวเอง (`verify_contracts.py` C3a, C3c ผ่าน)
+  - [ ] **รอ Token/SMTP จริง:** ทดสอบเชื่อม Telegram `getUpdates` / webhook กับ Bot จริง (เก็บ Bot token ใน env เท่านั้น) และทดสอบข้อความแจ้งเตือน เกิด / หาย / ack (`editMessageText`) + อีเมลจริงผ่าน SMTP
+- [ ] **Tenant profile TTL 90 วัน & data retention:** ยืนยัน `http://fp-notify:8787` + nginx `location /notify/` บน `192.168.1.51` แล้ว · **ยังเหลือ:** ตั้ง alarm/telemetry TTL 90 วันใน ThingsBoard ตอนขึ้น VPS
 
 ### งาน Phase 4 — ตั้งค่าลูกค้า & `/start` (`192.168.1.51` + ThingsBoard CE 4.3.1) · บันทึกเพิ่ม 2026-12-14
 
-> **หมายเหตุ:** ฝั่ง Frontend (`/settings*` ครบ 10 หน้าย่อย และ `/start` onboarding wizard) พัฒนาและทดสอบกับ `mock-tb` และ `fakeNotify` บน branch `feature/frontend-app-3a` แล้ว · เมื่อย้ายมาต่อกับเซิร์ฟเวอร์จริงที่ `192.168.1.51` ต้องยืนยันรายการด้านล่างนี้:
+> **หมายเหตุ:** ฝั่ง Frontend (`/settings*` ครบ 10 หน้าย่อย และ `/start` onboarding wizard) พัฒนาและทดสอบกับ `mock-tb` และ `fakeNotify` บน branch `feature/frontend-app-3a` แล้ว · ผลยืนยันบน ThingsBoard CE 4.3.1 (`192.168.1.51`, 2026-12-16):
 
-- [ ] **สิทธิ์แก้ไขเบอร์โทรลูกค้า (`POST /api/user`):** ทดสอบบน ThingsBoard CE 4.3.1 ว่า `CUSTOMER_USER` มีสิทธิ์เรียก `POST /api/user` เพื่ออัปเดตฟิลด์ `phone` (รูปแบบ `tel:0xxxxxxxxx` ตาม `phoneAttr.ts`) ของตัวเองได้จริงหรือไม่ (หาก CE ปฏิเสธสิทธิ์ `CUSTOMER_USER` ให้เพิ่ม endpoint/proxy ฝั่ง `fp-notify` หรือ rule/admin endpoint แทน)
-- [ ] **`shop_info` & `tech` Attributes:** ยืนยัน path การเขียน/อ่าน Customer `SERVER_SCOPE` attribute `shop_info` (`since`, `hours`, `after_hours`) และ Device `SERVER_SCOPE` attribute `tech` (`name`, `phone`) จากแอปร้าน (Phase 5) และสิทธิ์การอ่านจากบัญชีลูกค้า
-- [ ] **`GET /notify/ponds/{device}/people`:** ยืนยันว่า `fp-notify` จริงคืนรายชื่อผู้ใช้ในบ้าน + ช่าง/เจ้าของร้าน พร้อมสถานะ `telegram` (`linked` / `broken` / `none`) ครบสำหรับหน้า `PeopleScreen`
-- [ ] **`fishpump.onboarded_at` ผ่าน `PUT /api/user/settings`:** ยืนยันว่า ThingsBoard จริงเก็บ `fishpump.onboarded_at` ร่วมกับการตั้งค่า `theme`/`textSize`/`motion`/`vibrate`/`unitPrice` โดยไม่เขียนทับกัน
+- [x] **สิทธิ์แก้ไขเบอร์โทรลูกค้า (`POST /api/user`):** ยืนยันบน ThingsBoard CE 4.3.1 แล้วว่า `CUSTOMER_USER` มีสิทธิ์เรียก `POST /api/user` อัปเดตฟิลด์ `phone` ของตัวเองได้จริง (`verify_contracts.py` C3b PASS)
+- [x] **`shop_info` & `tech` Attributes:** ยืนยันการเขียน Customer `SERVER_SCOPE` `shop_info` + Device `SERVER_SCOPE` `tech` ด้วย `TENANT_ADMIN` และการอ่านจาก `CUSTOMER_USER` แล้ว (`verify_contracts.py` C2, C3a PASS)
+- [x] **`GET /notify/ponds/{device}/people`:** ยืนยัน `fp-notify` จริงคืนรายชื่อผู้ใช้ในบ้าน + เจ้าของร้าน โดยไม่เปิดเผย `email`/`phone` และไม่รวม service account (`verify_contracts.py` C6f PASS)
+- [x] **`fishpump.onboarded_at` ผ่าน `PUT /api/user/settings`:** ยืนยัน ThingsBoard จริงบันทึก `fishpump.onboarded_at` ร่วมกับการตั้งค่าอื่นได้โดยไม่เขียนทับ (`verify_contracts.py` C4 PASS)
 - **หมายเหตุยกเว้นดีไซน์ที่อนุมัติแล้ว (Phase 4 Look Check, 2026-12-14):** คงรายละเอียดหน้าตาที่ต่างจากบอร์ด `F-CustPhone` / `F-CustDesk` ได้ตามที่ผู้ใช้ตรวจแล้ว:
   1. ปุ่ม `บันทึกลงบอร์ด` บน Desktop (เช่น `WashTimerScreen`) คงขนาดปุ่มพอดีข้อความชิดซ้าย (มือถือเต็มความกว้าง)
   2. Settings Hub บนมือถือ (`/settings`): Topbar แสดงชื่อบ่อใต้ `ตั้งค่า` ไม่มีไอคอนกระดิ่ง และวางปุ่ม `สลับ` ไว้ที่หัวข้อกลุ่ม `บ่อ · ...` (พร้อมป้าย `เปิดเสมอ` ที่ `กันปั๊มเดินแห้ง` และไอคอนปัจจุบัน)
@@ -84,18 +84,18 @@
 
 ### งาน Phase 5 — แอปร้านค้า (/shop*, 192.168.1.51 + ThingsBoard CE 4.3.1)
 
-- [ ] **ตรวจ `POST /api/alarm` (`details.shop_ack`) บน ThingsBoard CE 4.3.1 จริง:** ยืนยันการอัปเดต `alarm.details.shop_ack` (by / at) ผ่าน `POST /api/alarm` โดยไม่เปลี่ยนสถานะ `ACK`/`CLEARED` ของ alarm และฝั่งลูกค้ายังอ่าน `details` ได้ครบโดยไม่กระทบกระดิ่งหรือ `รับทราบ` ของลูกค้า
-- [ ] **ตรวจ `POST /api/plugins/telemetry/DEVICE/{id}/attributes/SERVER_SCOPE` (`tech` `{ name, phone }`) บน TB จริง:** ยืนยันว่าบัญชี `TENANT_ADMIN` / ช่างร้านเขียน attribute `tech` ลงบ่อได้และฝั่งลูกค้าอ่านชื่อ/เบอร์ช่างที่ `ShopInfoScreen` ได้ถูกต้อง
-- [ ] **ตรวจ Customer `SERVER_SCOPE` `shop_info` (`since`, `hours`, `after_hours`) จาก `copyToCustomers`:** ยืนยันการคัดลอก `shop_info` และ `shop_phone` จาก `ShopInfoEditPanel` ไปยังบัญชีลูกค้าทุกรายบน TB จริง และการอ่านค่าในหน้า `ร้านที่ดูแล` ของลูกค้า
-- [ ] **ตรวจ Rule Chain `rpc_guard` บน ThingsBoard CE 4.3.1 (`rpc_policy.json`):** ยืนยันสิทธิ์ RPC `alarms.rules.set` และ `alarms.rules.delete` สำหรับกฎร้าน (`id` ช่วง `1000..64999`) ให้ผ่านได้จากหน้าร้าน (`ShopRulesPanel`) ในขณะที่ปฏิเสธคำสั่งหรือช่วงกฎลูกค้าตามนโยบาย
+- [x] **ตรวจ `POST /api/alarm` (`details.shop_ack`) บน ThingsBoard CE 4.3.1 จริง:** ยืนยันแล้วใน `verify_contracts.py` C1 (อัปเดต `details.shop_ack` โดย `acknowledged=False`, `cleared=False`)
+- [x] **ตรวจ `POST /api/plugins/telemetry/DEVICE/{id}/attributes/SERVER_SCOPE` (`tech` `{ name, phone }`) บน TB จริง:** ยืนยันแล้วใน `verify_contracts.py` C2
+- [x] **ตรวจ Customer `SERVER_SCOPE` `shop_info` (`since`, `hours`, `after_hours`) จาก `copyToCustomers`:** ยืนยันการเขียนด้วย `TENANT_ADMIN` และอ่านด้วย `CUSTOMER_USER` แล้วใน `verify_contracts.py` C2, C3a
+- [x] **ตรวจ Rule Chain `rpc_guard` บน ThingsBoard CE 4.3.1 (`rpc_policy.json`):** ยืนยัน `alarms.rules.set` / `alarms.rules.delete` ช่วง `1000..64999` ถูกบล็อกเมื่อส่งตรงและผ่านทาง shop path แล้วใน `rpc_guard_test.py` G2e/G3b (25/25 PASS)
 - [x] **ขนาด entry bundle ของแอป:** ลด initial JS ลงเหลือ ~`230.36 KB` gzip (ต่ำกว่างบ `250 KB` gzip ใน Phase 6 หลังถอด `motion` จาก `Ticker.tsx`, ลบโค้ด legacy, และทำ route-level code splitting พร้อมตรวจผ่าน `npm run size`)
 - [x] **Canvas Look Check (`F-ShopPhone.dc.html` / `F-ShopDesk.dc.html`):** เทียบภาพ 390×844 และ 1440×900 ทั้งสว่าง/มืดแล้ว แก้ไขการจัดวางตาราง `ทุกบ่อ` บนเดสก์ท็อป (`ShopPondsScreen` + `shop.css`), ตารางสิทธิ์ `ใครทำอะไรได้บ้าง` และหัวข้อ `อัปเดตบอร์ด` บนมือถือ, รวมถึงการตัดบรรทัด `FilterTile` และตัวเลือก `เพิ่มบ่อใหม่` ที่ 360px 200% — ไม่มี variance ที่ค้างเปิดอยู่
 
 ### งาน Phase 6 — Deploy บน LAN จริง (`192.168.1.51`)
 
-- [ ] **Deploy ขึ้น LAN (`frontend-app/deploy/deploy.sh` -> `192.168.1.51`):** เมื่อพร้อมเชื่อมระบบจริงบน LAN ให้ build + deploy `dist/` และตรวจ `nginx -t` / container `fishpump-app` บน `tb_network` รวมถึงยืนยันว่า proxy `/notify/` (`fp-notify:8787`, ตัด prefix `/notify/`) และ PWA `navigateFallbackDenylist` ทำงานคู่กับบริการ `fp-notify` จริงได้ถูกต้อง
+- [x] **Deploy ขึ้น LAN (`frontend-app/deploy/deploy.sh` -> `192.168.1.51`):** Deploy `frontend-app/dist` + `nginx.conf` (`/notify/` proxy) + `fp-notify` container บน `tb_network` แล้ว; ตรวจ `http://192.168.1.51/` และ `http://192.168.1.51/notify/health` ตอบ `HTTP 200` แล้ว
 - [ ] **ตรวจพฤติกรรมจริงบนมือถือ LAN:** ยืนยันหน้า Login (`/login` Koi/Gold) และ PWA standalone mode รวมถึงการตัด WebSocket อัตโนมัติหลังพับแอป/หน้าเบื้องหลังเกิน 60 วินาทีและต่อใหม่ทันทีเมื่อกลับมาเปิดหน้า
-- [ ] **Merge & Release Sign-off:** หลังปรับดีไซน์/ทดสอบบน `192.168.1.51` ครบทุกข้อด้านบนแล้ว ค่อย merge/PR `feature/frontend-app-3a` เข้า `main`
+- [ ] **Merge & Release Sign-off:** หลังปรับดีไซน์/ทดสอบบน `192.168.1.51` และ bench ส่วน B ครบทุกข้อด้านบนแล้ว ค่อย merge/PR `feature/frontend-app-3a` เข้า `main`
 
 ---
 

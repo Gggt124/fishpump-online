@@ -475,6 +475,31 @@ export class NotifyDb {
     }))
   }
 
+  listPendingAckCreatedAlarms(sinceMs: number): Array<{ alarmId: string; deviceId: string; severity: string }> {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT o.alarm_id, o.device_id, o.severity
+         FROM outbox o
+         WHERE o.channel = 'telegram'
+           AND o.status = 'created'
+           AND o.sent_at IS NOT NULL
+           AND o.sent_at >= ?
+           AND o.tg_message_id IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM outbox o2
+             WHERE o2.alarm_id = o.alarm_id
+               AND o2.status IN ('acked', 'cleared')
+           )
+         LIMIT 50`,
+      )
+      .all(sinceMs) as Array<{ alarm_id: string; device_id: string; severity: string }>
+    return rows.map((r) => ({
+      alarmId: r.alarm_id,
+      deviceId: r.device_id,
+      severity: r.severity,
+    }))
+  }
+
   cleanupOldRecords(now = Date.now()): { deletedLinkCodes: number; deletedOutbox: number } {
     const linkInfo = this.db
       .prepare('DELETE FROM link_codes WHERE expires_at <= ? OR (used_at IS NOT NULL AND used_at <= ?)')

@@ -383,4 +383,55 @@ describe('OutboxEngine', () => {
       db.close()
     }
   })
+
+  it('syncPendingAcks detects REST alarm acknowledgment and triggers editMessageText', async () => {
+    const db = new NotifyDb(':memory:')
+    const users = [makeUsers()[0]]
+    const tb = makeMockTb(users)
+    ;(tb as unknown as { getAlarmAckInfo: ThingsBoardClient['getAlarmAckInfo'] }).getAlarmAckInfo = vi.fn(
+      async () => ({
+        acknowledged: true,
+        cleared: false,
+        ackTs: 1_700_000_060_000,
+        ackBy: 'cust@pond.th',
+      }),
+    )
+    const transport = makeMockTransport()
+    const now = 1_700_000_000_000
+
+    try {
+      const c = db.createLinkCode('u-cust', now)
+      db.consumeLinkCode(c.code, 'chat-cust', 'cust_tg', now)
+      const engine = new OutboxEngine({
+        db,
+        tb,
+        transport,
+        appPublicUrl: 'http://192.168.1.51',
+        nowFn: () => now,
+      })
+
+      await engine.handleAlarmEvent({
+        device: 'dev-1',
+        device_name: 'บ่อ 1',
+        alarm_id: 'al-poll-ack',
+        rule_id: 1,
+        severity: 'CRITICAL',
+        status: 'created',
+        title: 'ปั๊มหยุด',
+        ts: now,
+      })
+      await engine.flushOnce()
+
+      const enqueued = await engine.syncPendingAcks()
+      expect(enqueued).toBe(1)
+      await engine.flushOnce()
+      expect(transport.tgEdited).toHaveLength(1)
+      expect(transport.tgEdited[0].text).toContain('รับทราบแล้วโดย cust@pond.th')
+
+      // Subsequent sync finds nothing left to enqueue
+      expect(await engine.syncPendingAcks()).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
 })

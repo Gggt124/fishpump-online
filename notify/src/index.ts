@@ -55,8 +55,14 @@ async function main() {
   const outboxTimer = setInterval(() => {
     if (flushing) return
     flushing = true
-    void outbox
-      .flushOnce()
+    void (async () => {
+      if (config.serviceUser && config.servicePassword) {
+        await outbox.syncPendingAcks().catch((err) => {
+          console.warn('[fp-notify] ack sync skipped:', err instanceof Error ? err.message : err)
+        })
+      }
+      await outbox.flushOnce()
+    })()
       .catch((err) => console.error('[fp-notify] outbox flush error:', err))
       .finally(() => {
         flushing = false
