@@ -317,3 +317,12 @@
 .f .prog { display: grid; gap: .375rem; }
 .f .prog i { display: block; height: .375rem; border-radius: .1875rem; background: var(--track); }
 .f .prog i.on { background: var(--accent); }
+
+.f .f-app-status {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--page);
+  padding: var(--sp-16);
+}

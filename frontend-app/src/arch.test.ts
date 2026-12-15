@@ -25,7 +25,7 @@ test('only tb/ and notify/client.ts call fetch or open a WebSocket', () => {
 })
 
 // Doc 5 section 2. ui/ (outside legacy/) is views only: no data layer.
-const uiFiles = app.filter((p) => rel(p).startsWith('ui/') && !rel(p).startsWith('ui/legacy/'))
+const uiFiles = app.filter((p) => rel(p).startsWith('ui/'))
 /** Every module a file names: `from 'x'`, `import 'x'` and dynamic `import('x')`. A relative path is resolved and
  *  written as `@/…`, so `../tb/client` from ui/ is caught like `@/tb/client`. */
 function importsOfText(code: string, file: string): string[] {
@@ -203,9 +203,9 @@ test('query keys are only built in app/queryKeys.ts', () => {
   expect(offenders).toEqual([])
 })
 
-// F phase 1 (Task 13). The F pond screens use only F parts; the old look stays for the screens that still use it.
-test('F screens import no old look', () => {
-  const OLD = /^@\/(ui\/legacy|screens\/legacy)(\/|$)|^@\/app\/theme$/
+// Phase 6: the whole src tree must contain zero legacy imports.
+test('no module imports removed legacy paths', () => {
+  const OLD = /^@\/(ui\/legacy|screens\/legacy|styles\/legacy)(\/|$)|^@\/app\/theme$/
   const bad = (code: string, file: string) => importsOfText(code, file).filter((i) => OLD.test(i))
   const probe = join(SRC, 'screens', 'pond', 'X.tsx')
   // the scanner can fire: alias and relative paths
@@ -213,9 +213,7 @@ test('F screens import no old look', () => {
   expect(bad("import { A } from '../legacy/pond/parts'", probe)).toEqual(['@/screens/legacy/pond/parts'])
   expect(bad("import { B } from '../../ui/legacy/Icon'", probe)).toEqual(['@/ui/legacy/Icon'])
   expect(bad("import { Icon } from '@/ui/Icon'", probe)).toEqual([])
-  const offenders = app
-    .filter((p) => /^screens\/(pond|settings|start|shop)\//.test(rel(p)) || rel(p) === 'app/shells/ShopF.tsx' || rel(p) === 'app/shopRoutes.tsx')
-    .flatMap((p) => bad(readFileSync(p, 'utf8'), p).map((i) => `${rel(p)} -> ${i}`))
+  const offenders = app.flatMap((p) => bad(readFileSync(p, 'utf8'), p).map((i) => `${rel(p)} -> ${i}`))
   expect(offenders).toEqual([])
 })
 

@@ -35,7 +35,7 @@ import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
 import { SessionProvider, useSession } from '@/app/session'
 import { safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
-import { LoadError, Splash, ThemeProvider } from '@/app/theme'
+import { LoadError, Splash } from '@/app/AppStatus'
 
 const GraphFullScreen = lazy(() => import('@/screens/graph/GraphFullScreen'))
 const LazyShopF = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopF })))
@@ -73,8 +73,8 @@ export function RootLayout() {
 function RequireSession({ theme }: { theme?: ThemeChoice }) {
   const { status, retry } = useSession()
   const location = useLocation()
-  if (status === 'loading') return <ThemeProvider theme={theme ?? 'light'}><Splash /></ThemeProvider>
-  if (status === 'error') return <ThemeProvider theme={theme ?? 'light'}><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={retry} /></ThemeProvider>
+  if (status === 'loading') return <Splash theme={theme} />
+  if (status === 'error') return <LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={retry} theme={theme} />
   if (status === 'signedOut') {
     const from = safeFrom(`${location.pathname}${location.search}${location.hash}`)
     return <Navigate to="/login" replace state={from ? { from } : undefined} />
@@ -86,7 +86,7 @@ function RequireSession({ theme }: { theme?: ThemeChoice }) {
   )
 }
 
-/** Above both looks: the root font size is the user's text size, but only inside the app (login keeps its own). */
+/** Above routes: the root font size is the user's text size, inside the signed-in app (login keeps its own). */
 function SignedInShell() {
   const { display } = useDisplay()
   useEffect(() => {
@@ -98,16 +98,6 @@ function SignedInShell() {
   return <Outlet />
 }
 
-/** The screens that have not moved to F yet keep the old `.ph` root (doc 5 section 10). */
-function OldLook({ theme }: { theme?: ThemeChoice }) {
-  const { display } = useDisplay()
-  return (
-    <ThemeProvider theme={theme ?? display.theme}>
-      <Outlet />
-    </ThemeProvider>
-  )
-}
-
 /** Where a signed-in account starts: the shop for its staff, the pond for a customer. */
 function homeOf(role: Role | null) {
   return role === 'owner' || role === 'technician' ? '/shop' : '/pond'
@@ -117,8 +107,8 @@ function LoginRoute() {
   const s = useSession()
   const location = useLocation()
   const from = safeFrom((location.state as { from?: unknown } | null)?.from)
-  if (s.status === 'loading') return <ThemeProvider theme="light"><Splash /></ThemeProvider>
-  if (s.status === 'error') return <ThemeProvider theme="light"><LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} /></ThemeProvider>
+  if (s.status === 'loading') return <Splash theme="light" />
+  if (s.status === 'error') return <LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} theme="light" />
   if (s.status === 'signedIn' && !s.fresh) return <Navigate to={from ?? '/'} replace />
   return <LoginScreen onSignedIn={s.setUser} redirectTo={from ?? '/'} />
 }
@@ -130,9 +120,9 @@ function ActivateRoute({ mode }: { mode: 'activate' | 'reset' }) {
 
 function HomeRedirect() {
   const { role } = useSession()
-  const { ready, failed, onboardedAt } = useDisplay()
+  const { display, ready, failed, onboardedAt } = useDisplay()
   if (role === 'customer') {
-    if (!ready && !failed) return <ThemeProvider theme="light"><Splash /></ThemeProvider>
+    if (!ready && !failed) return <Splash theme={display.theme} />
     const settings = onboardedAt !== null ? { fishpump: { onboarded_at: onboardedAt } } : {}
     if (ready && needsOnboarding(role, settings)) {
       return <Navigate to="/start" replace />
@@ -241,13 +231,11 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             </Route>
           </Route>
         </Route>
-        <Route element={<OldLook theme={theme} />}>
-          <Route path="/" element={<HomeRedirect />} />
-          {/* the old addresses did not say which pond: back to the settings, where it is chosen */}
-          {['pump', 'safe', 'guard', 'wifi', 'wash', 'people', 'shop'].map((old) => (
-            <Route key={old} path={`/settings/${old}`} element={<Navigate to="/settings" replace />} />
-          ))}
-        </Route>
+        <Route path="/" element={<HomeRedirect />} />
+        {/* the old addresses did not say which pond: back to the settings, where it is chosen */}
+        {['pump', 'safe', 'guard', 'wifi', 'wash', 'people', 'shop'].map((old) => (
+          <Route key={old} path={`/settings/${old}`} element={<Navigate to="/settings" replace />} />
+        ))}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Route>,

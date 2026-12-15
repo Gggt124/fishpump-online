@@ -3,7 +3,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const read = (p: string) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-const sheets = ['src/styles/legacy/fp.css', 'src/styles/legacy/app.css', 'src/index.css'].map((p) => ({ p, css: read(p) }))
+const fSheets = readdirSync('src/styles/f').filter((f) => f.endsWith('.css')).map((f) => `src/styles/f/${f}`)
+const sheets = ['src/styles/login.css', 'src/index.css', ...fSheets].map((p) => ({ p, css: read(p) }))
 
 interface Rule { selector: string; body: string }
 function rules(css: string): Rule[] {
@@ -46,24 +47,12 @@ test('no fontSize number in a tsx file', () => {
   }
 })
 
-test('boxes that hold text have a minimum height, not a fixed one', () => {
-  const css = sheets.map((s) => s.css).join('\n')
-  const holders = ['.btn', '.btn.sm', '.ctl', '.seg button', '.chip2', '.sheet .chip2', '.lc', '.gbtn', '.badge', '.n', '.stepper']
+test('login text holders use minimum height, not a fixed one', () => {
+  const loginCss = read('src/styles/login.css')
+  const holders = ['.lg .gbtn', '.lg .lc', '.lg .reveal', '.lg .glink']
   for (const sel of holders) {
-    const rs = rules(css).filter((r) => r.selector.split(',').map((s) => s.trim()).includes(sel))
+    const rs = rules(loginCss).filter((r) => r.selector.split(',').map((s) => s.trim()).includes(sel))
     expect(rs.length, sel).toBeGreaterThan(0)
     for (const r of rs) expect(decl(r.body, 'height'), `${sel} { ${r.body} }`).toEqual([])
   }
-})
-
-test('the power rows size their columns from their content, not from px', () => {
-  const r = rules(sheets[0].css).find((x) => x.selector === '.prow')!
-  expect(decl(r.body, 'grid-template-columns')[0]).not.toMatch(/\dpx/)
-})
-
-test('the pond grids drop to one column when the text is large (rem minimum, two columns at normal size)', () => {
-  const r = rules(sheets[0].css).find((x) => x.selector === '.g2')!
-  const cols = decl(r.body, 'grid-template-columns')[0]
-  expect(cols).toMatch(/auto-fit/)
-  expect(cols).toMatch(/\d+(\.\d+)?rem/)
 })

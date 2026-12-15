@@ -48,13 +48,7 @@ test('no text, no output', () => {
   expect(of('').textContent).toBe('')
 })
 
-test('the .nb class is an inline box that shrinks to its line, never a nowrap', () => {
-  const css = readFileSync('src/styles/legacy/fp.css', 'utf8')
-  expect(css).toMatch(/\.nb\{[^}]*display:inline-block/)
-  expect(css).not.toMatch(/\.nb\{[^}]*white-space:nowrap/)
-})
-
-test('the F layer has its own .nb box: F pages do not load the legacy CSS (phrases broke "02-123- / 4567")', () => {
+test('the F layer has its own .nb box: F pages do not load legacy CSS (phrases broke "02-123- / 4567")', () => {
   const css = readFileSync('src/styles/f/base.css', 'utf8')
   expect(css).toMatch(/\.f \.nb \{[^}]*display:\s*inline-block/)
   expect(css).not.toMatch(/\.f \.nb \{[^}]*white-space:\s*nowrap/)

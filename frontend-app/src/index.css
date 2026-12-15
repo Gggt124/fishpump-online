@@ -1,8 +1,5 @@
 @import "tailwindcss";
-@import "./styles/legacy/tokens.css";
-@import "./styles/legacy/fp.css";
-@import "./styles/legacy/shop.css";
-@import "./styles/legacy/app.css";
+@import "./styles/login.css";
 @import "./styles/f/tokens.css";
 @import "./styles/f/base.css";
 @import "./styles/f/icon.css";
@@ -29,8 +26,8 @@
 body {
   margin: 0;
   font-family: var(--font-sans);
-  background: var(--color-bg);
-  color: var(--color-ink);
+  background: #FFFFFF;
+  color: #13213D;
   -webkit-font-smoothing: antialiased;
 }
 
