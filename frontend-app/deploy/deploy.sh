@@ -12,5 +12,5 @@ ssh "$host" "mkdir -p ~/$dir && rm -rf ~/$dir/dist.new"
 scp -q deploy/nginx.conf deploy/docker-compose.yml "$host:$dir/"
 scp -q -r dist "$host:$dir/dist.new"
 # swap the folder, then restart: the container holds the old folder until it restarts
-ssh "$host" "cd ~/$dir && rm -rf dist.old && { [ -d dist ] && mv dist dist.old || true; } && mv dist.new dist && docker compose up -d && docker restart fishpump-app >/dev/null && rm -rf dist.old"
+ssh "$host" "cd ~/$dir && chmod -R a+rX dist.new && rm -rf dist.old && { [ -d dist ] && mv dist dist.old || true; } && mv dist.new dist && docker compose up -d && docker restart fishpump-app >/dev/null && rm -rf dist.old"
 echo "deployed to $(ssh -G "$host" | awk '/^hostname /{print $2}'), port ${APP_PORT:-80}"
