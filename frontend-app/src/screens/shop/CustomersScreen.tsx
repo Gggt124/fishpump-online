@@ -25,7 +25,7 @@ import { StatusWord } from '@/ui/StatusWord'
 import { SearchField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 import { CustomerDetailPanel, type CustomerRow } from './CustomerDetailPanel'
-import { FamilyInviteDrawer, InviteDrawer } from './InviteDrawer'
+import { InviteDrawer, MemberInviteDrawer } from './InviteDrawer'
 import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 import { useAddCustomer } from './useAddCustomer'
 
@@ -108,7 +108,7 @@ export function CustomersScreen() {
 
   const [q, setQ] = useState('')
   const [adding, setAdding] = useState(false)
-  const [invitingFamily, setInvitingFamily] = useState<Customer | null>(null)
+  const [invitingMember, setInvitingMember] = useState<{ customer: Customer; hasOwner: boolean } | null>(null)
   const [deskDismissed, setDeskDismissed] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
@@ -151,13 +151,18 @@ export function CustomersScreen() {
         <CustomerDetailPanel
           customerId={paramId}
           rows={rows}
+          allPonds={shop.ponds}
           loading={isLoading}
           error={hasError}
           onRetry={retryAll}
           now={now}
-          onInviteFamily={(c) => setInvitingFamily(c)}
+          onInviteMember={(customer, hasOwner) => setInvitingMember({ customer, hasOwner })}
         />
-        <FamilyInviteDrawer customer={invitingFamily} onClose={() => setInvitingFamily(null)} />
+        <MemberInviteDrawer
+          customer={invitingMember?.customer ?? null}
+          hasOwner={invitingMember?.hasOwner ?? true}
+          onClose={() => setInvitingMember(null)}
+        />
       </>
     )
   }
@@ -180,7 +185,11 @@ export function CustomersScreen() {
   const overlays = (
     <>
       <InviteDrawer open={adding} flow={flow} free={free} onClose={() => setAdding(false)} />
-      <FamilyInviteDrawer customer={invitingFamily} onClose={() => setInvitingFamily(null)} />
+      <MemberInviteDrawer
+        customer={invitingMember?.customer ?? null}
+        hasOwner={invitingMember?.hasOwner ?? true}
+        onClose={() => setInvitingMember(null)}
+      />
       {popover}
     </>
   )
@@ -360,11 +369,12 @@ export function CustomersScreen() {
       <CustomerDetailPanel
         customerId={paramId ?? selectedRow?.customer.id ?? ''}
         rows={rows}
+        allPonds={shop.ponds}
         loading={false}
         error={false}
         onRetry={retryAll}
         now={now}
-        onInviteFamily={(c) => setInvitingFamily(c)}
+        onInviteMember={(customer, hasOwner) => setInvitingMember({ customer, hasOwner })}
       />
     </Inspector>
   )

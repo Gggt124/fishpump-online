@@ -614,3 +614,46 @@ test('shop pond overview, guard, and cooling pass axe with 0 violations on phone
     r.unmount()
   }
 })
+
+test('shop pond overview manages customer access: assign free pond, move to another customer, and unassign', async () => {
+  // 1. Free pond on phone: assigns immediately without confirm dialog
+  const tbFree = setup()
+  tbFree.devices = [{ id: 'd1', name: 'fishpump-aa', label: 'บ่อหน้าบ้าน', customerId: null, customerTitle: null, firmwareId: null, createdTime: 1 }]
+  tbFree.customers = [
+    { id: 'c1', title: 'คุณสมชาย', phone: '081-234-5678', email: null },
+    { id: 'c2', title: 'โรงแรมริมน้ำ', phone: null, email: null },
+  ]
+  const r1 = renderApp(tbFree, '/shop/pond/d1', { layout: 'phone' })
+  await userEvent.click(await screen.findByRole('button', { name: /สิทธิ์เข้าถึงบ่อ/ }))
+  const sheet = await screen.findByRole('dialog', { name: 'สิทธิ์เข้าถึงบ่อ · บ่อหน้าบ้าน' })
+  expect(within(sheet).getByText(phrase('ยังไม่มีลูกค้า (บ่อว่าง)'))).toBeInTheDocument()
+  await userEvent.click(within(sheet).getByRole('radio', { name: /คุณสมชาย/ }))
+  await userEvent.click(within(sheet).getByRole('button', { name: 'บันทึกสิทธิ์' }))
+  await waitFor(() => expect(tbFree.assigned.d1).toBe('c1'))
+  r1.unmount()
+
+  // 2. Assigned pond on desk: moving to c2 shows confirm dialog, then unassigning clears customer
+  const tbAssigned = setup()
+  tbAssigned.customers = [
+    { id: 'c1', title: 'คุณสมชาย', phone: '081-234-5678', email: null },
+    { id: 'c2', title: 'โรงแรมริมน้ำ', phone: null, email: null },
+  ]
+  const r2 = renderApp(tbAssigned, '/shop/pond/d1', { layout: 'desk' })
+  await userEvent.click(await screen.findByRole('button', { name: 'จัดการสิทธิ์' }))
+  const drawer = await screen.findByRole('dialog', { name: 'สิทธิ์เข้าถึงบ่อ · บ่อหน้าบ้าน' })
+  expect(await axe(r2.container)).toHaveNoViolations()
+  await userEvent.click(within(drawer).getByRole('radio', { name: /โรงแรมริมน้ำ/ }))
+  await userEvent.click(within(drawer).getByRole('button', { name: 'บันทึกสิทธิ์' }))
+  const confirmMove = await screen.findByRole('dialog', { name: /ย้ายบ่อ บ่อหน้าบ้าน ไปให้ โรงแรมริมน้ำ/ })
+  await userEvent.click(within(confirmMove).getByRole('button', { name: 'ยืนยันย้ายบ่อ' }))
+  await waitFor(() => expect(tbAssigned.assigned.d1).toBe('c2'))
+
+  await userEvent.click(await screen.findByRole('button', { name: 'จัดการสิทธิ์' }))
+  const drawer2 = await screen.findByRole('dialog', { name: 'สิทธิ์เข้าถึงบ่อ · บ่อหน้าบ้าน' })
+  await userEvent.click(within(drawer2).getByRole('radio', { name: /ไม่มีลูกค้า/ }))
+  await userEvent.click(within(drawer2).getByRole('button', { name: 'บันทึกสิทธิ์' }))
+  const confirmUnassign = await screen.findByRole('dialog', { name: /ถอดบ่อ บ่อหน้าบ้าน ออกจาก โรงแรมริมน้ำ/ })
+  await userEvent.click(within(confirmUnassign).getByRole('button', { name: 'ถอดบ่อ' }))
+  await waitFor(() => expect(tbAssigned.unassignedDevices).toContain('d1'))
+  r2.unmount()
+})

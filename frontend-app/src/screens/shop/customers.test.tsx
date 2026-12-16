@@ -125,7 +125,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'คุณสมชาย' })).toBeInTheDocument()
     expect(screen.getByText('บ่อของลูกค้า · 1')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /บ่อหน้าบ้าน/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^บ่อหน้าบ้าน/ })).toBeInTheDocument()
     expect(screen.getByText('คนที่ดูบ่อได้')).toBeInTheDocument()
     expect(screen.getByText('สมหญิง')).toBeInTheDocument()
     expect(screen.getByText(/คนในบ้าน ·/)).toBeInTheDocument()
@@ -517,7 +517,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(within(inspector).getByRole('button', { name: 'ส่งลิงก์ตั้งรหัสใหม่' })).toBeInTheDocument()
 
     // Assigned ponds navigate to /shop/pond/:id
-    const pondBtn = within(inspector).getByRole('button', { name: /บ่อหน้าบ้าน/ })
+    const pondBtn = within(inspector).getByRole('button', { name: /^บ่อหน้าบ้าน/ })
     expect(within(inspector).getByText('บ่อของลูกค้า · 1')).toBeInTheDocument()
 
     // People who can view ponds
@@ -527,9 +527,9 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(within(inspector).getByText('สมหญิง')).toBeInTheDocument()
     expect(within(inspector).getByText(/คนในบ้าน ·/)).toBeInTheDocument()
 
-    // Invite family flow
-    await userEvent.click(within(inspector).getByRole('button', { name: 'เชิญคนในบ้าน' }))
-    const dialog = await screen.findByRole('dialog', { name: 'เชิญคนในบ้าน' })
+    // Invite member flow (defaults to คนในบ้าน when owner already exists)
+    await userEvent.click(within(inspector).getByRole('button', { name: 'เชิญคนเพิ่ม' }))
+    const dialog = await screen.findByRole('dialog', { name: 'เชิญคนเพิ่ม' })
     expect(within(dialog).getByText(phrase(/เห็นบ่อเดียวกับ คุณสมชาย/))).toBeInTheDocument()
 
     await userEvent.type(within(dialog).getByLabelText('ชื่อ'), 'คุณแม่')
@@ -554,8 +554,8 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     renderApp(tb, '/shop/customers/c1', { layout: 'phone' })
     await screen.findByRole('heading', { level: 1, name: 'คุณสมชาย' })
 
-    await userEvent.click(screen.getByRole('button', { name: 'เชิญคนในบ้าน' }))
-    const sheet = await screen.findByRole('dialog', { name: 'เชิญคนในบ้าน' })
+    await userEvent.click(screen.getByRole('button', { name: 'เชิญคนเพิ่ม' }))
+    const sheet = await screen.findByRole('dialog', { name: 'เชิญคนเพิ่ม' })
     expect(sheet).toHaveAttribute('data-form', 'sheet')
     await userEvent.type(within(sheet).getByLabelText('ชื่อ'), 'ลูกชาย')
     await userEvent.type(within(sheet).getByLabelText('อีเมล'), 'son@gmail.com')
@@ -616,5 +616,103 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
       expect(await axe(r.container)).toHaveNoViolations()
       r.unmount()
     }
+  })
+
+  test('existing customer can add free ponds and move ponds from other customers, and unassign a pond with confirmation', async () => {
+    const tb = setup()
+    renderApp(tb, '/shop/customers/c1', { layout: 'desk' })
+    const inspector = await screen.findByRole('complementary', { name: 'คุณสมชาย' })
+
+    // Add free pond (d2) + transfer pond from another customer (d3)
+    await userEvent.click(within(inspector).getByRole('button', { name: 'เพิ่มบ่อ' }))
+    const addDialog = await screen.findByRole('dialog', { name: 'เพิ่มบ่อให้ คุณสมชาย' })
+    expect(within(addDialog).getByText(/บ่อว่าง \(ยังไม่มีลูกค้า\)/)).toBeInTheDocument()
+    expect(within(addDialog).getByText(/ย้ายบ่อจากลูกค้ารายอื่น/)).toBeInTheDocument()
+
+    await userEvent.click(within(addDialog).getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
+    await userEvent.click(within(addDialog).getByRole('checkbox', { name: /บ่อโรงแรม.*โรงแรมริมน้ำ/ }))
+    expect(within(addDialog).getByText(phrase(/บ่อที่ย้ายมาจะหายจากหน้าจอลูกค้าเดิมทันที/))).toBeInTheDocument()
+
+    await userEvent.click(within(addDialog).getByRole('button', { name: 'บันทึก (2 บ่อ)' }))
+    await waitFor(() => expect(tb.assigned.d2).toBe('c1'))
+    expect(tb.assigned.d3).toBe('c1')
+    expect(await within(inspector).findByText('บ่อของลูกค้า · 3')).toBeInTheDocument()
+
+    // Unassign a pond with confirm dialog
+    await userEvent.click(within(inspector).getByRole('button', { name: 'ถอดบ่อ บ่อหน้าบ้าน' }))
+    const confirm = await screen.findByRole('dialog', { name: /ถอดบ่อ บ่อหน้าบ้าน ออกจาก คุณสมชาย/ })
+    await userEvent.click(within(confirm).getByRole('button', { name: 'ถอดบ่อ' }))
+    await waitFor(() => expect(tb.unassignedDevices).toContain('d1'))
+    expect(await within(inspector).findByText('บ่อของลูกค้า · 2')).toBeInTheDocument()
+    expect(await screen.findByText(phrase('ถอดบ่อ บ่อหน้าบ้าน แล้ว'))).toBeInTheDocument()
+  })
+
+  test('edits existing customer, blocks delete while ponds exist, and deletes customer with zero ponds', async () => {
+    const tb = setup()
+    const { router } = renderApp(tb, '/shop/customers/c1', { layout: 'desk' })
+    const inspector = await screen.findByRole('complementary', { name: 'คุณสมชาย' })
+
+    // Edit customer
+    await userEvent.click(within(inspector).getByRole('button', { name: 'แก้ไข' }))
+    const editDialog = await screen.findByRole('dialog', { name: 'แก้ไขข้อมูลลูกค้า' })
+    expect(within(editDialog).getByText(phrase(/ใช้ติดต่อเท่านั้น/))).toBeInTheDocument()
+    const nameInput = within(editDialog).getByLabelText('ชื่อลูกค้าหรือร้าน')
+    await userEvent.clear(nameInput)
+    await userEvent.type(nameInput, 'คุณสมชาย ฟาร์ม')
+    const phoneInput = within(editDialog).getByLabelText('เบอร์โทร')
+    await userEvent.clear(phoneInput)
+    await userEvent.type(phoneInput, '0899998888')
+    await userEvent.click(within(editDialog).getByRole('button', { name: 'บันทึกข้อมูลลูกค้า' }))
+
+    await waitFor(() => expect(tb.updatedCustomers).toEqual([
+      { id: 'c1', title: 'คุณสมชาย ฟาร์ม', phone: '0899998888', email: 'somchai@gmail.com' },
+    ]))
+    expect(await screen.findByRole('complementary', { name: 'คุณสมชาย ฟาร์ม' })).toBeInTheDocument()
+
+    // Delete customer is blocked while ponds > 0
+    await userEvent.click(within(screen.getByRole('complementary', { name: 'คุณสมชาย ฟาร์ม' })).getByRole('button', { name: 'ลบลูกค้า' }))
+    const blocked = await screen.findByRole('dialog', { name: 'ยังลบลูกค้าไม่ได้' })
+    expect(within(blocked).getByText(phrase(/ยังมีบ่อผูกอยู่ 1 บ่อ/))).toBeInTheDocument()
+    await userEvent.click(within(blocked).getByRole('button', { name: 'ปิด' }))
+    expect(tb.deletedCustomers).toEqual([])
+
+    // Select zero-pond customer (ร้านกาแฟ) and delete
+    await userEvent.click(gridRowOf('ร้านกาแฟ'))
+    const cafeInspector = await screen.findByRole('complementary', { name: 'ร้านกาแฟ' })
+    await userEvent.click(within(cafeInspector).getByRole('button', { name: 'ลบลูกค้า' }))
+    const confirmDelete = await screen.findByRole('dialog', { name: 'ลบลูกค้า ร้านกาแฟ?' })
+    await userEvent.click(within(confirmDelete).getByRole('button', { name: 'ลบลูกค้า' }))
+
+    await waitFor(() => expect(tb.deletedCustomers).toEqual(['c4']))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop/customers'))
+  })
+
+  test('invites primary owner when customer has no users, and deletes family or owner with danger confirmation', async () => {
+    const tb = setup()
+    renderApp(tb, '/shop/customers/c4', { layout: 'desk' })
+    const cafe = await screen.findByRole('complementary', { name: 'ร้านกาแฟ' })
+
+    // Zero users defaults role to เจ้าของบ่อ
+    await userEvent.click(within(cafe).getByRole('button', { name: 'เชิญคนเพิ่ม' }))
+    const inv = await screen.findByRole('dialog', { name: 'เชิญคนเพิ่ม' })
+    expect(within(inv).getByRole('radio', { name: 'เจ้าของบ่อ' })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.type(within(inv).getByLabelText('ชื่อ'), 'เจ้าร้าน')
+    await userEvent.type(within(inv).getByLabelText('อีเมล'), 'cafe@example.com')
+    await userEvent.click(within(inv).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await waitFor(() => expect(tb.invited).toEqual([{ email: 'cafe@example.com', firstName: 'เจ้าร้าน', customerId: 'c4', family: false }]))
+
+    // Switch to คุณสมชาย: delete family then delete owner (shows danger warning)
+    await userEvent.click(gridRowOf('คุณสมชาย'))
+    const somchai = await screen.findByRole('complementary', { name: 'คุณสมชาย' })
+    await userEvent.click(within(somchai).getByRole('button', { name: 'ลบบัญชี สมหญิง' }))
+    const delFam = await screen.findByRole('dialog', { name: 'ลบบัญชี สมหญิง?' })
+    await userEvent.click(within(delFam).getByRole('button', { name: 'ลบบัญชี' }))
+    await waitFor(() => expect(tb.deletedUsers).toContain('u1f'))
+
+    await userEvent.click(within(somchai).getByRole('button', { name: 'ลบบัญชี สมชาย' }))
+    const delOwner = await screen.findByRole('dialog', { name: 'ลบบัญชี สมชาย?' })
+    expect(within(delOwner).getByText(phrase(/ลูกค้าจะเข้าแอปดูบ่อไม่ได้จนกว่าจะเชิญบัญชีใหม่/))).toBeInTheDocument()
+    await userEvent.click(within(delOwner).getByRole('button', { name: 'ลบบัญชี' }))
+    await waitFor(() => expect(tb.deletedUsers).toContain('u1'))
   })
 })

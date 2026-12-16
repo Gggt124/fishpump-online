@@ -1,8 +1,7 @@
 // F add-customer and invite-family overlays (Sheet on phone, Drawer on narrow/desk).
 // Activation links are copied via the LAN-safe helper and never shown as raw URL text on screen.
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLayout } from '@/app/layout'
+import { useEffect, useRef, useState } from 'react'
 import { qk, qkRoot } from '@/app/queryKeys'
 import { copyText } from '@/lib/copyText'
 import { validateEmail } from '@/screens/login/validate'
@@ -12,33 +11,12 @@ import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
 import { Checkbox } from '@/ui/Checkbox'
-import { Drawer } from '@/ui/Drawer'
 import { Note } from '@/ui/Note'
-import { Sheet } from '@/ui/Sheet'
+import { Segmented } from '@/ui/Segmented'
 import { TextField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
+import { ShopOverlay } from './ShopOverlay'
 import { isTaken, SEND, type AddFlow } from './useAddCustomer'
-
-function InviteOverlay({ open, onClose, title, children }: {
-  open: boolean
-  onClose: () => void
-  title: string
-  children: ReactNode
-}) {
-  const phone = useLayout() === 'phone'
-  if (phone) {
-    return (
-      <Sheet open={open} onClose={onClose} title={title}>
-        {children}
-      </Sheet>
-    )
-  }
-  return (
-    <Drawer open={open} onClose={onClose} title={title}>
-      {children}
-    </Drawer>
-  )
-}
 
 function AddCustomerBody({ f, free, onClose }: { f: AddFlow; free: ShopPond[]; onClose: () => void }) {
   const toast = useToast()
@@ -167,24 +145,30 @@ export function InviteDrawer({ open = true, flow, free, onClose }: {
   onClose: () => void
 }) {
   return (
-    <InviteOverlay open={open} onClose={() => { if (!flow.busy) onClose() }} title="เพิ่มลูกค้า">
+    <ShopOverlay open={open} onClose={() => { if (!flow.busy) onClose() }} title="เพิ่มลูกค้า">
       <AddCustomerBody f={flow} free={free} onClose={onClose} />
-    </InviteOverlay>
+    </ShopOverlay>
   )
 }
 
-export function FamilyInviteDrawer({ customer, onClose }: {
+export function MemberInviteDrawer({ customer, hasOwner, onClose }: {
   customer: Customer | null
+  hasOwner: boolean
   onClose: () => void
 }) {
   if (!customer) return null
-  return <FamilyInviteForm key={customer.id} customer={customer} onClose={onClose} />
+  return <MemberInviteForm key={customer.id} customer={customer} defaultRole={hasOwner ? 'family' : 'owner'} onClose={onClose} />
 }
 
-function FamilyInviteForm({ customer, onClose }: { customer: Customer; onClose: () => void }) {
+function MemberInviteForm({ customer, defaultRole, onClose }: {
+  customer: Customer
+  defaultRole: 'family' | 'owner'
+  onClose: () => void
+}) {
   const tb = useTb()
   const qc = useQueryClient()
   const toast = useToast()
+  const [role, setRole] = useState<'family' | 'owner'>(defaultRole)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [errs, setErrs] = useState<{ name?: string; email?: string }>({})
@@ -216,7 +200,7 @@ function FamilyInviteForm({ customer, onClose }: { customer: Customer; onClose: 
             email: trimmedEmail,
             firstName: trimmedName,
             customerId: customer.id,
-            family: true,
+            family: role === 'family',
           })
           made.current = sent.user
           setCreated(true)
@@ -255,11 +239,27 @@ function FamilyInviteForm({ customer, onClose }: { customer: Customer; onClose: 
   }
 
   const locked = busy || created
+  const roleNote = role === 'family'
+    ? `เห็นบ่อเดียวกับ ${customer.title} · สั่งปั๊มได้ ตั้งกฎและเชิญคนอื่นไม่ได้`
+    : `มีสิทธิ์เต็มสำหรับบ่อของ ${customer.title} · ตั้งกฎแจ้งเตือนและเชิญคนในบ้านได้`
 
   return (
-    <InviteOverlay open onClose={() => { if (!busy) onClose() }} title="เชิญคนในบ้าน">
+    <ShopOverlay open onClose={() => { if (!busy) onClose() }} title="เชิญคนเพิ่ม">
       <div className="shop-inv-form">
-        <Note level="info">{`เห็นบ่อเดียวกับ ${customer.title} · สั่งปั๊มได้ ตั้งกฎไม่ได้`}</Note>
+        <div className="fld">
+          <span className="flb">บทบาท</span>
+          <Segmented
+            label="บทบาท"
+            value={role}
+            onChange={setRole}
+            disabled={locked}
+            options={[
+              { value: 'family', text: 'คนในบ้าน' },
+              { value: 'owner', text: 'เจ้าของบ่อ' },
+            ]}
+          />
+        </div>
+        <Note level="info">{roleNote}</Note>
         <TextField
           label="ชื่อ"
           value={name}
@@ -281,7 +281,9 @@ function FamilyInviteForm({ customer, onClose }: { customer: Customer; onClose: 
         {problem && <Note level="bad">{problem}</Note>}
         {link ? (
           <div className="shop-stack">
-            <Note level="warn">สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้คนในบ้านเปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน</Note>
+            <Note level="warn">
+              {`สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้${role === 'family' ? 'คนในบ้าน' : 'เจ้าของบ่อ'}เปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน`}
+            </Note>
             <Button variant="primary" onClick={() => void copy()}>
               คัดลอกลิงก์เปิดบัญชี
             </Button>
@@ -297,6 +299,6 @@ function FamilyInviteForm({ customer, onClose }: { customer: Customer; onClose: 
           </Button>
         )}
       </div>
-    </InviteOverlay>
+    </ShopOverlay>
   )
 }

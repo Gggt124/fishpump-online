@@ -270,9 +270,9 @@ test('O4 customer added with pond, family invited, customer activates and sees p
   await page.getByRole('grid', { name: 'รายชื่อลูกค้า' }).getByText('คุณมานี').click()
   const insp = page.getByRole('complementary', { name: 'คุณมานี' })
   await expect(insp.getByText('รอเปิดลิงก์เชิญ', { exact: true })).toBeVisible()
-  await insp.getByRole('button', { name: 'เชิญคนในบ้าน' }).click()
+  await insp.getByRole('button', { name: 'เชิญคนเพิ่ม' }).click()
 
-  const famDrawer = page.getByRole('dialog', { name: 'เชิญคนในบ้าน' })
+  const famDrawer = page.getByRole('dialog', { name: 'เชิญคนเพิ่ม' })
   await famDrawer.getByLabel('ชื่อ').fill('สมหญิง')
   await famDrawer.getByLabel('อีเมล').fill('somying@e2e.test')
   await famDrawer.getByRole('button', { name: SEND }).click()
@@ -499,4 +499,53 @@ test('shop_ack: owner acks alarm on /shop/alerts via POST /api/alarm while custo
   await expect(page.getByRole('grid', { name: 'เรื่องแจ้ง' })).toContainText('น้ำร้อน')
   await expect(page.getByRole('button', { name: 'แจ้งเตือน 1 เรื่องใหม่' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'เมนู' }).getByRole('button', { name: 'แจ้งเตือน 1' })).toBeVisible()
+})
+
+test('O4c shop edits/deletes customer, adds/unassigns ponds, and changes pond access from /shop/pond/:id', async ({ page, request }) => {
+  await mock(request, 'register', { name: 'fp-free1' })
+  await signInShop(page)
+  await page.goto('/shop/customers')
+
+  // Create empty customer without ponds first
+  await page.getByRole('button', { name: 'เพิ่มลูกค้า' }).click()
+  const addDrawer = page.getByRole('dialog', { name: 'เพิ่มลูกค้า' })
+  await addDrawer.getByLabel('ชื่อลูกค้าหรือร้าน').fill('คุณเอก')
+  await addDrawer.getByLabel('อีเมล').fill('ek@e2e.test')
+  await addDrawer.getByRole('button', { name: SEND }).click()
+  await expect(page.getByText('ส่งลิงก์เชิญไปที่ ek@e2e.test แล้ว')).toBeVisible({ timeout: 10_000 })
+
+  await page.getByRole('grid', { name: 'รายชื่อลูกค้า' }).getByText('คุณเอก').click()
+  const insp = page.getByRole('complementary', { name: 'คุณเอก' })
+
+  // Edit customer title
+  await insp.getByRole('button', { name: 'แก้ไข' }).click()
+  const editDrawer = page.getByRole('dialog', { name: 'แก้ไขข้อมูลลูกค้า' })
+  await editDrawer.getByLabel('ชื่อลูกค้าหรือร้าน').fill('คุณเอก ฟาร์ม')
+  await editDrawer.getByRole('button', { name: 'บันทึกข้อมูลลูกค้า' }).click()
+  const inspRenamed = page.getByRole('complementary', { name: 'คุณเอก ฟาร์ม' })
+  await expect(inspRenamed).toBeVisible({ timeout: 10_000 })
+
+  // Add free pond fp-free1 to คุณเอก ฟาร์ม
+  await inspRenamed.getByRole('button', { name: 'เพิ่มบ่อ' }).click()
+  const pondDrawer = page.getByRole('dialog', { name: 'เพิ่มบ่อให้ คุณเอก ฟาร์ม' })
+  await pondDrawer.getByRole('checkbox', { name: /fp-free1/ }).check()
+  await pondDrawer.getByRole('button', { name: 'บันทึก (1 บ่อ)' }).click()
+  await expect(inspRenamed.getByText('บ่อของลูกค้า · 1')).toBeVisible({ timeout: 10_000 })
+
+  // Open pond page and unassign via PondAccessOverlay
+  await inspRenamed.getByRole('button', { name: /^fp-free1/ }).click()
+  await expect(page).toHaveURL(/\/shop\/pond\/fp-free1/)
+  await page.getByRole('button', { name: 'จัดการสิทธิ์' }).click()
+  const accessDrawer = page.getByRole('dialog', { name: /สิทธิ์เข้าถึงบ่อ/ })
+  await accessDrawer.getByRole('radio', { name: /ไม่มีลูกค้า/ }).click()
+  await accessDrawer.getByRole('button', { name: 'บันทึกสิทธิ์' }).click()
+  await page.getByRole('dialog', { name: /ถอดบ่อ/ }).getByRole('button', { name: 'ถอดบ่อ' }).click()
+  await expect(page.getByText(/ยังไม่มีลูกค้า/)).toBeVisible({ timeout: 10_000 })
+
+  // Back to customers and delete zero-pond คุณเอก ฟาร์ม
+  await page.goto('/shop/customers')
+  await page.getByRole('grid', { name: 'รายชื่อลูกค้า' }).getByText('คุณเอก ฟาร์ม').click()
+  await page.getByRole('complementary', { name: 'คุณเอก ฟาร์ม' }).getByRole('button', { name: 'ลบลูกค้า' }).click()
+  await page.getByRole('dialog', { name: 'ลบลูกค้า คุณเอก ฟาร์ม?' }).getByRole('button', { name: 'ลบลูกค้า' }).click()
+  await expect(page.getByRole('grid', { name: 'รายชื่อลูกค้า' })).not.toContainText('คุณเอก ฟาร์ม', { timeout: 10_000 })
 })

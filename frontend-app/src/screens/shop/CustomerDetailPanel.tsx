@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
-import { qkRoot } from '@/app/queryKeys'
+import { qk, qkRoot } from '@/app/queryKeys'
 import { useOnline } from '@/app/useOnline'
 import { lastSeenText, levelOf } from '@/domain/overview'
 import type { Level } from '@/domain/pond'
@@ -14,11 +14,13 @@ import { useTb } from '@/tb/context'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { Card } from '@/ui/Card'
+import { Dialog } from '@/ui/Dialog'
 import { Empty, Skeleton } from '@/ui/Feedback'
 import { Icon, type IconName, type Tone } from '@/ui/Icon'
-import { List, ListRow, SectionHeader } from '@/ui/List'
+import { SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { useToast } from '@/ui/Toast'
+import { CustomerPondsOverlay, EditCustomerOverlay } from './CustomerAccessOverlays'
 import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 
 export interface CustomerRow {
@@ -82,14 +84,15 @@ function userRoleText(u: AppUser, now: number): string {
   return `${role} · ${state}`
 }
 
-export function CustomerDetailPanel({ customerId, rows, loading, error, onRetry, now, onInviteFamily }: {
+export function CustomerDetailPanel({ customerId, rows, allPonds, loading, error, onRetry, now, onInviteMember }: {
   customerId: string
   rows: CustomerRow[]
+  allPonds: ShopPond[]
   loading: boolean
   error: boolean
   onRetry: () => void
   now: number
-  onInviteFamily: (customer: Customer) => void
+  onInviteMember: (customer: Customer, hasOwner: boolean) => void
 }) {
   const online = useOnline()
   const navigate = useNavigate()
@@ -121,15 +124,16 @@ export function CustomerDetailPanel({ customerId, rows, loading, error, onRetry,
 
   return (
     <DetailFrame title={row.customer.title} backTo="/shop/customers" state={frameState}>
-      <DetailBody key={row.customer.id} row={row} now={now} onInviteFamily={onInviteFamily} />
+      <DetailBody key={row.customer.id} row={row} allPonds={allPonds} now={now} onInviteMember={onInviteMember} />
     </DetailFrame>
   )
 }
 
-function DetailBody({ row, now, onInviteFamily }: {
+function DetailBody({ row, allPonds, now, onInviteMember }: {
   row: CustomerRow
+  allPonds: ShopPond[]
   now: number
-  onInviteFamily: (customer: Customer) => void
+  onInviteMember: (customer: Customer, hasOwner: boolean) => void
 }) {
   const tb = useTb()
   const qc = useQueryClient()
@@ -137,6 +141,15 @@ function DetailBody({ row, now, onInviteFamily }: {
   const navigate = useNavigate()
   const [resetBusy, setResetBusy] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [addingPonds, setAddingPonds] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [unassignTarget, setUnassignTarget] = useState<ShopPond | null>(null)
+  const [unassignBusy, setUnassignBusy] = useState(false)
+  const [deleteUserTarget, setDeleteUserTarget] = useState<AppUser | null>(null)
+  const [deleteUserBusy, setDeleteUserBusy] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const recovery = useInviteRecovery(
     (message) => toast.show(message, { level: 'done' }),
@@ -165,6 +178,69 @@ function DetailBody({ row, now, onInviteFamily }: {
       setResetBusy(false)
     }
   }
+
+  const hasOwner = (users ?? []).some((u) => u.role !== 'family')
+
+  const handleDeleteCustomer = async () => {
+    if (deleteBusy) return
+    setDeleteBusy(true)
+    setActionError(null)
+    try {
+      await tb.deleteCustomer(customer.id)
+      void qc.invalidateQueries({ queryKey: qk.customers() })
+      void qc.invalidateQueries({ queryKey: qkRoot('shop-devices') })
+      void qc.invalidateQueries({ queryKey: qkRoot('customer-users') })
+      toast.show(`ลบลูกค้า ${customer.title} แล้ว`, { level: 'done' })
+      setDeleteOpen(false)
+      navigate('/shop/customers')
+    } catch (e) {
+      setActionError(`ลบลูกค้าไม่สำเร็จ ${failText(e)}`)
+      setDeleteOpen(false)
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
+  const handleUnassignPond = async () => {
+    if (!unassignTarget || unassignBusy) return
+    setUnassignBusy(true)
+    setActionError(null)
+    const target = unassignTarget
+    try {
+      await tb.unassignDevice(target.id)
+      void qc.invalidateQueries({ queryKey: qkRoot('shop-devices') })
+      toast.show(`ถอดบ่อ ${target.name} แล้ว`, { level: 'done' })
+      setUnassignTarget(null)
+    } catch (e) {
+      setActionError(`ถอดบ่อไม่สำเร็จ ${failText(e)}`)
+      setUnassignTarget(null)
+    } finally {
+      setUnassignBusy(false)
+    }
+  }
+
+  const handleDeleteUser = async () => {
+    if (!deleteUserTarget || deleteUserBusy) return
+    setDeleteUserBusy(true)
+    setActionError(null)
+    const target = deleteUserTarget
+    try {
+      await tb.deleteUser(target.id)
+      void qc.invalidateQueries({ queryKey: qk.customerUsers(customer.id) })
+      void qc.invalidateQueries({ queryKey: qkRoot('customer-users') })
+      toast.show(`ลบบัญชี ${target.firstName || target.email} แล้ว`, { level: 'done' })
+      setDeleteUserTarget(null)
+    } catch (e) {
+      setActionError(`ลบบัญชีไม่สำเร็จ ${failText(e)}`)
+      setDeleteUserTarget(null)
+    } finally {
+      setDeleteUserBusy(false)
+    }
+  }
+
+  const userIsOwnerOrLastWithPonds = !!deleteUserTarget && ponds.length > 0 && (
+    deleteUserTarget.role !== 'family' || (users?.length ?? 0) <= 1
+  )
 
   return (
     <div className="shop-stack">
@@ -219,6 +295,12 @@ function DetailBody({ row, now, onInviteFamily }: {
             ส่งลิงก์อีกครั้ง
           </Button>
         )}
+        <Button variant="secondary" icon="pen" onClick={() => setEditing(true)}>
+          แก้ไข
+        </Button>
+        <Button variant="secondary" icon="trash" onClick={() => setDeleteOpen(true)}>
+          ลบลูกค้า
+        </Button>
       </div>
 
       {waitingOwner && (
@@ -231,45 +313,64 @@ function DetailBody({ row, now, onInviteFamily }: {
         />
       )}
       {resetError && <Note level="bad">{resetError}</Note>}
+      {actionError && <Note level="bad">{actionError}</Note>}
 
       <section aria-label={`บ่อของลูกค้า ${customer.title}`}>
-        <SectionHeader title={`บ่อของลูกค้า · ${ponds.length}`} />
+        <SectionHeader
+          title={`บ่อของลูกค้า · ${ponds.length}`}
+          action={{ label: 'เพิ่มบ่อ', icon: 'add', onClick: () => setAddingPonds(true) }}
+        />
         {ponds.length === 0 ? (
           <Note level="info">ยังไม่มีบ่อ</Note>
         ) : (
-          <List>
+          <div className="lst">
             {ponds.map((p) => {
               const pending = isPendingSnapshot(p)
               const lvl = levelOf(p)
               const icon: IconName = pending ? 'clock' : LEVEL_ICON[lvl]
               const tone: Tone = pending ? 'off' : LEVEL_TONE[lvl]
               const temp = p.view?.temp.value
+              const duo = tone !== 'off'
               return (
-                <ListRow
-                  key={p.id}
-                  icon={icon}
-                  tone={tone}
-                  lit={tone !== 'off'}
-                  title={p.name}
-                  detail={pondStatusLine(p, now)}
-                  trailing={
+                <div className="row shop-row-split" key={p.id}>
+                  <button
+                    type="button"
+                    className="shop-row-main"
+                    onClick={() => navigate(`/shop/pond/${p.id}`)}
+                  >
+                    <span className={duo ? 'rico' : 'rico off'}>
+                      <Icon name={icon} size={22} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />
+                    </span>
+                    <span className="rtx">
+                      <span className="rt">{p.name}</span>
+                      <span className="rd">{pondStatusLine(p, now)}</span>
+                    </span>
                     <span className="shop-pond-vals">
                       {temp !== null && temp !== undefined && <b className="num">{`${temp.toFixed(1)}°`}</b>}
                       <Icon name="right" size={16} />
                     </span>
-                  }
-                  onClick={() => navigate(`/shop/pond/${p.id}`)}
-                />
+                  </button>
+                  <span className="rtail">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`ถอดบ่อ ${p.name}`}
+                      onClick={() => setUnassignTarget(p)}
+                    >
+                      ถอด
+                    </Button>
+                  </span>
+                </div>
               )
             })}
-          </List>
+          </div>
         )}
       </section>
 
       <section aria-label={`คนที่ดูบ่อได้ ${customer.title}`}>
         <SectionHeader
           title="คนที่ดูบ่อได้"
-          action={{ label: 'เชิญคนในบ้าน', icon: 'userplus', onClick: () => onInviteFamily(customer) }}
+          action={{ label: 'เชิญคนเพิ่ม', icon: 'userplus', onClick: () => onInviteMember(customer, hasOwner) }}
         />
         {users === null ? (
           <div className="shop-stack" aria-busy="true">
@@ -289,8 +390,8 @@ function DetailBody({ row, now, onInviteFamily }: {
                     <span className="rt">{displayName}</span>
                     <span className="rd">{userRoleText(u, now)}</span>
                   </span>
-                  {pending && u.id !== waitingOwner?.id && (
-                    <span className="rtail">
+                  <span className="rtail shop-row-acts">
+                    {pending && u.id !== waitingOwner?.id && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -301,8 +402,16 @@ function DetailBody({ row, now, onInviteFamily }: {
                       >
                         ส่งลิงก์อีกครั้ง
                       </Button>
-                    </span>
-                  )}
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`ลบบัญชี ${displayName}`}
+                      onClick={() => setDeleteUserTarget(u)}
+                    >
+                      ลบ
+                    </Button>
+                  </span>
                 </div>
               )
             })}
@@ -321,6 +430,44 @@ function DetailBody({ row, now, onInviteFamily }: {
         ))}
         <p className="shop-cap">คนในบ้านเห็นบ่อเดียวกับลูกค้า สั่งปั๊มได้ แต่ตั้งกฎและเชิญคนอื่นไม่ได้</p>
       </section>
+
+      <EditCustomerOverlay customer={editing ? customer : null} onClose={() => setEditing(false)} />
+      <CustomerPondsOverlay customer={addingPonds ? customer : null} allPonds={allPonds} onClose={() => setAddingPonds(false)} />
+
+      <Dialog
+        open={deleteOpen && ponds.length > 0}
+        title="ยังลบลูกค้าไม่ได้"
+        detail={`${customer.title} ยังมีบ่อผูกอยู่ ${ponds.length} บ่อ กรุณาถอดหรือย้ายบ่อออกให้หมดก่อนจึงจะลบลูกค้าได้`}
+        tone="info"
+        confirm={{ label: 'เข้าใจแล้ว', variant: 'primary', onClick: () => setDeleteOpen(false) }}
+        cancel={{ label: 'ปิด', onClick: () => setDeleteOpen(false) }}
+      />
+      <Dialog
+        open={deleteOpen && ponds.length === 0}
+        title={`ลบลูกค้า ${customer.title}?`}
+        detail="บัญชีลูกค้าและคนในบ้านของรายนี้จะเข้าแอปไม่ได้อีก การลบนี้ย้อนกลับไม่ได้"
+        tone="bad"
+        confirm={{ label: 'ลบลูกค้า', variant: 'danger', busy: deleteBusy, onClick: () => void handleDeleteCustomer() }}
+        cancel={{ label: 'ยกเลิก', disabled: deleteBusy, onClick: () => setDeleteOpen(false) }}
+      />
+      <Dialog
+        open={!!unassignTarget}
+        title={unassignTarget ? `ถอดบ่อ ${unassignTarget.name} ออกจาก ${customer.title}?` : ''}
+        detail="ลูกค้าจะไม่เห็นบ่อนี้ในแอปอีก แต่การตั้งค่าและประวัติในบ่อยังอยู่ครบ"
+        tone="info"
+        confirm={{ label: 'ถอดบ่อ', variant: 'primary', busy: unassignBusy, onClick: () => void handleUnassignPond() }}
+        cancel={{ label: 'ยกเลิก', disabled: unassignBusy, onClick: () => setUnassignTarget(null) }}
+      />
+      <Dialog
+        open={!!deleteUserTarget}
+        title={deleteUserTarget ? `ลบบัญชี ${deleteUserTarget.firstName || deleteUserTarget.email}?` : ''}
+        detail={userIsOwnerOrLastWithPonds
+          ? 'บัญชีนี้เป็นเจ้าของบ่อหรือบัญชีสุดท้ายของลูกค้า หากลบแล้วลูกค้าจะเข้าแอปดูบ่อไม่ได้จนกว่าจะเชิญบัญชีใหม่'
+          : 'บัญชีนี้จะเข้าสู่ระบบและรับแจ้งเตือนไม่ได้อีก'}
+        tone="bad"
+        confirm={{ label: 'ลบบัญชี', variant: 'danger', busy: deleteUserBusy, onClick: () => void handleDeleteUser() }}
+        cancel={{ label: 'ยกเลิก', disabled: deleteUserBusy, onClick: () => setDeleteUserTarget(null) }}
+      />
     </div>
   )
 }

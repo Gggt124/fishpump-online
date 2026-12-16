@@ -20,6 +20,7 @@ import { rememberPond } from '@/pond/usePonds'
 import { TempChart } from '@/screens/pond/PondScreen.parts'
 import { usePondTech } from '@/shop/usePondTech'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
+import type { Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { pondTech, type PondTech } from '@/tb/queries'
 import { Badge } from '@/ui/Badge'
@@ -35,6 +36,7 @@ import { Tabs } from '@/ui/Tabs'
 import { TextField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 import { BoardPanel } from './BoardPanel'
+import { PondAccessOverlay } from './PondAccessOverlay'
 
 type PondTab = 'overview' | 'tech' | 'board' | 'history'
 
@@ -263,12 +265,14 @@ function OverviewTab({
   phone,
   onTab,
   onOpen,
+  onManageAccess,
 }: {
   deviceId: string
   pond: ShopPond
   phone: string | null
   onTab: (tab: PondTab) => void
   onOpen: (sub: string) => void
+  onManageAccess: () => void
 }) {
   const tb = useTb()
   const qc = useQueryClient()
@@ -445,6 +449,15 @@ function OverviewTab({
           {devicesList}
           {chartCard}
           <List>
+            <ListRow
+              icon="user"
+              tone={pond.customerId ? 'blue' : 'off'}
+              lit={!!pond.customerId}
+              title="สิทธิ์เข้าถึงบ่อ"
+              detail={pond.customerTitle ?? 'ยังไม่มีลูกค้า — แตะเพื่อมอบบ่อ'}
+              trailing="chevron"
+              onClick={onManageAccess}
+            />
             {phone && (
               <a className="row act" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
                 <span className="rico t-blue"><Icon name="phone" size={22} /></span>
@@ -506,6 +519,17 @@ function OverviewTab({
               }
             >
               <List>
+                <KeyValueRow
+                  label="ลูกค้าที่เข้าถึง"
+                  value={
+                    <span className="shop-fw-cell">
+                      <span>{pond.customerTitle ?? 'ยังไม่มีลูกค้า'}</span>
+                      <Button variant="link" size="sm" onClick={onManageAccess}>
+                        {pond.customerId ? 'จัดการสิทธิ์' : 'มอบบ่อ'}
+                      </Button>
+                    </span>
+                  }
+                />
                 <KeyValueRow label="ชื่อบอร์ด" value={pond.deviceName} numeric />
                 <KeyValueRow label="รุ่นบอร์ด" value={pond.fw ?? 'ยังไม่ได้ค่าจากบอร์ด'} numeric />
                 <KeyValueRow label="ติดต่อล่าสุด" value={lastSeenText(v.lastTs, live.now)} numeric />
@@ -518,13 +542,19 @@ function OverviewTab({
   )
 }
 
-function ShopPondBody({ pond, phone }: { pond: ShopPond; phone: string | null }) {
+function ShopPondBody({ pond, phone, customers, pondCounts }: {
+  pond: ShopPond
+  phone: string | null
+  customers: Customer[]
+  pondCounts: Map<string, number>
+}) {
   const live = usePondLive()
   const layout = useLayout()
   const navigate = useNavigate()
   const phoneOnline = useOnline()
   const { bell, popover } = useShopBellPopover()
   const [tab, setTab] = useState<PondTab>('overview')
+  const [accessOpen, setAccessOpen] = useState(false)
 
   const frameState: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const sub = `${pond.customerTitle ?? 'ยังไม่มีลูกค้า'} · บอร์ด ${pond.deviceName}`
@@ -579,18 +609,31 @@ function ShopPondBody({ pond, phone }: { pond: ShopPond; phone: string | null })
             phone={phone}
             onTab={setTab}
             onOpen={openChild}
+            onManageAccess={() => setAccessOpen(true)}
           />
         )}
         {tab === 'tech' && <TechTab deviceId={pond.id} onOpen={openChild} />}
         {tab === 'board' && <BoardPanel deviceId={pond.id} deviceName={pond.deviceName} live={live} />}
         {tab === 'history' && <PondHistoryTab deviceId={pond.id} />}
       </div>
+      <PondAccessOverlay
+        open={accessOpen}
+        pond={pond}
+        customers={customers}
+        pondCounts={pondCounts}
+        onClose={() => setAccessOpen(false)}
+      />
       {popover}
     </PageFrame>
   )
 }
 
-function PondLoadedGate({ pond, phone }: { pond: ShopPond; phone: string | null }) {
+function PondLoadedGate({ pond, phone, customers, pondCounts }: {
+  pond: ShopPond
+  phone: string | null
+  customers: Customer[]
+  pondCounts: Map<string, number>
+}) {
   const live = usePondLive()
   const navigate = useNavigate()
   const { bell, popover } = useShopBellPopover()
@@ -614,7 +657,7 @@ function PondLoadedGate({ pond, phone }: { pond: ShopPond; phone: string | null 
 
   return (
     <DetailHost>
-      <ShopPondBody pond={pond} phone={phone} />
+      <ShopPondBody pond={pond} phone={phone} customers={customers} pondCounts={pondCounts} />
     </DetailHost>
   )
 }
@@ -664,10 +707,14 @@ export function ShopPondScreen() {
   }
 
   const phone = customers.data?.find((c) => c.id === pond.customerId)?.phone ?? null
+  const pondCounts = new Map<string, number>()
+  for (const p of shop.ponds) {
+    if (p.customerId) pondCounts.set(p.customerId, (pondCounts.get(p.customerId) ?? 0) + 1)
+  }
 
   return (
     <PondLiveProvider key={pond.id} pondId={pond.id} name={pond.name}>
-      <PondLoadedGate pond={pond} phone={phone} />
+      <PondLoadedGate pond={pond} phone={phone} customers={customers.data ?? []} pondCounts={pondCounts} />
     </PondLiveProvider>
   )
 }
