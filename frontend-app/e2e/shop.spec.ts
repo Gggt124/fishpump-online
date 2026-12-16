@@ -540,7 +540,7 @@ test('O4c shop edits/deletes customer, adds/unassigns ponds, and changes pond ac
   await accessDrawer.getByRole('radio', { name: /ไม่มีลูกค้า/ }).click()
   await accessDrawer.getByRole('button', { name: 'บันทึกสิทธิ์' }).click()
   await page.getByRole('dialog', { name: /ถอดบ่อ/ }).getByRole('button', { name: 'ถอดบ่อ' }).click()
-  await expect(page.getByText(/ยังไม่มีลูกค้า/)).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('ยังไม่มีลูกค้า', { exact: true })).toBeVisible({ timeout: 10_000 })
 
   // Back to customers and delete zero-pond คุณเอก ฟาร์ม
   await page.goto('/shop/customers')
