@@ -896,4 +896,33 @@ describe('phase 5: shop contracts on mock-tb', () => {
     const list = (await get(owner, `/api/customer/${cid}/users?pageSize=50&page=0`)).data
     assert.equal(list.find((u) => u.email === 'family-member@e2e.test').additionalInfo.fishpump_role, 'family')
   })
+
+  it('updates and deletes customer, unassigns device, and deletes customer user', async () => {
+    const owner = await ownerToken()
+    const created = await (await post(owner, '/api/customer', { title: 'คุณใหม่', phone: '0810000000', email: 'n@e2e.test' })).json()
+    const cid = created.id.id
+
+    const updatedRes = await post(owner, '/api/customer', {
+      id: { id: cid, entityType: 'CUSTOMER' },
+      title: 'คุณใหม่ (แก้แล้ว)',
+      phone: '0821111111',
+      email: 'n2@e2e.test',
+    })
+    assert.equal(updatedRes.status, 200)
+    const updated = await updatedRes.json()
+    assert.equal(updated.title, 'คุณใหม่ (แก้แล้ว)')
+    assert.equal(updated.phone, '0821111111')
+
+    assert.equal((await post(owner, `/api/customer/${cid}/device/pond-a`, {})).status, 200)
+    const unassignRes = await call('/api/customer/device/pond-a', { method: 'DELETE', jwt: owner })
+    assert.equal(unassignRes.status, 200)
+    const infos = (await get(owner, '/api/tenant/deviceInfos?pageSize=100&page=0')).data
+    const pondA = infos.find((d) => d.id.id === 'pond-a')
+    assert.equal(pondA.customerTitle, null)
+
+    const delCust = await call(`/api/customer/${cid}`, { method: 'DELETE', jwt: owner })
+    assert.equal(delCust.status, 200)
+    const custs = (await get(owner, '/api/customers?pageSize=100&page=0')).data
+    assert.equal(custs.some((c) => c.id.id === cid), false)
+  })
 })

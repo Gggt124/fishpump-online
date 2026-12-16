@@ -31,6 +31,8 @@ export interface TbClient extends Auth {
   listShopDevices(): Promise<ShopDevice[]>
   listCustomers(): Promise<Customer[]>
   createCustomer(c: { title: string; phone: string | null; email: string | null }): Promise<Customer>
+  updateCustomer(c: { id: string; title: string; phone: string | null; email: string | null }): Promise<Customer>
+  deleteCustomer(customerId: string): Promise<void>
   customerUsers(customerId: string): Promise<AppUser[]>
   tenantAdmins(): Promise<AppUser[]>
   /** creates the user and mails the activation link; mailSent is false when ThingsBoard has no mail server */
@@ -39,6 +41,7 @@ export interface TbClient extends Auth {
   resendInvite(email: string): Promise<void>
   deleteUser(userId: string): Promise<void>
   assignDevice(customerId: string, deviceId: string): Promise<void>
+  unassignDevice(deviceId: string): Promise<void>
   setDeviceLabel(deviceId: string, label: string): Promise<void>
   firmwarePackages(): Promise<FwPackage[]>
   /** sets or, with null, clears the firmware the board is offered */

@@ -110,6 +110,9 @@ export interface FakeTb extends TbClient {
   /** the shop-admin writes in the order they happened, e.g. `createCustomer`, `assignDevice:d1` */
   log: string[]
   deletedUsers: string[]
+  updatedCustomers: Customer[]
+  deletedCustomers: string[]
+  unassignedDevices: string[]
   /** what login does with these credentials; default: password "pw" signs in as `user ?? CUSTOMER` */
   loginAs: (email: string, password: string) => Promise<TbUser>
   /** the board's answer per method; default { ok: true, reply: { ok: true } } */
@@ -189,6 +192,9 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     resent: [],
     log: [],
     deletedUsers: [],
+    updatedCustomers: [],
+    deletedCustomers: [],
+    unassignedDevices: [],
     loginAs: async (_email, password) => {
       if (password !== 'pw') throw new LoginError('bad_credentials')
       fake.user = fake.user ?? CUSTOMER
@@ -305,6 +311,19 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       fake.customers.push(made)
       return made
     },
+    async updateCustomer(c) {
+      const next: Customer = { id: c.id, title: c.title, phone: c.phone, email: c.email }
+      fake.updatedCustomers.push(next)
+      fake.customers = fake.customers.map((x) => (x.id === c.id ? next : x))
+      fake.devices = fake.devices.map((d) => (d.customerId === c.id ? { ...d, customerTitle: c.title } : d))
+      return next
+    },
+    async deleteCustomer(customerId) {
+      fake.deletedCustomers.push(customerId)
+      fake.customers = fake.customers.filter((x) => x.id !== customerId)
+      delete fake.users[customerId]
+      fake.devices = fake.devices.map((d) => (d.customerId === customerId ? { ...d, customerId: null, customerTitle: null } : d))
+    },
     async customerUsers(customerId) {
       return fake.users[customerId] ?? []
     },
@@ -338,6 +357,14 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     async assignDevice(customerId, deviceId) {
       fake.log.push(`assignDevice:${deviceId}`)
       fake.assigned[deviceId] = customerId
+      const title = fake.customers.find((c) => c.id === customerId)?.title ?? null
+      fake.devices = fake.devices.map((d) => (d.id === deviceId ? { ...d, customerId, customerTitle: title } : d))
+    },
+    async unassignDevice(deviceId) {
+      fake.log.push(`unassignDevice:${deviceId}`)
+      fake.unassignedDevices.push(deviceId)
+      delete fake.assigned[deviceId]
+      fake.devices = fake.devices.map((d) => (d.id === deviceId ? { ...d, customerId: null, customerTitle: null } : d))
     },
     async setDeviceLabel(deviceId, label) {
       fake.labels[deviceId] = label

@@ -294,6 +294,7 @@ function freshState(simulate = false) {
     customerAttrs: new Map([[CUSTOMER_ID, shop]]), // customer id -> { key: value }; the first customer's is `shop`
     tenantAttrs: { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678', shop_server: 'tb.e2e.test' },
     extraUsers: [], // accounts made through the app
+    deletedUserIds: new Set(), // built-in or extra user ids deleted via REST
     activations: new Map(), // activation token -> email
     mails: [], // activation mails the mock "sent": { to, link }
     mailServer: true,
@@ -368,7 +369,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       req.on('error', () => resolve(null))
     })
 
-  const allUsers = () => [...USERS, ...state.extraUsers]
+  const allUsers = () => [...USERS, ...state.extraUsers].filter((u) => !state.deletedUserIds.has(u.id))
   const userByEmail = (email) => allUsers().find((u) => u.email === email)
   const passwordOf = (u) => state.passwords.get(u.email) ?? u.password
 
@@ -1221,6 +1222,16 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
         const b = await readJson(req)
         const title = typeof b?.title === 'string' ? b.title.trim() : ''
         if (!title) return tbError(res, 400, 'Customer title should be specified!', 31)
+        const editId = typeof b?.id?.id === 'string' ? b.id.id : null
+        if (editId) {
+          if (!state.customers.has(editId)) return tbError(res, 404, 'Customer not found', 32)
+          if ([...state.customers.values()].some((c) => c.id !== editId && c.title === title)) {
+            return tbError(res, 400, 'Customer with such title already exists!', 31)
+          }
+          const updated = { id: editId, title, phone: b.phone ?? null, email: b.email ?? null }
+          state.customers.set(editId, updated)
+          return send(res, 200, customerJson(updated))
+        }
         if ([...state.customers.values()].some((c) => c.title === title)) return tbError(res, 400, 'Customer with such title already exists!', 31)
         const c = { id: newId('c0'), title, phone: b.phone ?? null, email: b.email ?? null }
         state.customers.set(c.id, c)
@@ -1279,10 +1290,36 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
         return u ? send(res, 200, userJson(u, true)) : tbError(res, 404, "User with requested id wasn't found!", 31)
       }],
       ['DELETE', /^\/api\/user\/([^/]+)$/, ([, id]) => {
+        const target = allUsers().find((u) => u.id === id)
+        if (!target) return tbError(res, 404, "User with requested id wasn't found!", 31)
+        if (target.id === user.id) return tbError(res, 400, 'Cannot delete current user!', 31)
+        for (const [token, email] of state.activations) if (email === target.email) state.activations.delete(token)
+        state.deletedUserIds.add(id)
         const i = state.extraUsers.findIndex((u) => u.id === id)
-        if (i < 0) return tbError(res, 404, "User with requested id wasn't found!", 31)
-        for (const [token, email] of state.activations) if (email === state.extraUsers[i].email) state.activations.delete(token)
-        state.extraUsers.splice(i, 1)
+        if (i >= 0) state.extraUsers.splice(i, 1)
+        return send(res, 200)
+      }],
+      ['DELETE', /^\/api\/customer\/device\/([^/]+)$/, ([, did]) => {
+        const dev = state.devices.get(did)
+        if (!dev) return tbError(res, 404, 'Requested resource not found!', 32)
+        dev.customerId = null
+        auditRow('DEVICE', dev.id, user.email, 'UNASSIGNED_FROM_CUSTOMER')
+        return send(res, 200, deviceJson(dev))
+      }],
+      ['DELETE', /^\/api\/customer\/([^/]+)$/, ([, id]) => {
+        if (!state.customers.has(id)) return tbError(res, 404, 'Customer not found', 32)
+        state.customers.delete(id)
+        state.customerAttrs.delete(id)
+        for (const dev of state.devices.values()) {
+          if (dev.customerId === id) dev.customerId = null
+        }
+        for (const u of allUsers()) {
+          if (u.customerId === id) {
+            state.deletedUserIds.add(u.id)
+            for (const [token, email] of state.activations) if (email === u.email) state.activations.delete(token)
+          }
+        }
+        state.extraUsers = state.extraUsers.filter((u) => u.customerId !== id)
         return send(res, 200)
       }],
       ['POST', /^\/api\/customer\/([^/]+)\/device\/([^/]+)$/, ([, cid, did]) => {

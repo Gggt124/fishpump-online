@@ -473,3 +473,25 @@ test('writeCustomerShop preserves existing customer shop_info.since when omitted
     shop_info: { since: 'ม.ค. 2568', hours: '09:00–18:00', after_hours: '24 ชม.' },
   })
 })
+
+test('updateCustomer, deleteCustomer, and unassignDevice call expected ThingsBoard endpoints', async () => {
+  const { ff, tb } = setup({
+    'POST /api/customer': { body: { id: { id: 'c1' }, title: 'คุณสมชาย (ใหม่)', phone: '089', email: 'a@b.co' } },
+    'DELETE /api/customer/c2': { status: 200 },
+    'DELETE /api/customer/device/d1': { status: 200 },
+  })
+  const updated = await tb.updateCustomer({ id: 'c1', title: 'คุณสมชาย (ใหม่)', phone: '089', email: 'a@b.co' })
+  expect(updated).toEqual({ id: 'c1', title: 'คุณสมชาย (ใหม่)', phone: '089', email: 'a@b.co' })
+  expect(sent(ff, 'POST', '/api/customer')[0].body).toEqual({
+    id: { id: 'c1', entityType: 'CUSTOMER' },
+    title: 'คุณสมชาย (ใหม่)',
+    phone: '089',
+    email: 'a@b.co',
+  })
+
+  await tb.deleteCustomer('c2')
+  expect(ff.calls[1]).toMatchObject({ method: 'DELETE', path: '/api/customer/c2' })
+
+  await tb.unassignDevice('d1')
+  expect(ff.calls[2]).toMatchObject({ method: 'DELETE', path: '/api/customer/device/d1' })
+})

@@ -223,6 +223,20 @@ export function createShopAdmin(http: Http) {
       return toCustomer(body ?? {})
     },
 
+    async updateCustomer(c: { id: string; title: string; phone: string | null; email: string | null }): Promise<Customer> {
+      const body = must(await http.post<RawCustomer>('/api/customer', {
+        id: { id: c.id, entityType: 'CUSTOMER' },
+        title: c.title,
+        phone: c.phone ?? undefined,
+        email: c.email ?? undefined,
+      }))
+      return toCustomer(body ?? {})
+    },
+
+    async deleteCustomer(customerId: string): Promise<void> {
+      must(await http.del(`/api/customer/${customerId}`))
+    },
+
     async customerUsers(customerId: string): Promise<AppUser[]> {
       const res = await http.get<Page<RawUser>>(`/api/customer/${customerId}/users`, { pageSize: 100, page: 0 })
       return (await withLoginState(res.data ?? [])).map(toAppUser)
@@ -274,6 +288,10 @@ export function createShopAdmin(http: Http) {
 
     async assignDevice(customerId: string, deviceId: string): Promise<void> {
       must(await http.post(`/api/customer/${customerId}/device/${deviceId}`))
+    },
+
+    async unassignDevice(deviceId: string): Promise<void> {
+      must(await http.del(`/api/customer/device/${deviceId}`))
     },
 
     setDeviceLabel: (deviceId: string, label: string): Promise<void> => device(deviceId, { label }),
