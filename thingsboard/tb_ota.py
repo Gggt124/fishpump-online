@@ -1,10 +1,10 @@
 """ThingsBoard firmware (OTA) packages for the fishpump device profile (stdlib only).
 
-  python thingsboard/tb_ota.py upload firmware/build/fishpump_firmware.bin --version 0.3.3 --user <email>
-  python thingsboard/tb_ota.py assign fishpump-1de564 0.3.3 --user <email>
-  python thingsboard/tb_ota.py status fishpump-1de564 --user <email>
-  python thingsboard/tb_ota.py unassign fishpump-1de564 --user <email>
-  python thingsboard/tb_ota.py delete 0.3.3 --user <email>
+  python thingsboard/tb_ota.py --user <email> upload firmware/build/fishpump_firmware.bin --version 0.3.3
+  python thingsboard/tb_ota.py --user <email> assign fishpump-1de564 0.3.3
+  python thingsboard/tb_ota.py --user <email> status fishpump-1de564
+  python thingsboard/tb_ota.py --user <email> unassign fishpump-1de564
+  python thingsboard/tb_ota.py --user <email> delete 0.3.3
   python thingsboard/tb_ota.py --selftest          # offline
 
 Uses the tenant-admin session only. It never uses a device access token: ThingsBoard keeps one MQTT session per
@@ -14,10 +14,13 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 import uuid
+
+HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tb_api  # noqa: E402
@@ -103,6 +106,8 @@ def cmd_upload(api, args):
         if not versions_equal(built_in, args.version):
             raise tb_api.TbError("the image's built-in version is %r but --version is %r; the board would refuse it "
                                  "(version_mismatch). Fix --version or use --no-version-check" % (built_in, args.version))
+    if args.checksum and not HEX64_RE.fullmatch(args.checksum):
+        raise tb_api.TbError("--checksum must be 64 hexadecimal characters")
     profile = api.find_by_name("/api/deviceProfiles", PROFILE)
     if not profile:
         raise tb_api.TbError("device profile %s not found (run tb_setup.py)" % PROFILE)
@@ -117,14 +122,22 @@ def cmd_upload(api, args):
                                  method="POST", headers={
         "X-Authorization": "Bearer " + api.token, "Accept": "application/json",
         "Content-Type": "multipart/form-data; boundary=" + boundary})
+
+    def _cleanup_empty_package():
+        try:
+            api.delete("/api/otaPackage/%s" % pid)
+            return " (empty package removed)"
+        except tb_api.TbError as cleanup_err:
+            return " (failed to remove empty package %s: %s)" % (pid, cleanup_err)
+
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
             info = json.loads(r.read())
     except urllib.error.HTTPError as e:
-        raise tb_api.TbError("upload -> HTTP %d: %s (the empty package %s was created; delete it with 'delete %s')" % (
-            e.code, e.read().decode("utf-8", "replace")[:300], args.version, args.version)) from None
+        body = e.read().decode("utf-8", "replace")[:300]
+        raise tb_api.TbError("upload -> HTTP %d: %s%s" % (e.code, body, _cleanup_empty_package())) from None
     except (urllib.error.URLError, OSError) as e:
-        raise tb_api.TbError("upload failed: %s" % e) from None
+        raise tb_api.TbError("upload failed: %s%s" % (e, _cleanup_empty_package())) from None
     print("package id %s" % pid)
     print("size %s (local file %d bytes)" % (info.get("dataSize"), len(data)))
     print("checksum %s %s" % (info.get("checksumAlgorithm"), info.get("checksum")))

@@ -99,7 +99,7 @@
 
 ---
 
-- [ ] **การเก็บข้อมูลใน ThingsBoard และการ deploy จริงบน VPS:** ตอนนี้ข้อมูลไม่มีวันถูกลบ ประมาณ 10 GB ต่อปีต่ออุปกรณ์ แผนอยู่ใน [`thingsboard-data-and-deploy.md`](thingsboard-data-and-deploy.md) ทำหลัง frontend ก่อนเปิดใช้กับลูกค้าหลายราย
+- [ ] **การเก็บข้อมูลใน ThingsBoard และการ deploy จริงบน VPS:** ตอนนี้ข้อมูลไม่มีวันถูกลบ ประมาณ 10 GB ต่อปีต่ออุปกรณ์ แผนอยู่ใน [`thingsboard-data-and-deploy.md`](thingsboard-data-and-deploy.md) ทำหลัง frontend ก่อนเปิดใช้กับลูกค้าหลายราย *(วัดค่า Day-0 บน `192.168.1.51` เมื่อ 2026-12-16: `ts_kv` `3,394,918` แถว รวม 6 partitions `515 MB` — `ts_kv_2026_11` `330 MB`, `ts_kv_2026_12` `182 MB`, `ts_kv_2026_10` `2744 kB`, `ts_kv_latest` `88 kB`; ใช้เทียบอีกครั้งหลังครบ 7 วัน)*
 - [ ] **แก้ก่อนใช้ alarm ของ ThingsBoard ส่งแจ้งเตือนจริง:**
   - เหตุการณ์ที่ส่งเข้า outbox ของ MQTT แล้วอาจหายใน 2 กรณี:
     - ลิงก์หลุดเงียบที่ไม่ใช่ Wi-Fi หลุด เช่นเราเตอร์ค้าง บอร์ดรู้ตัวในประมาณ 45 วินาที แล้วส่งไม่ทันใน 300 วินาทีที่ outbox เก็บไว้
@@ -109,19 +109,19 @@
     - ส่งต่อเหตุการณ์จาก `uplink` หลังได้ ack แล้วเท่านั้น (`MQTT_EVENT_PUBLISHED`)
     - ส่งรายการ alarm ที่ยัง active เป็น attribute ให้ ThingsBoard เทียบเอง
     - ขยาย ring
-- [ ] `clearTs` ของ alarm ใน ThingsBoard เป็นเวลาที่เซิร์ฟเวอร์ได้รับ ไม่ใช่เวลาที่หายจริงบนบอร์ด (`startTs` ใช้เวลาของบอร์ดอยู่แล้ว) ถ้าต้องการเวลาจริง ให้ rule chain ใส่ `ts` ของเหตุการณ์ลงใน alarm details
+- [x] `clearTs` ของ alarm ใน ThingsBoard เป็นเวลาที่เซิร์ฟเวอร์ได้รับ ไม่ใช่เวลาที่หายจริงบนบอร์ด (`startTs` ใช้เวลาของบอร์ดอยู่แล้ว) ถ้าต้องการเวลาจริง ให้ rule chain ใส่ `ts` ของเหตุการณ์ลงใน alarm details *(แก้แล้ว 2026-12-16 ใน [`thingsboard/rule_chains/fishpump.json`](../../thingsboard/rule_chains/fishpump.json) node `Clear Alarm`: ผสาน `metadata.prevAlarmDetails` เพื่อเก็บรายละเอียดเดิม/ค่า `shop_ack` และเขียน `details.cleared_ts` จากเวลาเหตุการณ์ของบอร์ด; ยืนยันบน `192.168.1.51` ด้วย `tb_event_test.py` 8/8 PASS)*
 - [ ] ThingsBoard ไม่เก็บ `alarm_event` เป็น timeseries ถ้า frontend อยากได้ประวัติ ต้องอ่านจาก alarm ของ ThingsBoard
 - [ ] ThingsBoard ไม่เก็บสมาชิกที่เป็น null ใน attribute แบบ JSON (เช่น `hardware_map.pending`) frontend ต้องถือว่า field ที่หายไปคือ null
 - [ ] ตอนต่อกลับพร้อม event ค้างเต็ม ring outbox ของ MQTT เต็มชั่วคราว: `rules attribute send failed` 2 ครั้ง และ `status send failed` 1 ครั้ง บอร์ดลองใหม่เองแล้วผ่าน ทางแก้: ข้าม `do_state` ใน tick ที่เพิ่งส่ง identity/rules
 - [ ] กดบันทึกการ์ด ThingsBoard ขณะลิงก์อยู่ใน backoff มีผลช้าสุดประมาณ 5 วินาที สาเหตุยังไม่ยืนยัน ที่น่าจะเป็นคือ `esp_mqtt_client_destroy` ใน `task_teardown`
 - [ ] `hwm_alarm` ต่ำสุด 2136 ระหว่าง ThingsBoard ล่ม (รอบก่อน 2600–2712) ยังเกินงบ 512 สาเหตุยังไม่ชัด
 - [ ] `heap_min` อยู่ที่ประมาณ 105–108 KB เกินงบ 100 KB ไม่มาก ต้องวัดใหม่เมื่อเปิด TLS จริง ถ้าตึง ให้ mbedTLS ใช้ PSRAM (`CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`)
-- [ ] **dashboard ทดสอบ:** ปุ่ม `wifi.connect` ส่ง params ตัวอย่าง (`แก้ก่อนส่ง`) ได้ ทำให้บอร์ด stage เครือข่ายที่ไม่มีอยู่และรีบูตฟรี 2 ครั้ง ควรให้ widget ไม่ยอมส่งค่าตัวอย่าง หรือให้เฟิร์มแวร์ปฏิเสธ SSID ที่ไม่เห็นใน scan ล่าสุด
+- [x] **dashboard ทดสอบ:** ปุ่ม `wifi.connect` ส่ง params ตัวอย่าง (`แก้ก่อนส่ง`) ได้ ทำให้บอร์ด stage เครือข่ายที่ไม่มีอยู่และรีบูตฟรี 2 ครั้ง ควรให้ widget ไม่ยอมส่งค่าตัวอย่าง หรือให้เฟิร์มแวร์ปฏิเสธ SSID ที่ไม่เห็นใน scan ล่าสุด *(แก้ฝั่ง widget แล้ว 2026-12-16 ใน [`thingsboard/widgets/fishpump_rpc_panel.json`](../../thingsboard/widgets/fishpump_rpc_panel.json): ปฏิเสธการส่งทุก action ที่ยังมี `"แก้ก่อนส่ง"` และปฏิเสธ `wifi.connect` ที่ `ssid` ว่าง; ทดสอบใน `test_tb_dashboard.py` + deploy ขึ้น `192.168.1.51` แล้ว)*
 - [ ] การย้อนกลับเมื่อรหัส Wi-Fi ผิดใช้เวลา 180 วินาที ไม่ใช่ 30 วินาที เพราะ `wifi_manager` ถอยไปเครือข่ายเดิมเองก่อน ปลอดภัยแต่ช้า ทางแก้: ให้ timer 30 วินาทีดูว่าต่ออยู่บน SSID ที่ stage ไว้
 - [ ] `pump.config.set` มีเพดาน params 512 ไบต์ เท่ากับ body ของ HTTP กรณียาวสุดของเว็บแอปตอนนี้คือ 475 ไบต์ ถ้าเพิ่ม key ใน config ต้องเช็กเพดานนี้
 - [x] ~~การอัปโหลดเฟิร์มแวร์ผ่านเว็บ (`POST /api/ota`) ติดเพดาน 1,966,080 ไบต์ (413)~~ แก้แล้ว 2026-11-21: เพดานตามขนาด slot + 16 ไบต์ IV (`ota_upload_limit`) ยังต้องยืนยันบนบอร์ด ดู `docs/bench-test-release.md` R3
-- [ ] `tb_ota.py`: เมื่อ upload ล้ม ThingsBoard ทิ้ง package ว่างไว้ ควรลบให้เอง
-- [ ] `tb_ota.py`: ตัวอย่างใน docstring หัวไฟล์ใส่ `--user` หลังคำสั่งย่อย ซึ่ง argparse ไม่รับ (ต้องเป็น `tb_ota.py --user <อีเมล> upload ...`) README แก้แล้ว 2026-12-03 ตัวสคริปต์ยังไม่แก้
+- [x] `tb_ota.py`: เมื่อ upload ล้ม ThingsBoard ทิ้ง package ว่างไว้ ควรลบให้เอง *(แก้แล้ว 2026-12-16 พร้อมตรวจ `--checksum` 64 hex ก่อนสร้าง package และทดสอบใน `test_tb_ota.py`)*
+- [x] `tb_ota.py`: ตัวอย่างใน docstring หัวไฟล์ใส่ `--user` หลังคำสั่งย่อย ซึ่ง argparse ไม่รับ (ต้องเป็น `tb_ota.py --user <อีเมล> upload ...`) *(แก้แล้ว 2026-12-16 และยืนยันด้วย `test_tb_ota.py`)*
 - [ ] ไม่มีที่รายงาน HWM ของ task `tb_ota` ทางแก้: log ตอน task จบ หรือใส่ใน `BOARD_DIAG`
 - [ ] log `OTA firmware validated (PENDING_VERIFY -> VALID)` ขึ้นแม้สถานะเป็น VALID อยู่แล้ว ทำให้อ่าน log สับสน
 - [ ] โปรไฟล์ Wi-Fi `Ggggg` บนบอร์ดทดสอบอาจเก็บรหัสที่ผิดไว้ (เหลือจากการทดสอบแทน J4)

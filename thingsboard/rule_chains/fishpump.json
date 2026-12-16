@@ -318,7 +318,7 @@
         "configuration": {
           "scriptLang": "TBEL",
           "alarmDetailsBuildJs": "return msg;",
-          "alarmDetailsBuildTbel": "return msg;",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.containsKey(\"prevAlarmDetails\") && metadata.prevAlarmDetails != null && metadata.prevAlarmDetails != \"\") {\n  details = JSON.parse(metadata.prevAlarmDetails);\n}\nif (msg != null) {\n  details.clear_boot_id = msg.boot_id;\n  details.clear_seq = msg.seq;\n  if (msg.value != null) { details.clear_value = msg.value; }\n  if (msg.reason != null) { details.clear_reason = msg.reason; }\n}\nvar clearedTs = null;\nif (msg != null && msg.ts != null) {\n  clearedTs = msg.ts;\n} else if (metadata.ts != null && metadata.ts != \"\") {\n  clearedTs = parseLong(\"\" + metadata.ts);\n}\nif (clearedTs != null) {\n  details.cleared_ts = clearedTs;\n}\nreturn details;",
           "alarmType": "${alarmType}"
         },
         "additionalInfo": {

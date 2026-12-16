@@ -113,14 +113,20 @@ def run_cases(ctx):
     al = ctx.alarms("rule_901")
     record("2 duplicate (boot,seq) -> still 1 alarm", len(al) == 1 and is_active(al[0]), describe(al))
 
-    # 3 cleared seq 2 -> CLEARED
-    ctx.publish({"alarm_event": ev(boot1, 2, "cleared", 901, "warning")})
+    # 3 cleared seq 2 -> CLEARED (preserving previous details + setting cleared_ts from event ts)
+    clear_ev_ts = int(time.time() * 1000) - 5000
+    ctx.publish({"ts": clear_ev_ts, "values": {"alarm_event": ev(boot1, 2, "cleared", 901, "warning")}})
 
     def c3():
         al = ctx.alarms("rule_901")
-        return len(al) == 1 and is_cleared(al[0]), describe(al)
+        if len(al) != 1 or not is_cleared(al[0]):
+            return False, describe(al)
+        det = al[0].get("details") or {}
+        if det.get("cleared_ts") != clear_ev_ts:
+            return False, "missing/mismatch cleared_ts in details: %r" % (det,)
+        return True, describe(al) + " cleared_ts=%s" % det.get("cleared_ts")
     ok, d = wait_for(c3)
-    record("3 cleared seq+1 -> CLEARED", ok, d)
+    record("3 cleared seq+1 -> CLEARED (+cleared_ts)", ok, d)
 
     # 4 old raised seq 1 re-sent -> not re-opened
     ctx.publish({"alarm_event": ev(boot1, 1, "raised", 901, "warning")})

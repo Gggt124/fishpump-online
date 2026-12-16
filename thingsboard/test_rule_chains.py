@@ -125,6 +125,10 @@ class DeviceChainTest(unittest.TestCase):
             self.assertIn((idx, build, "Updated"), conns)
         clear_idx = node_index(self.meta, "Clear Alarm")
         self.assertIn((clear_idx, build, "Cleared"), conns)
+        clear_script = self.meta["nodes"][clear_idx]["configuration"]["alarmDetailsBuildTbel"]
+        self.assertIn("prevAlarmDetails", clear_script)
+        self.assertIn("cleared_ts", clear_script)
+        self.assertNotIn("try", clear_script)
 
         # Secret placeholder on disk; replaced in memory via tb_setup.apply_notify_config
         cfg = self.meta["nodes"][post]["configuration"]

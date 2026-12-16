@@ -246,18 +246,21 @@ def run_cases(r, args, customer_title):
     if not args.customer_user:
         r.report("SKIP", "G7 customer checks", "needs --customer-user")
         return
-    customer = api.find_by_name(tb_setup.P_CUSTOMERS, customer_title, key="title")
-    if customer is None:
-        r.report("FAIL", "G7 customer checks", "customer %r not found - run tb_setup.py" % customer_title)
-        return
-    cid = customer["id"]["id"]
+    pw = os.environ.get("TB_CUSTOMER_PASSWORD") or getpass.getpass(
+        "ThingsBoard password for customer %s: " % args.customer_user)
+    capi = TbApi(args.url, args.customer_user, pw)
+    pw = None
+    capi.login()
+    cust_me = capi.get("/api/auth/user")
+    cid = (cust_me.get("customerId") or {}).get("id")
+    if not cid:
+        customer = api.find_by_name(tb_setup.P_CUSTOMERS, customer_title, key="title")
+        if customer is None:
+            r.report("FAIL", "G7 customer checks", "customer %r not found - run tb_setup.py" % customer_title)
+            return
+        cid = customer["id"]["id"]
     api.post("/api/customer/%s/device/%s" % (cid, r.did))
     try:
-        pw = os.environ.get("TB_CUSTOMER_PASSWORD") or getpass.getpass(
-            "ThingsBoard password for customer %s: " % args.customer_user)
-        capi = TbApi(args.url, args.customer_user, pw)
-        pw = None
-        capi.login()
         aid = r.asset["id"]["id"]
         try:
             capi.get("/api/asset/%s" % aid)
