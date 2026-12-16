@@ -266,15 +266,21 @@ def main():
                     aid = alarm_obj["id"]["id"]
                     api.post("/api/alarm/%s/ack" % aid)
                     info = api.get("/api/alarm/info/%s" % aid)
-                    aud_ack = api.get("/api/audit/logs/entity/DEVICE/%s" % did, {"pageSize": 20, "page": 0}) or {}
-                    ack_hit = next(
-                        (
-                            row for row in aud_ack.get("data", [])
-                            if row.get("actionType") == "ALARM_ACK"
-                            and ((row.get("actionData") or {}).get("entity") or {}).get("id", {}).get("id") == aid
-                        ),
-                        None,
-                    )
+                    ack_hit = None
+                    ack_deadline = time.time() + 4.0
+                    while time.time() < ack_deadline:
+                        aud_ack = api.get("/api/audit/logs/entity/DEVICE/%s" % did, {"pageSize": 20, "page": 0}) or {}
+                        ack_hit = next(
+                            (
+                                row for row in aud_ack.get("data", [])
+                                if row.get("actionType") == "ALARM_ACK"
+                                and ((row.get("actionData") or {}).get("entity") or {}).get("id", {}).get("id") == aid
+                            ),
+                            None,
+                        )
+                        if ack_hit and ack_hit.get("userName"):
+                            break
+                        time.sleep(0.3)
                     acked_ok = bool(info.get("acknowledged")) and bool(ack_hit and ack_hit.get("userName"))
                     record("PASS" if acked_ok else "FAIL",
                            "C6d REST /ack exposes alarm/info + ALARM_ACK audit",

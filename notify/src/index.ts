@@ -1,3 +1,5 @@
+import dns from 'node:dns'
+import net from 'node:net'
 import { loadConfig } from './config.js'
 import { NotifyDb } from './db.js'
 import { OutboxEngine } from './outbox.js'
@@ -5,6 +7,10 @@ import { createNotifyServer } from './server.js'
 import { ThingsBoardClient } from './tb.js'
 import { TelegramPoller } from './telegram.js'
 import { createTransport } from './transport.js'
+
+// Docker bridge networks without IPv6 default routes hit Node's 250 ms Happy Eyeballs timeout on api.telegram.org.
+dns.setDefaultResultOrder('ipv4first')
+net.setDefaultAutoSelectFamily(false)
 
 const OUTBOX_INTERVAL_MS = 10_000
 const CLEANUP_INTERVAL_MS = 3_600_000
