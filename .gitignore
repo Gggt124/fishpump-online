@@ -67,3 +67,4 @@ thingsboard/.local/
 __pycache__/
 firmware/build_block/
 firmware/build_ota/
+.claude/launch.json

@@ -5,8 +5,19 @@
 **You MUST invoke the `using-superpowers` skill at the start of every conversation involving coding, debugging, or agentic development work, before any other action.**
 
 - **Slash Command / Skill:** Always invoke `/using-superpowers` at the beginning of tasks.
-- **Skill Path:** `%USERPROFILE%\.gemini\config\plugins\superpowers\skills\using-superpowers\SKILL.md`
+- **Skill Path:** [`.agents/skills/using-superpowers/SKILL.md`](.agents/skills/using-superpowers/SKILL.md) (or [`.claude/skills/using-superpowers/SKILL.md`](.claude/skills/using-superpowers/SKILL.md) for Claude Code; machine-local fallback: `%USERPROFILE%\.gemini\config\plugins\superpowers\skills\using-superpowers\SKILL.md`)
 - **Strict Requirement:** Non-negotiable for coding, debugging, or building features. No exceptions — invoke relevant or requested skills BEFORE any response or action (including clarifying questions, exploring codebase, or checking files).
+
+---
+
+## 🧰 Project Skills (Multi-Harness)
+
+All project skills are bundled at repository root in two synced directories so any harness discovers them identically:
+
+- **`.agents/skills/`** — Canonical source (Antigravity, Freebuff, Codex CLI, OpenCode, Gemini CLI, Copilot CLI)
+- **`.claude/skills/`** — Mirror for Claude Code
+
+When adding or updating a project skill, edit `.agents/skills/<name>/` and mirror it to `.claude/skills/<name>/`. Keep `.claude/launch.json` git-ignored.
 
 ---
 

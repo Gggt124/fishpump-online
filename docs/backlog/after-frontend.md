@@ -64,7 +64,7 @@
 - [ ] **พิสูจน์บน bench (`192.168.1.51` + ThingsBoard CE 4.3.1)** ตาม `§12`:
   - [x] ทดสอบ `POST /api/alarm` เขียน `details.shop_ack` โดยไม่เปลี่ยนสถานะ ack ของลูกค้า/บอร์ด และลูกค้าอ่านเห็น `details` (`verify_contracts.py` C1)
   - [x] ทดสอบสิทธิ์ลูกค้าอ่าน `shop_info` บน Customer และเขียน `rule_meta` บน device ของตัวเอง (`verify_contracts.py` C3a, C3c ผ่าน)
-  - [ ] **รอ Token/SMTP จริง:** ทดสอบเชื่อม Telegram `getUpdates` / webhook กับ Bot จริง (เก็บ Bot token ใน env เท่านั้น) และทดสอบข้อความแจ้งเตือน เกิด / หาย / ack (`editMessageText`) + อีเมลจริงผ่าน SMTP
+  - [ ] **รอทดสอบ Alarm ครบวงจร / SMTP จริง:** ทดสอบเชื่อม Telegram `getUpdates` (`@Notify_FP01_bot`) และส่งข้อความทดสอบผ่านแล้ว (2026-12-16) · **ยังเหลือ:** ทดสอบข้อความแจ้งเตือน เกิด / หาย / ack (`editMessageText`) + อีเมลจริงผ่าน SMTP
 - [ ] **Tenant profile TTL 90 วัน & data retention:** ยืนยัน `http://fp-notify:8787` + nginx `location /notify/` บน `192.168.1.51` แล้ว · **ยังเหลือ:** ตั้ง alarm/telemetry TTL 90 วันใน ThingsBoard ตอนขึ้น VPS
 
 ### งาน Phase 4 — ตั้งค่าลูกค้า & `/start` (`192.168.1.51` + ThingsBoard CE 4.3.1) · บันทึกเพิ่ม 2026-12-14
