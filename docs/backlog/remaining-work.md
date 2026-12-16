@@ -12,6 +12,23 @@
 
 ---
 
+## 0. สถานะฝั่ง Frontend & Delete-Zone (บทบาท `Status` ใน Living Docs)
+
+- **โครงสร้างเอกสาร Frontend:** [แผนที่โค้ด (`map.md`)](../frontend/map.md) · [ประวัติการตัดสินใจ (`history.md`)](../frontend/history.md) · [คู่มือ Agent (`frontend-app/AGENTS.md`)](../../frontend-app/AGENTS.md)
+- **สถานะตรวจอัตโนมัติล่าสุด (`frontend-app`):** `tsc`, `oxlint` (0 errors), `vite build`, `npm run size` (`230.60 KB` gzip / งบ `250 KB`), `vitest` (`108/108` ไฟล์, `1,883/1,883` tests), Playwright E2E (`134/135` + re-run `alerts.spec.ts` `7/7`) — **คงค้างตรวจบนมือถือจริงบน LAN (`§1`)**
+
+### Delete-Zone (สิ่งที่ตั้งใจลบทิ้งถาวร — ห้าม agent สร้างกลับคืน)
+
+| ไฟล์ / แนวทางที่ถูกถอด | เหตุผลที่ถอด | ของใหม่ที่ใช้แทน | เงื่อนไขทบทวน |
+|---|---|---|---|
+| `src/ui/legacy/`, `src/screens/legacy/`, `src/styles/legacy/` | จบ Phase 6 ย้ายหน้าจอทั้งหมดมาใช้ระบบ F | `src/ui/`, `src/screens/*`, `src/styles/f/*`, `src/styles/login.css` | ห้ามสร้างกลับ (บังคับตรวจใน `src/arch.test.ts`) |
+| `src/app/theme.tsx` และ `<OldLook>` wrapper | เดิมใช้หุ้มหน้า legacy และ Login/Splash เก่า | `CustomerF` / `ShopF`, `AppStatus.tsx`, `resolvedTheme.ts`, `.lg` ใน `login.css` | ห้ามสร้างกลับ |
+| การใช้ `motion` package ใน `src/ui/Ticker.tsx` | กินขนาด bundle เกินงบ `250 KB` gzip | `requestAnimationFrame` cubic tween ใน `Ticker.tsx` | เพิ่ม library ได้ต่อเมื่อยังต่ำกว่างบและมี ADR |
+| กราฟไฟฟ้าแบบแท่งซ้อน (stacked bars) ใน `/graph` | ผู้ใช้ทดสอบแล้วดูเวลาและเทียบ 2 เครื่องยากสำหรับลูกค้าทั่วไป | `LineChart` 2 เส้นมีแกน X/Y ใน `GraphViews.tsx` | เปลี่ยนกลับเฉพาะเมื่อเจ้าของยืนยัน |
+| ยิง `alarms.rules.set` / `.delete` (`1000..64999`) ด้วย `useBoardSave` | ถูก `Direct RPC allowed?` ใน rule chain บล็อก | `useShopSave` (`applyViaShop`) ใน `ShopRulesPanel.tsx` | เปลี่ยนเฉพาะเมื่อเปลี่ยน `rpc_policy.json` |
+
+---
+
 ## 1. ทดสอบจากการใช้งานจริงบน LAN (`192.168.1.51`)
 
 - [ ] **ทดสอบแจ้งเตือน Telegram จริงกับ `@Notify_FP01_bot`:**

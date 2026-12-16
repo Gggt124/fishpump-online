@@ -1,0 +1,75 @@
+# แผนที่ระบบ Frontend (`frontend-app/`)
+
+บทบาทเอกสาร: **Map** (แหล่งความจริงเดียวสำหรับโครงสร้างโค้ด เส้นทาง Ownership และจุดทดสอบของ `frontend-app/`)
+อัปเดตล่าสุด: 2026-12-16 (หลังจบ Phase 1–6 + เชื่อม `fp-notify` บน `192.168.1.51`)
+
+> เอกสารฉบับนี้อธิบายสถานะโค้ดปัจจุบันหลังตัด legacy (`Phase 6`) ส่วน [`2026-12-10-f-frontend-architecture.md`](../superpowers/specs/2026-12-10-f-frontend-architecture.md) เป็นสเปกออกแบบตั้งต้น · **กฎการอัปเดต:** หากเปลี่ยนโครงสร้างโฟลเดอร์ ย้าย module เพิ่ม route หรือเปลี่ยน ownership ของ data/command ต้องอัปเดตไฟล์นี้ในชุดงานเดียวกัน
+
+---
+
+## 1. ตารางบทบาทเอกสาร Frontend (Living Docs Roles)
+
+| บทบาท | ไฟล์หลัก (Canonical Owner) | หน้าที่หลัก | ห้ามใช้ทำอะไร |
+|---|---|---|---|
+| **Constitution** | [`frontend-app/AGENTS.md`](../../frontend-app/AGENTS.md) · [`AGENTS.md`](../../AGENTS.md) | กฎการทำงาน ขอบเขต branch ขั้นตอนตรวจ และข้อห้าม | ไม่เก็บสถานะงานรายวันหรือรายละเอียดโค้ดยาว |
+| **Map** | `docs/frontend/map.md` (ไฟล์นี้) | โครงสร้างโมดูล เส้นทาง ตารางหาไฟล์ และคำสั่งตรวจ | ไม่เก็บบันทึก bug รายวันหรือประวัติ commit |
+| **Status & Delete-Zone** | [`docs/backlog/remaining-work.md`](../backlog/remaining-work.md) · [`docs/backlog/after-frontend.md`](../backlog/after-frontend.md) | สถานะปัจจุบัน Blocker งานค้าง และตารางของที่ลบทิ้งถาวร | ไม่อธิบายสถาปัตยกรรมซ้ำ |
+| **History (ADRs)** | [`docs/frontend/history.md`](history.md) | การตัดสินใจระยะยาว เหตุผลที่ถอดของเก่า และข้อยกเว้นดีไซน์ | ไม่คัดลอก `git log` ทั้งหมด |
+
+---
+
+## 2. สถาปัตยกรรมและการไหลของข้อมูล
+
+```
+screens/ (pond, graph, alerts, settings, start, shop, login)
+   │  ประกอบหน้าจาก ui/ + app/frames.tsx + app/shells/
+   ▼
+Feature Hooks (pond/, alerts/, settings/, shop/, notify/)
+   │  TanStack Query (keys จาก app/queryKeys.ts) + จัดการฟอร์ม/คำสั่ง
+   ├──► domain/        (ฟังก์ชันคำนวณล้วน ไม่มี React / ไม่มี network)
+   └──► tb/ & notify/client.ts   (ชั้นเดียวที่เรียก fetch / WebSocket)
+          │                 │
+          ▼                 ▼
+   ThingsBoard CE      fp-notify (/notify/*)
+   (REST + WS + RPC)   (Telegram / SMTP / Mutes / Prefs)
+```
+
+---
+
+## 3. โครงสร้างโมดูลหลัก (`frontend-app/src/`)
+
+| โฟลเดอร์ / ไฟล์ | หน้าที่ | จุดสังเกตสำคัญ |
+|---|---|---|
+| `src/main.tsx`, `src/pwa.ts`, `src/index.css` | จุดเริ่มต้นแอป, PWA service worker, CSS entry | นำเข้า `login.css` ก่อน `styles/f/tokens.css` |
+| `src/app/` | Router (`routes.tsx`, `shopRoutes.tsx`), `App.tsx`, `session.tsx`, `queryKeys.ts`, `layout.ts`, `FRoot.tsx`, `frames.tsx`, `AppStatus.tsx`, `resolvedTheme.ts`, `unsaved.tsx`, `shells/` (`CustomerF`, `ShopF`, `AppShell`), `devUi*` | ทุก route นอกหน้า pond แรกใช้ `lazyRoute` เพื่อคุม bundle `< 250 KB` gzip |
+| `src/tb/` | `client.ts`, `auth.ts`, `http.ts`, `live.ts`, `queries.ts`, `rpc.ts`, `shopPath.ts`, `shopAdmin.ts`, `phoneAttr.ts`, `browser.ts`, `context.tsx`, `types.ts` | `live.ts` ตัด WS อัตโนมัติหลังหน้าจอซ่อน > 60 วินาที · `shopPath.ts` คุมเส้นทาง `apply_request` |
+| `src/notify/` | `client.ts`, `context.tsx`, `useNotify.ts` | เรียก `/notify/*` ไปยังบริการ `fp-notify` ผ่าน nginx/Vite proxy |
+| `src/domain/` | Logic ล้วน (`alerts.ts`, `energy.ts`, `errors.ts`, `freshness.ts`, `history.ts`, `onboarding.ts`, `ota.ts`, `overview.ts`, `permissions.ts`, `pond.ts`, `pondHistory.ts`, `power.ts`, `pumpForm.ts`, `roles.ts`, `rules.ts`, `runs.ts`, `settingsText.ts`, `shopForms.ts`, `tiles.ts`, `today.ts`, `values.ts`, `wash.ts`, `wifi.ts`, `bind.ts`, `format.ts`) | `permissions.ts` อ่าน `thingsboard/rpc_policy.json` · `power.ts` มี `readNumber(v, fault)` กันค่าค้าง |
+| `src/pond/`, `src/alerts/`, `src/settings/`, `src/shop/` | Feature hooks (ข้อมูลสด, สั่งงาน, ตั้งค่า, จัดการร้าน) | `useBoardSave` (ทางตรง), `useShopSave` (ทางร้าน `applyViaShop`), `useRuns`, `useGraphData` |
+| `src/screens/pond/` | หน้าบ่อลูกค้า (Phone overview + Desk split + Water, Pump, Cooling, Wash, Power, Working, Picker, StopSheet) | `PondRoute.tsx` เปิด live stream ร่วมกันผ่าน `PondLive.tsx` |
+| `src/screens/graph/` | `GraphScreen.tsx`, `GraphViews.tsx`, `GraphFullScreen.tsx`, `graphHelpers.ts` | กราฟอุณหภูมิ/pH/ไฟฟ้า (`LineChart` + เต็มจอแนวนอน + คำนวณ kWh/บาท) |
+| `src/screens/alerts/` | `AlertsScreen.tsx`, `AlertsFeedTab.tsx`, `AlertDetailScreen.tsx`, `RulesTab.tsx`, `RuleEditScreen.tsx`, `ChannelsTab.tsx`, `TelegramLinkScreen.tsx` | แจ้งเตือน กฎลูกค้า (`1..999`) ช่องทาง Telegram/Email และรับทราบ |
+| `src/screens/settings/`, `src/screens/start/` | Hub 10 หน้าตั้งค่า (`SafeRange`, `PumpTimer`, `WashTimer`, `Guard`, `Wifi`, `People`, `ShopInfo`, `Phone`, `Display`, `PasswordPanel`, `UnitPricePanel`) และ `/start` wizard | รักษาข้อยกเว้นดีไซน์ที่อนุมัติแล้วตาม `after-frontend.md` |
+| `src/screens/shop/` | แอปร้านค้า: `ShopPondsScreen`, `ShopPondScreen`, `ProtectionPanel`, `CoolingPanel`, `CoolingCurveChart`, `ShopRulesPanel`, `ShopAlertsScreen`, `CustomersScreen`, `AddPondScreen`, `FirmwareScreen`, `ShopSettingsScreen`, `RolesScreen`, `TechnicianAccounts`, `BoardPanel` | `ShopRulesPanel` ส่งกฎร้าน (`1000..64999`) ผ่าน `useShopSave` เท่านั้น |
+| `src/screens/login/` | `LoginScreen.tsx`, `SetPasswordScreen.tsx`, `LoginIcon.tsx`, `PondWater.tsx`, `fields.tsx` | คงดีไซน์ Koi/Gold แยกจาก legacy ด้วย `src/styles/login.css` |
+| `src/ui/` | Component presentation ล้วน (ไม่รู้จัก domain ข้อมูล ThingsBoard) | ใช้ `tokens.css` และ `styles/f/*.css` เท่านั้น (`Button`, `Dialog`, `Drawer`, `LineChart`, `Gauge`, `PumpButton`, `DataTable` ฯลฯ) |
+| `src/styles/` | `tokens.ts`, `tokensCss.ts`, `contrast.ts`, `login.css`, `f/*.css` (`base`, `controls`, `status`, `list`, `shell`, `overlay`, `chart`, `pond`, `alerts`, `settings`, `start`, `shop`, `icon`, `tokens`) | CSS F ทั้งหมดอยู่ใต้ `.f` |
+| `e2e/mock-tb/`, `scripts/` | Mock ThingsBoard + Mock Notify (`server.mjs`), `dev-mock.mjs`, `size.mjs`, `gen-icons.mjs` | `npm run dev:mock` รัน `server.mjs` ในโหมด `simulate: true` |
+| `deploy/` | `nginx.conf`, `docker-compose.yml`, `deploy.sh` | Serve static `dist/`, fallback SPA และ reverse-proxy `/notify/` → `http://fp-notify:8787/` |
+
+---
+
+## 4. ตารางค้นหาเร็ว ("ต้องการทำ X → ไปไฟล์ไหน → ตรวจด้วยอะไร")
+
+| ต้องการแก้ / ตรวจสอบ | ไปที่ไฟล์ | ตรวจยืนยันด้วย |
+|---|---|---|
+| Login, JWT refresh, Session expired | `src/app/session.tsx`, `src/tb/auth.ts`, `src/screens/login/*` | `e2e/login.spec.ts`, `src/tb/auth.test.ts` |
+| การเชื่อมต่อสด WebSocket / Auto-close 60s / Old values | `src/tb/live.ts`, `src/pond/usePond.ts`, `src/domain/freshness.ts` | `src/tb/live.test.ts`, `e2e/bench.spec.ts` |
+| สั่งปั๊ม / ล้างกรอง / ชิลเลอร์ฝั่งลูกค้า | `src/pond/usePumpCommands.ts`, `src/pond/commands.ts`, `src/screens/pond/*` | `src/pond/commands.test.ts`, `e2e/pump.spec.ts` |
+| ป้องกันคำสั่งอันตราย & ทางของร้าน (`apply_request`) | `thingsboard/rpc_policy.json` (read-only reference), `src/domain/permissions.ts`, `src/tb/shopPath.ts`, `src/shop/useShopSave.ts` | `src/domain/permissions.test.ts`, `src/arch.test.ts`, `e2e/bench.spec.ts` (B10/B10b) |
+| แจ้งเตือน / กฎร้าน `1000..64999` / `shop_ack` | `src/domain/alerts.ts`, `src/domain/rules.ts`, `src/screens/alerts/*`, `src/screens/shop/ShopRulesPanel.tsx`, `ShopAlertsScreen.tsx` | `src/screens/alerts/alerts.test.tsx`, `src/screens/shop/shopRules.test.tsx`, `e2e/alerts.spec.ts`, `e2e/shop.spec.ts` |
+| ช่องทาง Telegram / Notify / Mutes / People | `src/notify/client.ts`, `src/notify/useNotify.ts`, `src/screens/alerts/ChannelsTab.tsx`, `TelegramLinkScreen.tsx` | `src/notify/client.test.ts`, `e2e/alerts.spec.ts` (N7), `e2e/start.spec.ts` |
+| กราฟอุณหภูมิ / pH / ไฟฟ้า & ราคาค่าไฟ | `src/pond/useGraphData.ts`, `src/domain/power.ts`, `src/domain/energy.ts`, `src/screens/graph/*`, `src/ui/LineChart.tsx` | `src/domain/power.test.ts`, `e2e/graph.spec.ts` |
+| ตั้งค่าบ่อ (10 หน้า) & `/start` Onboarding | `src/screens/settings/*`, `src/screens/start/StartScreen.tsx`, `src/domain/onboarding.ts` | `e2e/settings.spec.ts`, `e2e/start.spec.ts` |
+| Design Tokens, CSS `.f`, Contrast, Tap targets, Bundle Size | `src/styles/tokens.ts`, `src/styles/f/*.css`, `scripts/size.mjs` | `src/arch.test.ts`, `src/styles/*.test.ts`, `npm run size`, `e2e/ui-gallery.spec.ts` |
+| จำลองสถานะใน `dev:mock` และข้อมูลจำลอง | `e2e/mock-tb/server.mjs`, `scripts/dev-mock.mjs` | `node --test e2e/mock-tb/server.test.mjs` |
