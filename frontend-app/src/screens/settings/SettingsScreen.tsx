@@ -54,13 +54,13 @@ function PhonePondGroup({ deviceId }: { deviceId: string }) {
   const wash = cfg && washOn > 0 && washOff > 0 ? `ล้าง ${washDuration(washOn)} · เว้น ${durationText(washOff)}` : MISSING
 
   const enabled = obj(obj(client.cfg_protection?.value)?.pump)?.enabled
-  const guard = typeof enabled === 'boolean' ? (enabled ? 'เปิดอยู่ · ช่างตั้งไว้' : 'ปิดอยู่ · ติดต่อช่าง') : MISSING
+  const guard = typeof enabled === 'boolean' ? (enabled ? 'เปิดอยู่ · ร้านตั้งไว้' : 'ปิดอยู่ · ติดต่อร้าน') : MISSING
 
   const ssid = str({ ts: 0, value: obj(client.wifi?.value)?.ssid })
   const wifi = ssid ? `${ssid} · ${signalWord(num(t.wifi_rssi_dbm)).word}` : MISSING
 
   const peopleSub = peopleDown ? 'ติดต่อระบบไม่ได้ตอนนี้' : people.length > 0 ? `${people.length} คน` : 'ดูรายชื่อคนในบ่อ'
-  const shopSub = shopName && shopPhone ? `${shopName} · ${shopPhone}` : shopName ?? shopPhone ?? 'ดูข้อมูลร้านและช่าง'
+  const shopSub = shopName && shopPhone ? `${shopName} · ${shopPhone}` : shopName ?? shopPhone ?? 'ดูข้อมูลติดต่อร้าน'
 
   return (
     <List>

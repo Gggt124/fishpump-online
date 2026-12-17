@@ -130,13 +130,13 @@ describe('SideNav, NavItem, SideRail', () => {
     const onAccount = vi.fn()
     const { container } = render(
       <div className="f fd">
-        <SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ช่างดูแล · 02-123-4567', onCall }} account={{ name: 'สมชาย ใจดี', detail: 'เจ้าของบ่อ', onClick: onAccount }} />
+        <SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ร้านที่ดูแล · 02-123-4567', onCall }} account={{ name: 'สมชาย ใจดี', detail: 'ลูกค้า', onClick: onAccount }} />
       </div>,
     )
-    expect(container.querySelector('.sbox')).toHaveTextContent('ร้านปลาสวยช่างดูแล · 02-123-4567')
-    await userEvent.click(screen.getByRole('button', { name: 'โทรหาช่าง' }))
+    expect(container.querySelector('.sbox')).toHaveTextContent('ร้านปลาสวยร้านที่ดูแล · 02-123-4567')
+    await userEvent.click(screen.getByRole('button', { name: 'โทรหาร้าน' }))
     expect(onCall).toHaveBeenCalledOnce()
-    await userEvent.click(screen.getByRole('button', { name: /สมชาย ใจดี.*เจ้าของบ่อ/ }))
+    await userEvent.click(screen.getByRole('button', { name: /สมชาย ใจดี.*ลูกค้า/ }))
     expect(onAccount).toHaveBeenCalledOnce()
     expect(container.querySelector('.ub .av')).toHaveTextContent('ส')
     expect(await axe(container)).toHaveNoViolations()

@@ -76,7 +76,7 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(await screen.findByText(/24–28°.*pH 7\.0–8\.2/)).toBeInTheDocument()
     expect(screen.getByText(/เปิด 30 นาที · พัก 30 นาที/)).toBeInTheDocument()
     expect(screen.getByText(/ล้าง 3 นาที · เว้น 4 ชม\./)).toBeInTheDocument()
-    expect(screen.getByText(/เปิดอยู่ · ช่างตั้งไว้/)).toBeInTheDocument()
+    expect(screen.getByText(/เปิดอยู่ · ร้านตั้งไว้/)).toBeInTheDocument()
     expect(screen.getByText(/Home-Net/)).toBeInTheDocument()
     expect(screen.getByText(/2 คน/)).toBeInTheDocument()
     expect(screen.getByText(/ร้านปลาคราฟ · 0812345678/)).toBeInTheDocument()

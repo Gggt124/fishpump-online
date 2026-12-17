@@ -69,8 +69,8 @@ describe('guard screen (ง4)', () => {
     expect(screen.getByText('เฝ้าอยู่')).toBeInTheDocument()
     expect(screen.getByText('น้ำไหลผ่านปั๊มปกติ')).toBeInTheDocument()
     expect(screen.getByText(phrase('ถ้าน้ำไม่ไหลผ่านปั๊ม ระบบตัดปั๊มทันที เพราะปั๊มที่หมุนโดยไม่มีน้ำจะร้อนจนไหม้ได้ภายในไม่กี่นาที'))).toBeInTheDocument()
-    expect(screen.getByText(phrase('ค่าเหล่านี้ช่างตั้งให้เหมาะกับปั๊มและท่อของบ่อคุณ ถ้าคิดว่าควรเปลี่ยน โทรหาช่างประจำบ่อ'))).toBeInTheDocument()
-    expect(screen.getByText('ช่างตั้งไว้ · ดูอย่างเดียว')).toBeInTheDocument()
+    expect(screen.getByText(phrase('ค่าเหล่านี้ร้านตั้งให้เหมาะกับปั๊มและท่อของบ่อคุณ ถ้าคิดว่าควรเปลี่ยน โทรหาร้าน'))).toBeInTheDocument()
+    expect(screen.getByText('ร้านตั้งไว้ · ดูอย่างเดียว')).toBeInTheDocument()
     const kv = (label: string) => screen.getByText(label).closest('.kv') as HTMLElement
     expect(kv('รอน้ำขึ้นหลังเปิดปั๊ม')).toHaveTextContent('20 วินาที')
     expect(kv('ตัดปั๊มเมื่อไม่มีน้ำนาน')).toHaveTextContent('10 วินาที')
@@ -95,17 +95,17 @@ describe('guard screen (ง4)', () => {
     delete (s.client as Record<string, unknown>).cfg_protection
     await openGuard(createFakeTb({ snapshots: { d1: s } }))
     expect(screen.getByText('ยังไม่ได้ค่าจากบอร์ด')).toBeInTheDocument()
-    expect(screen.queryByText('ช่างตั้งไว้ · ดูอย่างเดียว')).toBeNull()
+    expect(screen.queryByText('ร้านตั้งไว้ · ดูอย่างเดียว')).toBeNull()
   })
 
   test.each(['clamped', 'defaults_after_error'])('guard screen warns about %s settings', async (source) => {
     await openGuard(createFakeTb({ snapshots: { d1: snapshot({ protection: PROTECTION(source) }) } }))
-    expect(screen.getByText(phrase('ค่าบางตัวในบอร์ดเคยตั้งไว้นอกขีดปลอดภัย บอร์ดปรับให้อยู่ในขีดแล้ว แจ้งช่างให้ตรวจ'))).toBeInTheDocument()
+    expect(screen.getByText(phrase('ค่าบางตัวในบอร์ดเคยตั้งไว้นอกขีดปลอดภัย บอร์ดปรับให้อยู่ในขีดแล้ว แจ้งร้านให้ตรวจ'))).toBeInTheDocument()
   })
 
   test('guard screen warns when the board still has the factory values', async () => {
     await openGuard(createFakeTb({ snapshots: { d1: snapshot({ protection: PROTECTION('defaults') }) } }))
-    expect(screen.getByText(phrase('บอร์ดยังใช้ค่าตั้งต้น ช่างยังไม่ได้ตั้งให้เหมาะกับบ่อนี้'))).toBeInTheDocument()
+    expect(screen.getByText(phrase('บอร์ดยังใช้ค่าตั้งต้น ร้านยังไม่ได้ตั้งให้เหมาะกับบ่อนี้'))).toBeInTheDocument()
   })
 
   test('stored settings carry no warning', async () => {

@@ -86,12 +86,12 @@ export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter
         shop.name || shop.phone
           ? {
               name: shop.name ?? 'ร้านที่ดูแล',
-              detail: shop.phone ? `ช่างดูแล · ${shop.phone}` : 'ช่างดูแล',
+              detail: shop.phone ? `ร้านที่ดูแล · ${shop.phone}` : 'ร้านที่ดูแล',
               tel: shop.phone ? telOf(shop.phone) : undefined,
             }
           : undefined
       }
-      account={{ name, detail: `เจ้าของบ่อ · ${user.email}`, onClick: () => navigate('/settings') }}
+      account={{ name, detail: `ลูกค้า · ${user.email}`, onClick: () => navigate('/settings') }}
     />
   ) : undefined
   // what the box finds: the ponds, the pages of the pond on screen, the tabs, and the alerts that are on now

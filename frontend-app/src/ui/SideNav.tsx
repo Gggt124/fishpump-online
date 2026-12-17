@@ -99,11 +99,11 @@ export function SideFooter({ shop, account }: {
             <span className="num"><Phrases text={shop.detail} /></span>
           </span>
           {shop.tel ? (
-            <a className="abtn" href={`tel:${shop.tel}`} aria-label="โทรหาช่าง">
+            <a className="abtn" href={`tel:${shop.tel}`} aria-label="โทรหาร้าน">
               <Icon name="phone" size={22} />
             </a>
           ) : (
-            shop.onCall && <IconButton icon="phone" label="โทรหาช่าง" tone="blue" onClick={shop.onCall} />
+            shop.onCall && <IconButton icon="phone" label="โทรหาร้าน" tone="blue" onClick={shop.onCall} />
           )}
         </div>
       )}

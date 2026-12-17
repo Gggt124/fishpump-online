@@ -68,18 +68,18 @@ function GuardBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: strin
           </p>
         </Card>
 
-        <Note level="info">ค่าเหล่านี้ช่างตั้งให้เหมาะกับปั๊มและท่อของบ่อคุณ ถ้าคิดว่าควรเปลี่ยน โทรหาช่างประจำบ่อ</Note>
+        <Note level="info">ค่าเหล่านี้ร้านตั้งให้เหมาะกับปั๊มและท่อของบ่อคุณ ถ้าคิดว่าควรเปลี่ยน โทรหาร้าน</Note>
 
         {(source === 'clamped' || source === 'defaults_after_error') && (
-          <Note level="warn">ค่าบางตัวในบอร์ดเคยตั้งไว้นอกขีดปลอดภัย บอร์ดปรับให้อยู่ในขีดแล้ว แจ้งช่างให้ตรวจ</Note>
+          <Note level="warn">ค่าบางตัวในบอร์ดเคยตั้งไว้นอกขีดปลอดภัย บอร์ดปรับให้อยู่ในขีดแล้ว แจ้งร้านให้ตรวจ</Note>
         )}
-        {source === 'defaults' && <Note level="warn">บอร์ดยังใช้ค่าตั้งต้น ช่างยังไม่ได้ตั้งให้เหมาะกับบ่อนี้</Note>}
+        {source === 'defaults' && <Note level="warn">บอร์ดยังใช้ค่าตั้งต้น ร้านยังไม่ได้ตั้งให้เหมาะกับบ่อนี้</Note>}
 
         {!pump ? (
           <Note level="warn">{MISSING}</Note>
         ) : (
-          <section className="st-sec" aria-label="ค่าที่ช่างตั้ง">
-            <SectionHeader title="ค่าที่ตั้งไว้" note="ช่างตั้งไว้ · ดูอย่างเดียว" />
+          <section className="st-sec" aria-label="ค่าที่ร้านตั้ง">
+            <SectionHeader title="ค่าที่ตั้งไว้" note="ร้านตั้งไว้ · ดูอย่างเดียว" />
             <List>
               <KeyValueRow label="รอน้ำขึ้นหลังเปิดปั๊ม" value={secs(pump.prime_sec)} />
               <KeyValueRow label="ตัดปั๊มเมื่อไม่มีน้ำนาน" value={secs(pump.dry_trip_sec)} />
@@ -95,7 +95,7 @@ function GuardBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: strin
           <div>
             <a className={isPhone ? 'btn btns full' : 'btn btns'} href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
               <Icon name="phone" size={18} />
-              <span>{`โทรหา${shopName ?? 'ช่าง'}`}</span>
+              <span>{`โทรหา${shopName ?? 'ร้าน'}`}</span>
             </a>
           </div>
         )}
