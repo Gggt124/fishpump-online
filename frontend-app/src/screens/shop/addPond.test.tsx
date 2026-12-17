@@ -164,7 +164,7 @@ test('live wait polling detects a newly registered board without reload', async 
   const r = await open(tb)
   await screen.findByText('fake-key-abc')
   await screen.findByText('tb.shop.example')
-  await screen.findByText('ร้านปลาสวย')
+  expect(await screen.findByText(/เจ้าของธุรกิจ · ร้านปลาสวย/)).toBeInTheDocument()
   expect(await screen.findByText(phrase('ยังไม่เห็นบอร์ดใหม่ หน้านี้เปลี่ยนเองเมื่อบอร์ดลงทะเบียน ปกติไม่เกิน 1 นาทีหลังบันทึกในหน้าเว็บของบอร์ด'))).toBeInTheDocument()
   tb.devices.push(dev('new', 'fishpump-7a2c90', Date.now()))
   await act(async () => {
@@ -182,7 +182,7 @@ test('choosing a board shows checklist + เจอบอร์ดแล้ว, a
   const r = await open(tb)
   await screen.findByText('fake-key-abc')
   await screen.findByText('tb.shop.example')
-  await screen.findByText('ร้านปลาสวย')
+  expect(await screen.findByText(/เจ้าของธุรกิจ · ร้านปลาสวย/)).toBeInTheDocument()
   await userEvent.click(await screen.findByRole('radio', { name: /fishpump-7a2c90/ }))
   expect(await screen.findByText(phrase(/เจอบอร์ดแล้ว · fishpump-7a2c90/))).toBeInTheDocument()
   const list = await screen.findByRole('list', { name: 'ความคืบหน้าของบอร์ด' })
@@ -331,7 +331,7 @@ test('on phone, step 2 renders board map SVG with F styles', async () => {
   const bmn = () => container.querySelector('.shop-bmn')!
   expect(bmn()).toHaveTextContent('บอร์ด')
   expect(bmn()).toHaveTextContent('เซิร์ฟเวอร์ร้าน')
-  expect(bmn()).toHaveTextContent('มือถือช่าง')
+  expect(bmn()).toHaveTextContent('มือถือร้าน')
   await waitFor(() => expect(bmn().querySelectorAll('line.done')).toHaveLength(1))
 })
 

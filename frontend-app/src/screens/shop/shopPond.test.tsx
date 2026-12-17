@@ -7,8 +7,6 @@ import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
 const NOW = Date.now()
-const TECH = { ...OWNER, id: 'u3', firstName: 'ช่างเอก', fishpumpRole: 'technician' as const }
-
 const GOOD = {
   pt100_temp_c: 26.4,
   water_ph: 7.6,
@@ -129,7 +127,7 @@ test('shop pond overview renders F shell, customer call & preview links, 4 tabs,
   expect(screen.getByRole('link', { name: 'โทรหาลูกค้า' })).toHaveAttribute('href', 'tel:0812345678')
   expect(screen.getByRole('link', { name: 'ดูแบบที่ลูกค้าเห็น' })).toHaveAttribute('href', '/pond/d1?preview=1')
 
-  for (const label of ['ภาพรวม', 'ตั้งค่าช่าง', 'บอร์ด', 'ประวัติ']) {
+  for (const label of ['ภาพรวม', 'ตั้งค่าจากร้าน', 'บอร์ด', 'ประวัติ']) {
     expect(within(tabs).getByRole('tab', { name: label })).toBeInTheDocument()
   }
 
@@ -178,14 +176,14 @@ test('locked pond shows bad hero and unlock button sending pump.start, disabled 
   expect(await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toBeDisabled()
 })
 
-test('ตั้งค่าช่าง tab splits ช่างตั้ง and ลูกค้าตั้งเอง · ดูอย่างเดียว and saves ช่างประจำบ่อ via usePondTech', async () => {
+test('ตั้งค่าจากร้าน tab shows shop settings and customer settings without the archived pond technician editor', async () => {
   const user = userEvent.setup()
-  const tb = setup({ user: TECH })
+  const tb = setup()
   renderApp(tb, '/shop/pond/d1', { layout: 'desk' })
 
-  await user.click(await screen.findByRole('tab', { name: 'ตั้งค่าช่าง' }))
+  await user.click(await screen.findByRole('tab', { name: 'ตั้งค่าจากร้าน' }))
   expect(screen.getByText(phrase('ค่าส่วนนี้ลูกค้าแก้ไม่ได้ เห็นอย่างเดียว · บันทึกแล้วบอร์ดใช้ทันที'))).toBeInTheDocument()
-  expect(screen.getByText('ช่างตั้ง')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'ตั้งค่าจากร้าน' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /กันปั๊มเดินแห้ง/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /กราฟความเย็น/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /กฎจากร้าน/ })).toBeInTheDocument()
@@ -194,20 +192,24 @@ test('ตั้งค่าช่าง tab splits ช่างตั้ง and 
   expect(screen.getByText('ดูอย่างเดียว')).toBeInTheDocument()
   expect(screen.getByText('1 กฎ')).toBeInTheDocument()
 
-  // Edit ช่างประจำบ่อ
-  const nameInput = screen.getByLabelText('ชื่อช่างประจำบ่อ')
-  const phoneInput = screen.getByLabelText('เบอร์ช่างประจำบ่อ')
-  expect(nameInput).toHaveValue('ช่างบอย')
-  expect(phoneInput).toHaveValue('0891112222')
+  expect(screen.queryByLabelText('ชื่อช่างประจำบ่อ')).toBeNull()
+  expect(screen.queryByLabelText('เบอร์ช่างประจำบ่อ')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'บันทึกช่างประจำบ่อ' })).toBeNull()
+  expect(tb.techWrites).toEqual([])
+})
 
-  await user.clear(nameInput)
-  await user.type(nameInput, 'ช่างเอ็ม')
-  await user.clear(phoneInput)
-  await user.type(phoneInput, '081-999-8888')
-  await user.click(screen.getByRole('button', { name: 'บันทึกช่างประจำบ่อ' }))
+test('desktop overview hides ช่างประจำบ่อ and uses ตั้งค่าจากร้าน wording', async () => {
+  const user = userEvent.setup()
+  const tb = setup()
+  renderApp(tb, '/shop/pond/d1', { layout: 'desk' })
 
-  await waitFor(() => expect(tb.techWrites).toEqual([{ deviceId: 'd1', tech: { name: 'ช่างเอ็ม', phone: '081-999-8888' } }]))
-  expect(await screen.findByText('บันทึกช่างประจำบ่อแล้ว')).toBeInTheDocument()
+  await screen.findByRole('heading', { level: 1, name: 'บ่อหน้าบ้าน' })
+  expect(screen.getByRole('button', { name: /เปิดตั้งค่าจากร้าน/ })).toBeInTheDocument()
+  expect(screen.queryByText('ช่างประจำบ่อ')).toBeNull()
+  expect(screen.queryByText('ตั้งค่าช่าง')).toBeNull()
+  await user.click(screen.getByRole('tab', { name: 'ตั้งค่าจากร้าน' }))
+  expect(screen.queryByText('ช่างประจำบ่อ')).toBeNull()
+  expect(tb.techWrites).toEqual([])
 })
 
 test('บอร์ด tab shows board name, version, key, Wi-Fi, IP, devKey warning, and offline note', async () => {

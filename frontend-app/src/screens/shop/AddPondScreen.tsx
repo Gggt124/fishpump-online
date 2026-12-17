@@ -357,7 +357,7 @@ function BoardMap({ progress, picked }: { progress: Record<BindStep, boolean>; p
   const nodes: Array<[IconName, string]> = [
     ['cpu', 'บอร์ด'],
     ['wifi', 'เซิร์ฟเวอร์ร้าน'],
-    ['phone', 'มือถือช่าง'],
+    ['phone', 'มือถือร้าน'],
   ]
   const hop = (done: boolean, going: boolean) => (done ? 'done' : going ? 'flow' : null)
   const a = hop(progress.online, picked)

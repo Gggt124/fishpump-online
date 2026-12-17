@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { archived } from '@/app/features'
 import { DetailHost, PageFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { qk, qkRoot } from '@/app/queryKeys'
@@ -112,7 +113,7 @@ function PondHistoryTab({ deviceId }: { deviceId: string }) {
   )
 }
 
-function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string) => void }) {
+function PondTechEditor({ deviceId }: { deviceId: string }) {
   const live = usePondLive()
   const toast = useToast()
   const techSave = usePondTech(deviceId)
@@ -127,6 +128,61 @@ function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string)
   const name = draftTech && draftTech.baseKey === baseKey ? draftTech.name : (baseTech.name ?? '')
   const phone = draftTech && draftTech.baseKey === baseKey ? draftTech.phone : (baseTech.phone ?? '')
   const techDirty = name.trim() !== (baseTech.name ?? '') || phone.trim() !== (baseTech.phone ?? '')
+
+  const saveTech = async () => {
+    const next: PondTech = { name: name.trim() || null, phone: phone.trim() || null }
+    const res = await techSave.save(next)
+    if (res.ok) {
+      setSavedOverride({ ts: techAttrTs, tech: next })
+      setDraftTech(null)
+      toast.show('บันทึกช่างประจำบ่อแล้ว', { level: 'done' })
+    }
+  }
+
+  return (
+    <section aria-label="ช่างประจำบ่อ">
+      <SectionHeader title="ช่างประจำบ่อ" note="ลูกค้าเห็นในหน้า ร้านที่ดูแล" />
+      <Card>
+        <div className="shop-stack">
+          <TextField
+            label="ชื่อช่างประจำบ่อ"
+            value={name}
+            placeholder="เช่น ช่างเอก"
+            onChange={(v) => {
+              techSave.clearError()
+              setDraftTech({ baseKey, name: v, phone })
+            }}
+          />
+          <TextField
+            label="เบอร์ช่างประจำบ่อ"
+            value={phone}
+            inputMode="tel"
+            placeholder="เช่น 089-111-2222"
+            onChange={(v) => {
+              techSave.clearError()
+              setDraftTech({ baseKey, name, phone: v })
+            }}
+          />
+          {techSave.error && <Note level="bad">{techSave.error}</Note>}
+          <div>
+            <Button
+              variant="primary"
+              busy={techSave.busy}
+              busyText="กำลังบันทึก…"
+              disabled={!techDirty}
+              onClick={() => void saveTech()}
+            >
+              บันทึกช่างประจำบ่อ
+            </Button>
+          </div>
+        </div>
+      </Card>
+    </section>
+  )
+}
+
+function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string) => void }) {
+  const live = usePondLive()
 
   const prot = protectionFrom(live.snapshot.client.cfg_protection?.value)
   const cool = coolingFrom(live.snapshot.client.cfg_cooling?.value)
@@ -163,22 +219,12 @@ function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string)
     ? `ล้าง ${durationText(pumpCfg.washOn)} · พัก ${durationText(pumpCfg.washOff)}`
     : 'ยังไม่ได้ค่าจากบอร์ด'
 
-  const saveTech = async () => {
-    const next: PondTech = { name: name.trim() || null, phone: phone.trim() || null }
-    const res = await techSave.save(next)
-    if (res.ok) {
-      setSavedOverride({ ts: techAttrTs, tech: next })
-      setDraftTech(null)
-      toast.show('บันทึกช่างประจำบ่อแล้ว', { level: 'done' })
-    }
-  }
-
   return (
     <div className="shop-stack shop-tab-narrow">
       <Note level="info">ค่าส่วนนี้ลูกค้าแก้ไม่ได้ เห็นอย่างเดียว · บันทึกแล้วบอร์ดใช้ทันที</Note>
 
-      <section aria-label="ช่างตั้ง">
-        <SectionHeader title="ช่างตั้ง" />
+      <section aria-label="ตั้งค่าจากร้าน">
+        <SectionHeader title="ตั้งค่าจากร้าน" />
         <List>
           <ListRow
             icon="guard"
@@ -207,44 +253,7 @@ function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string)
         </List>
       </section>
 
-      <section aria-label="ช่างประจำบ่อ">
-        <SectionHeader title="ช่างประจำบ่อ" note="ลูกค้าเห็นในหน้า ร้านที่ดูแล" />
-        <Card>
-          <div className="shop-stack">
-            <TextField
-              label="ชื่อช่างประจำบ่อ"
-              value={name}
-              placeholder="เช่น ช่างเอก"
-              onChange={(v) => {
-                techSave.clearError()
-                setDraftTech({ baseKey, name: v, phone })
-              }}
-            />
-            <TextField
-              label="เบอร์ช่างประจำบ่อ"
-              value={phone}
-              inputMode="tel"
-              placeholder="เช่น 089-111-2222"
-              onChange={(v) => {
-                techSave.clearError()
-                setDraftTech({ baseKey, name, phone: v })
-              }}
-            />
-            {techSave.error && <Note level="bad">{techSave.error}</Note>}
-            <div>
-              <Button
-                variant="primary"
-                busy={techSave.busy}
-                busyText="กำลังบันทึก…"
-                disabled={!techDirty}
-                onClick={() => void saveTech()}
-              >
-                บันทึกช่างประจำบ่อ
-              </Button>
-            </div>
-          </div>
-        </Card>
-      </section>
+      {!archived('shopStaff') && <PondTechEditor deviceId={deviceId} />}
 
       <section aria-label="ลูกค้าตั้งเอง">
         <SectionHeader title="ลูกค้าตั้งเอง" note="ดูอย่างเดียว" />
@@ -488,12 +497,12 @@ function OverviewTab({
           <div className="shop-span-4">{devicesList}</div>
           <div className="shop-span-6">
             <Card
-              title="ตั้งค่าช่าง"
+              title="ตั้งค่าจากร้าน"
               icon="tune"
               tone="blue"
               aside={
                 <Button variant="link" size="sm" onClick={() => onTab('tech')}>
-                  เปิดตั้งค่าช่าง
+                  เปิดตั้งค่าจากร้าน
                   <Icon name="right" size={16} />
                 </Button>
               }
@@ -502,7 +511,7 @@ function OverviewTab({
                 <KeyValueRow label="กันปั๊มเดินแห้ง" value={prot ? (prot.form.enabled ? `เปิด · ตัด ${prot.form.dryTripSec} วิ` : 'ปิดอยู่') : '–'} />
                 <KeyValueRow label="กราฟความเย็น" value={cool && cool.form.points.length ? `${cool.form.points[0].tempC.toFixed(1)}–${cool.form.points[cool.form.points.length - 1].tempC.toFixed(1)}°` : '–'} numeric />
                 <KeyValueRow label="กฎจากร้าน" value={`${shopRules.length} กฎ`} numeric />
-                <KeyValueRow label="ช่างประจำบ่อ" value={tech.name ?? 'ยังไม่ระบุ'} />
+                {!archived('shopStaff') && <KeyValueRow label="ช่างประจำบ่อ" value={tech.name ?? 'ยังไม่ระบุ'} />}
               </List>
             </Card>
           </div>
@@ -597,7 +606,7 @@ function ShopPondBody({ pond, phone, customers, pondCounts }: {
           onChange={(v) => setTab(v as PondTab)}
           tabs={[
             { value: 'overview', text: 'ภาพรวม' },
-            { value: 'tech', text: 'ตั้งค่าช่าง' },
+            { value: 'tech', text: 'ตั้งค่าจากร้าน' },
             { value: 'board', text: 'บอร์ด' },
             { value: 'history', text: 'ประวัติ' },
           ]}
