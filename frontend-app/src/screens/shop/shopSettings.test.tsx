@@ -7,8 +7,6 @@ import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
-const TECH_USER = { ...OWNER, id: 'u3', firstName: 'ช่างเอก', fishpumpRole: 'technician' as const }
-
 function setBrowserOnline(online: boolean) {
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: online })
   window.dispatchEvent(new Event(online ? 'online' : 'offline'))
@@ -62,11 +60,6 @@ const openInfo = async (tb: FakeTb, layout: 'phone' | 'desk' = 'desk') => {
   await screen.findByLabelText('ชื่อร้าน')
   return r
 }
-const openTechs = async (tb: FakeTb, layout: 'phone' | 'desk' = 'desk') => {
-  const r = renderApp(tb, '/shop/settings/techs', { layout })
-  await screen.findByRole('list', { name: 'บัญชีช่าง' })
-  return r
-}
 const save = () => userEvent.click(screen.getByRole('button', { name: 'บันทึก' }))
 const replace = async (label: string, text: string) => {
   const box = screen.getByLabelText(label)
@@ -74,48 +67,46 @@ const replace = async (label: string, text: string) => {
   if (text) await userEvent.type(box, text)
 }
 
-describe('Shop Settings Hub & owner-only locks', () => {
-  test('technician on phone hub sees lock indicators on ช่างในร้าน and ข้อมูลร้าน and clicking shows toast without navigating', async () => {
+describe('Shop Settings Hub & archived staff routes', () => {
+  test('owner on phone hub sees only อัปเดตบอร์ด and ข้อมูลร้าน without staff or role entries', async () => {
     const tb = setup()
-    tb.user = TECH_USER
     const r = renderApp(tb, '/shop/settings', { layout: 'phone' })
 
-    expect(await screen.findByText(phrase('เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้'))).toBeInTheDocument()
-    const techsRow = screen.getByRole('button', { name: /ช่างในร้าน/ })
-    const infoRow = screen.getByRole('button', { name: /ข้อมูลร้าน/ })
-    expect(techsRow).toHaveTextContent('เฉพาะเจ้าของร้าน')
-    expect(infoRow).toHaveTextContent('เฉพาะเจ้าของร้าน')
-
-    await userEvent.click(techsRow)
-    expect(await screen.findByRole('status')).toHaveTextContent('เฉพาะเจ้าของร้าน')
-    expect(r.router.state.location.pathname).toBe('/shop/settings')
+    const infoRow = await screen.findByRole('button', { name: /ข้อมูลร้าน/ })
+    expect(infoRow).toHaveTextContent('ร้านปลาสวย')
+    expect(screen.getByRole('button', { name: /อัปเดตบอร์ด/ })).toBeInTheDocument()
+    expect(screen.getByText(/เจ้าของธุรกิจ · ร้านปลาสวย/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ช่างในร้าน/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /ใครทำอะไรได้บ้าง/ })).toBeNull()
+    expect(screen.queryByText('เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้')).toBeNull()
+    expect(screen.queryByText('เฉพาะเจ้าของร้าน')).toBeNull()
 
     await userEvent.click(infoRow)
+    await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings/info'))
+    expect(await screen.findByLabelText('ชื่อร้าน')).toBeInTheDocument()
+  })
+
+  test('owner on desktop settings sees only the two shop work entries and no lock notes', async () => {
+    const r = renderApp(setup(), '/shop/settings', { layout: 'desk' })
+
+    const nav = await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })
+    expect(within(nav).getByRole('button', { name: /อัปเดตบอร์ด/ })).toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: /ข้อมูลร้าน/ })).toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: /ช่างในร้าน/ })).toBeNull()
+    expect(within(nav).queryByRole('button', { name: /ใครทำอะไรได้บ้าง/ })).toBeNull()
+    expect(screen.queryByText(/กุญแจ/)).toBeNull()
+    expect(screen.queryByText(/เฉพาะเจ้าของร้าน/)).toBeNull()
     expect(r.router.state.location.pathname).toBe('/shop/settings')
-
-    await userEvent.click(screen.getByRole('button', { name: /ใครทำอะไรได้บ้าง/ }))
-    await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings/roles'))
   })
 
-  test('owner opens ช่างในร้าน and ข้อมูลร้าน freely from phone hub', async () => {
-    const tb = setup()
-    const r = renderApp(tb, '/shop/settings', { layout: 'phone' })
-
-    const techsRow = await screen.findByRole('button', { name: /ช่างในร้าน/ })
-    expect(techsRow).not.toHaveTextContent('เฉพาะเจ้าของร้าน')
-    expect(screen.queryByText('เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้')).toBeNull()
-
-    await userEvent.click(techsRow)
-    await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings/techs'))
-    expect(await screen.findByRole('list', { name: 'บัญชีช่าง' })).toBeInTheDocument()
-  })
-
-  test('technician opening /shop/settings/techs or /shop/settings/info directly is redirected to /shop', async () => {
-    const tb = setup()
-    tb.user = TECH_USER
-    const r = renderApp(tb, '/shop/settings/info', { layout: 'desk' })
-    await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop'))
-    expect(screen.queryByLabelText('ชื่อร้าน')).toBeNull()
+  test('archived technician routes redirect to /shop/settings', async () => {
+    for (const path of ['/shop/settings/techs', '/shop/settings/roles']) {
+      const r = renderApp(setup(), path, { layout: 'desk' })
+      await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings'))
+      expect(screen.queryByRole('list', { name: 'บัญชีช่าง' })).toBeNull()
+      expect(screen.queryByRole('table', { name: 'สิทธิ์ของแต่ละคน' })).toBeNull()
+      r.unmount()
+    }
   })
 })
 
@@ -269,146 +260,11 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
   })
 })
 
-describe('TechnicianAccounts (/shop/settings/techs)', () => {
-  test('lists technicians with login status and invite state', async () => {
-    await openTechs(setup())
-    const list = await screen.findByRole('list', { name: 'บัญชีช่าง' })
-    const a = within(list).getByText('ธนี').closest('.row')!
-    expect(a).toHaveTextContent('tanee@example.com · เข้าแอปล่าสุด 2 วันที่แล้ว')
-    const b = within(list).getByText('wait@example.com').closest('.row')!
-    expect(b).toHaveTextContent('รอเปิดลิงก์เชิญ')
-    expect(within(list).queryByRole('button', { name: /ลบ ปลา/ })).toBeNull()
-  })
-
-  test('deleting a technician asks first with Dialog', async () => {
-    const tb = setup()
-    await openTechs(tb)
-    const list = await screen.findByRole('list', { name: 'บัญชีช่าง' })
-    await userEvent.click(within(list).getByRole('button', { name: 'ลบ ธนี' }))
-    const dialog = await screen.findByRole('dialog', { name: 'ลบบัญชีช่าง ธนี?' })
-    expect(within(dialog).getByText(phrase('ช่างคนนี้จะเข้าแอปไม่ได้อีก บันทึกเก่าใน ThingsBoard ยังอยู่'))).toBeInTheDocument()
-    expect(tb.deletedUsers).toEqual([])
-    await userEvent.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }))
-    expect(tb.deletedUsers).toEqual([])
-
-    await userEvent.click(within(list).getByRole('button', { name: 'ลบ ธนี' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ลบบัญชี' }))
-    await waitFor(() => expect(tb.deletedUsers).toEqual(['t1']))
-    await waitFor(() => expect(within(list).queryByText('ธนี')).toBeNull())
-  })
-
-  test('a failed delete shows alert and keeps the account', async () => {
-    const tb = setup()
-    tb.deleteUser = async () => {
-      throw new HttpError(500, null)
-    }
-    await openTechs(tb)
-    const list = await screen.findByRole('list', { name: 'บัญชีช่าง' })
-    await userEvent.click(within(list).getByRole('button', { name: 'ลบ ธนี' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ลบบัญชี' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('ลบไม่สำเร็จ')
-    expect(screen.getByText('ธนี')).toBeInTheDocument()
-  })
-
-  test('the owner row has no delete button', async () => {
-    const tb = setup()
-    tb.admins = [account({ id: 'u2', email: 'owner@example.com', role: 'owner' }), account({ id: 't1', email: 'tanee@example.com', firstName: 'ธนี' })]
-    await openTechs(tb)
-    const list = await screen.findByRole('list', { name: 'บัญชีช่าง' })
-    expect(within(list).getAllByRole('button', { name: /^ลบ/ })).toHaveLength(1)
-  })
-
-  test('adding a technician invites a tenant admin marked technician', async () => {
-    const tb = setup()
-    await openTechs(tb)
-    await userEvent.click(await screen.findByRole('button', { name: 'เพิ่มช่าง' }))
-    const form = screen.getByRole('dialog', { name: 'เพิ่มช่าง' })
-    await userEvent.click(within(form).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await within(form).findByText('กรอกชื่อช่าง')).toBeInTheDocument()
-    expect(tb.invited).toEqual([])
-    await userEvent.type(within(form).getByLabelText('ชื่อช่าง'), 'สมศักดิ์')
-    await userEvent.type(within(form).getByLabelText('อีเมล'), 'somsak@example.com')
-    await userEvent.click(within(form).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ somsak@example.com แล้ว'))).toBeInTheDocument()
-    expect(tb.invited).toEqual([{ email: 'somsak@example.com', firstName: 'สมศักดิ์', technician: true }])
-    expect(await screen.findByText('สมศักดิ์')).toBeInTheDocument()
-  })
-
-  test('no mail server gives the technician a copy button without displaying raw URL on screen', async () => {
-    const tb = setup()
-    tb.mailServer = false
-    const written: string[] = []
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
-    await openTechs(tb)
-    await userEvent.click(await screen.findByRole('button', { name: 'เพิ่มช่าง' }))
-    const form = screen.getByRole('dialog', { name: 'เพิ่มช่าง' })
-    await userEvent.type(within(form).getByLabelText('ชื่อช่าง'), 'สมศักดิ์')
-    await userEvent.type(within(form).getByLabelText('อีเมล'), 'somsak@example.com')
-    await userEvent.click(within(form).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    const copyBtn = await within(form).findByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' })
-    expect(form.textContent).not.toContain('activateToken=')
-    await userEvent.click(copyBtn)
-    expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u-somsak@example.com'])
-    expect(tb.invited).toHaveLength(1)
-  })
-
-  test('a failed invite keeps the form and retries once', async () => {
-    const tb = setup()
-    const invite = tb.inviteUser
-    let fail = true
-    tb.inviteUser = async (u) => {
-      if (fail) throw new HttpError(500, null)
-      return invite(u)
-    }
-    await openTechs(tb)
-    await userEvent.click(await screen.findByRole('button', { name: 'เพิ่มช่าง' }))
-    const form = screen.getByRole('dialog', { name: 'เพิ่มช่าง' })
-    await userEvent.type(within(form).getByLabelText('ชื่อช่าง'), 'สมศักดิ์')
-    await userEvent.type(within(form).getByLabelText('อีเมล'), 'somsak@example.com')
-    await userEvent.click(within(form).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await within(form).findByText(/ส่งลิงก์เชิญไม่สำเร็จ/)).toBeInTheDocument()
-    expect(within(form).getByLabelText('อีเมล')).toHaveValue('somsak@example.com')
-    fail = false
-    await userEvent.click(within(form).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ somsak@example.com แล้ว'))).toBeInTheDocument()
-    expect(tb.invited).toHaveLength(1)
-  })
-
-  test('a waiting technician can be sent the link again or copied on mail failure or reported already active', async () => {
-    const tb = setup()
-    await openTechs(tb)
-    const list = await screen.findByRole('list', { name: 'บัญชีช่าง' })
-    await userEvent.click(within(list).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' }))
-    await waitFor(() => expect(tb.resent).toEqual(['wait@example.com']))
-    expect(within(list).queryByRole('button', { name: 'ส่งลิงก์อีกครั้ง ธนี' })).toBeNull()
-
-    tb.resendInvite = async () => {
-      throw new HttpError(500, { message: 'Unable to send mail' })
-    }
-    const written: string[] = []
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
-    await userEvent.click(within(list).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี wait@example.com' }))
-    expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=t2'])
-
-    tb.resendInvite = async () => {
-      throw new HttpError(400, { message: 'User is already activated' })
-    }
-    await userEvent.click(within(list).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' }))
-    expect(await within(list).findByText(/บัญชีนี้เปิดใช้แล้ว/)).toBeInTheDocument()
-  })
-
-  test('offline state disables add, resend, and delete buttons', async () => {
-    await openTechs(setup())
-    expect(screen.getByRole('button', { name: 'เพิ่มช่าง' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'ลบ ธนี' })).toBeEnabled()
-
-    act(() => setBrowserOnline(false))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'เพิ่มช่าง' })).toBeDisabled())
-    expect(screen.getByRole('button', { name: 'ส่งลิงก์อีกครั้ง wait@example.com' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'ลบ ธนี' })).toBeDisabled()
-  })
+test('archived /shop/settings/techs redirects to /shop/settings instead of listing technicians', async () => {
+  const r = renderApp(setup(), '/shop/settings/techs', { layout: 'desk' })
+  await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings'))
+  expect(screen.queryByRole('list', { name: 'บัญชีช่าง' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'เพิ่มช่าง' })).toBeNull()
 })
 
 describe('ShopNotifySettingsScreen (/shop/settings/notify)', () => {
@@ -424,14 +280,10 @@ test.each([
   ['/shop/settings', 'desk'],
   ['/shop/settings/info', 'phone'],
   ['/shop/settings/info', 'desk'],
-  ['/shop/settings/techs', 'phone'],
-  ['/shop/settings/techs', 'desk'],
 ] as const)('%s has no axe violations on %s', async (path, layout) => {
   const r = renderApp(setup(), path, { layout })
   if (path === '/shop/settings/info') {
     await screen.findByLabelText('ชื่อร้าน')
-  } else if (path === '/shop/settings/techs') {
-    await screen.findByRole('list', { name: 'บัญชีช่าง' })
   } else if (layout === 'phone') {
     await screen.findByText('ร้านปลาสวย')
   } else {

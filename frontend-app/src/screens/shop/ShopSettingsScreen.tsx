@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
+import { archived } from '@/app/features'
 import { DetailFrame, PageFrame, SettingsPane } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { qk } from '@/app/queryKeys'
@@ -34,7 +35,7 @@ const SIZE = { normal: 'ปกติ', large: 'ใหญ่', xlarge: 'ใหญ
 function useOutdatedCount(): { outdated: number; newestFw: string | null } {
   const tb = useTb()
   const { user, role } = useSession()
-  const staff = role === 'owner' || role === 'technician'
+  const staff = role === 'owner' || (!archived('shopStaff') && role === 'technician')
   const { ponds } = useShopPonds()
   const packages = useQuery({
     queryKey: qk.fwPackages(),
@@ -67,46 +68,51 @@ export function ShopSettingsScreen() {
   const canTechs = role !== null && can(role, 'shop.techs')
   const canInfo = role !== null && can(role, 'shop.info')
   const ownerGate = (allowed: boolean, to: string) => {
-    if (!allowed) toast.show('เฉพาะเจ้าของร้าน')
-    else navigate(to)
+    if (!allowed) {
+      if (!archived('shopStaff')) toast.show('เฉพาะเจ้าของร้าน')
+    } else navigate(to)
   }
+
+  const workItems = [
+    {
+      icon: 'dl' as const,
+      text: 'อัปเดตบอร์ด',
+      tone: 'blue' as const,
+      count: outdated > 0 ? outdated : undefined,
+      current: pathname === '/shop/settings' || pathname === '/shop/settings/firmware' || pathname === '/shop/firmware',
+      onClick: () => navigate('/shop/settings/firmware'),
+    },
+    {
+      icon: 'users' as const,
+      text: 'ช่างในร้าน',
+      tone: 'blue' as const,
+      locked: archived('shopStaff') ? false : !canTechs,
+      current: pathname === '/shop/settings/techs',
+      onClick: () => ownerGate(canTechs, '/shop/settings/techs'),
+    },
+    {
+      icon: 'shop' as const,
+      text: 'ข้อมูลร้าน',
+      tone: 'power' as const,
+      locked: archived('shopStaff') ? false : !canInfo,
+      current: pathname === '/shop/settings/info',
+      onClick: () => ownerGate(canInfo, '/shop/settings/info'),
+    },
+    {
+      icon: 'shield' as const,
+      text: 'ใครทำอะไรได้บ้าง',
+      tone: 'guard' as const,
+      current: pathname === '/shop/settings/roles',
+      onClick: () => navigate('/shop/settings/roles'),
+    },
+  ]
 
   const sections = [
     {
       title: 'งานของร้าน',
-      items: [
-        {
-          icon: 'dl' as const,
-          text: 'อัปเดตบอร์ด',
-          tone: 'blue' as const,
-          count: outdated > 0 ? outdated : undefined,
-          current: pathname === '/shop/settings' || pathname === '/shop/settings/firmware' || pathname === '/shop/firmware',
-          onClick: () => navigate('/shop/settings/firmware'),
-        },
-        {
-          icon: 'users' as const,
-          text: 'ช่างในร้าน',
-          tone: 'blue' as const,
-          locked: !canTechs,
-          current: pathname === '/shop/settings/techs',
-          onClick: () => ownerGate(canTechs, '/shop/settings/techs'),
-        },
-        {
-          icon: 'shop' as const,
-          text: 'ข้อมูลร้าน',
-          tone: 'power' as const,
-          locked: !canInfo,
-          current: pathname === '/shop/settings/info',
-          onClick: () => ownerGate(canInfo, '/shop/settings/info'),
-        },
-        {
-          icon: 'shield' as const,
-          text: 'ใครทำอะไรได้บ้าง',
-          tone: 'guard' as const,
-          current: pathname === '/shop/settings/roles',
-          onClick: () => navigate('/shop/settings/roles'),
-        },
-      ],
+      items: archived('shopStaff')
+        ? workItems.filter((i) => i.text !== 'ช่างในร้าน' && i.text !== 'ใครทำอะไรได้บ้าง')
+        : workItems,
     },
     {
       title: 'แอป',
@@ -156,13 +162,13 @@ export function ShopSettingsScreen() {
       {popover}
       <PageHeader
         title="ร้าน"
-        description={`${who} · ${role === 'owner' ? 'เจ้าของร้าน' : 'ช่าง'} · ${shopName}`}
+        description={`${who} · ${role === 'owner' ? 'เจ้าของธุรกิจ' : 'ช่าง'} · ${shopName}`}
       />
       <SettingsLayout
         nav={
           <div className="shop-stack">
             <SettingsNav sections={sections} />
-            {(!canTechs || !canInfo) && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
+            {!archived('shopStaff') && (!canTechs || !canInfo) && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
           </div>
         }
       >
@@ -202,13 +208,14 @@ export function ShopSettingsIndex() {
 
   const canTechs = role !== null && can(role, 'shop.techs')
   const canInfo = role !== null && can(role, 'shop.info')
-  const roleLabel = role === 'owner' ? 'เจ้าของร้าน' : 'ช่าง'
+  const roleLabel = role === 'owner' ? 'เจ้าของธุรกิจ' : 'ช่าง'
   const shopName = profile?.name || 'ร้านของฉัน'
   const accountDetail = `${roleLabel} · ${shopName}`
 
   const ownerGate = (allowed: boolean, to: string) => {
-    if (!allowed) toast.show('เฉพาะเจ้าของร้าน')
-    else navigate(to)
+    if (!allowed) {
+      if (!archived('shopStaff')) toast.show('เฉพาะเจ้าของร้าน')
+    } else navigate(to)
   }
 
   const lockTail = (
@@ -253,34 +260,38 @@ export function ShopSettingsIndex() {
               }
               onClick={() => navigate('/shop/settings/firmware')}
             />
-            <ListRow
-              icon="users"
-              tone="blue"
-              lit={canTechs}
-              title="ช่างในร้าน"
-              detail="เพิ่มหรือลบบัญชีช่าง"
-              trailing={canTechs ? 'chevron' : lockTail}
-              onClick={() => ownerGate(canTechs, '/shop/settings/techs')}
-            />
+            {!archived('shopStaff') && (
+              <ListRow
+                icon="users"
+                tone="blue"
+                lit={canTechs}
+                title="ช่างในร้าน"
+                detail="เพิ่มหรือลบบัญชีช่าง"
+                trailing={canTechs ? 'chevron' : lockTail}
+                onClick={() => ownerGate(canTechs, '/shop/settings/techs')}
+              />
+            )}
             <ListRow
               icon="shop"
               tone="power"
               lit={canInfo}
               title="ข้อมูลร้าน"
-              detail={profile?.name || 'ชื่อร้าน เบอร์ติดต่อ และเวลาทำการ'}
-              trailing={canInfo ? 'chevron' : lockTail}
+              detail={profile?.name || (archived('shopExtendedInfo') ? 'ชื่อร้าน เบอร์ติดต่อ และที่อยู่เซิร์ฟเวอร์' : 'ชื่อร้าน เบอร์ติดต่อ และเวลาทำการ')}
+              trailing={archived('shopStaff') || canInfo ? 'chevron' : lockTail}
               onClick={() => ownerGate(canInfo, '/shop/settings/info')}
             />
-            <ListRow
-              icon="shield"
-              tone="guard"
-              title="ใครทำอะไรได้บ้าง"
-              detail="สิทธิ์ของเจ้าของร้าน ช่าง และลูกค้า"
-              trailing="chevron"
-              onClick={() => navigate('/shop/settings/roles')}
-            />
+            {!archived('shopStaff') && (
+              <ListRow
+                icon="shield"
+                tone="guard"
+                title="ใครทำอะไรได้บ้าง"
+                detail="สิทธิ์ของเจ้าของร้าน ช่าง และลูกค้า"
+                trailing="chevron"
+                onClick={() => navigate('/shop/settings/roles')}
+              />
+            )}
           </List>
-          {(!canTechs || !canInfo) && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
+          {!archived('shopStaff') && (!canTechs || !canInfo) && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
         </section>
 
         <section className="st-sec" aria-label="แอป">
@@ -340,7 +351,7 @@ export function ShopNotifySettingsScreen() {
   return (
     <DetailFrame
       title="การแจ้งเตือนของฉัน"
-      subtitle="ช่างแต่ละคนตั้งช่องทางของตัวเอง"
+      subtitle="แต่ละคนตั้งช่องทางของตัวเอง"
       backTo="/shop/settings"
       state={online ? 'ready' : 'phoneOffline'}
     >
