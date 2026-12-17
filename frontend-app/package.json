@@ -8,6 +8,7 @@
     "dev:mock": "node scripts/dev-mock.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "guard": "vitest run src/arch.test.ts src/styles/fTokens.test.ts src/styles/css.test.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",

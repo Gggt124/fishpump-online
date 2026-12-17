@@ -82,7 +82,7 @@ test('ui/ imports no data layer', () => {
 
 const TW_COLOUR = /\b(bg|text|border|ring|fill|stroke)-(?!\[)(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)\b/
 
-test('ui/ uses no Tailwind colour classes', () => {
+test('ui/ and screens/ use no Tailwind colour classes', () => {
   expect('className="bg-red-500"').toMatch(TW_COLOUR) // the rule can fire
   expect('className="bg-[var(--x)]"').not.toMatch(TW_COLOUR)
   // the className scanner reads every form: double and single quotes, braces, template literals with ${} before the class
@@ -92,8 +92,8 @@ test('ui/ uses no Tailwind colour classes', () => {
   expect(hit('<a className={`${a ? "x" : "y"} border-gray-200`} />')).toBe(true)
   expect(hit("<a className={cn({ on: a }, 'ring-blue')} />")).toBe(true)
   expect(hit('<a className={`${a} bg-[var(--x)]`} />')).toBe(false)
-  const offenders = uiFiles
-    .filter((p) => p.endsWith('.tsx'))
+  const offenders = app
+    .filter((p) => /^(ui|screens)\//.test(rel(p)) && p.endsWith('.tsx'))
     .filter((p) => classNamesOf(readFileSync(p, 'utf8')).some((c) => TW_COLOUR.test(c)))
     .map(rel)
   expect(offenders).toEqual([])
@@ -119,10 +119,59 @@ test('no duo icon with tone off', () => {
   expect(offenders).toEqual([])
 })
 
-test('no component file has a hex colour', () => {
+const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\s*\(/i
+const STYLE_COLOUR_LITERAL = /\b(?:color|background|backgroundColor|borderColor|fill|stroke)\s*:\s*(['"`])([^'"`]+)\1/g
+const SAFE_COLOUR_KEYWORD = /^(?:var\(--|transparent$|none$|currentColor$|inherit$)/i
+
+function hasInlineColourLiteral(code: string): boolean {
+  for (const m of code.matchAll(/style=\{\{/g)) {
+    let i = m.index + 'style={'.length
+    let depth = 0
+    const start = i
+    for (; i < code.length; i++) {
+      if (code[i] === '{') depth++
+      else if (code[i] === '}' && --depth === 0) break
+    }
+    const obj = code.slice(start, i + 1)
+    for (const cm of obj.matchAll(STYLE_COLOUR_LITERAL)) {
+      if (!SAFE_COLOUR_KEYWORD.test(cm[2].trim())) return true
+    }
+  }
+  return false
+}
+
+// Dynamic telemetry rings, curves, and standalone login wordmark icon are the only allowed <svg> elements in screens/.
+const ALLOWED_SCREEN_SVGS = new Set([
+  'screens/login/LoginIcon.tsx',
+  'screens/pond/CoolingScreen.tsx',
+  'screens/pond/PondScreen.parts.tsx',
+  'screens/pond/PumpScreen.tsx',
+  'screens/pond/WashScreen.tsx',
+  'screens/shop/AddPondScreen.tsx',
+  'screens/shop/CoolingCurveChart.tsx',
+])
+
+test('screens/ uses <Icon /> instead of raw inline UI <svg>', () => {
+  const screenTsx = app.filter((p) => /^screens\//.test(rel(p)) && p.endsWith('.tsx'))
+  const offenders = screenTsx
+    .filter((p) => !ALLOWED_SCREEN_SVGS.has(rel(p)))
+    .filter((p) => /<svg\b/.test(readFileSync(p, 'utf8')))
+    .map(rel)
+  expect(offenders).toEqual([])
+})
+
+test('no ui/ or screens/ component hardcodes colours or inline colour literals', () => {
+  expect('const c = "#1570E8"').toMatch(COLOUR_LITERAL)
+  expect('const c = "rgba(0,0,0,0.2)"').toMatch(COLOUR_LITERAL)
+  expect(hasInlineColourLiteral('<div style={{ color: "red" }} />')).toBe(true)
+  expect(hasInlineColourLiteral('<div style={{ backgroundColor: "var(--bad-bg)" }} />')).toBe(false)
+  expect(hasInlineColourLiteral('<path style={{ stroke: tone }} />')).toBe(false)
   const offenders = app
     .filter((p) => /^(ui|screens)\//.test(rel(p)))
-    .filter((p) => /#[0-9a-fA-F]{3,8}\b/.test(readFileSync(p, 'utf8')))
+    .filter((p) => {
+      const src = readFileSync(p, 'utf8')
+      return COLOUR_LITERAL.test(src) || hasInlineColourLiteral(src)
+    })
     .map(rel)
   expect(offenders).toEqual([])
 })
@@ -213,7 +262,7 @@ test('no module imports removed legacy paths', () => {
   expect(bad("import { A } from '../legacy/pond/parts'", probe)).toEqual(['@/screens/legacy/pond/parts'])
   expect(bad("import { B } from '../../ui/legacy/Icon'", probe)).toEqual(['@/ui/legacy/Icon'])
   expect(bad("import { Icon } from '@/ui/Icon'", probe)).toEqual([])
-  const offenders = app.flatMap((p) => bad(readFileSync(p, 'utf8'), p).map((i) => `${rel(p)} -> ${i}`))
+  const offenders = uiFiles.flatMap((p) => bad(readFileSync(p, 'utf8'), p).map((i) => `${rel(p)} -> ${i}`))
   expect(offenders).toEqual([])
 })
 

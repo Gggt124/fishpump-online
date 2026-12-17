@@ -96,4 +96,19 @@ test('pump button tokens exist in generated css', () => {
   expect(css).toContain('--pump-off-bg:')
   expect(css).toContain('--shadow-pump-off:')
   expect(css).toContain('--shadow-pump-on:')
+  expect(css).toContain('--shadow-knob:')
+})
+
+test('every colour in styles/f/*.css (outside tokens.css) comes from tokens', () => {
+  const BAD_CSS_COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\s*\(/i
+  expect('color: #fff').toMatch(BAD_CSS_COLOUR)
+  expect('box-shadow: 0 1px 3px rgba(16, 24, 40, .25)').toMatch(BAD_CSS_COLOUR)
+  expect('color: var(--bad)').not.toMatch(BAD_CSS_COLOUR)
+  const files = readdirSync('src/styles/f').filter((f) => f.endsWith('.css') && f !== 'tokens.css')
+  const offenders: string[] = []
+  for (const f of files) {
+    const stripped = readFileSync(`src/styles/f/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    if (BAD_CSS_COLOUR.test(stripped)) offenders.push(f)
+  }
+  expect(offenders).toEqual([])
 })

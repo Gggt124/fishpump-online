@@ -166,7 +166,7 @@
   border-radius: 50%;
   background: var(--on-primary);
   color: var(--primary);
-  box-shadow: 0 1px 3px rgba(16, 24, 40, .25);
+  box-shadow: var(--shadow-knob);
   transition: transform calc(var(--m) * .22s) cubic-bezier(.3, 1.3, .5, 1);
 }
 .f .tog[aria-checked="true"] { background: var(--primary); }
@@ -320,7 +320,7 @@
   border-radius: 50%;
   background: var(--on-primary);
   border: 2px solid var(--accent);
-  box-shadow: 0 1px 3px rgba(16, 24, 40, .22);
+  box-shadow: var(--shadow-knob);
   pointer-events: none;
   transition: left calc(var(--m) * .25s) ease-out;
 }

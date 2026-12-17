@@ -119,6 +119,7 @@ const SHADOW = {
   modal: '0 0 0 1px var(--hair), 0 30px 60px -20px rgba(16,24,40,.45)',
   'pump-off': '0 0 0 1px #E1E5EC',
   'pump-on': '0 1px 2px rgba(16,24,40,.08), 0 8px 18px -8px rgba(26,124,245,.6)',
+  knob: '0 1px 3px rgba(16,24,40,.25)',
 }
 
 export const F_SCALE = {
