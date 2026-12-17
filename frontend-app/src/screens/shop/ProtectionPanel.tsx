@@ -168,10 +168,10 @@ export function ProtectionPanel() {
     >
       <div className="shop-stack">
         {(base.source === 'clamped' || base.source === 'defaults_after_error') && (
-          <Note level="warn">ค่าบางตัวในบอร์ดเคยตั้งไว้นอกขีดปลอดภัย บอร์ดปรับให้อยู่ในขีดแล้ว แจ้งช่างให้ตรวจ</Note>
+          <Note level="warn">ค่าบางตัวในบอร์ดเคยตั้งไว้นอกขีดปลอดภัย บอร์ดปรับให้อยู่ในขีดแล้ว แจ้งร้านให้ตรวจ</Note>
         )}
         {base.source === 'defaults' && (
-          <Note level="warn">บอร์ดยังใช้ค่าตั้งต้น ช่างยังไม่ได้ตั้งให้เหมาะกับบ่อนี้</Note>
+          <Note level="warn">บอร์ดยังใช้ค่าตั้งต้น ร้านยังไม่ได้ตั้งให้เหมาะกับบ่อนี้</Note>
         )}
 
         <List>

@@ -9,7 +9,6 @@ import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
 const NOW = new Date(2026, 11, 15, 10, 30, 0).getTime()
-const TECH = { ...OWNER, id: 'u-tech', firstName: 'ช่างเอก', email: 'tech@shop.test', fishpumpRole: 'technician' as const }
 
 function snap(over: Record<string, unknown> = {}) {
   return makeSnapshot(
@@ -48,7 +47,7 @@ function setupShop(opts: {
   user?: typeof OWNER
 } = {}): FakeTb {
   const tb = createFakeTb({
-    user: opts.user ?? TECH,
+    user: opts.user ?? OWNER,
     ponds: [
       { id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' },
       { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' },
@@ -145,13 +144,13 @@ describe('ShopAlertsScreen & ShopAlertDetailPanel', () => {
     await waitFor(() => expect(tb.shopAcked).toHaveLength(1))
     expect(tb.shopAcked[0]).toMatchObject({
       alarmId: 'a1',
-      by: { id: 'u-tech', name: 'ช่างเอก' },
+      by: { id: 'u2', name: 'สมชาย' },
     })
     expect(tb.acked).toEqual([])
     expect(tb.rpcCalls).toEqual([])
 
     expect(await screen.findByText(phrase('ร้านรับทราบแล้ว ลูกค้ายังเห็นเรื่องนี้เป็นเรื่องใหม่จนกว่าจะกดเอง'))).toBeInTheDocument()
-    expect(screen.getByText(new RegExp(`รับทราบโดย ช่างเอก · ${clockText(tb.shopAcked[0].at)}`))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`รับทราบโดย สมชาย · ${clockText(tb.shopAcked[0].at)}`))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'รับทราบ' })).toBeNull()
 
     // Open pond button navigates to /shop/pond/:deviceId
@@ -220,7 +219,7 @@ describe('ShopAlertsScreen & ShopAlertDetailPanel', () => {
       expect(screen.getByText('tech@shop.test')).toBeInTheDocument()
       expect(screen.getByText('pH ผิดช่วง บอร์ดไม่ตอบ')).toBeInTheDocument()
       expect(screen.getByText('อัปเดตบอร์ดเสร็จ ลูกค้าเปิดบัญชีแล้ว')).toBeInTheDocument()
-      expect(screen.getByText('ช่างแต่ละคนตั้งของตัวเอง')).toBeInTheDocument()
+      expect(screen.getByText('แต่ละคนตั้งของตัวเอง')).toBeInTheDocument()
       expect(screen.getByRole('complementary', { name: 'ตัวอย่างข้อความ Telegram' })).toBeInTheDocument()
 
       // Save level and quiet preferences

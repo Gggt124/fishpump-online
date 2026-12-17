@@ -261,7 +261,7 @@ describe('commands (the page follows the board, not the request)', () => {
     tb.onRpc('pump.control', { ok: false, error: 'mode_change_failed', reply: null })
     page(tb)
     await userEvent.click(await stopBtn())
-    expect(await screen.findByText(phrase('บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง'))).toBeInTheDocument()
+    expect(await screen.findByText(phrase('บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาร้าน'))).toBeInTheDocument()
     expect(screen.queryByText(BUSY)).toBeNull()
     expect(screen.getByText('รอรอบถัดไป')).toBeInTheDocument()
   })

@@ -162,7 +162,7 @@ export function ShopSettingsScreen() {
       {popover}
       <PageHeader
         title="ร้าน"
-        description={`${who} · ${role === 'owner' ? 'เจ้าของธุรกิจ' : 'ช่าง'} · ${shopName}`}
+        description={`${who} · ${role === 'owner' ? 'เจ้าของธุรกิจ' : 'ลูกค้า'} · ${shopName}`}
       />
       <SettingsLayout
         nav={
@@ -208,7 +208,7 @@ export function ShopSettingsIndex() {
 
   const canTechs = role !== null && can(role, 'shop.techs')
   const canInfo = role !== null && can(role, 'shop.info')
-  const roleLabel = role === 'owner' ? 'เจ้าของธุรกิจ' : 'ช่าง'
+  const roleLabel = role === 'owner' ? 'เจ้าของธุรกิจ' : 'ลูกค้า'
   const shopName = profile?.name || 'ร้านของฉัน'
   const accountDetail = `${roleLabel} · ${shopName}`
 
@@ -285,7 +285,7 @@ export function ShopSettingsIndex() {
                 icon="shield"
                 tone="guard"
                 title="ใครทำอะไรได้บ้าง"
-                detail="สิทธิ์ของเจ้าของร้าน ช่าง และลูกค้า"
+                detail="สิทธิ์ของเจ้าของธุรกิจและลูกค้า"
                 trailing="chevron"
                 onClick={() => navigate('/shop/settings/roles')}
               />

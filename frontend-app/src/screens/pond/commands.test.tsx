@@ -384,7 +384,7 @@ test('a failed start names the step that failed and offers the shop when its pho
   // a guard trip proves the pump ran, so it is the water that did not come
   expect(step('เปิดปั๊ม')).toHaveAttribute('data-state', 'done')
   expect(step('รอน้ำขึ้น')).toHaveAttribute('data-state', 'failed')
-  expect(await screen.findByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:021234567')
+  expect(await screen.findByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
 })
 
 test('the steps page always says it can be left', async () => {

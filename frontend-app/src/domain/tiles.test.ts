@@ -138,7 +138,7 @@ describe('cooling tile', () => {
   test.each([
     ['read_failed', 'เซนเซอร์อุณหภูมิเสีย'],
     ['out_of_range', 'เซนเซอร์อุณหภูมิเสีย'],
-    ['config_invalid', 'ค่าตั้งความเย็นผิด ติดต่อช่าง'],
+    ['config_invalid', 'ค่าตั้งความเย็นผิด ติดต่อร้าน'],
     ['something_new', 'ความเย็นมีปัญหา'],
   ])('a %s fault code warns and says what is wrong', (code, sub) => {
     expect(coolTile(T({ cooling_fault_code: code, cooling_mode_name: 'auto' }))).toEqual({
@@ -151,7 +151,7 @@ describe('cooling tile', () => {
     })
   })
   test('test mode', () => {
-    expect(coolTile(T({ cooling_mode_name: 'test' }))).toMatchObject({ level: 'warn', state: 'ช่างกำลังทดสอบ' })
+    expect(coolTile(T({ cooling_mode_name: 'test' }))).toMatchObject({ level: 'warn', state: 'ร้านกำลังทดสอบ' })
   })
   test('test_on is the log word, not an uplinked one', () => {
     expect(coolTile(T({ cooling_mode_name: 'test_on', cooling_on: false }))).toMatchObject({ state: 'พัก' })
@@ -222,7 +222,7 @@ describe('guard tile', () => {
   })
   test('disabled warns', () => {
     expect(guardTile(T({ dry_run_state: 'disabled' }), NOW)).toEqual({
-      level: 'warn', state: 'ปิดอยู่', sub: 'ปั๊มไม่มีตัวกันเดินแห้ง ติดต่อช่าง', action: 'open',
+      level: 'warn', state: 'ปิดอยู่', sub: 'ปั๊มไม่มีตัวกันเดินแห้ง ติดต่อร้าน', action: 'open',
     })
   })
 })

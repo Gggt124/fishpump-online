@@ -23,7 +23,7 @@ import { useToast } from '@/ui/Toast'
 const MIN_SEC = DURATION_LADDER[0]
 const MAX_SEC = DURATION_LADDER[DURATION_LADDER.length - 1]
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
-const OUT_OF_RANGE = 'ค่าเวลาล้างกรองในบอร์ดอยู่นอกช่วงที่แอปรองรับ (5 วินาที–24 ชม.) แจ้งช่างให้ตรวจการตั้งค่าบนบอร์ด'
+const OUT_OF_RANGE = 'ค่าเวลาล้างกรองในบอร์ดอยู่นอกช่วงที่แอปรองรับ (5 วินาที–24 ชม.) แจ้งร้านให้ตรวจการตั้งค่าบนบอร์ด'
 
 const START_OPTIONS: Array<{ value: StartPhase; text: string }> = [
   { value: 'on', text: 'ล้างก่อน' },

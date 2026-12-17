@@ -274,7 +274,7 @@ describe('pump page', () => {
     expect(router.state.location.pathname).toBe('/settings/d1/pump')
     await router.navigate('/pond/d1/pump')
     const guard = await screen.findByRole('button', { name: /กันปั๊มเดินแห้ง/ })
-    expect(guard).toHaveTextContent('ช่างตั้งไว้ · ดูอย่างเดียว')
+    expect(guard).toHaveTextContent('ร้านตั้งไว้ · ดูอย่างเดียว')
     await userEvent.click(guard)
     expect(router.state.location.pathname).toBe('/settings/d1/guard')
   })
@@ -292,7 +292,7 @@ describe('locked pump page', () => {
     return pumpPage(tb)
   }
 
-  test('three checks, ปลดล็อกและเปิดปั๊ม and โทรหาช่าง', async () => {
+  test('three checks, ปลดล็อกและเปิดปั๊ม and โทรหาร้าน', async () => {
     const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) }, shop: { name: 'ร้านปลาสวย', phone: '02 123 4567' } })
     locked(tb)
     const card = (await screen.findByRole('group', { name: 'ปั๊มถูกล็อก' })) as HTMLElement
@@ -300,7 +300,7 @@ describe('locked pump page', () => {
     expect(within(card).getByText(phrase('ตะกร้ากรองหน้าปั๊มไม่ตัน'))).toBeInTheDocument()
     expect(within(card).getByText(phrase('วาล์วท่อดูดและท่อส่งเปิดอยู่'))).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toBeInTheDocument()
-    expect(within(card).getByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:021234567')
+    expect(within(card).getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
     // the lock replaces the pump's own buttons, and the ring says locked, dated by the alarm
     expect(screen.queryByRole('button', { name: /^(เปิด|หยุด)ปั๊มน้ำ$/ })).toBeNull()
     expect(screen.getByText('ล็อกอยู่')).toBeInTheDocument()
@@ -311,7 +311,7 @@ describe('locked pump page', () => {
     const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) } })
     locked(tb)
     await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })
-    expect(screen.queryByRole('link', { name: 'โทรหาช่าง' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'โทรหาร้าน' })).toBeNull()
     expect(document.querySelector('a[href="tel:"]')).toBeNull()
   })
 

@@ -226,7 +226,7 @@ function DetailBody({
               {phone && (
                 <a className={layout === 'phone' && !dualActions ? 'btn btns full' : 'btn btns'} href={telHref(phone)}>
                   <Icon name="phone" size={20} style="line" />
-                  โทรหาช่าง
+                  โทรหาร้าน
                 </a>
               )}
             </div>
@@ -291,7 +291,7 @@ function DryRunUnlock({ view, phone }: { view: AlertView; phone: string | null }
       {phone && (
         <a className={layout === 'phone' ? 'btn btns full' : 'btn btns'} href={telHref(phone)}>
           <Icon name="phone" size={20} style="line" />
-          โทรหาช่าง
+          โทรหาร้าน
         </a>
       )}
     </div>

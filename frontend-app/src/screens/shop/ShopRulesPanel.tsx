@@ -197,7 +197,7 @@ export function ShopRulesPanel() {
           </List>
         )}
 
-        <Note level="info">กฎของลูกค้าเอง ร้านดูได้ในหน้า &quot;ตั้งค่าช่าง&quot; แต่ไม่แก้แทน</Note>
+        <Note level="info">กฎของลูกค้าเอง ร้านดูได้ในหน้า &quot;ตั้งค่าจากร้าน&quot; แต่ไม่แก้แทน</Note>
       </div>
     </DetailFrame>
   )
@@ -254,7 +254,7 @@ export function ShopRuleEditPanel() {
           icon="lock"
           tone="idle"
           title="กฎนี้เป็นของลูกค้าหรือระบบ"
-          detail="ร้านดูได้อย่างเดียวในหน้าตั้งค่าช่าง"
+          detail="ร้านดูได้อย่างเดียวในหน้าตั้งค่าจากร้าน"
           action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo) }}
         />
       </DetailFrame>

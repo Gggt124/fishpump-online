@@ -65,7 +65,7 @@ test('no cfg_pump means no save', async () => {
 test('a stored timer outside 5 s to 24 h is not called missing, and cannot be saved', async () => {
   const tb = createFakeTb({ snapshots: { d1: snapshot({ ...PUMP_CFG, water_set1_on: 2 }) } })
   await open(tb)
-  expect(await screen.findByText(phrase('ค่าในบอร์ดอยู่นอกช่วงที่แอปแก้ได้ โทรหาช่าง'))).toBeInTheDocument()
+  expect(await screen.findByText(phrase('ค่าในบอร์ดอยู่นอกช่วงที่แอปแก้ได้ โทรหาร้าน'))).toBeInTheDocument()
   expect(screen.queryByText(phrase(MISSING))).toBeNull()
   expect(save()).toBeDisabled()
   expect(tb.rpcCalls).toEqual([])

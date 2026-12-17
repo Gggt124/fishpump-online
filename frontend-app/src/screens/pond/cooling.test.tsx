@@ -199,7 +199,7 @@ describe('chiller mode', () => {
     page(tb)
     await userEvent.click(await screen.findByRole('radio', { name: 'ปิดไว้' }))
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ปิดความเย็น' }))
-    expect(await screen.findByText(phrase('บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง'))).toBeInTheDocument()
+    expect(await screen.findByText(phrase('บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาร้าน'))).toBeInTheDocument()
     expect(modeOf('อัตโนมัติ')).toBeChecked()
     expect(screen.queryByText('กำลังส่งไปที่บอร์ด…')).toBeNull()
   })
@@ -213,11 +213,11 @@ describe('chiller mode', () => {
     expect(modeOf('ปิดไว้')).toBeChecked()
   })
 
-  test('technician testing: Segmented disabled with ช่างกำลังทดสอบ', async () => {
+  test('technician testing: Segmented disabled with ร้านกำลังทดสอบ', async () => {
     const tb = createFakeTb({ snapshots: { d1: withConfig({ cooling_mode_name: 'test' }) } })
     page(tb)
-    expect(await screen.findByText(phrase('ช่างกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้'))).toBeInTheDocument()
-    expect(screen.getByText('ช่างกำลังทดสอบ')).toBeInTheDocument()
+    expect(await screen.findByText(phrase('ร้านกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้'))).toBeInTheDocument()
+    expect(screen.getByText('ร้านกำลังทดสอบ')).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: /ทดสอบ/ })).toBeNull()
     for (const r of screen.getAllByRole('radio')) expect(r).toBeDisabled()
   })
@@ -252,7 +252,7 @@ describe('chiller page content', () => {
     expect(await screen.findByRole('heading', { name: 'ชิลเลอร์' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'แรงทำความเย็น 45 เปอร์เซ็นต์' })).toBeInTheDocument()
     expect(screen.getByText('ทำงาน')).toBeInTheDocument()
-    expect(screen.getByText(phrase('เริ่มเย็นที่ 26.0° และเย็นแรงสุดที่ 28.0° ถ้าอยากเปลี่ยน ติดต่อช่างประจำบ่อ'))).toBeInTheDocument()
+    expect(screen.getByText(phrase('เริ่มเย็นที่ 26.0° และเย็นแรงสุดที่ 28.0° ถ้าอยากเปลี่ยน ติดต่อร้าน'))).toBeInTheDocument()
     expect(screen.getByText(phrase('ระบบพักคอมเพรสเซอร์อย่างน้อย 3 นาทีหลังปิดทุกครั้ง เพื่อไม่ให้เครื่องเสีย บางครั้งจึงเริ่มเย็นช้ากว่าที่คาด'))).toBeInTheDocument()
     const now = screen.getByRole('region', { name: 'ตอนนี้' })
     expect(within(now).getByText('ปกติ')).toBeInTheDocument()
@@ -353,20 +353,20 @@ describe('chiller page content', () => {
       page(createFakeTb({ snapshots: { d1: withConfig({ cooling_mode_name: 'force_off', cooling_on: false }) } }))
       expect(await screen.findByText(phrase('ปิดความเย็นไว้อยู่ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ'))).toBeInTheDocument()
     })
-    test('dead sensor: a bad Note, "โทรหาช่าง" is plain text without a shop phone', async () => {
+    test('dead sensor: a bad Note, "โทรหาร้าน" is plain text without a shop phone', async () => {
       const s = withConfig({ cooling_on: false, cooling_fault_code: 'read_failed' })
       s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
       page(createFakeTb({ snapshots: { d1: s } }))
       const note = await screen.findByRole('alert')
       expect(note).toHaveTextContent('ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา')
       expect(within(note).queryByRole('link')).toBeNull()
-      expect(note).toHaveTextContent('โทรหาช่าง')
+      expect(note).toHaveTextContent('โทรหาร้าน')
     })
     test('dead sensor with a shop phone: a tel link', async () => {
       const s = withConfig({ cooling_on: false, cooling_fault_code: 'read_failed' })
       s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
       page(createFakeTb({ snapshots: { d1: s }, shop: { name: 'ร้านปลาสวย', phone: '021234567' } }))
-      expect(await screen.findByRole('link', { name: 'โทรหาช่าง' })).toHaveAttribute('href', 'tel:021234567')
+      expect(await screen.findByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
     })
     test('the dialog says what closing means; the label โหมด is visible', async () => {
       page(createFakeTb({ snapshots: { d1: withConfig() } }))

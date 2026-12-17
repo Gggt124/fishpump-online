@@ -9,10 +9,10 @@ export interface ErrorText {
 }
 
 const RETRY: ErrorText = { text: 'บอร์ดยังไม่ตอบ ยังไม่ได้ทำ ลองใหม่อีกครั้งในอีกสักครู่', action: 'retry_later' }
-const FAILED: ErrorText = { text: 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง', action: 'call_shop' }
-const SHOP: ErrorText = { text: 'คำสั่งนี้ต้องให้ช่างทำ', action: 'call_shop' }
-const MALFORMED: ErrorText = { text: 'แอปส่งคำสั่งผิดรูปแบบ แจ้งช่าง', action: 'call_shop' }
-const REFUSED: ErrorText = { text: 'แอปส่งค่าที่บอร์ดไม่รับ แจ้งช่าง', action: 'call_shop' }
+const FAILED: ErrorText = { text: 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาร้าน', action: 'call_shop' }
+const SHOP: ErrorText = { text: 'คำสั่งนี้ต้องให้ร้านทำ', action: 'call_shop' }
+const MALFORMED: ErrorText = { text: 'แอปส่งคำสั่งผิดรูปแบบ แจ้งร้าน', action: 'call_shop' }
+const REFUSED: ErrorText = { text: 'แอปส่งค่าที่บอร์ดไม่รับ แจ้งร้าน', action: 'call_shop' }
 const NOT_SAVED: ErrorText = { text: 'บอร์ดบันทึกค่าไม่สำเร็จ ลองใหม่อีกครั้ง', action: 'retry_later' }
 const BROKEN: ErrorText = { text: 'ระบบขัดข้อง ยังไม่ได้ทำ ลองใหม่อีกครั้ง', action: 'retry_later' }
 
@@ -49,7 +49,7 @@ const TABLE: Record<string, ErrorText> = {
   network: { text: 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตของมือถือ แล้วลองอีกครั้ง', action: 'retry_later' },
   dry_run_locked: { text: 'ปั๊มถูกล็อก ต้องปลดล็อกก่อน', action: 'goto_danger' },
   dry_run_waiting: { text: 'ปั๊มกำลังรอลองใหม่เอง รอให้ครบเวลาก่อน', action: null },
-  measuring: { text: 'ช่างกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', action: null },
+  measuring: { text: 'ร้านกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', action: null },
   status_unavailable: FAILED,
   start_failed: FAILED,
   stop_failed: FAILED,
@@ -78,14 +78,14 @@ const TABLE: Record<string, ErrorText> = {
   storage_failed: NOT_SAVED,
   memory: BROKEN,
   out_of_memory: UNAVAILABLE,
-  rules_full: { text: 'บอร์ดเก็บกฎแจ้งเตือนได้เต็มแล้ว แจ้งช่างให้ลบกฎที่ไม่ใช้', action: 'call_shop' },
+  rules_full: { text: 'บอร์ดเก็บกฎแจ้งเตือนได้เต็มแล้ว แจ้งร้านให้ลบกฎที่ไม่ใช้', action: 'call_shop' },
   internal_error: BROKEN,
   rpc_failed: BROKEN,
   scan_busy: { text: 'บอร์ดกำลังค้นหา Wi‑Fi อยู่ รอสักครู่แล้วกดค้นหาอีกครั้ง', action: 'retry_later' },
   scan_failed: SCAN_FAILED,
   scan_timeout: SCAN_FAILED,
   staging_active: { text: 'บอร์ดกำลังเปลี่ยน Wi‑Fi อยู่แล้ว รอให้เสร็จก่อน', action: null },
-  measure_running: { text: 'ช่างกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', action: null },
+  measure_running: { text: 'ร้านกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', action: null },
   in_use: { text: 'Wi‑Fi ที่บอร์ดใช้อยู่ตอนนี้แก้หรือลบจากแอปไม่ได้', action: null },
   invalid_ssid: BAD_SSID,
   ssid_too_long: BAD_SSID,

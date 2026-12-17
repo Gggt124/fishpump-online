@@ -246,7 +246,7 @@ test('ประวัติ tab mixes alarms and audit rows newest first and kee
   await user.click(await screen.findByRole('tab', { name: 'ประวัติ' }))
 
   await waitFor(() => expect(screen.getByText(/สั่ง เปิดปั๊มน้ำ/)).toBeInTheDocument())
-  expect(screen.getByText(/ช่างแก้ กันปั๊มเดินแห้ง/)).toBeInTheDocument()
+  expect(screen.getByText(/ร้านแก้ กันปั๊มเดินแห้ง/)).toBeInTheDocument()
   expect(screen.getByText(/น้ำร้อน/)).toBeInTheDocument()
   expect(screen.getByText(/ค่า pH/)).toBeInTheDocument()
   cleanup()

@@ -134,7 +134,7 @@ test('the first rule failing does not send the second and says why', async () =>
   await userEvent.click(save())
   const note = await screen.findByRole('alert')
   expect(note).toHaveTextContent('ยังไม่ได้บันทึก')
-  expect(note).toHaveTextContent('บอร์ดเก็บกฎแจ้งเตือนได้เต็มแล้ว แจ้งช่างให้ลบกฎที่ไม่ใช้')
+  expect(note).toHaveTextContent('บอร์ดเก็บกฎแจ้งเตือนได้เต็มแล้ว แจ้งร้านให้ลบกฎที่ไม่ใช้')
   expect(tb.rpcCalls).toHaveLength(1)
   expect(save()).toBeEnabled()
 })
@@ -239,7 +239,7 @@ test('dirty back asks unsaved guard, family role is read-only, and ?from=/start 
   const tbFamily = createFakeTb({ snapshots: { d1: snapshot() } })
   tbFamily.user = { ...tbFamily.user!, fishpumpRole: 'family' }
   const f = renderApp(tbFamily, '/settings/d1/safe', { layout: 'phone' })
-  expect(await screen.findByText(/บัญชีคนในบ้านดูช่วงปกติได้อย่างเดียว/)).toBeInTheDocument()
+  expect(await screen.findByText(/ลูกค้าดูช่วงปกติได้อย่างเดียว/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeNull()
   f.unmount()
 

@@ -53,7 +53,7 @@ export function auditLine(a: AuditRow, assetId: string): HistoryLine | null {
       if (typeof entity === 'string' && entity !== assetId) return null
       const req = asObject(asObject(data?.attributes)?.apply_request)
       const m = req?.method
-      return typeof m === 'string' && m ? make(`ช่างแก้ ${word(m)}`, false) : null
+      return typeof m === 'string' && m ? make(`ร้านแก้ ${word(m)}`, false) : null
     }
     case 'ASSIGNED_TO_CUSTOMER':
       return make('มอบบ่อให้ลูกค้า')

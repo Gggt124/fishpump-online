@@ -170,7 +170,7 @@ export function SafeRangeBody({
       <p className="st-hint">
         <Phrases text="แอปจะแจ้งเตือนเมื่อน้ำออกนอกช่วงนี้นานเกิน 5 นาที และแถบเขียวในกราฟใช้ช่วงนี้" />
       </p>
-      {!canEdit && <Note level="info">บัญชีคนในบ้านดูช่วงปกติได้อย่างเดียว เจ้าของบ่อหรือร้านเท่านั้นที่ปรับช่วงนี้ได้</Note>}
+      {!canEdit && <Note level="info">ลูกค้าดูช่วงปกติได้อย่างเดียว ร้านเท่านั้นที่ปรับช่วงนี้ได้</Note>}
       {!form ? (
         <Note level="warn">{MISSING}</Note>
       ) : (

@@ -165,7 +165,7 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
       ...base, ...tiles, dangerAlarm,
       level: 'bad',
       title: `ต้องแก้ตอนนี้: ${dangerAlarm.name ?? 'บอร์ดแจ้งเรื่องร้ายแรง'}`,
-      detail: 'บอร์ดแจ้งเรื่องร้ายแรง ตรวจที่บ่อหรือโทรหาช่าง',
+      detail: 'บอร์ดแจ้งเรื่องร้ายแรง ตรวจที่บ่อหรือโทรหาร้าน',
     }
   }
   if (noData) {
@@ -193,8 +193,8 @@ export function derivePond(s: DeviceSnapshot, alarms: TbAlarm[], now: number, op
   const reasons = [
     warnAlarm ? (warnAlarm.name ?? 'บอร์ดแจ้งเรื่องที่ต้องดู') : null,
     dryRunState(t.dry_run_state) === 'wait' ? 'ปั๊มน้ำรอลองใหม่ หลังน้ำไม่ไหล' : null,
-    temp.value === null ? (temp.fault ? 'เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อช่าง' : 'ยังไม่มีค่าอุณหภูมิน้ำ') : null,
-    ph.value === null ? (ph.fault ? 'เซนเซอร์ pH ไม่ตอบ ติดต่อช่าง' : 'ยังไม่มีค่า pH') : null,
+    temp.value === null ? (temp.fault ? 'เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อร้าน' : 'ยังไม่มีค่าอุณหภูมิน้ำ') : null,
+    ph.value === null ? (ph.fault ? 'เซนเซอร์ pH ไม่ตอบ ติดต่อร้าน' : 'ยังไม่มีค่า pH') : null,
     gaugeReason(temp, 'temp'),
     gaugeReason(ph, 'ph'),
   ].filter((r): r is string => r !== null)

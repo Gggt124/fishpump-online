@@ -229,7 +229,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
             icon="guard"
             tone="guard"
             title="กันปั๊มเดินแห้ง"
-            detail="ช่างตั้งไว้ · ดูอย่างเดียว"
+            detail="ร้านตั้งไว้ · ดูอย่างเดียว"
             trailing={readOnly ? undefined : 'chevron'}
             onClick={readOnly ? undefined : () => navigate(`/settings/${pondId}/guard`)}
           />

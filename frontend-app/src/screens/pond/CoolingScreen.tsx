@@ -128,7 +128,7 @@ export function CoolingScreen() {
     word = { level: 'off', text: 'ค่าเก่า', icon: 'clock' }
     head = aged
   } else if (testing) {
-    word = { level: 'warn', text: 'ช่างกำลังทดสอบ' }
+    word = { level: 'warn', text: 'ร้านกำลังทดสอบ' }
     head = 'ความเย็นอยู่ในโหมดทดสอบ'
   } else if (mode === 'force_off') {
     word = { level: 'off', text: 'ปิดไว้' }
@@ -195,11 +195,11 @@ export function CoolingScreen() {
           ) : (
             <span className="pcap"><Phrases text="อัตโนมัติ: เย็นแรงขึ้นเมื่อน้ำอุ่นขึ้น · ปิดไว้: ไม่ทำความเย็นเลยจนกว่าจะเปลี่ยนกลับ" sep=" · " /></span>
           )}
-          {testing && online && <Note level="warn">ช่างกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้</Note>}
+          {testing && online && <Note level="warn">ร้านกำลังทดสอบความเย็นอยู่ เปลี่ยนโหมดไม่ได้ตอนนี้</Note>}
           {online && !aged && !testing && mode === 'force_off' && <Note level="warn">ปิดความเย็นไว้อยู่ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ</Note>}
           {stopped && (
             <Note level="bad">
-              <Phrases text={`เซนเซอร์อุณหภูมิไม่ส่งค่า ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา${phone ? '' : ' โทรหาช่าง'}`} />
+              <Phrases text={`เซนเซอร์อุณหภูมิไม่ส่งค่า ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา${phone ? '' : ' โทรหาร้าน'}`} />
             </Note>
           )}
           {stopped && <CallShop phone={phone} />}
@@ -207,13 +207,13 @@ export function CoolingScreen() {
         </Card>
 
         <section aria-label="เย็นแรงแค่ไหน">
-          <SectionHeader title="เย็นแรงแค่ไหน" note="ช่างตั้งไว้" />
+          <SectionHeader title="เย็นแรงแค่ไหน" note="ร้านตั้งไว้" />
           <Card>
             {pts.length >= 2 && (
               <Curve pts={pts} ends={ends} dot={showDuty && temp !== null ? { temp, duty } : null} grey={grey} />
             )}
             {ends ? (
-              <Note>{`เริ่มเย็นที่ ${ends.start.toFixed(1)}° และเย็นแรงสุดที่ ${ends.full.toFixed(1)}° ถ้าอยากเปลี่ยน ติดต่อช่างประจำบ่อ`}</Note>
+              <Note>{`เริ่มเย็นที่ ${ends.start.toFixed(1)}° และเย็นแรงสุดที่ ${ends.full.toFixed(1)}° ถ้าอยากเปลี่ยน ติดต่อร้าน`}</Note>
             ) : (
               <span className="pcap">ยังไม่มีข้อมูลความเย็นจากบอร์ด</span>
             )}

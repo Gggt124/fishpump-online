@@ -62,13 +62,13 @@ export function coolTile(t: Tel): TileView {
   if (fault && fault !== 'none') {
     const sub =
       fault === 'read_failed' || fault === 'out_of_range' ? 'เซนเซอร์อุณหภูมิเสีย'
-        : fault === 'config_invalid' ? 'ค่าตั้งความเย็นผิด ติดต่อช่าง'
+        : fault === 'config_invalid' ? 'ค่าตั้งความเย็นผิด ติดต่อร้าน'
           : 'ความเย็นมีปัญหา'
     return { level: 'warn', state: 'ระวัง', sub, action: 'open' }
   }
   const mode = coolingMode(t.cooling_mode_name)
   if (mode === 'force_off') return { level: 'idle', state: 'ปิดไว้', sub: 'ไม่ทำความเย็นจนกว่าจะเปลี่ยนกลับ', action: 'open' }
-  if (mode === 'test') return { level: 'warn', state: 'ช่างกำลังทดสอบ', sub: 'ความเย็นอยู่ในโหมดทดสอบ', action: 'open' }
+  if (mode === 'test') return { level: 'warn', state: 'ร้านกำลังทดสอบ', sub: 'ความเย็นอยู่ในโหมดทดสอบ', action: 'open' }
   if (bool(t.cooling_on) === true) return { level: 'ok', state: 'ทำงาน', sub: 'อัตโนมัติ กำลังทำความเย็น', action: 'open' }
   return { level: 'idle', state: 'พัก', sub: 'อัตโนมัติ น้ำเย็นพอแล้ว', action: 'open' }
 }
@@ -107,7 +107,7 @@ export function guardTile(t: Tel, now: number): TileView {
     case 'locked':
       return { level: 'bad', state: 'ตัดปั๊มแล้ว', sub: `ครบ ${trips}${ofMax} ครั้ง`, action: 'open' }
     case 'disabled':
-      return { level: 'warn', state: 'ปิดอยู่', sub: 'ปั๊มไม่มีตัวกันเดินแห้ง ติดต่อช่าง', action: 'open' }
+      return { level: 'warn', state: 'ปิดอยู่', sub: 'ปั๊มไม่มีตัวกันเดินแห้ง ติดต่อร้าน', action: 'open' }
     default:
       return { level: 'idle', state: 'ไม่ทราบ', sub: 'ยังไม่มีข้อมูล', action: 'open' }
   }

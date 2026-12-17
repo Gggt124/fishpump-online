@@ -39,9 +39,9 @@ test('only rows the board never confirms say sent; other successes still say ส
 
 test('a shop change on the asset is written as a technician change', () => {
   const asObject = row({ action: 'ATTRIBUTES_UPDATED', data: { attributes: { apply_request: { request_id: 'r', method: SHOP_METHOD.protection, params: {} } } } })
-  expect(auditLine(asObject, 'a1')?.text).toBe('ช่างแก้ กันปั๊มเดินแห้ง')
+  expect(auditLine(asObject, 'a1')?.text).toBe('ร้านแก้ กันปั๊มเดินแห้ง')
   const asText = row({ action: 'ATTRIBUTES_UPDATED', data: { attributes: { apply_request: JSON.stringify({ method: SHOP_METHOD.cooling }) } } })
-  expect(auditLine(asText, 'a1')?.text).toBe('ช่างแก้ กราฟความเย็น')
+  expect(auditLine(asText, 'a1')?.text).toBe('ร้านแก้ กราฟความเย็น')
 })
 
 test('METHOD_WORD has the Thai names of the brief', () => {

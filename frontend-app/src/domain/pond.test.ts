@@ -239,7 +239,7 @@ describe('a sensor that does not answer', () => {
   }
   test('the temperature says the sensor is not answering, not that data is missing', () => {
     const v = derivePond(noWater(), [], NOW)
-    expect(v).toMatchObject({ level: 'warn', title: 'ต้องดู', detail: 'เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อช่าง' })
+    expect(v).toMatchObject({ level: 'warn', title: 'ต้องดู', detail: 'เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อร้าน' })
     expect(v.temp).toMatchObject({ value: null, fault: true })
     expect(v.ph).toMatchObject({ value: null, fault: true })
   })
@@ -247,7 +247,7 @@ describe('a sensor that does not answer', () => {
     const s = snap({ water_sensor_fault: true })
     delete s.telemetry.water_ph
     const v = derivePond(s, [], NOW)
-    expect(v.detail).toBe('เซนเซอร์ pH ไม่ตอบ ติดต่อช่าง')
+    expect(v.detail).toBe('เซนเซอร์ pH ไม่ตอบ ติดต่อร้าน')
     expect(v.ph.fault).toBe(true)
     expect(v.temp.fault).toBe(false)
   })
@@ -263,7 +263,7 @@ describe('a sensor that does not answer', () => {
     delete s.telemetry.water_temp_c
     const v = derivePond(s, [], NOW)
     expect(v.temp.fault).toBe(true)
-    expect(v.detail).toBe('เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อช่าง')
+    expect(v.detail).toBe('เซนเซอร์อุณหภูมิน้ำไม่ตอบ ติดต่อร้าน')
   })
   test('a fault flag with a value still shown is not a fault view', () => {
     expect(derivePond(snap({ water_sensor_fault: true }), [], NOW).ph.fault).toBe(false)

@@ -416,7 +416,7 @@ function Layouts() {
   const desk = useLayout() !== 'phone'
   return (
     <Sec title="โครงหน้าจอ" lead="จุดเปลี่ยน layout: ไม่ถึง 768px = มือถือ · 768–1023px = คอมแบบแคบ · 1024px ขึ้นไป = คอม · สลับด้วยปุ่ม มือถือ/คอม ด้านบน" one>
-      <Blk title="โครงแอป" code="AppShell" note="มือถือ: หัวจอ + เนื้อหา + เมนูล่าง · คอม: เมนูข้าง 244 + แถบบน 60 · เนื้อหาเลื่อนได้ส่วนเดียว · ร้าน: ช่างกดแท็บ ร้าน ไม่ได้ (กุญแจ)">
+      <Blk title="โครงแอป" code="AppShell" note="มือถือ: หัวจอ + เนื้อหา + เมนูล่าง · คอม: เมนูข้าง 244 + แถบบน 60 · เนื้อหาเลื่อนได้ส่วนเดียว · ร้าน: ลูกค้ากดแท็บ ร้าน ไม่ได้ (กุญแจ)">
         <Grid n={desk ? 1 : 2} phone={1}>
           <Cell lab="ลูกค้า · หน้าแรกของแท็บ" block>
             <Frm h={desk ? 600 : 640}>
@@ -432,13 +432,13 @@ function Layouts() {
                   { icon: 'bad', tone: 'bad', text: 'บ่อหลังบ้าน', detail: 'น้ำร้อน 31.2°', onClick: noop },
                   { icon: 'ok', tone: 'guard', text: 'บ่อหน้าบ้าน', detail: 'ทุกค่าปกติ', onClick: noop },
                 ] }]}
-                navFooter={<SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ช่างดูแล · 02-123-4567', onCall: noop }} account={{ name: 'สมชาย ใจดี', detail: 'เจ้าของบ่อ', onClick: noop }} />}
+                navFooter={<SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ร้านดูแล · 02-123-4567', onCall: noop }} account={{ name: 'สมชาย ใจดี', detail: 'ลูกค้า', onClick: noop }} />}
               >
                 <PondBody />
               </AppShell>
             </Frm>
           </Cell>
-          <Cell lab="ร้าน · ช่าง (แท็บ ร้าน ล็อก)" block>
+          <Cell lab="ร้าน · ลูกค้า (แท็บ ร้าน ล็อก)" block>
             <Frm h={desk ? 600 : 640}>
               {/* a ToastHost of its own (the app's is in ShellProvider), so the lock toast shows inside this frame */}
               <ToastHost>
@@ -508,11 +508,11 @@ function Buttons() {
         <Cell lab="หลัก · โฟกัสจากแป้นพิมพ์" foc><Button variant="primary" icon="ok">บันทึกลงบอร์ด</Button></Cell>
         <Cell lab="หลัก · รอบอร์ดตอบ (busy)"><Button variant="primary" icon="ok" busy>บันทึกลงบอร์ด</Button></Cell>
         <Cell lab="หลัก · ปิดใช้ (ความทึบ .4)"><Button variant="primary" icon="ok" disabled>บันทึกลงบอร์ด</Button></Cell>
-        <Cell lab="รอง · ปกติ"><Button variant="secondary" icon="phone">โทรหาช่าง</Button></Cell>
-        <Cell lab="รอง · ชี้" hov><Button variant="secondary" icon="phone">โทรหาช่าง</Button></Cell>
-        <Cell lab="รอง · กดอยู่" prs><Button variant="secondary" icon="phone">โทรหาช่าง</Button></Cell>
-        <Cell lab="รอง · โฟกัส" foc><Button variant="secondary" icon="phone">โทรหาช่าง</Button></Cell>
-        <Cell lab="รอง · ปิดใช้"><Button variant="secondary" icon="phone" disabled>โทรหาช่าง</Button></Cell>
+        <Cell lab="รอง · ปกติ"><Button variant="secondary" icon="phone">โทรหาร้าน</Button></Cell>
+        <Cell lab="รอง · ชี้" hov><Button variant="secondary" icon="phone">โทรหาร้าน</Button></Cell>
+        <Cell lab="รอง · กดอยู่" prs><Button variant="secondary" icon="phone">โทรหาร้าน</Button></Cell>
+        <Cell lab="รอง · โฟกัส" foc><Button variant="secondary" icon="phone">โทรหาร้าน</Button></Cell>
+        <Cell lab="รอง · ปิดใช้"><Button variant="secondary" icon="phone" disabled>โทรหาร้าน</Button></Cell>
         <Cell lab="ทำแล้ว (เขียว ไม่ใช่ปุ่มกด)"><Button variant="done" icon="ok">รับทราบแล้ว</Button></Cell>
         <Cell lab="ลบ danger · ต้องถามก่อนเสมอ"><Button variant="danger" icon="trash">ลบกฎ</Button></Cell>
         <Cell lab="ลบ · ชี้" hov><Button variant="danger" icon="trash">ลบกฎ</Button></Cell>
@@ -725,7 +725,7 @@ function Heroes() {
       <div className="flex flex-col gap-3">
         <StatusHero level="ok" title="ปลาปลอดภัย · ทุกค่าปกติ" detail="อัปเดตเมื่อ 8 วินาทีที่แล้ว" />
         <StatusHero level="bad" title="น้ำร้อน 31.2° · ต้องแก้ตอนนี้" detail="เกินช่วงปกติมา 10 นาที" action={{ label: 'ดู', onClick: noop }} />
-        <StatusHero level="warn" title="ต้องดู · เซนเซอร์อุณหภูมิไม่ตอบ" detail="ติดต่อช่างเพื่อตรวจสายเซนเซอร์" action={{ label: 'ดู', onClick: noop }} />
+        <StatusHero level="warn" title="ต้องดู · เซนเซอร์อุณหภูมิไม่ตอบ" detail="ติดต่อร้านเพื่อตรวจสายเซนเซอร์" action={{ label: 'ดู', onClick: noop }} />
         <StatusHero level="off" title="ติดต่อบอร์ดไม่ได้" detail="บอร์ดยังคุมปั๊มเองตามปกติ · ค่าล่าสุด 21:54" />
         <StatusHero level="loading" title="กำลังโหลด" detail="" />
       </div>
@@ -881,7 +881,7 @@ function Bars() {
       <Cell lab="เมนูล่าง 4 ช่องเท่ากัน สูง 78 · ช่องที่อยู่ = ไอคอนสี + แคปซูล primary-soft" block>
         <div className="ui-box0"><BottomNav tabs={PHONE_TABS} current={tab} onChange={setTab} /></div>
       </Cell>
-      <Cell lab="เมนูล่างของร้าน · ช่าง: แท็บ ร้าน มีกุญแจ" block>
+      <Cell lab="เมนูล่างของร้าน · ลูกค้า: แท็บ ร้าน มีกุญแจ" block>
         <div className="ui-box0">
           <BottomNav
             tabs={[
@@ -1057,7 +1057,7 @@ function Navs() {
           <SideNav
             brand="FishPump"
             sections={[{ title: 'เมนู', items: MENU }, { title: 'บ่อของฉัน', count: 3, items: PONDS }]}
-            footer={<SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ช่างดูแล · 02-123-4567', onCall: noop }} account={{ name: 'สมชาย ใจดี', detail: 'เจ้าของบ่อ', onClick: noop }} />}
+            footer={<SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ร้านดูแล · 02-123-4567', onCall: noop }} account={{ name: 'สมชาย ใจดี', detail: 'ลูกค้า', onClick: noop }} />}
           />
         </div>
         <div className="ui-box0 ui-sbh">
@@ -1153,7 +1153,7 @@ function Headers() {
         description="อัปเดตเมื่อ 8 วินาทีที่แล้ว · บอร์ดรุ่น 0.5.0"
         actions={
           <>
-            <Button variant="secondary" icon="phone" full={false}>โทรหาช่าง</Button>
+            <Button variant="secondary" icon="phone" full={false}>โทรหาร้าน</Button>
             <Button variant="primary" icon="chart" full={false}>ดูกราฟ</Button>
           </>
         }
@@ -1267,7 +1267,7 @@ function AlarmDetail() {
 const alarmFooter = (
   <>
     <Button variant="primary" icon="ok" full={false}>รับทราบ</Button>
-    <Button variant="secondary" icon="phone" full={false}>โทรหาช่าง</Button>
+    <Button variant="secondary" icon="phone" full={false}>โทรหาร้าน</Button>
   </>
 )
 

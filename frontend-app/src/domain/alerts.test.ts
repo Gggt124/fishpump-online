@@ -97,7 +97,7 @@ test('alertDetailSections produces happened, boardDid, and whatNext for normal, 
   const faultAlarm = alarm({ signal: 'pt100_fault', value: null, severity: 'CRITICAL', name: 'เซนเซอร์ PT100 ไม่ตอบ' })
   const faultSec = alertDetailSections(faultAlarm, alertView(faultAlarm, 'บ่อหน้าบ้าน'))
   expect(faultSec.boardDid).toContain('ชิลเลอร์')
-  expect(faultSec.whatNext).toContain('ช่าง')
+  expect(faultSec.whatNext).toContain('โทรหาร้าน')
 
   const clearedAlarm = alarm({ status: 'CLEARED', clearTs: NOW - 60_000 })
   const clearedSec = alertDetailSections(clearedAlarm, alertView(clearedAlarm, 'บ่อหน้าบ้าน'))

@@ -112,7 +112,7 @@ export function ShopAlertsScreen() {
   return (
     <PageFrame
       title="แจ้งเตือน"
-      description={phone ? undefined : 'ช่างทุกคนได้เรื่องของทุกบ่อ · ใครกดรับทราบก่อน คนอื่นเห็นว่ามีคนรับแล้ว'}
+      description={phone ? undefined : 'ร้านได้เรื่องของทุกบ่อ · ใครกดรับทราบก่อน คนอื่นเห็นว่ามีคนรับแล้ว'}
       state={frameState}
       onRetry={a.refetch}
       bell={bell}
@@ -836,7 +836,7 @@ export function ShopChannelsTab() {
             />
           </div>
         </List>
-        <p className="al-cap">ช่างแต่ละคนตั้งของตัวเอง</p>
+        <p className="al-cap">แต่ละคนตั้งของตัวเอง</p>
       </section>
     </div>
   )
@@ -853,7 +853,7 @@ export function ShopChannelsTab() {
           <br />
           ระบบทำแล้ว: สั่งชิลเลอร์เต็มแรง และเปิดปั๊มค้างไว้
           <br />
-          แนะนำร้าน: ดูบ่อหรือโทรหาลูกค้า กดรับทราบเพื่อให้ช่างคนอื่นเห็น
+          แนะนำร้าน: ดูบ่อหรือโทรหาลูกค้า กดรับทราบเพื่อให้ร้านเห็น
         </div>
         <span className="al-tgk">เปิดดูเรื่องนี้</span>
         <div className="al-tgb">

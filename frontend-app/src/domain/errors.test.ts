@@ -1,10 +1,10 @@
 import { explainError } from './errors'
 
 const RETRY = 'บอร์ดยังไม่ตอบ ยังไม่ได้ทำ ลองใหม่อีกครั้งในอีกสักครู่'
-const FAILED = 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง'
-const SHOP = 'คำสั่งนี้ต้องให้ช่างทำ'
-const MALFORMED = 'แอปส่งคำสั่งผิดรูปแบบ แจ้งช่าง'
-const REFUSED = 'แอปส่งค่าที่บอร์ดไม่รับ แจ้งช่าง'
+const FAILED = 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาร้าน'
+const SHOP = 'คำสั่งนี้ต้องให้ร้านทำ'
+const MALFORMED = 'แอปส่งคำสั่งผิดรูปแบบ แจ้งร้าน'
+const REFUSED = 'แอปส่งค่าที่บอร์ดไม่รับ แจ้งร้าน'
 const NOT_SAVED = 'บอร์ดบันทึกค่าไม่สำเร็จ ลองใหม่อีกครั้ง'
 const BROKEN = 'ระบบขัดข้อง ยังไม่ได้ทำ ลองใหม่อีกครั้ง'
 
@@ -16,7 +16,7 @@ test.each([
   ['network', 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตของมือถือ แล้วลองอีกครั้ง', 'retry_later'],
   ['dry_run_locked', 'ปั๊มถูกล็อก ต้องปลดล็อกก่อน', 'goto_danger'],
   ['dry_run_waiting', 'ปั๊มกำลังรอลองใหม่เอง รอให้ครบเวลาก่อน', null],
-  ['measuring', 'ช่างกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', null],
+  ['measuring', 'ร้านกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', null],
   ['status_unavailable', FAILED, 'call_shop'],
   ['start_failed', FAILED, 'call_shop'],
   ['stop_failed', FAILED, 'call_shop'],
@@ -33,7 +33,7 @@ test.each([
   ['too_large', MALFORMED, 'call_shop'],
   ['memory', BROKEN, 'retry_later'],
   ['out_of_memory', 'บอร์ดยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่', 'retry_later'],
-  ['rules_full', 'บอร์ดเก็บกฎแจ้งเตือนได้เต็มแล้ว แจ้งช่างให้ลบกฎที่ไม่ใช้', 'call_shop'],
+  ['rules_full', 'บอร์ดเก็บกฎแจ้งเตือนได้เต็มแล้ว แจ้งร้านให้ลบกฎที่ไม่ใช้', 'call_shop'],
   ['internal_error', BROKEN, 'retry_later'],
   ['rpc_failed', BROKEN, 'retry_later'],
   ['duration_out_of_range', 'เวลาต้องอยู่ระหว่าง 5 วินาทีถึง 24 ชั่วโมง', null],
@@ -57,16 +57,16 @@ test.each([
   ['scan_failed', 'บอร์ดค้นหา Wi‑Fi ไม่สำเร็จ กดค้นหาอีกครั้ง', 'retry_later'],
   ['scan_timeout', 'บอร์ดค้นหา Wi‑Fi ไม่สำเร็จ กดค้นหาอีกครั้ง', 'retry_later'],
   ['staging_active', 'บอร์ดกำลังเปลี่ยน Wi‑Fi อยู่แล้ว รอให้เสร็จก่อน', null],
-  ['measure_running', 'ช่างกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', null],
+  ['measure_running', 'ร้านกำลังวัดเวลาน้ำเข้าท่อ รอให้วัดเสร็จก่อน', null],
   ['in_use', 'Wi‑Fi ที่บอร์ดใช้อยู่ตอนนี้แก้หรือลบจากแอปไม่ได้', null],
   ['invalid_ssid', 'ชื่อ Wi‑Fi นี้ใช้ไม่ได้ เลือกจากรายชื่อที่บอร์ดเห็น', null],
   ['ssid_too_long', 'ชื่อ Wi‑Fi นี้ใช้ไม่ได้ เลือกจากรายชื่อที่บอร์ดเห็น', null],
   ['missing_ssid', 'ชื่อ Wi‑Fi นี้ใช้ไม่ได้ เลือกจากรายชื่อที่บอร์ดเห็น', null],
   ['invalid_password', 'รหัส Wi‑Fi ยาวเกินไปหรือมีตัวอักษรที่ใช้ไม่ได้', null],
   ['password_too_long', 'รหัส Wi‑Fi ยาวเกินไปหรือมีตัวอักษรที่ใช้ไม่ได้', null],
-  ['stage_failed', 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง', 'call_shop'],
-  ['connect_error', 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง', 'call_shop'],
-  ['forget_failed', 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาช่าง', 'call_shop'],
+  ['stage_failed', 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาร้าน', 'call_shop'],
+  ['connect_error', 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาร้าน', 'call_shop'],
+  ['forget_failed', 'บอร์ดทำคำสั่งนี้ไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โทรหาร้าน', 'call_shop'],
 ])('wifi code %s', (code, text, action) => {
   expect(explainError(code)).toEqual({ text, action })
 })

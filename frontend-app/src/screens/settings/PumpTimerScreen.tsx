@@ -22,7 +22,7 @@ import { Switch } from '@/ui/Switch'
 import { useToast } from '@/ui/Toast'
 
 const MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
-const OUT_OF_RANGE = 'ค่าในบอร์ดอยู่นอกช่วงที่แอปแก้ได้ โทรหาช่าง'
+const OUT_OF_RANGE = 'ค่าในบอร์ดอยู่นอกช่วงที่แอปแก้ได้ โทรหาร้าน'
 const MIN_SEC = DURATION_LADDER[0]
 const MAX_SEC = DURATION_LADDER[DURATION_LADDER.length - 1]
 const START_OPTIONS: Array<{ value: StartPhase; text: string }> = [
