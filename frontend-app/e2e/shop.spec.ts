@@ -525,9 +525,11 @@ test('O4c shop edits/deletes customer, adds/unassigns ponds, and changes pond ac
   const inspRenamed = page.getByRole('complementary', { name: 'คุณเอก ฟาร์ม' })
   await expect(inspRenamed).toBeVisible({ timeout: 10_000 })
 
-  // Add free pond fp-free1 to คุณเอก ฟาร์ม
+  // Add free pond fp-free1 to คุณเอก ฟาร์ม (only free ponds shown; never other customers' ponds)
   await inspRenamed.getByRole('button', { name: 'เพิ่มบ่อ' }).click()
   const pondDrawer = page.getByRole('dialog', { name: 'เพิ่มบ่อให้ คุณเอก ฟาร์ม' })
+  await expect(pondDrawer.getByText(/ย้ายบ่อจากลูกค้ารายอื่น/)).toHaveCount(0)
+  await expect(pondDrawer.getByRole('checkbox', { name: /บ่อหน้าบ้าน/ })).toHaveCount(0)
   await pondDrawer.getByRole('checkbox', { name: /fp-free1/ }).check()
   await pondDrawer.getByRole('button', { name: 'บันทึก (1 บ่อ)' }).click()
   await expect(inspRenamed.getByText('บ่อของลูกค้า · 1')).toBeVisible({ timeout: 10_000 })
@@ -539,13 +541,26 @@ test('O4c shop edits/deletes customer, adds/unassigns ponds, and changes pond ac
   const accessDrawer = page.getByRole('dialog', { name: /สิทธิ์เข้าถึงบ่อ/ })
   await accessDrawer.getByRole('radio', { name: /ไม่มีลูกค้า/ }).click()
   await accessDrawer.getByRole('button', { name: 'บันทึกสิทธิ์' }).click()
-  await page.getByRole('dialog', { name: /ถอดบ่อ/ }).getByRole('button', { name: 'ถอดบ่อ' }).click()
+  await page.getByRole('dialog', { name: /ถอดบ่อ/ }).getByRole('button', { name: 'ยืนยันถอดบ่อ' }).click()
   await expect(page.getByText('ยังไม่มีลูกค้า', { exact: true })).toBeVisible({ timeout: 10_000 })
 
-  // Back to customers and delete zero-pond คุณเอก ฟาร์ม
+  // Back to customers: re-add fp-free1, unassign from customer page with red danger dialog, then delete zero-pond คุณเอก ฟาร์ม
   await page.goto('/shop/customers')
   await page.getByRole('grid', { name: 'รายชื่อลูกค้า' }).getByText('คุณเอก ฟาร์ม').click()
-  await page.getByRole('complementary', { name: 'คุณเอก ฟาร์ม' }).getByRole('button', { name: 'ลบลูกค้า' }).click()
+  const inspBack = page.getByRole('complementary', { name: 'คุณเอก ฟาร์ม' })
+  await inspBack.getByRole('button', { name: 'เพิ่มบ่อ' }).click()
+  const reAddDrawer = page.getByRole('dialog', { name: 'เพิ่มบ่อให้ คุณเอก ฟาร์ม' })
+  await reAddDrawer.getByRole('checkbox', { name: /fp-free1/ }).check()
+  await reAddDrawer.getByRole('button', { name: 'บันทึก (1 บ่อ)' }).click()
+  await expect(inspBack.getByText('บ่อของลูกค้า · 1')).toBeVisible({ timeout: 10_000 })
+  await inspBack.getByRole('button', { name: 'ถอดบ่อ fp-free1' }).click()
+  const unassignCustDlg = page.getByRole('dialog', { name: /ถอดบ่อ fp-free1 ออกจาก คุณเอก ฟาร์ม/ })
+  await expect(unassignCustDlg.getByText(/จะถูกตัดสิทธิ์/)).toBeVisible()
+  await expect(unassignCustDlg.getByRole('button', { name: 'ยืนยันถอดบ่อ' })).toHaveClass(/btnr/)
+  await unassignCustDlg.getByRole('button', { name: 'ยืนยันถอดบ่อ' }).click()
+  await expect(inspBack.getByText('บ่อของลูกค้า · 0')).toBeVisible({ timeout: 10_000 })
+
+  await inspBack.getByRole('button', { name: 'ลบลูกค้า' }).click()
   await page.getByRole('dialog', { name: 'ลบลูกค้า คุณเอก ฟาร์ม?' }).getByRole('button', { name: 'ลบลูกค้า' }).click()
   await expect(page.getByRole('grid', { name: 'รายชื่อลูกค้า' })).not.toContainText('คุณเอก ฟาร์ม', { timeout: 10_000 })
 })

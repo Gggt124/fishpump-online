@@ -1,4 +1,4 @@
-// Overlays for editing an existing customer and assigning/moving ponds to them.
+// Overlays for editing an existing customer and assigning free ponds to them.
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { qk, qkRoot } from '@/app/queryKeys'
@@ -119,7 +119,7 @@ export function CustomerPondsOverlay({ customer, allPonds, onClose }: {
 function matchPond(p: ShopPond, q: string): boolean {
   const needle = q.trim().toLowerCase()
   if (!needle) return true
-  return [p.name, p.deviceName, p.customerTitle ?? ''].some((t) => t.toLowerCase().includes(needle))
+  return [p.name, p.deviceName].some((t) => t.toLowerCase().includes(needle))
 }
 
 function CustomerPondsForm({ customer, allPonds, onClose }: {
@@ -137,11 +137,9 @@ function CustomerPondsForm({ customer, allPonds, onClose }: {
   const doneRef = useRef(new Set<string>())
   const running = useRef(false)
 
-  const freePonds = allPonds.filter((p) => p.customerId === null && matchPond(p, q))
-  const otherPonds = allPonds.filter((p) => p.customerId !== null && p.customerId !== customer.id && matchPond(p, q))
-  const candidates = allPonds.filter((p) => p.customerId !== customer.id)
+  const allFreePonds = allPonds.filter((p) => p.customerId === null)
+  const freePonds = allFreePonds.filter((p) => matchPond(p, q))
   const pickedList = Object.values(picked)
-  const hasTransfer = pickedList.some((p) => p.customerId !== null)
 
   const toggle = (p: ShopPond, checked: boolean) => {
     setPicked((cur) => {
@@ -185,62 +183,41 @@ function CustomerPondsForm({ customer, allPonds, onClose }: {
   return (
     <ShopOverlay open onClose={() => { if (!busy) onClose() }} title={`เพิ่มบ่อให้ ${customer.title}`}>
       <div className="shop-inv-form">
-        {candidates.length === 0 ? (
-          <Empty icon="water" tone="off" title="ไม่มีบ่ออื่นให้เพิ่ม" detail="บ่อทั้งหมดของร้านผูกกับลูกค้ารายนี้แล้ว" />
+        {allFreePonds.length === 0 ? (
+          <Empty
+            icon="water"
+            tone="off"
+            title="ไม่มีบ่อว่างให้เพิ่ม"
+            detail="หากต้องการย้ายบ่อจากลูกค้ารายอื่น ให้ถอดบ่อจากลูกค้ารายเดิมก่อน หรือจัดการสิทธิ์ที่หน้าบ่อโดยตรง"
+          />
         ) : (
           <>
             <SearchField
-              label="ค้นหาชื่อบ่อหรือลูกค้าเดิม"
+              label="ค้นหาชื่อบ่อหรือรหัสบอร์ด"
               value={q}
               onChange={setQ}
               onClear={() => setQ('')}
-              placeholder="ค้นหาชื่อบ่อหรือลูกค้าเดิม"
+              placeholder="ค้นหาชื่อบ่อหรือรหัสบอร์ด"
             />
-            {freePonds.length === 0 && otherPonds.length === 0 ? (
-              <Empty icon="search" tone="off" title="ไม่พบบ่อที่ค้นหา" detail="ลองค้นด้วยชื่อบ่อ รหัสบอร์ด หรือชื่อลูกค้าเดิม" />
+            {freePonds.length === 0 ? (
+              <Empty icon="search" tone="off" title="ไม่พบบ่อว่างที่ค้นหา" detail="ลองค้นด้วยชื่อบ่อหรือรหัสบอร์ดอื่น" />
             ) : (
-              <>
-                <div className="fld">
-                  <span className="flb">{`บ่อว่าง (ยังไม่มีลูกค้า) · ${freePonds.length}`}</span>
-                  {freePonds.length === 0 ? (
-                    <Note level="info">ไม่มีบ่อว่างที่ตรงกับคำค้นหา</Note>
-                  ) : (
-                    <div className="shop-inv-ponds">
-                      {freePonds.map((p) => (
-                        <Checkbox
-                          key={p.id}
-                          label={`${p.name} (${p.deviceName})`}
-                          checked={p.id in picked}
-                          disabled={busy}
-                          onChange={(checked) => toggle(p, checked)}
-                        />
-                      ))}
-                    </div>
-                  )}
+              <div className="fld">
+                <span className="flb">{`บ่อว่าง (ยังไม่มีลูกค้า) · ${freePonds.length}`}</span>
+                <div className="shop-inv-ponds">
+                  {freePonds.map((p) => (
+                    <Checkbox
+                      key={p.id}
+                      label={`${p.name} (${p.deviceName})`}
+                      checked={p.id in picked}
+                      disabled={busy}
+                      onChange={(checked) => toggle(p, checked)}
+                    />
+                  ))}
                 </div>
-
-                {otherPonds.length > 0 && (
-                  <div className="fld">
-                    <span className="flb">{`ย้ายบ่อจากลูกค้ารายอื่น · ${otherPonds.length}`}</span>
-                    <div className="shop-inv-ponds">
-                      {otherPonds.map((p) => (
-                        <Checkbox
-                          key={p.id}
-                          label={`${p.name} (${p.deviceName}) · ปัจจุบันอยู่กับ: ${p.customerTitle ?? 'ลูกค้าอื่น'}`}
-                          checked={p.id in picked}
-                          disabled={busy}
-                          onChange={(checked) => toggle(p, checked)}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
+              </div>
             )}
 
-            {hasTransfer && (
-              <Note level="warn">บ่อที่ย้ายมาจะหายจากหน้าจอลูกค้าเดิมทันที (ชื่อบ่อและค่าตั้งเดิมในบอร์ดยังอยู่ครบ)</Note>
-            )}
             {problem && <Note level="bad">{problem}</Note>}
 
             <Button

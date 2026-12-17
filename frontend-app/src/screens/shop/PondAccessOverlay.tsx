@@ -13,6 +13,7 @@ import { OptionRow } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { SearchField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
+import { unassignPondConfirmCopy } from './pondAccessCopy'
 import { ShopOverlay } from './ShopOverlay'
 
 const NONE = '__none__'
@@ -98,12 +99,15 @@ function PondAccessForm({ pond, customers, pondCounts, onClose }: {
   }
 
   const currentOwner = pond.customerTitle ?? 'ลูกค้าเดิม'
+  const willCutOwner = pond.customerId !== null && picked !== initial
+  const nextOwner = pickedCustomer?.title ?? 'ลูกค้าใหม่'
+  const unassignCopy = unassignPondConfirmCopy(pond.name, currentOwner)
   const confirmTitle = picked === NONE
-    ? `ถอดบ่อ ${pond.name} ออกจาก ${currentOwner}?`
-    : `ย้ายบ่อ ${pond.name} ไปให้ ${pickedCustomer?.title ?? 'ลูกค้าใหม่'}?`
+    ? unassignCopy.title
+    : `ย้ายสิทธิ์บ่อ ${pond.name} ออกจาก ${currentOwner}?`
   const confirmDetail = picked === NONE
-    ? `${currentOwner} จะไม่เห็นบ่อนี้ในแอปทันที (ค่าตั้งและประวัติในบ่อยังอยู่ครบ)`
-    : `${currentOwner} จะไม่เห็นบ่อนี้ทันที และสิทธิ์จะย้ายไปที่ ${pickedCustomer?.title ?? 'ลูกค้าใหม่'} (ชื่อบ่อและค่าตั้งเดิมยังอยู่ครบ)`
+    ? unassignCopy.detail
+    : `คำเตือน: ${currentOwner} จะถูกตัดสิทธิ์เข้าดูบ่อและไม่ได้รับการแจ้งเตือนของบ่อนี้ทันที สิทธิ์ทั้งหมดจะย้ายไปที่ ${nextOwner} แทน (ชื่อบ่อและค่าตั้งเดิมในบอร์ดยังอยู่ครบ)`
 
   return (
     <>
@@ -152,6 +156,13 @@ function PondAccessForm({ pond, customers, pondCounts, onClose }: {
                 </div>
               )}
 
+              {willCutOwner && (
+                <Note level="bad">
+                  {picked === NONE
+                    ? `คำเตือน: ${currentOwner} จะถูกตัดสิทธิ์เข้าดูบ่อและไม่ได้รับแจ้งเตือนทันที`
+                    : `คำเตือน: สิทธิ์และแจ้งเตือนของ ${currentOwner} จะถูกตัดทันที แล้วโอนให้ ${nextOwner}`}
+                </Note>
+              )}
               {problem && <Note level="bad">{problem}</Note>}
 
               <Button
@@ -172,8 +183,8 @@ function PondAccessForm({ pond, customers, pondCounts, onClose }: {
         open={confirmOpen}
         title={confirmTitle}
         detail={confirmDetail}
-        tone="info"
-        confirm={{ label: picked === NONE ? 'ถอดบ่อ' : 'ยืนยันย้ายบ่อ', variant: 'primary', busy, onClick: () => void apply(picked) }}
+        tone={unassignCopy.tone}
+        confirm={{ label: picked === NONE ? unassignCopy.confirmLabel : 'ยืนยันย้ายสิทธิ์บ่อ', variant: unassignCopy.confirmVariant, busy, onClick: () => void apply(picked) }}
         cancel={{ label: 'ยกเลิก', disabled: busy, onClick: () => setConfirmOpen(false) }}
       />
     </>

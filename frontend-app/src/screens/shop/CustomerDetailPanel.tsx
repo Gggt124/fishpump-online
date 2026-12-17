@@ -22,6 +22,7 @@ import { Note } from '@/ui/Note'
 import { useToast } from '@/ui/Toast'
 import { CustomerPondsOverlay, EditCustomerOverlay } from './CustomerAccessOverlays'
 import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
+import { unassignPondConfirmCopy } from './pondAccessCopy'
 
 export interface CustomerRow {
   customer: Customer
@@ -242,6 +243,8 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
     deleteUserTarget.role !== 'family' || (users?.length ?? 0) <= 1
   )
 
+  const unassignCopy = unassignTarget ? unassignPondConfirmCopy(unassignTarget.name, customer.title) : null
+
   return (
     <div className="shop-stack">
       <Card>
@@ -451,11 +454,16 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
         cancel={{ label: 'ยกเลิก', disabled: deleteBusy, onClick: () => setDeleteOpen(false) }}
       />
       <Dialog
-        open={!!unassignTarget}
-        title={unassignTarget ? `ถอดบ่อ ${unassignTarget.name} ออกจาก ${customer.title}?` : ''}
-        detail="ลูกค้าจะไม่เห็นบ่อนี้ในแอปอีก แต่การตั้งค่าและประวัติในบ่อยังอยู่ครบ"
-        tone="info"
-        confirm={{ label: 'ถอดบ่อ', variant: 'primary', busy: unassignBusy, onClick: () => void handleUnassignPond() }}
+        open={!!unassignCopy}
+        title={unassignCopy?.title ?? ''}
+        detail={unassignCopy?.detail ?? ''}
+        tone={unassignCopy?.tone ?? 'bad'}
+        confirm={{
+          label: unassignCopy?.confirmLabel ?? 'ยืนยันถอดบ่อ',
+          variant: unassignCopy?.confirmVariant ?? 'danger',
+          busy: unassignBusy,
+          onClick: () => void handleUnassignPond(),
+        }}
         cancel={{ label: 'ยกเลิก', disabled: unassignBusy, onClick: () => setUnassignTarget(null) }}
       />
       <Dialog

@@ -618,30 +618,41 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     }
   })
 
-  test('existing customer can add free ponds and move ponds from other customers, and unassign a pond with confirmation', async () => {
+  test('existing customer can only add free ponds (never other customers’ ponds), and unassign a pond with confirmation', async () => {
     const tb = setup()
     renderApp(tb, '/shop/customers/c1', { layout: 'desk' })
     const inspector = await screen.findByRole('complementary', { name: 'คุณสมชาย' })
 
-    // Add free pond (d2) + transfer pond from another customer (d3)
+    // Add free pond (d2) only; d3 owned by โรงแรมริมน้ำ must not appear
     await userEvent.click(within(inspector).getByRole('button', { name: 'เพิ่มบ่อ' }))
     const addDialog = await screen.findByRole('dialog', { name: 'เพิ่มบ่อให้ คุณสมชาย' })
     expect(within(addDialog).getByText(/บ่อว่าง \(ยังไม่มีลูกค้า\)/)).toBeInTheDocument()
-    expect(within(addDialog).getByText(/ย้ายบ่อจากลูกค้ารายอื่น/)).toBeInTheDocument()
+    expect(within(addDialog).queryByText(/ย้ายบ่อจากลูกค้ารายอื่น/)).not.toBeInTheDocument()
+    expect(within(addDialog).queryByRole('checkbox', { name: /บ่อโรงแรม/ })).not.toBeInTheDocument()
 
     await userEvent.click(within(addDialog).getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
-    await userEvent.click(within(addDialog).getByRole('checkbox', { name: /บ่อโรงแรม.*โรงแรมริมน้ำ/ }))
-    expect(within(addDialog).getByText(phrase(/บ่อที่ย้ายมาจะหายจากหน้าจอลูกค้าเดิมทันที/))).toBeInTheDocument()
-
+    await userEvent.click(within(addDialog).getByRole('checkbox', { name: /บ่อว่างสอง/ }))
     await userEvent.click(within(addDialog).getByRole('button', { name: 'บันทึก (2 บ่อ)' }))
     await waitFor(() => expect(tb.assigned.d2).toBe('c1'))
-    expect(tb.assigned.d3).toBe('c1')
+    expect(tb.assigned.d4).toBe('c1')
+    expect(tb.assigned.d3).toBeUndefined()
     expect(await within(inspector).findByText('บ่อของลูกค้า · 3')).toBeInTheDocument()
 
-    // Unassign a pond with confirm dialog
+    // No remaining free ponds -> opening เพิ่มบ่อ again shows empty guidance without showing other customers' ponds
+    await userEvent.click(within(inspector).getByRole('button', { name: 'เพิ่มบ่อ' }))
+    const emptyAddDialog = await screen.findByRole('dialog', { name: 'เพิ่มบ่อให้ คุณสมชาย' })
+    expect(within(emptyAddDialog).getByText(phrase('ไม่มีบ่อว่างให้เพิ่ม'))).toBeInTheDocument()
+    expect(within(emptyAddDialog).queryByRole('checkbox', { name: /บ่อโรงแรม/ })).not.toBeInTheDocument()
+    await userEvent.click(within(emptyAddDialog).getByRole('button', { name: 'ปิด' }))
+
+    // Unassign a pond with high-impact red danger confirm dialog
     await userEvent.click(within(inspector).getByRole('button', { name: 'ถอดบ่อ บ่อหน้าบ้าน' }))
     const confirm = await screen.findByRole('dialog', { name: /ถอดบ่อ บ่อหน้าบ้าน ออกจาก คุณสมชาย/ })
-    await userEvent.click(within(confirm).getByRole('button', { name: 'ถอดบ่อ' }))
+    expect(confirm.querySelector('.micon')).toHaveClass('t-bad')
+    expect(within(confirm).getByText(/จะถูกตัดสิทธิ์/)).toBeInTheDocument()
+    const confirmBtn = within(confirm).getByRole('button', { name: 'ยืนยันถอดบ่อ' })
+    expect(confirmBtn).toHaveClass('btnr')
+    await userEvent.click(confirmBtn)
     await waitFor(() => expect(tb.unassignedDevices).toContain('d1'))
     expect(await within(inspector).findByText('บ่อของลูกค้า · 2')).toBeInTheDocument()
     expect(await screen.findByText(phrase('ถอดบ่อ บ่อหน้าบ้าน แล้ว'))).toBeInTheDocument()
