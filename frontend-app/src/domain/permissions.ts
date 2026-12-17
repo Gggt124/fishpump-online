@@ -1,5 +1,6 @@
 // Who may send which board command (spec 6.2). The dangerous list is read from
 // thingsboard/rpc_policy.json, the same file the rule chain and tb_setup.py use.
+import { archived } from '@/app/features'
 import policy from '../../../thingsboard/rpc_policy.json'
 import type { TbUser } from '@/tb/types'
 
@@ -54,8 +55,15 @@ export const SHOP_METHOD = {
 } as const
 
 export function roleOf(user: TbUser): Role {
-  if (user.authority !== 'TENANT_ADMIN') return user.fishpumpRole === 'family' ? 'family' : 'customer'
+  if (user.authority !== 'TENANT_ADMIN') {
+    return user.fishpumpRole === 'family' && !archived('familyRole') ? 'family' : 'customer'
+  }
   return user.fishpumpRole === 'technician' ? 'technician' : 'owner'
+}
+
+/** บัญชีช่างเดิมถูกปิดใช้งานเมื่อระบบช่างถูก archive */
+export function isBlockedRole(role: Role | null): boolean {
+  return role === 'technician' && archived('shopStaff')
 }
 
 /** Single source of truth for UI and action permissions by role. */

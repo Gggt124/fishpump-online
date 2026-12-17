@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { roleOf, type Role } from '@/domain/permissions'
+import { isBlockedRole, roleOf, type Role } from '@/domain/permissions'
 import { resetCommandWaits } from '@/pond/commandWait'
 import { resetJobs } from '@/pond/jobs'
 import { clearDisplayCache } from '@/settings/useDisplay'
@@ -14,6 +14,8 @@ interface Session {
   status: Status
   user: TbUser | null
   role: Role | null
+  /** archived technician accounts cannot use the app until the flag is turned off */
+  blocked: boolean
   /** true right after signing in on this page, so the login page can finish its animation */
   fresh: boolean
   setUser(u: TbUser): void
@@ -83,7 +85,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => tb.logout(), [tb])
 
   const value = useMemo<Session>(
-    () => ({ status, user, role: user ? roleOf(user) : null, fresh, setUser, updateUser, signOut, retry }),
+    () => {
+      const role = user ? roleOf(user) : null
+      return { status, user, role, blocked: isBlockedRole(role), fresh, setUser, updateUser, signOut, retry }
+    },
     [status, user, fresh, setUser, updateUser, signOut, retry],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

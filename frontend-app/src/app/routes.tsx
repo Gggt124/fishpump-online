@@ -14,7 +14,7 @@ import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
 import { SessionProvider, useSession } from '@/app/session'
 import { safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
-import { LoadError, Splash } from '@/app/AppStatus'
+import { BlockedScreen, LoadError, Splash } from '@/app/AppStatus'
 
 const paneLoading = <div className="empty" role="status" aria-busy="true"><p>กำลังโหลด…</p></div>
 
@@ -85,7 +85,7 @@ export function RootLayout() {
 }
 
 function RequireSession({ theme }: { theme?: ThemeChoice }) {
-  const { status, retry } = useSession()
+  const { status, retry, blocked, signOut } = useSession()
   const location = useLocation()
   if (status === 'loading') return <Splash theme={theme} />
   if (status === 'error') return <LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={retry} theme={theme} />
@@ -93,6 +93,7 @@ function RequireSession({ theme }: { theme?: ThemeChoice }) {
     const from = safeFrom(`${location.pathname}${location.search}${location.hash}`)
     return <Navigate to="/login" replace state={from ? { from } : undefined} />
   }
+  if (blocked) return <BlockedScreen onSignOut={signOut} theme={theme} />
   return (
     <DisplayProvider>
       <SignedInShell />

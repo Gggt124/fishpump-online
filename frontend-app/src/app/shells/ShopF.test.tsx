@@ -4,7 +4,6 @@ import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { renderApp } from '@/test/renderApp'
 
 const NOW = Date.now()
-const TECH = { ...OWNER, id: 'u3', firstName: 'ช่างเอก', fishpumpRole: 'technician' as const }
 const FAMILY = { ...CUSTOMER, id: 'u4', fishpumpRole: 'family' as const }
 
 function snap(over: Record<string, unknown> = {}) {
@@ -125,7 +124,7 @@ describe('ShopF shell and chrome', () => {
 
 describe('read-only customer preview (/pond/:id?preview=1)', () => {
   test('staff on /pond/d1?preview=1 sees read-only banner + link back to /shop/pond/d1, keeps SHOP_TABS, and disables pump switch', async () => {
-    const tb = createFakeTb({ user: TECH, snapshots: { d1: snap() } })
+    const tb = createFakeTb({ user: OWNER, snapshots: { d1: snap() } })
     const { router } = renderApp(tb, '/pond/d1?preview=1', { layout: 'phone' })
 
     expect(await screen.findByText(/กำลังดูหน้าบ่อแบบที่ลูกค้าเห็น/)).toBeInTheDocument()

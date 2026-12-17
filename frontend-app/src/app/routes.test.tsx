@@ -1,9 +1,35 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, useBlocker } from 'react-router'
 import { App } from '@/app/App'
 import { RootLayout } from '@/app/routes'
-import { createFakeTb } from '@/test/fakeTb'
+import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { renderApp } from '@/test/renderApp'
+
+test.each(['/shop', '/pond'])('archived technician account is blocked at %s and can sign out', async (path) => {
+  const tb = createFakeTb({ user: { ...OWNER, fishpumpRole: 'technician' } })
+  renderApp(tb, path)
+  expect(await screen.findByText('บัญชีช่างถูกปิดใช้งานชั่วคราว')).toBeInTheDocument()
+  expect(screen.getByText(/ระบบรองรับเฉพาะบัญชีเจ้าของธุรกิจและลูกค้า/)).toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: 'เมนู' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'ออกจากระบบ' }))
+  expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
+})
+
+test('archived family account acts as a plain customer in settings', async () => {
+  const tb = createFakeTb({
+    user: { ...CUSTOMER, fishpumpRole: 'family' },
+    snapshots: {
+      d1: makeSnapshot(
+        { telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } },
+        Date.now(),
+      ),
+    },
+  })
+  renderApp(tb, '/settings', { layout: 'phone' })
+  expect(await screen.findByText(/ลูกค้า · 1 บ่อ/)).toBeInTheDocument()
+  expect(screen.queryByText(/คนในบ้าน/)).toBeNull()
+})
 
 test('useBlocker works under the app routes', () => {
   const Probe = () => {

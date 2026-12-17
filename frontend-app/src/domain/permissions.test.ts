@@ -1,7 +1,7 @@
 import policy from '../../../thingsboard/rpc_policy.json'
 import { toUser } from '@/tb/auth'
 import type { TbUser } from '@/tb/types'
-import { can, canChange, canSendDirect, isDangerous, roleOf, SHOP_METHOD, type PermissionAction, type Role } from './permissions'
+import { can, canChange, canSendDirect, isBlockedRole, isDangerous, roleOf, SHOP_METHOD, type PermissionAction, type Role } from './permissions'
 
 // spec 6.2, every row
 test.each<[Role, string, object, boolean]>([
@@ -77,13 +77,22 @@ const user = (u: Partial<TbUser>): TbUser => ({
 
 test('roleOf maps authority and fishpump_role', () => {
   expect(roleOf(user({}))).toBe('customer')
-  expect(roleOf(user({ fishpumpRole: 'family' }))).toBe('family')
+  // archived familyRole: family accounts act as plain customers
+  expect(roleOf(user({ fishpumpRole: 'family' }))).toBe('customer')
   expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null }))).toBe('owner')
   expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'technician' }))).toBe('technician')
   expect(roleOf(user({ authority: 'TENANT_ADMIN', customerId: null, fishpumpRole: 'family' }))).toBe('owner')
   // a customer user is a customer whatever additionalInfo says unless family
   expect(roleOf(user({ fishpumpRole: 'owner' }))).toBe('customer')
   expect(roleOf(user({ fishpumpRole: 'technician' }))).toBe('customer')
+})
+
+test('isBlockedRole blocks archived technician accounts only', () => {
+  expect(isBlockedRole('technician')).toBe(true)
+  expect(isBlockedRole('owner')).toBe(false)
+  expect(isBlockedRole('customer')).toBe(false)
+  expect(isBlockedRole('family')).toBe(false)
+  expect(isBlockedRole(null)).toBe(false)
 })
 
 test('toUser parses family from additionalInfo.fishpump_role', () => {
