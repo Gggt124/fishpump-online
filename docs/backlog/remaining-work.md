@@ -17,6 +17,12 @@
 - **โครงสร้างเอกสาร Frontend:** [แผนที่โค้ด (`map.md`)](../frontend/map.md) · [ประวัติการตัดสินใจ (`history.md`)](../frontend/history.md) · [คู่มือ Agent (`frontend-app/AGENTS.md`)](../../frontend-app/AGENTS.md)
 - **สถานะตรวจอัตโนมัติล่าสุด (`frontend-app`):** `tsc`, `oxlint` (0 errors), `vite build`, `npm run size` (`230.60 KB` gzip / งบ `250 KB`), `vitest` (`108/108` ไฟล์, `1,883/1,883` tests), Playwright E2E (`134/135` + re-run `alerts.spec.ts` `7/7`) — **คงค้างตรวจบนมือถือจริงบน LAN (`§1`)**
 
+### Archive-Zone (ฟีเจอร์ที่พักไว้ชั่วคราวด้วย Flag)
+
+- ทะเบียนกลาง (อ่านง่ายสำหรับมนุษย์): [`docs/frontend/archived-features.md`](../frontend/archived-features.md)
+- ตอนนี้ปิด/ซ่อนผ่าน [`frontend-app/src/app/features.ts`](../../frontend-app/src/app/features.ts): `shopStaff` (ระบบช่าง/ช่างประจำบ่อ/สิทธิ์หลายบทบาท), `familyRole` (ยุบ `family` เป็น `customer`), `shopExtendedInfo` (ข้อมูลร้านแบบเต็ม/ข้อมูลติดต่อลูกค้าเหลือชื่อร้าน+เบอร์+ปุ่มโทร) และ `shopChromeBox` (กล่องสรุปร้านใน Sidebar `/shop`) — ค่าปัจจุบันเป็น `true` ทั้งหมด
+- **ต่างจาก Delete-Zone:** ห้ามลบไฟล์/โค้ดที่ระบุในทะเบียนนี้ เพราะเป็นเพียงการพักไว้และต้องเปิดคืนได้ด้วยการตั้ง flag เป็น `false` (ดูขั้นตอนและไฟล์ที่เกี่ยวข้องใน [`archived-features.md`](../frontend/archived-features.md))
+
 ### Delete-Zone (สิ่งที่ตั้งใจลบทิ้งถาวร — ห้าม agent สร้างกลับคืน)
 
 | ไฟล์ / แนวทางที่ถูกถอด | เหตุผลที่ถอด | ของใหม่ที่ใช้แทน | เงื่อนไขทบทวน |
