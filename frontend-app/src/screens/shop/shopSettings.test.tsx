@@ -111,15 +111,16 @@ describe('Shop Settings Hub & archived staff routes', () => {
 })
 
 describe('ShopInfoEditPanel (/shop/settings/info)', () => {
-  test('the shop details fill in from the shop profile including hours and afterHours', async () => {
+  test('the shop details show only name, phone, and server fields', async () => {
     await openInfo(setup())
     expect(screen.getByLabelText('ชื่อร้าน')).toHaveValue('ร้านปลาสวย')
     expect(screen.getByLabelText('เบอร์ร้าน')).toHaveValue('02-000-0000')
     expect(screen.getByLabelText('เบอร์ร้าน')).toHaveAttribute('inputmode', 'tel')
-    expect(screen.getByLabelText('เวลาเปิดร้าน')).toHaveValue('08:30–17:30 น.')
-    expect(screen.getByLabelText('เรื่องอันตรายนอกเวลา')).toHaveValue('โทรด่วน 24 ชม.')
     expect(screen.getByLabelText('ที่อยู่เซิร์ฟเวอร์สำหรับบอร์ด')).toHaveValue('fish.example.com')
     expect(screen.getByText('ใส่ในหน้าเว็บของบอร์ดตอนผูกบอร์ด เช่น ชื่อโดเมนหรือ IP')).toBeInTheDocument()
+    expect(screen.queryByLabelText('เวลาเปิดร้าน')).toBeNull()
+    expect(screen.queryByLabelText('เรื่องอันตรายนอกเวลา')).toBeNull()
+    expect(screen.getByText(phrase('ลูกค้าทุกรายเห็นชื่อร้านและเบอร์นี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'))).toBeInTheDocument()
   })
 
   test('a profile that cannot be read blocks the form instead of showing blanks', async () => {
@@ -142,13 +143,11 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
     expect(tb.log).toEqual([])
   })
 
-  test('saving the shop profile saves hours/afterHours and copies shop_info to every customer', async () => {
+  test('saving the shop profile saves name/phone/server and copies only name/phone to every customer', async () => {
     const tb = setup()
     await openInfo(tb)
     await replace('ชื่อร้าน', 'ร้านใหม่')
     await replace('เบอร์ร้าน', '081 111 2222')
-    await replace('เวลาเปิดร้าน', '09:00–18:00 น.')
-    await replace('เรื่องอันตรายนอกเวลา', 'รับสายตลอด')
     await save()
 
     expect(await screen.findByText(phrase('บันทึกแล้ว ลูกค้าทุกรายเห็นข้อมูลร้านใหม่'))).toBeInTheDocument()
@@ -156,14 +155,11 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
       name: 'ร้านใหม่',
       phone: '081 111 2222',
       server: 'fish.example.com',
-      hours: '09:00–18:00 น.',
-      afterHours: 'รับสายตลอด',
     })
     expect(Object.keys(tb.customerShop).sort()).toEqual(['c1', 'c2', 'c3'])
     expect(tb.customerShop.c2).toEqual({
       name: 'ร้านใหม่',
       phone: '081 111 2222',
-      info: { hours: '09:00–18:00 น.', afterHours: 'รับสายตลอด' },
     })
   })
 
@@ -176,7 +172,6 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
     expect(tb.customerShop.c1).toEqual({
       name: null,
       phone: '02-000-0000',
-      info: { hours: '08:30–17:30 น.', afterHours: 'โทรด่วน 24 ชม.' },
     })
   })
 
@@ -203,7 +198,6 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
     expect(tb.customerShop.c2).toEqual({
       name: 'ร้านใหม่',
       phone: '02-000-0000',
-      info: { hours: '08:30–17:30 น.', afterHours: 'โทรด่วน 24 ชม.' },
     })
     expect(screen.queryByRole('button', { name: 'ลองเฉพาะรายที่ยังไม่ได้' })).toBeNull()
   })

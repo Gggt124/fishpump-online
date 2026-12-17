@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { archived } from '@/app/features'
 import { FormFrame, type FrameState } from '@/app/frames'
 import { qk } from '@/app/queryKeys'
 import { useOnline } from '@/app/useOnline'
@@ -26,7 +27,7 @@ interface CopyState {
   n: number
   done: number
   failed: Customer[]
-  values: { name: string | null; phone: string | null; info: { hours: string | null; afterHours: string | null } }
+  values: { name: string | null; phone: string | null; info?: { hours: string | null; afterHours: string | null } }
 }
 
 function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; customers: CustomersState; online: boolean }) {
@@ -72,18 +73,20 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
     try {
       const nextHours = clean(hours)
       const nextAfterHours = clean(afterHours)
-      const values: CopyState['values'] = {
-        name: clean(name),
-        phone: clean(phone),
-        info: { hours: nextHours, afterHours: nextAfterHours },
-      }
+      const extended = !archived('shopExtendedInfo')
+      const values: CopyState['values'] = extended
+        ? {
+            name: clean(name),
+            phone: clean(phone),
+            info: { hours: nextHours, afterHours: nextAfterHours },
+          }
+        : { name: clean(name), phone: clean(phone) }
       try {
         await shop.save({
           name: values.name,
           phone: values.phone,
           server: clean(server),
-          hours: nextHours,
-          afterHours: nextAfterHours,
+          ...(extended ? { hours: nextHours, afterHours: nextAfterHours } : {}),
         })
       } catch (e) {
         setProblem(`บันทึกไม่สำเร็จ ${failText(e)}`)
@@ -115,7 +118,11 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
   return (
     <FormFrame
       title="ข้อมูลร้าน"
-      subtitle="ชื่อร้าน เบอร์ติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์"
+      subtitle={
+        archived('shopExtendedInfo')
+          ? 'ชื่อร้าน เบอร์ติดต่อ และที่อยู่เซิร์ฟเวอร์'
+          : 'ชื่อร้าน เบอร์ติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์'
+      }
       backTo="/shop/settings"
       state={online ? 'ready' : 'phoneOffline'}
       save={{
@@ -138,22 +145,26 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
           inputMode="tel"
           autoComplete="off"
         />
-        <TextField
-          label="เวลาเปิดร้าน"
-          value={hours}
-          onChange={setHours}
-          placeholder="เช่น 08:30–17:30 น. (จันทร์–เสาร์)"
-          disabled={busy}
-          autoComplete="off"
-        />
-        <TextField
-          label="เรื่องอันตรายนอกเวลา"
-          value={afterHours}
-          onChange={setAfterHours}
-          placeholder="เช่น โทรด่วนได้ตลอด 24 ชม."
-          disabled={busy}
-          autoComplete="off"
-        />
+        {!archived('shopExtendedInfo') && (
+          <>
+            <TextField
+              label="เวลาเปิดร้าน"
+              value={hours}
+              onChange={setHours}
+              placeholder="เช่น 08:30–17:30 น. (จันทร์–เสาร์)"
+              disabled={busy}
+              autoComplete="off"
+            />
+            <TextField
+              label="เรื่องอันตรายนอกเวลา"
+              value={afterHours}
+              onChange={setAfterHours}
+              placeholder="เช่น โทรด่วนได้ตลอด 24 ชม."
+              disabled={busy}
+              autoComplete="off"
+            />
+          </>
+        )}
         <TextField
           label="ที่อยู่เซิร์ฟเวอร์สำหรับบอร์ด"
           value={server}
@@ -206,7 +217,11 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
           </div>
         )}
 
-        <Note level="info">ลูกค้าทุกรายเห็นชื่อร้าน เบอร์ และเวลาทำการนี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)</Note>
+        <Note level="info">
+          {archived('shopExtendedInfo')
+            ? 'ลูกค้าทุกรายเห็นชื่อร้านและเบอร์นี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'
+            : 'ลูกค้าทุกรายเห็นชื่อร้าน เบอร์ และเวลาทำการนี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'}
+        </Note>
       </div>
     </FormFrame>
   )
@@ -237,7 +252,11 @@ export function ShopInfoEditPanel() {
     return (
       <FormFrame
         title="ข้อมูลร้าน"
-        subtitle="ชื่อร้าน เบอร์ติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์"
+        subtitle={
+          archived('shopExtendedInfo')
+            ? 'ชื่อร้าน เบอร์ติดต่อ และที่อยู่เซิร์ฟเวอร์'
+            : 'ชื่อร้าน เบอร์ติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์'
+        }
         backTo="/shop/settings"
         state={state}
         onRetry={shop.retry}
