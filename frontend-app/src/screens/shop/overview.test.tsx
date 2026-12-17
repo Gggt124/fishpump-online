@@ -8,7 +8,6 @@ import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
-const TECH = { ...OWNER, id: 'u3', firstName: 'ช่างเอก', fishpumpRole: 'technician' as const }
 const NOW = Date.now()
 
 const GOOD = { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, pump_phase: 'ON' }
@@ -185,7 +184,7 @@ describe('ShopPondsScreen (/shop)', () => {
   })
 
   test('desk right panel "ต้องดูตอนนี้ · n" shows เปิดบ่อ link and รับทราบ calling ackShopAlarm without ackAlarm', async () => {
-    const tb = setup(TECH)
+    const tb = setup()
     tb.alarms.d2 = [alarm({ id: 'a2', deviceId: 'd2', acknowledged: true, startTs: NOW - 120_000, name: 'pH สูง', signal: null, value: null })]
     tb.clearedAlarmList.d3 = [alarm({ id: 'a3', deviceId: 'd3', status: 'CLEARED', startTs: NOW - 3_600_000, clearTs: NOW - 3_000_000, name: 'น้ำเย็น', signal: null, value: null })]
 
@@ -208,7 +207,7 @@ describe('ShopPondsScreen (/shop)', () => {
     await userEvent.click(ackButtons[0])
 
     await waitFor(() => expect(tb.shopAcked).toHaveLength(1))
-    expect(tb.shopAcked[0]).toMatchObject({ alarmId: 'a1', by: { id: 'u3', name: 'ช่างเอก' } })
+    expect(tb.shopAcked[0]).toMatchObject({ alarmId: 'a1', by: { id: 'u2', name: 'สมชาย' } })
     expect(tb.acked).toHaveLength(0)
 
     await waitFor(() => expect(screen.getByRole('group', { name: /ต้องดูตอนนี้ · 1/ })).toBeInTheDocument())

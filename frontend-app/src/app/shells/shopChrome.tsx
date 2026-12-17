@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useActiveAlerts } from '@/alerts/useAlerts'
+import { archived } from '@/app/features'
 import { qk } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
 import type { AlertView } from '@/domain/alerts'
@@ -45,7 +46,7 @@ export function useShopChrome(): Pick<ShellValue, 'navHeader' | 'navSections' | 
   const navigate = useNavigate()
   const { pathname, search: searchStr } = useLocation()
   const [query, setQuery] = useState('')
-  const staff = role === 'owner' || role === 'technician'
+  const staff = role === 'owner' || (!archived('shopStaff') && role === 'technician')
 
   const customers = useQuery({
     queryKey: qk.customers(),
@@ -66,7 +67,7 @@ export function useShopChrome(): Pick<ShellValue, 'navHeader' | 'navSections' | 
   const shopName = profile?.name || 'ร้านของฉัน'
   const unackedShop = active.filter((a) => a.shopAck === null).length
 
-  const navHeader = (
+  const navHeader = archived('shopChromeBox') ? undefined : (
     <div className="shop-storebox">
       <span className="rico">
         <Icon name="shop" size={20} style="duo" tone="power" />
@@ -107,7 +108,7 @@ export function useShopChrome(): Pick<ShellValue, 'navHeader' | 'navSections' | 
   ]
 
   const accountName = user?.firstName || user?.email || ''
-  const roleLabel = role === 'owner' ? 'เจ้าของร้าน' : 'ช่าง'
+  const roleLabel = role === 'owner' ? 'เจ้าของธุรกิจ' : role === 'technician' ? 'ช่าง' : 'ลูกค้า'
   const navFooter = user ? (
     <SideFooter
       account={{

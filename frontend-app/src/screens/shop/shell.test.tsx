@@ -1,5 +1,4 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
@@ -25,35 +24,24 @@ test('a customer opening a shop address goes to the pond', async () => {
   expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
 })
 
-test('a technician opens /shop/settings with lock indicators on ช่างในร้าน and ข้อมูลร้าน and is redirected from owner-only URLs', async () => {
+test('an archived technician account sees the blocked screen on /shop/settings', async () => {
   const tb = createFakeTb({ user: TECH, snapshots: { d1: snap() } })
-  const r = renderApp(tb, '/shop/settings', { layout: 'desk' })
-  const nav = await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })
+  renderApp(tb, '/shop/settings', { layout: 'desk' })
+  expect(await screen.findByText('บัญชีช่างถูกปิดใช้งานชั่วคราว')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'ออกจากระบบ' })).toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: 'หมวดตั้งค่า' })).toBeNull()
+})
 
-  const techsBtn = within(nav).getByRole('button', { name: /ช่างในร้าน/ })
-  const infoBtn = within(nav).getByRole('button', { name: /ข้อมูลร้าน/ })
-  expect(techsBtn).toHaveTextContent('เฉพาะเจ้าของร้าน')
-  expect(infoBtn).toHaveTextContent('เฉพาะเจ้าของร้าน')
+test('archived shop chrome hides the store identity box and labels the owner เจ้าของธุรกิจ', async () => {
+  const tb = createFakeTb({ user: OWNER, snapshots: { d1: snap() } })
+  tb.shopProfileValue = { name: 'ร้านปลาสวย', phone: '081-111-2222', server: 'fish.local' }
+  renderApp(tb, '/shop', { layout: 'desk' })
 
-  await userEvent.click(techsBtn)
-  expect(await screen.findByText('เฉพาะเจ้าของร้าน')).toBeInTheDocument()
-  expect(r.router.state.location.pathname).toBe('/shop/settings')
-
-  await userEvent.click(infoBtn)
-  expect(r.router.state.location.pathname).toBe('/shop/settings')
-  r.unmount()
-
-  const directTechs = renderApp(createFakeTb({ user: TECH, snapshots: { d1: snap() } }), '/shop/settings/techs', { layout: 'desk' })
-  await waitFor(() => expect(directTechs.router.state.location.pathname).toBe('/shop'))
-  directTechs.unmount()
-
-  const directInfo = renderApp(createFakeTb({ user: TECH, snapshots: { d1: snap() } }), '/shop/settings/info', { layout: 'desk' })
-  await waitFor(() => expect(directInfo.router.state.location.pathname).toBe('/shop'))
-  directInfo.unmount()
-
-  const owner = renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/shop/settings/info', { layout: 'desk' })
-  expect(await screen.findByLabelText('ชื่อร้าน')).toBeInTheDocument()
-  owner.unmount()
+  const nav = await screen.findByRole('navigation', { name: 'เมนู' })
+  expect(within(nav).getByText('งานของร้าน')).toBeInTheDocument()
+  expect(within(nav).queryByText('ร้านปลาสวย')).toBeNull()
+  expect(document.querySelector('.shop-storebox')).toBeNull()
+  expect(await screen.findByText(/เจ้าของธุรกิจ · ร้านปลาสวย/)).toBeInTheDocument()
 })
 
 test('desk gets SideNav with SHOP_TABS + งานของร้าน and phone gets BottomNav with SHOP_TABS', async () => {
