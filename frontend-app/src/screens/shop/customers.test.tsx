@@ -128,7 +128,8 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(screen.getByRole('button', { name: /^บ่อหน้าบ้าน/ })).toBeInTheDocument()
     expect(screen.getByText('คนที่ดูบ่อได้')).toBeInTheDocument()
     expect(screen.getByText('สมหญิง')).toBeInTheDocument()
-    expect(screen.getByText(/คนในบ้าน ·/)).toBeInTheDocument()
+    expect(screen.getByText('สมหญิง').closest('.rtx')).toHaveTextContent(/ลูกค้า ·/)
+    expect(screen.queryByText(/คนในบ้าน ·/)).toBeNull()
   })
 
   test('a pond that cannot be read counts as offline', async () => {
@@ -520,23 +521,25 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     const pondBtn = within(inspector).getByRole('button', { name: /^บ่อหน้าบ้าน/ })
     expect(within(inspector).getByText('บ่อของลูกค้า · 1')).toBeInTheDocument()
 
-    // People who can view ponds
+    // People who can view ponds: every account is shown uniformly as a customer
     expect(within(inspector).getByText('คนที่ดูบ่อได้')).toBeInTheDocument()
     expect(within(inspector).getByText('สมชาย')).toBeInTheDocument()
-    expect(within(inspector).getByText(/เจ้าของบ่อ/)).toBeInTheDocument()
+    expect(within(inspector).getByText('สมชาย').closest('.rtx')).toHaveTextContent(/ลูกค้า ·/)
     expect(within(inspector).getByText('สมหญิง')).toBeInTheDocument()
-    expect(within(inspector).getByText(/คนในบ้าน ·/)).toBeInTheDocument()
+    expect(within(inspector).getByText('สมหญิง').closest('.rtx')).toHaveTextContent(/ลูกค้า ·/)
+    expect(within(inspector).queryByText(/คนในบ้าน|เจ้าของบ่อ/)).toBeNull()
 
-    // Invite member flow (defaults to คนในบ้าน when owner already exists)
+    // Invite member flow invites a plain customer account with no role choice
     await userEvent.click(within(inspector).getByRole('button', { name: 'เชิญคนเพิ่ม' }))
     const dialog = await screen.findByRole('dialog', { name: 'เชิญคนเพิ่ม' })
-    expect(within(dialog).getByText(phrase(/เห็นบ่อเดียวกับ คุณสมชาย/))).toBeInTheDocument()
+    expect(within(dialog).queryByRole('radio')).toBeNull()
+    expect(within(dialog).queryByText(/คนในบ้าน|เจ้าของบ่อ|บทบาท/)).toBeNull()
 
     await userEvent.type(within(dialog).getByLabelText('ชื่อ'), 'คุณแม่')
     await userEvent.type(within(dialog).getByLabelText('อีเมล'), 'mom@gmail.com')
     await userEvent.click(within(dialog).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
 
-    await waitFor(() => expect(tb.invited).toEqual([{ email: 'mom@gmail.com', firstName: 'คุณแม่', customerId: 'c1', family: true }]))
+    await waitFor(() => expect(tb.invited).toEqual([{ email: 'mom@gmail.com', firstName: 'คุณแม่', customerId: 'c1' }]))
     expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ mom@gmail.com แล้ว'))).toBeInTheDocument()
     expect(await within(inspector).findByText('คุณแม่')).toBeInTheDocument()
 
@@ -703,14 +706,15 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     renderApp(tb, '/shop/customers/c4', { layout: 'desk' })
     const cafe = await screen.findByRole('complementary', { name: 'ร้านกาแฟ' })
 
-    // Zero users defaults role to เจ้าของบ่อ
+    // Zero users invites a plain customer account with no role choice
     await userEvent.click(within(cafe).getByRole('button', { name: 'เชิญคนเพิ่ม' }))
     const inv = await screen.findByRole('dialog', { name: 'เชิญคนเพิ่ม' })
-    expect(within(inv).getByRole('radio', { name: 'เจ้าของบ่อ' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(inv).queryByRole('radio')).toBeNull()
+    expect(within(inv).queryByText(/คนในบ้าน|เจ้าของบ่อ/)).toBeNull()
     await userEvent.type(within(inv).getByLabelText('ชื่อ'), 'เจ้าร้าน')
     await userEvent.type(within(inv).getByLabelText('อีเมล'), 'cafe@example.com')
     await userEvent.click(within(inv).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    await waitFor(() => expect(tb.invited).toEqual([{ email: 'cafe@example.com', firstName: 'เจ้าร้าน', customerId: 'c4', family: false }]))
+    await waitFor(() => expect(tb.invited).toEqual([{ email: 'cafe@example.com', firstName: 'เจ้าร้าน', customerId: 'c4' }]))
 
     // Switch to คุณสมชาย: delete family then delete owner (shows danger warning)
     await userEvent.click(gridRowOf('คุณสมชาย'))

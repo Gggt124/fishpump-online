@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { archived } from '@/app/features'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { qk, qkRoot } from '@/app/queryKeys'
 import { useOnline } from '@/app/useOnline'
@@ -76,12 +77,13 @@ function accountStatusText(users: AppUser[] | null, now: number): { text: string
 }
 
 function userRoleText(u: AppUser, now: number): string {
-  const role = u.role === 'family' ? 'คนในบ้าน' : 'เจ้าของบ่อ'
   const state = !u.activated
     ? 'รอเปิดลิงก์เชิญ'
     : u.lastLoginTs === null
       ? 'ยังไม่เคยเข้าแอป'
       : `เข้าแอปล่าสุด ${lastSeenText(u.lastLoginTs, now)}`
+  if (archived('familyRole')) return `ลูกค้า · ${state}`
+  const role = u.role === 'family' ? 'คนในบ้าน' : 'เจ้าของบ่อ'
   return `${role} · ${state}`
 }
 
@@ -161,10 +163,15 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
   const primaryEmail = users?.[0]?.email ?? customer.email
   const contactLine = [customer.phone, primaryEmail].filter(Boolean).join(' · ') || 'ยังไม่มีข้อมูลติดต่อ'
   const status = accountStatusText(users, now)
-  const activeUser = users?.find((u) => u.role !== 'family' && u.activated) ?? users?.find((u) => u.activated)
+  const familyArchived = archived('familyRole')
+  const activeUser = familyArchived
+    ? users?.find((u) => u.activated)
+    : (users?.find((u) => u.role !== 'family' && u.activated) ?? users?.find((u) => u.activated))
   const waitingOwner = activeUser
     ? undefined
-    : (users?.find((u) => u.role !== 'family' && !u.activated) ?? users?.find((u) => !u.activated))
+    : familyArchived
+      ? users?.find((u) => !u.activated)
+      : (users?.find((u) => u.role !== 'family' && !u.activated) ?? users?.find((u) => !u.activated))
 
   const handleReset = async (email: string) => {
     if (resetBusy) return
@@ -180,7 +187,7 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
     }
   }
 
-  const hasOwner = (users ?? []).some((u) => u.role !== 'family')
+  const hasOwner = familyArchived ? (users?.length ?? 0) > 0 : (users ?? []).some((u) => u.role !== 'family')
 
   const handleDeleteCustomer = async () => {
     if (deleteBusy) return
@@ -431,7 +438,7 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
             />
           </div>
         ))}
-        <p className="shop-cap">คนในบ้านเห็นบ่อเดียวกับลูกค้า สั่งปั๊มได้ แต่ตั้งกฎและเชิญคนอื่นไม่ได้</p>
+        {!familyArchived && <p className="shop-cap">คนในบ้านเห็นบ่อเดียวกับลูกค้า สั่งปั๊มได้ แต่ตั้งกฎและเชิญคนอื่นไม่ได้</p>}
       </section>
 
       <EditCustomerOverlay customer={editing ? customer : null} onClose={() => setEditing(false)} />
@@ -448,7 +455,11 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
       <Dialog
         open={deleteOpen && ponds.length === 0}
         title={`ลบลูกค้า ${customer.title}?`}
-        detail="บัญชีลูกค้าและคนในบ้านของรายนี้จะเข้าแอปไม่ได้อีก การลบนี้ย้อนกลับไม่ได้"
+        detail={
+          familyArchived
+            ? 'บัญชีลูกค้าของรายนี้จะเข้าแอปไม่ได้อีก การลบนี้ย้อนกลับไม่ได้'
+            : 'บัญชีลูกค้าและคนในบ้านของรายนี้จะเข้าแอปไม่ได้อีก การลบนี้ย้อนกลับไม่ได้'
+        }
         tone="bad"
         confirm={{ label: 'ลบลูกค้า', variant: 'danger', busy: deleteBusy, onClick: () => void handleDeleteCustomer() }}
         cancel={{ label: 'ยกเลิก', disabled: deleteBusy, onClick: () => setDeleteOpen(false) }}
@@ -470,7 +481,9 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
         open={!!deleteUserTarget}
         title={deleteUserTarget ? `ลบบัญชี ${deleteUserTarget.firstName || deleteUserTarget.email}?` : ''}
         detail={userIsOwnerOrLastWithPonds
-          ? 'บัญชีนี้เป็นเจ้าของบ่อหรือบัญชีสุดท้ายของลูกค้า หากลบแล้วลูกค้าจะเข้าแอปดูบ่อไม่ได้จนกว่าจะเชิญบัญชีใหม่'
+          ? familyArchived
+            ? 'บัญชีนี้เป็นบัญชีหลักของลูกค้าหรือบัญชีสุดท้ายของรายนี้ หากลบแล้วลูกค้าจะเข้าแอปดูบ่อไม่ได้จนกว่าจะเชิญบัญชีใหม่'
+            : 'บัญชีนี้เป็นเจ้าของบ่อหรือบัญชีสุดท้ายของลูกค้า หากลบแล้วลูกค้าจะเข้าแอปดูบ่อไม่ได้จนกว่าจะเชิญบัญชีใหม่'
           : 'บัญชีนี้จะเข้าสู่ระบบและรับแจ้งเตือนไม่ได้อีก'}
         tone="bad"
         confirm={{ label: 'ลบบัญชี', variant: 'danger', busy: deleteUserBusy, onClick: () => void handleDeleteUser() }}

@@ -2,6 +2,7 @@
 // Activation links are copied via the LAN-safe helper and never shown as raw URL text on screen.
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { archived } from '@/app/features'
 import { qk, qkRoot } from '@/app/queryKeys'
 import { copyText } from '@/lib/copyText'
 import { validateEmail } from '@/screens/login/validate'
@@ -168,7 +169,7 @@ function MemberInviteForm({ customer, defaultRole, onClose }: {
   const tb = useTb()
   const qc = useQueryClient()
   const toast = useToast()
-  const [role, setRole] = useState<'family' | 'owner'>(defaultRole)
+  const [role, setRole] = useState<'family' | 'owner'>(archived('familyRole') ? 'owner' : defaultRole)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [errs, setErrs] = useState<{ name?: string; email?: string }>({})
@@ -200,7 +201,7 @@ function MemberInviteForm({ customer, defaultRole, onClose }: {
             email: trimmedEmail,
             firstName: trimmedName,
             customerId: customer.id,
-            family: role === 'family',
+            ...(archived('familyRole') ? {} : { family: role === 'family' }),
           })
           made.current = sent.user
           setCreated(true)
@@ -246,20 +247,24 @@ function MemberInviteForm({ customer, defaultRole, onClose }: {
   return (
     <ShopOverlay open onClose={() => { if (!busy) onClose() }} title="เชิญคนเพิ่ม">
       <div className="shop-inv-form">
-        <div className="fld">
-          <span className="flb">บทบาท</span>
-          <Segmented
-            label="บทบาท"
-            value={role}
-            onChange={setRole}
-            disabled={locked}
-            options={[
-              { value: 'family', text: 'คนในบ้าน' },
-              { value: 'owner', text: 'เจ้าของบ่อ' },
-            ]}
-          />
-        </div>
-        <Note level="info">{roleNote}</Note>
+        {!archived('familyRole') && (
+          <>
+            <div className="fld">
+              <span className="flb">บทบาท</span>
+              <Segmented
+                label="บทบาท"
+                value={role}
+                onChange={setRole}
+                disabled={locked}
+                options={[
+                  { value: 'family', text: 'คนในบ้าน' },
+                  { value: 'owner', text: 'เจ้าของบ่อ' },
+                ]}
+              />
+            </div>
+            <Note level="info">{roleNote}</Note>
+          </>
+        )}
         <TextField
           label="ชื่อ"
           value={name}
@@ -282,7 +287,9 @@ function MemberInviteForm({ customer, defaultRole, onClose }: {
         {link ? (
           <div className="shop-stack">
             <Note level="warn">
-              {`สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้${role === 'family' ? 'คนในบ้าน' : 'เจ้าของบ่อ'}เปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน`}
+              {archived('familyRole')
+                ? 'สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ลูกค้าเปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน'
+                : `สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้${role === 'family' ? 'คนในบ้าน' : 'เจ้าของบ่อ'}เปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน`}
             </Note>
             <Button variant="primary" onClick={() => void copy()}>
               คัดลอกลิงก์เปิดบัญชี

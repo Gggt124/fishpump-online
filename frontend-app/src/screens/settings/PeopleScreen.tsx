@@ -13,9 +13,9 @@ import { List, ListRow } from '@/ui/List'
 import { Note } from '@/ui/Note'
 
 const ROLE_LABEL: Record<string, string> = {
-  customer: 'เจ้าของบ่อ',
-  family: 'คนในบ้าน',
-  owner: 'เจ้าของร้าน',
+  customer: 'ลูกค้า',
+  family: 'ลูกค้า',
+  owner: 'เจ้าของธุรกิจ',
   technician: 'ช่าง',
 }
 
@@ -61,7 +61,7 @@ function PeopleBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: stri
           </List>
         )}
 
-        <Note level="info">อยากเพิ่มคนในบ้านหรือเอาใครออก ให้ร้านที่ดูแลจัดการให้ แต่ละคนตั้งการแจ้งเตือนของตัวเองได้</Note>
+        <Note level="info">อยากเพิ่มหรือเอารายชื่อออก ให้ติดต่อร้านที่ดูแลจัดการให้ แต่ละคนตั้งการแจ้งเตือนของตัวเองได้</Note>
 
         {tel && (
           <a className={isPhone ? 'btn btns full' : 'btn btns'} href={`tel:${tel}`}>
