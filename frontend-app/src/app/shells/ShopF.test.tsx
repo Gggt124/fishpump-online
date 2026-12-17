@@ -78,7 +78,7 @@ function setupShop() {
 }
 
 describe('ShopF shell and chrome', () => {
-  test('owner renders SHOP_TABS, store box, งานของร้าน section, Ctrl+K search, and un-shopAck bell popover', async () => {
+  test('owner renders SHOP_TABS, งานของร้าน section, Ctrl+K search, and un-shopAck bell popover (store box archived)', async () => {
     const tb = setupShop()
     renderApp(tb, '/shop/alerts', { layout: 'desk' })
 
@@ -91,8 +91,10 @@ describe('ShopF shell and chrome', () => {
     expect(within(nav).getByRole('button', { name: 'เพิ่มบ่อ' })).toBeInTheDocument()
     expect(within(nav).getByRole('button', { name: 'การแจ้งเตือนของฉัน' })).toBeInTheDocument()
 
-    expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('1 บ่อ · 1 ราย')).toBeInTheDocument())
+    // Store summary box in the sidebar is archived; footer keeps the shop name
+    expect(within(nav).queryByText('ร้านปลาสวย')).toBeNull()
+    expect(screen.queryByText('1 บ่อ · 1 ราย')).toBeNull()
+    expect(await screen.findByText(/เจ้าของธุรกิจ · ร้านปลาสวย/)).toBeInTheDocument()
 
     // Outdated board badge (0.3.0 < 0.4.0)
     await waitFor(() => expect(within(nav).getByRole('button', { name: /อัปเดตบอร์ด/ })).toHaveTextContent('1'))
