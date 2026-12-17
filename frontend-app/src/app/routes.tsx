@@ -113,9 +113,9 @@ function SignedInShell() {
   return <Outlet />
 }
 
-/** Where a signed-in account starts: the shop for its staff, the pond for a customer. */
+/** Where a signed-in account starts: the shop for the owner, the pond for a customer. */
 function homeOf(role: Role | null) {
-  return role === 'owner' || role === 'technician' ? '/shop' : '/pond'
+  return role === 'owner' ? '/shop' : '/pond'
 }
 
 function LoginRoute() {

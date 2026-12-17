@@ -1,4 +1,5 @@
 import { Navigate } from 'react-router'
+import { archived } from '@/app/features'
 import { DisplayScreen } from '@/screens/settings/DisplayScreen'
 import { PasswordScreen } from '@/screens/settings/PasswordPanel'
 import { AddPondScreen } from '@/screens/shop/AddPondScreen'
@@ -63,6 +64,7 @@ export function ShopSettingsIndexRoute() {
 }
 
 export function ShopTechsRoute() {
+  if (archived('shopStaff')) return <Navigate to="/shop/settings" replace />
   return <TechnicianAccounts />
 }
 
@@ -71,6 +73,7 @@ export function ShopInfoRoute() {
 }
 
 export function ShopRolesRoute() {
+  if (archived('shopStaff')) return <Navigate to="/shop/settings" replace />
   return <RolesScreen />
 }
 

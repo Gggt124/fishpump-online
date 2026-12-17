@@ -1,14 +1,18 @@
 import { Suspense } from 'react'
 import { Navigate, Outlet } from 'react-router'
+import { archived } from '@/app/features'
 import { FRoot } from '@/app/FRoot'
 import { useResolvedTheme } from '@/app/resolvedTheme'
 import { useSession } from '@/app/session'
+import type { Role } from '@/domain/permissions'
 import type { ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
 import { Empty, Skeleton } from '@/ui/Feedback'
 import { SHOP_TABS } from './nav'
 import { ShellProvider } from './ShellContext'
 import { useShopChrome } from './shopChrome'
+
+const isStaff = (role: Role | null) => role === 'owner' || (!archived('shopStaff') && role === 'technician')
 
 /** Layout guard for `/shop*`: non-staff redirect to `/pond`, and `ownerOnly` routes redirect technicians to `/shop`. */
 export function RequireShop({ ownerOnly }: { ownerOnly?: boolean }) {
@@ -21,7 +25,7 @@ export function RequireShop({ ownerOnly }: { ownerOnly?: boolean }) {
       </div>
     )
   }
-  const staff = role === 'owner' || role === 'technician'
+  const staff = isStaff(role)
   if (!staff) return <Navigate to="/pond" replace />
   if (ownerOnly && role !== 'owner') return <Navigate to="/shop" replace />
   return <Outlet />
@@ -32,7 +36,7 @@ export function ShopF({ theme }: { theme?: ThemeChoice }) {
   const { display } = useDisplay()
   const { status, role, retry } = useSession()
   const resolvedTheme = useResolvedTheme(theme ?? display.theme)
-  const staff = role === 'owner' || role === 'technician'
+  const staff = isStaff(role)
 
   if (status === 'signedIn' && !staff) return <Navigate to="/pond" replace />
   if (status === 'error') {

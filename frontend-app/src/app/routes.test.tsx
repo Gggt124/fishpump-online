@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, useBlocker } from 'react-router'
 import { App } from '@/app/App'
@@ -29,6 +29,37 @@ test('archived family account acts as a plain customer in settings', async () =>
   renderApp(tb, '/settings', { layout: 'phone' })
   expect(await screen.findByText(/ลูกค้า · 1 บ่อ/)).toBeInTheDocument()
   expect(screen.queryByText(/คนในบ้าน/)).toBeNull()
+})
+
+test.each(['/shop/settings/techs', '/shop/settings/roles'])(
+  'archived shop staff route %s redirects to /shop/settings',
+  async (path) => {
+    const tb = createFakeTb({
+      user: OWNER,
+      snapshots: {
+        d1: makeSnapshot(
+          { telemetry: { relay1_on: true }, client: { alarm_rules: [] }, server: { active: true } },
+          Date.now(),
+        ),
+      },
+    })
+    const { router } = renderApp(tb, path, { layout: 'desk' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop/settings'))
+  },
+)
+
+test('customer visiting /shop is redirected to /pond', async () => {
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot(
+        { telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } },
+        Date.now(),
+      ),
+    },
+  })
+  const { router } = renderApp(tb, '/shop')
+  await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/pond/))
 })
 
 test('useBlocker works under the app routes', () => {
