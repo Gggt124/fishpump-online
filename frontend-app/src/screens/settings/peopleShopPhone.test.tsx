@@ -86,21 +86,22 @@ describe('PeopleScreen (/settings/:deviceId/people)', () => {
 })
 
 describe('ShopInfoScreen (/settings/:deviceId/shop)', () => {
-  test('renders full shop profile, assigned technician, hours, and call button', async () => {
+  test('shows only the shop name, phone, and call button to customers', async () => {
     const tb = baseTb()
     renderApp(tb, '/settings/d1/shop', { layout: 'phone' })
 
     expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
-    expect(screen.getByText(/ดูแลบ่อนี้ตั้งแต่ 12 พ\.ย\. 2569/)).toBeInTheDocument()
-    expect(screen.getByText('ช่างประจำบ่อ')).toBeInTheDocument()
-    expect(screen.getByText('ช่างเอก')).toBeInTheDocument()
     expect(screen.getByText('02-123-4567')).toBeInTheDocument()
-    expect(screen.getByText('08:00–18:00')).toBeInTheDocument()
-    expect(screen.getByText('ช่างรับสาย')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
+    expect(screen.queryByText('ช่างประจำบ่อ')).toBeNull()
+    expect(screen.queryByText('ช่างเอก')).toBeNull()
+    expect(screen.queryByText('08:00–18:00')).toBeNull()
+    expect(screen.queryByText('ช่างรับสาย')).toBeNull()
+    expect(screen.queryByText(/ดูแลบ่อนี้ตั้งแต่/)).toBeNull()
+    expect(screen.queryByText('ข้อมูลร้านและช่างประจำบ่อ')).toBeNull()
   })
 
-  test('degrades cleanly when optional shop_info, tech, or shop phone are absent', async () => {
+  test('degrades cleanly when the shop name or phone is absent', async () => {
     const tb = baseTb({ tech: undefined })
     tb.shop = { name: null, phone: null }
     renderApp(tb, '/settings/d1/shop', { layout: 'phone' })

@@ -1,4 +1,5 @@
 import { useNavigate, useParams } from 'react-router'
+import { archived } from '@/app/features'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useOnline } from '@/app/useOnline'
@@ -19,27 +20,40 @@ function ShopInfoBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: st
 
   const state: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const tel = shop.phone ? shop.phone.replace(/[^\d+]/g, '') : ''
+  const extended = !archived('shopExtendedInfo')
 
   return (
     <DetailFrame title="ร้านที่ดูแล" subtitle={pondTitle} backTo="/settings" state={state} onRetry={live.reload}>
       <div className="st-stack">
-        <section className="st-box st-shophead">
-          <div className="st-shopic">
-            <Icon name="shop" size={34} style="duo" tone="power" />
-          </div>
-          <strong className="st-shopname">{shop.name ?? 'ร้านที่ดูแล'}</strong>
-          <p className="st-hint">
-            {shop.since ? `ดูแลบ่อนี้ตั้งแต่ ${shop.since}` : 'ข้อมูลร้านและช่างประจำบ่อ'}
-          </p>
-        </section>
+        {extended ? (
+          <>
+            <section className="st-box st-shophead">
+              <div className="st-shopic">
+                <Icon name="shop" size={34} style="duo" tone="power" />
+              </div>
+              <strong className="st-shopname">{shop.name ?? 'ร้านที่ดูแล'}</strong>
+              <p className="st-hint">
+                {shop.since ? `ดูแลบ่อนี้ตั้งแต่ ${shop.since}` : 'ข้อมูลร้านและช่างประจำบ่อ'}
+              </p>
+            </section>
 
-        <List>
-          <KeyValueRow label="ช่างประจำบ่อ" value={tech.name ?? '–'} />
-          <KeyValueRow label="โทร" value={shop.phone ?? '–'} numeric />
-          {tech.phone && tech.phone !== shop.phone && <KeyValueRow label="เบอร์ช่าง" value={tech.phone} numeric />}
-          <KeyValueRow label="เปิดร้าน" value={shop.hours ?? '–'} numeric />
-          <KeyValueRow label="เรื่องอันตรายนอกเวลา" value={shop.afterHours ?? '–'} />
-        </List>
+            <List>
+              <KeyValueRow label="ช่างประจำบ่อ" value={tech.name ?? '–'} />
+              <KeyValueRow label="โทร" value={shop.phone ?? '–'} numeric />
+              {tech.phone && tech.phone !== shop.phone && <KeyValueRow label="เบอร์ช่าง" value={tech.phone} numeric />}
+              <KeyValueRow label="เปิดร้าน" value={shop.hours ?? '–'} numeric />
+              <KeyValueRow label="เรื่องอันตรายนอกเวลา" value={shop.afterHours ?? '–'} />
+            </List>
+          </>
+        ) : (
+          <section className="st-box st-shophead">
+            <div className="st-shopic">
+              <Icon name="shop" size={34} style="duo" tone="power" />
+            </div>
+            <strong className="st-shopname">{shop.name ?? 'ร้านที่ดูแล'}</strong>
+            {shop.phone && <p className="st-hint">{shop.phone}</p>}
+          </section>
+        )}
 
         {tel && (
           <a className={isPhone ? 'btn btnp full' : 'btn btnp'} href={`tel:${tel}`}>
