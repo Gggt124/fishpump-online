@@ -65,7 +65,7 @@ export function TelegramLinkScreen() {
                 <Spinner size={22} />
                 <b><Phrases text="รอคุณกด Start ใน Telegram…" /></b>
               </div>
-              <p><Phrases text="เปิดแชทบอท FishPump แล้วกด Start จากนั้นกลับมาดูหน้านี้" /></p>
+              <p><Phrases text="เปิดแชทบอทแจ้งเตือน แล้วกด Start จากนั้นกลับมาดูหน้านี้" /></p>
             </div>
             {poll.timedOut && <Note level="warn">หมดเวลารอ กดเปิด Telegram อีกครั้งเพื่อลองใหม่</Note>}
             <div className="al-acts">
@@ -93,7 +93,7 @@ export function TelegramLinkScreen() {
               </li>
               <li>
                 <i>2</i>
-                <span>กด <b>Start</b> ในแชทกับบอท FishPump</span>
+                <span>กด <b>Start</b> ในแชทกับบอทแจ้งเตือน</span>
               </li>
               <li>
                 <i>3</i>

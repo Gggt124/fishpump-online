@@ -78,7 +78,7 @@ describe('Customer onboarding gate & /start wizard', () => {
       expect(await screen.findByText('ได้รับข้อความแล้วไหม?')).toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'ยังไม่ได้รับ' }))
-      expect(await screen.findByText(phrase('เปิดแชตกับบอท FishPump แล้วกด Start อีกรอบ หรือเช็กว่าไม่ได้ปิดเสียงแชต'))).toBeInTheDocument()
+      expect(await screen.findByText(phrase('เปิดแชตกับบอทแจ้งเตือน แล้วกด Start อีกรอบ หรือเช็กว่าไม่ได้ปิดเสียงแชต'))).toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'ได้รับแล้ว' }))
       expect(await screen.findByRole('heading', { level: 2, name: 'ดูช่วงปกติของน้ำ' })).toBeInTheDocument()

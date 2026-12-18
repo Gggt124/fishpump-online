@@ -197,7 +197,7 @@ export function StartScreen() {
                     <li>
                       <i>2</i>
                       <span>
-                        กด <b>Start</b> ในแชทกับบอท FishPump
+                        กด <b>Start</b> ในแชทกับบอทแจ้งเตือน
                       </span>
                     </li>
                     <li>
@@ -249,12 +249,12 @@ export function StartScreen() {
               ) : (
                 <>
                   <div className="onb-bubble">
-                    <strong>FishPump · ข้อความทดสอบ</strong>
+                    <strong>Drum filter · ข้อความทดสอบ</strong>
                     <span>{username ? `ส่งถึง @${username} พร้อมรับแจ้งเตือนจากบ่อแล้ว` : 'พร้อมรับแจ้งเตือนจากบ่อแล้ว'}</span>
                   </div>
                   {testError && <Note level="bad">{testError}</Note>}
                   {troubleshoot && (
-                    <Note level="info">เปิดแชตกับบอท FishPump แล้วกด Start อีกรอบ หรือเช็กว่าไม่ได้ปิดเสียงแชต</Note>
+                    <Note level="info">เปิดแชตกับบอทแจ้งเตือน แล้วกด Start อีกรอบ หรือเช็กว่าไม่ได้ปิดเสียงแชต</Note>
                   )}
                   {testSent ? (
                     <>
