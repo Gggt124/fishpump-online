@@ -5,16 +5,16 @@ import type { VitePWAOptions } from 'vite-plugin-pwa'
 export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: 'autoUpdate',
   strategies: 'generateSW',
-  includeAssets: ['koi.jpg', 'icons/icon.svg'],
+  includeAssets: ['koi.jpg', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/brand-light.png', 'icons/brand-dark.png'],
   manifest: {
-    name: 'fishpump',
-    short_name: 'fishpump',
+    name: 'Drum filter',
+    short_name: 'Drum filter',
     description: 'ดูแลบ่อปลาคาร์ปของคุณ ได้จากทุกที่',
     lang: 'th',
     display: 'standalone',
     start_url: '/',
-    background_color: '#edf1f0',
-    theme_color: '#12423B',
+    background_color: '#FFFFFF',
+    theme_color: '#FFFFFF',
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
