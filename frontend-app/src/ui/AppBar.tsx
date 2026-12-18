@@ -26,7 +26,7 @@ export function AppBar({ title, subtitle, left = null, onBack, onAccount, right,
     <header className="abar">
       <div className="abl">
         {left === 'back' && <IconButton icon="back" label="กลับ" onClick={onBack} />}
-        {left === 'account' && <IconButton icon="user" label="บัญชีของฉัน" tone="blue" lit onClick={onAccount} />}
+        {left === 'account' && <IconButton icon="user" size={26} label="บัญชีของฉัน" tone="blue" lit onClick={onAccount} />}
       </div>
       <h1 className="atitle" aria-label={subtitle && !onTitle ? title : undefined}>
         {onTitle ? (

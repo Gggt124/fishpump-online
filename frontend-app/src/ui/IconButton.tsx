@@ -1,9 +1,10 @@
-import type { Ref } from 'react'
+import type { ComponentProps, Ref } from 'react'
 import { Icon, type IconName, type Tone } from './Icon'
 
 /** Doc 2 4.2. The label is the accessible name, so it is required. */
-export function IconButton({ icon, label, tone, lit, dot, count, onClick, expanded, disabled, busy, ref }: {
+export function IconButton({ icon, size = 22, label, tone, lit, dot, count, onClick, expanded, disabled, busy, ref }: {
   icon: IconName
+  size?: ComponentProps<typeof Icon>['size']
   label: string
   tone?: Tone
   /** the icon is duo in `tone`; without it the icon is a line */
@@ -32,7 +33,7 @@ export function IconButton({ icon, label, tone, lit, dot, count, onClick, expand
       disabled={disabled}
       onClick={busy ? undefined : onClick}
     >
-      {busy ? <span className="spin" aria-hidden="true" /> : <Icon name={icon} size={22} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />}
+      {busy ? <span className="spin" aria-hidden="true" /> : <Icon name={icon} size={size} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />}
       {dot && !count && <span className="abdot" aria-hidden="true" />}
       {!!count && (
         <span className="abcnt num" aria-hidden="true">

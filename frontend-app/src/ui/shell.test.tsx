@@ -57,7 +57,10 @@ describe('AppBar', () => {
       </div>,
     )
     const btn = screen.getByRole('button', { name: 'บัญชีของฉัน' })
-    expect(btn.querySelector('svg.t-blue')).toBeInTheDocument()
+    const svg = btn.querySelector('svg.t-blue')
+    expect(svg).toBeInTheDocument()
+    expect(svg).toHaveAttribute('width', '26')
+    expect(svg).toHaveAttribute('height', '26')
     expect(btn.querySelectorAll('img')).toHaveLength(0)
     await userEvent.click(btn)
     expect(onAccount).toHaveBeenCalledOnce()
