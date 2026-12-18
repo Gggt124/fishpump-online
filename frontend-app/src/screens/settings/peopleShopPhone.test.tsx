@@ -90,7 +90,7 @@ describe('PeopleScreen (/settings/:deviceId/people)', () => {
 })
 
 describe('ShopInfoScreen (/settings/contact)', () => {
-  test('shows the global contact page: message, phone, Facebook, Line, and call button, with no pond subtitle', async () => {
+  test('shows the global contact page: message, phone, Facebook, Line, with no pond subtitle', async () => {
     const tb = baseTb()
     renderApp(tb, '/settings/contact', { layout: 'phone' })
 
@@ -103,7 +103,6 @@ describe('ShopInfoScreen (/settings/contact)', () => {
     expect(screen.getByRole('link', { name: /โทร 02-123-4567/ })).toHaveAttribute('href', 'tel:021234567')
     expect(screen.getByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://facebook.com/pondshop')
     expect(screen.getByRole('link', { name: /Line/ })).toHaveAttribute('href', 'https://line.me/R/ti/p/@pondshop')
-    expect(screen.getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
 
     // the old per-pond shop details are gone from this page
     expect(screen.queryByText('ช่างประจำบ่อ')).toBeNull()
@@ -131,7 +130,6 @@ describe('ShopInfoScreen (/settings/contact)', () => {
     expect(screen.getByText(/เปิดทุกวัน 09:00–18:00/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://www.facebook.com/pondshop')
     expect(screen.getByRole('link', { name: /Line/ })).toHaveAttribute('href', 'https://line.me/R/ti/p/@pondshop')
-    expect(screen.getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
   })
 
   test('links handles to Facebook/Line and keeps a full URL as typed', async () => {

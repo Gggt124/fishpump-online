@@ -316,14 +316,15 @@ test('S7 people screen lists household users and falls back gracefully when fp-n
   await expect(page.getByRole('link', { name: 'โทรหาร้านปลาคราฟ' })).toHaveAttribute('href', 'tel:0812345678')
 })
 
-test('S8 shop info screen shows shop_info and tech details with working call link', async ({ page }) => {
+test('S8 the old per-pond shop link opens the one global contact page with a working call link', async ({ page }) => {
   await signInAny(page, accounts.customer)
   await page.goto('/settings/pond-a/shop')
+  await expect(page.getByRole('heading', { name: 'ช่องทางติดต่อ' })).toBeVisible()
   await expect(page.getByText('ร้านปลาคราฟ')).toBeVisible()
-  await expect(page.getByText(/ต\.ค\. 2568/)).toBeVisible()
-  await expect(page.getByText('ช่างเอ')).toBeVisible()
-  await expect(page.getByText('09:00–18:00 ทุกวัน')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:0812345678')
+  await expect(page.getByText(/ยินดีให้คำปรึกษาเรื่องบ่อและปั๊มน้ำ/)).toBeVisible()
+  await expect(page.getByRole('link', { name: /โทร 0812345678/ })).toHaveAttribute('href', 'tel:0812345678')
+  await expect(page.getByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://www.facebook.com/fishpump.example')
+  await expect(page.getByRole('link', { name: /Line/ })).toHaveAttribute('href', 'https://line.me/R/ti/p/@fishpump')
 })
 
 test('S9 phone number edit saves via POST /api/user without touching board RPCs and persists after reload', async ({ page, request }) => {

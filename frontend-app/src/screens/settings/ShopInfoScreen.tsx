@@ -1,5 +1,4 @@
 import { DetailFrame } from '@/app/frames'
-import { useLayout } from '@/app/layout'
 import { telOf } from '@/app/shells/customerChrome'
 import { useOnline } from '@/app/useOnline'
 import { useShop } from '@/settings/useShop'
@@ -25,7 +24,6 @@ function lineHref(v: string): string {
 
 /** `/settings/contact`: the one contact page for the whole account (same for every pond). */
 export function ShopInfoScreen() {
-  const isPhone = useLayout() === 'phone'
   const online = useOnline()
   const shop = useShop()
   const tel = shop.phone ? telOf(shop.phone) : ''
@@ -49,7 +47,9 @@ export function ShopInfoScreen() {
 
         {hasChannels && (
           <List>
-            {shop.phone && <ListRow icon="phone" tone="power" title="โทร" detail={shop.phone} href={`tel:${tel}`} wrap />}
+            {shop.phone && (
+              <ListRow icon="phone" tone="power" title="โทร" detail={shop.phone} href={`tel:${tel}`} trailing="chevron" wrap />
+            )}
             {shop.facebook && (
               <ListRow
                 icon="link"
@@ -75,13 +75,6 @@ export function ShopInfoScreen() {
               />
             )}
           </List>
-        )}
-
-        {tel && (
-          <a className={isPhone ? 'btn btnp full' : 'btn btnp'} href={`tel:${tel}`}>
-            <Icon name="phone" size={20} style="line" />
-            โทรหาร้าน
-          </a>
         )}
       </div>
     </DetailFrame>
