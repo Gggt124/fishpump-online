@@ -80,9 +80,21 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(screen.getByText(/Home-Net/)).toBeInTheDocument()
     expect(screen.getByText(/2 คน/)).toBeInTheDocument()
     expect(screen.getByText(/ร้านปลาคราฟ · 0812345678/)).toBeInTheDocument()
-    expect(screen.getByText('ช่องทางติดต่อ')).toBeInTheDocument()
+    const appSection = screen.getByRole('region', { name: 'แอป' })
+    expect(within(appSection).getByRole('button', { name: /ช่องทางติดต่อ/ })).toBeInTheDocument()
+    const pondSection = screen.getByRole('region', { name: /^บ่อ · / })
+    expect(within(pondSection).queryByRole('button', { name: /ช่องทางติดต่อ/ })).toBeNull()
     expect(screen.getByText(/5\.00 บาท/)).toBeInTheDocument()
     expect(screen.getByText(/บอร์ด 0\.5\.0/)).toBeInTheDocument()
+  })
+
+  test('phone hub opens the global contact page from the แอป section', async () => {
+    const tb = makeTb()
+    const { router } = renderApp(tb, '/settings', { layout: 'phone', notify: makeNotify() })
+    const appSection = await screen.findByRole('region', { name: 'แอป' })
+    await userEvent.click(within(appSection).getByRole('button', { name: /ช่องทางติดต่อ/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/contact'))
+    expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ', level: 1 })).toBeInTheDocument()
   })
 
   test('phone hub missing board values say ยังไม่ได้ค่าจากบอร์ด instead of inventing defaults', async () => {
@@ -200,6 +212,17 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
       })
       unmount()
     }
+  })
+
+  test('desktop settings nav keeps ช่องทางติดต่อ under ทั่วไป and opens the global page', async () => {
+    const tb = makeTb()
+    const { router } = renderApp(tb, '/settings/unit-price', { layout: 'desk', notify: makeNotify() })
+    const nav = await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })
+    expect(within(nav).getByText('ทั่วไป')).toBeInTheDocument()
+    await userEvent.click(within(nav).getByRole('button', { name: /ช่องทางติดต่อ/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/contact'))
+    expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ' })).toBeInTheDocument()
+    expect(await screen.findByText('ร้านปลาคราฟ')).toBeInTheDocument()
   })
 
   test('display choices save to user settings and apply at once under F', async () => {

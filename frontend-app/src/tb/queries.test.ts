@@ -198,6 +198,42 @@ test('shopContact reads shop_info JSON fields alongside shop_name and shop_phone
   })
 })
 
+test('shopContact reads contact channels from shop_info, and treats a plain-text shop_info as the contact message', async () => {
+  const { tb } = setup({
+    'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': {
+      body: [
+        { key: 'shop_name', value: 'ร้านปลา' },
+        { key: 'shop_phone', value: 'tel:0812345678' },
+        {
+          key: 'shop_info',
+          value: JSON.stringify({
+            contact: 'เปิดทุกวัน 09:00–18:00\nLine: @fish',
+            facebook: 'https://facebook.com/fish',
+            line: '@fish',
+          }),
+        },
+      ],
+    },
+  })
+  expect(await tb.shopContact('c1')).toEqual({
+    name: 'ร้านปลา',
+    phone: '0812345678',
+    since: null,
+    hours: null,
+    afterHours: null,
+    contact: 'เปิดทุกวัน 09:00–18:00\nLine: @fish',
+    facebook: 'https://facebook.com/fish',
+    line: '@fish',
+  })
+
+  const plain = setup({
+    'GET /api/plugins/telemetry/CUSTOMER/c1/values/attributes/SERVER_SCOPE': {
+      body: [{ key: 'shop_info', value: 'โทรได้ทุกวัน ถ้าไม่รับฝากข้อความไว้' }],
+    },
+  }).tb
+  expect(await plain.shopContact('c1')).toEqual({ name: null, phone: null, contact: 'โทรได้ทุกวัน ถ้าไม่รับฝากข้อความไว้' })
+})
+
 test('snapshot fetches tech key on SERVER_SCOPE and pondTech extracts technician info', async () => {
   const { ff, tb } = setup({
     'GET /api/plugins/telemetry/DEVICE/d1/values/timeseries': { body: {} },

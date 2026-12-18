@@ -274,6 +274,9 @@ function freshState(simulate = false) {
       since: 'ต.ค. 2568',
       hours: '09:00–18:00 ทุกวัน',
       after_hours: 'เรื่องอันตรายติดต่อได้ตลอด 24 ชม.',
+      contact: 'ยินดีให้คำปรึกษาเรื่องบ่อและปั๊มน้ำ\nเปิดทุกวัน 09:00–18:00 น.',
+      facebook: 'https://www.facebook.com/fishpump.example',
+      line: '@fishpump',
     }),
   } // what the customer reads about the shop
   return {
@@ -292,7 +295,14 @@ function freshState(simulate = false) {
     // the shop side (plan 3c): customers and their attributes, the shop's own, accounts, assets, packages
     customers: new Map([[CUSTOMER_ID, { id: CUSTOMER_ID, title: 'คุณสมชาย', phone: '0891234567', email: accounts.customer.email }]]),
     customerAttrs: new Map([[CUSTOMER_ID, shop]]), // customer id -> { key: value }; the first customer's is `shop`
-    tenantAttrs: { shop_name: 'ร้านปลาคราฟ', shop_phone: '0812345678', shop_server: 'tb.e2e.test' },
+    tenantAttrs: {
+      shop_name: 'ร้านปลาคราฟ',
+      shop_phone: '0812345678',
+      shop_server: 'tb.e2e.test',
+      shop_contact: 'ยินดีให้คำปรึกษาเรื่องบ่อและปั๊มน้ำ\nเปิดทุกวัน 09:00–18:00 น.',
+      shop_facebook: 'https://www.facebook.com/fishpump.example',
+      shop_line: '@fishpump',
+    },
     extraUsers: [], // accounts made through the app
     deletedUserIds: new Set(), // built-in or extra user ids deleted via REST
     activations: new Map(), // activation token -> email

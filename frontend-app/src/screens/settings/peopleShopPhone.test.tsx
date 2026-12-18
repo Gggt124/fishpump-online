@@ -20,6 +20,9 @@ function baseTb(extraServer: Record<string, unknown> = { tech: { name: 'ช่�
       since: '12 พ.ย. 2569',
       hours: '08:00–18:00',
       afterHours: 'ช่างรับสาย',
+      contact: 'เปิดทุกวัน 09:00–18:00\nฝากข้อความได้ตลอด',
+      facebook: 'https://facebook.com/pondshop',
+      line: '@pondshop',
     },
     snapshots: {
       d1: {
@@ -86,15 +89,23 @@ describe('PeopleScreen (/settings/:deviceId/people)', () => {
   })
 })
 
-describe('ShopInfoScreen (/settings/:deviceId/shop)', () => {
-  test('shows only the shop name, phone, and call button to customers', async () => {
+describe('ShopInfoScreen (/settings/contact)', () => {
+  test('shows the global contact page: message, phone, Facebook, Line, and call button, with no pond subtitle', async () => {
     const tb = baseTb()
-    renderApp(tb, '/settings/d1/shop', { layout: 'phone' })
+    renderApp(tb, '/settings/contact', { layout: 'phone' })
 
     expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ', level: 1 })).toBeInTheDocument()
     expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
-    expect(screen.getByText('02-123-4567')).toBeInTheDocument()
+    expect(screen.queryByText('บ่อหน้าบ้าน')).toBeNull()
+    expect(screen.getByText(/เปิดทุกวัน 09:00–18:00/)).toBeInTheDocument()
+    expect(screen.getByText(/ฝากข้อความได้ตลอด/)).toBeInTheDocument()
+
+    expect(screen.getByRole('link', { name: /โทร 02-123-4567/ })).toHaveAttribute('href', 'tel:021234567')
+    expect(screen.getByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://facebook.com/pondshop')
+    expect(screen.getByRole('link', { name: /Line/ })).toHaveAttribute('href', 'https://line.me/R/ti/p/@pondshop')
     expect(screen.getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
+
+    // the old per-pond shop details are gone from this page
     expect(screen.queryByText('ช่างประจำบ่อ')).toBeNull()
     expect(screen.queryByText('ช่างเอก')).toBeNull()
     expect(screen.queryByText('08:00–18:00')).toBeNull()
@@ -103,21 +114,56 @@ describe('ShopInfoScreen (/settings/:deviceId/shop)', () => {
     expect(screen.queryByText('ข้อมูลร้านและช่างประจำบ่อ')).toBeNull()
   })
 
-  test('degrades cleanly when the shop name or phone is absent', async () => {
+  test('owner sees the shop profile they edit instead of an empty contact card', async () => {
+    const tb = baseTb()
+    tb.user = OWNER
+    tb.shopProfileValue = {
+      name: 'ร้านปลาสวย',
+      phone: '02-123-4567',
+      server: 'tb.example',
+      contact: 'เปิดทุกวัน 09:00–18:00\nฝากข้อความได้ตลอด',
+      facebook: 'pondshop',
+      line: '@pondshop',
+    }
+    renderApp(tb, '/settings/contact', { layout: 'phone' })
+
+    expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
+    expect(screen.getByText(/เปิดทุกวัน 09:00–18:00/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://www.facebook.com/pondshop')
+    expect(screen.getByRole('link', { name: /Line/ })).toHaveAttribute('href', 'https://line.me/R/ti/p/@pondshop')
+    expect(screen.getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
+  })
+
+  test('links handles to Facebook/Line and keeps a full URL as typed', async () => {
+    const tb = baseTb()
+    tb.shop = { name: 'ร้านปลาสวย', phone: null, facebook: 'pondshop', line: 'https://line.me/R/ti/p/@pondshop' }
+    renderApp(tb, '/settings/contact', { layout: 'phone' })
+
+    expect(await screen.findByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://www.facebook.com/pondshop')
+    expect(screen.getByRole('link', { name: /Line/ })).toHaveAttribute('href', 'https://line.me/R/ti/p/@pondshop')
+  })
+
+  test('degrades cleanly when the shop name, channels, and phone are absent', async () => {
     const tb = baseTb({ tech: undefined })
     tb.shop = { name: null, phone: null }
-    renderApp(tb, '/settings/d1/shop', { layout: 'phone' })
+    renderApp(tb, '/settings/contact', { layout: 'phone' })
 
     expect(await screen.findByText('ร้านค้า')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'ช่องทางติดต่อ', level: 1 })).toBeInTheDocument()
     expect(screen.queryByText('ร้านที่ดูแล')).toBeNull()
-    expect(document.querySelector('a[href="tel:"]')).toBeNull()
-    expect(screen.queryByRole('link', { name: /โทร/ })).toBeNull()
+    expect(document.querySelector('a[href^="tel:"]')).toBeNull()
+    expect(screen.queryByRole('link', { name: /โทร|Facebook|Line/ })).toBeNull()
+  })
+
+  test('the old /settings/:deviceId/shop link opens the one global contact page', async () => {
+    const { router } = renderApp(baseTb(), '/settings/d1/shop', { layout: 'phone' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/contact'))
+    expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ', level: 1 })).toBeInTheDocument()
   })
 
   test('passes axe across phone, narrow, and desk', async () => {
     for (const layout of ['phone', 'narrow', 'desk'] as const) {
-      const { container, unmount } = renderApp(baseTb(), '/settings/d1/shop', { layout })
+      const { container, unmount } = renderApp(baseTb(), '/settings/contact', { layout })
       await screen.findByText('ร้านปลาสวย')
       expect((await axe(container)).violations).toEqual([])
       unmount()

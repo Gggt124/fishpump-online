@@ -202,7 +202,8 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             <Route path=":deviceId/guard" element={<GuardScreen />} />
             <Route path=":deviceId/wifi" element={<WifiScreen />} />
             <Route path=":deviceId/people" element={<PeopleScreen />} />
-            <Route path=":deviceId/shop" element={<ShopInfoScreen />} />
+            <Route path=":deviceId/shop" element={<Navigate to="/settings/contact" replace />} />
+            <Route path="contact" element={<ShopInfoScreen />} />
             <Route path="phone" element={<PhoneScreen />} />
             <Route path="display" element={<DisplayScreen />} />
             <Route path="password" element={<PasswordScreen />} />

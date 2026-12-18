@@ -4,13 +4,14 @@ import { Icon } from './Icon'
 type Mode = 'none' | 'text' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal' | 'search'
 
 /** The label above, the box, and the help or error below. Shared by the three fields. */
-function Shell({ id, label, help, error, reason, locked, children }: {
+function Shell({ id, label, help, error, reason, locked, area, children }: {
   id: string
   label: string
   help?: string
   error?: string
   reason?: string
   locked?: boolean
+  area?: boolean
   children: ReactNode
 }) {
   return (
@@ -18,7 +19,7 @@ function Shell({ id, label, help, error, reason, locked, children }: {
       <label className="flb" htmlFor={id}>
         {label}
       </label>
-      <div className={['inp', error ? 'bad' : '', locked ? 'locked' : ''].filter(Boolean).join(' ')}>{children}</div>
+      <div className={['inp', area ? 'area' : '', error ? 'bad' : '', locked ? 'locked' : ''].filter(Boolean).join(' ')}>{children}</div>
       {error ? (
         <div className="fmsg err" id={`${id}-d`}>
           <Icon name="bad" size={16} />
@@ -75,6 +76,37 @@ export function TextField({ label, value, onChange, placeholder, help, error, di
         onChange={(e) => !locked && onChange(e.target.value)}
       />
       {(locked || disabled) && <Icon name="lock" size={18} />}
+    </Shell>
+  )
+}
+
+/** A multi-line field for free text. New lines are kept; phones/desktops get a resizable box. */
+export function TextArea({ label, value, onChange, placeholder, help, error, disabled, maxLength, rows = 4 }: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  help?: string
+  error?: string
+  disabled?: boolean
+  maxLength?: number
+  rows?: number
+}) {
+  const id = useId()
+  return (
+    <Shell id={id} label={label} help={help} error={error} locked={disabled} area>
+      <textarea
+        id={id}
+        value={value}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        rows={rows}
+        disabled={disabled}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={describedBy(id, !!(error || help))}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {disabled && <Icon name="lock" size={18} />}
     </Shell>
   )
 }

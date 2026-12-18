@@ -114,3 +114,11 @@
   margin-bottom: var(--sp-4);
 }
 .f .st-shopname { font-size: var(--fs-title-m); font-weight: 600; color: var(--ink); }
+.f .st-contact {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--ink);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

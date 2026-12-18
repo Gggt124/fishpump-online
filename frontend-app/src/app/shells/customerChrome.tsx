@@ -1,4 +1,4 @@
-// The customer's chrome around every F page (doc 3 3.5, 4.3): the computer menu's ponds, shop box and account,
+// The customer's chrome around every F page (doc 3 3.5, 4.3): the computer menu's ponds and account,
 // the narrow rail's ponds, and the bell with its box.
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useMatch, useNavigate } from 'react-router'
@@ -7,7 +7,6 @@ import { useSession } from '@/app/session'
 import type { AlertView } from '@/domain/alerts'
 import { agoText, clockText } from '@/domain/format'
 import { lastPond, rememberPond, sortedPonds, usePonds, type PondItem } from '@/pond/usePonds'
-import { useShopContact } from '@/pond/useShopPhone'
 import { pondName } from '@/tb/queries'
 import { Empty } from '@/ui/Feedback'
 import { Icon, type IconName, type Tone } from '@/ui/Icon'
@@ -66,7 +65,6 @@ export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter
   const { active } = useActiveAlerts()
   const { ponds } = usePonds()
   const { user } = useSession()
-  const shop = useShopContact()
   const navigate = useNavigate()
   const current = useCurrentPondId()
   const open = (id: string) => {
@@ -81,17 +79,7 @@ export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter
   const railPonds: RailPond[] = sorted.map((p) => ({ name: pondName(p), level: pondLook(p).level, onClick: () => open(p.id) }))
   const name = user?.firstName || user?.email || ''
   const navFooter = user ? (
-    <SideFooter
-      shop={
-        shop.phone
-          ? {
-              name: shop.phone,
-              tel: telOf(shop.phone),
-            }
-          : undefined
-      }
-      account={{ name, detail: `ลูกค้า · ${user.email}`, onClick: () => navigate('/settings') }}
-    />
+    <SideFooter account={{ name, detail: `ลูกค้า · ${user.email}`, onClick: () => navigate('/settings') }} />
   ) : undefined
   // what the box finds: the ponds, the pages of the pond on screen, the tabs, and the alerts that are on now
   const q = query.trim().toLowerCase()

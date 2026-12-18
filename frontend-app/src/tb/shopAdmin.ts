@@ -53,6 +53,9 @@ export interface ShopProfile {
   server: string | null
   hours?: string | null
   afterHours?: string | null
+  contact?: string | null
+  facebook?: string | null
+  line?: string | null
 }
 
 export interface AuditRow {
@@ -95,7 +98,7 @@ interface RawUser {
 
 /** the tenant asset that holds the shop profile (not a shop-<board> asset: no rule chain listens to it) */
 const PROFILE_ASSET = { name: 'fishpump-shop-profile', type: 'fishpump_shop_profile' } as const
-const PROFILE_KEYS = ['shop_name', 'shop_phone', 'shop_server', 'shop_hours', 'shop_after_hours']
+const PROFILE_KEYS = ['shop_name', 'shop_phone', 'shop_server', 'shop_hours', 'shop_after_hours', 'shop_contact', 'shop_facebook', 'shop_line']
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 
@@ -337,12 +340,18 @@ export function createShopAdmin(http: Http) {
         : await attrs('TENANT', await tenantId(), PROFILE_KEYS)
       const hours = get('shop_hours')
       const afterHours = get('shop_after_hours')
+      const contact = get('shop_contact')
+      const facebook = get('shop_facebook')
+      const line = get('shop_line')
       return {
         name: get('shop_name'),
         phone: phoneFromAttr(get('shop_phone')),
         server: get('shop_server'),
         ...(hours !== null ? { hours } : {}),
         ...(afterHours !== null ? { afterHours } : {}),
+        ...(contact !== null ? { contact } : {}),
+        ...(facebook !== null ? { facebook } : {}),
+        ...(line !== null ? { line } : {}),
       }
     },
 
@@ -360,13 +369,27 @@ export function createShopAdmin(http: Http) {
         shop_server: p.server ?? '',
         ...(p.hours !== undefined ? { shop_hours: p.hours ?? '' } : {}),
         ...(p.afterHours !== undefined ? { shop_after_hours: p.afterHours ?? '' } : {}),
+        ...(p.contact !== undefined ? { shop_contact: p.contact ?? '' } : {}),
+        ...(p.facebook !== undefined ? { shop_facebook: p.facebook ?? '' } : {}),
+        ...(p.line !== undefined ? { shop_line: p.line ?? '' } : {}),
       })
     },
 
     /** null is sent as empty text: that clears the old value, and shopContact reads empty text as "none"; the phone goes as tel: text (phoneAttr.ts) */
     writeCustomerShop: async (
       customerId: string,
-      p: { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null } },
+      p: {
+        name: string | null
+        phone: string | null
+        info?: {
+          since?: string | null
+          hours?: string | null
+          afterHours?: string | null
+          contact?: string | null
+          facebook?: string | null
+          line?: string | null
+        }
+      },
     ): Promise<void> => {
       let since = p.info?.since
       if (p.info && since === undefined) {
@@ -391,6 +414,9 @@ export function createShopAdmin(http: Http) {
                 ...(since ? { since } : {}),
                 hours: p.info.hours ?? '',
                 after_hours: p.info.afterHours ?? '',
+                ...(p.info.contact !== undefined ? { contact: p.info.contact ?? '' } : {}),
+                ...(p.info.facebook !== undefined ? { facebook: p.info.facebook ?? '' } : {}),
+                ...(p.info.line !== undefined ? { line: p.info.line ?? '' } : {}),
               },
             }
           : {}),

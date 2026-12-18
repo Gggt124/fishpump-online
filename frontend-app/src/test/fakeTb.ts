@@ -99,7 +99,7 @@ export interface FakeTb extends TbClient {
   deviceFw: Record<string, DeviceFirmware>
   shopProfileValue: ShopProfile
   /** what writeCustomerShop wrote, by customer id */
-  customerShop: Record<string, { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null } }>
+  customerShop: Record<string, { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null; contact?: string | null; facebook?: string | null; line?: string | null } }>
   provision: { key: string; secret: string } | null
   audit: Record<string, AuditRow[]>
   /** false makes inviteUser answer mailSent false */

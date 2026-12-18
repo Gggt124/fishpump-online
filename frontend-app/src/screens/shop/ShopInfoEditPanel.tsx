@@ -11,7 +11,7 @@ import type { Customer, ShopProfile } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
 import { Note } from '@/ui/Note'
-import { TextField } from '@/ui/TextField'
+import { TextArea, TextField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 
 const PHONE = /^[0-9\s-]*$/
@@ -27,7 +27,17 @@ interface CopyState {
   n: number
   done: number
   failed: Customer[]
-  values: { name: string | null; phone: string | null; info?: { hours: string | null; afterHours: string | null } }
+  values: {
+    name: string | null
+    phone: string | null
+    info?: {
+      hours?: string | null
+      afterHours?: string | null
+      contact?: string | null
+      facebook?: string | null
+      line?: string | null
+    }
+  }
 }
 
 function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; customers: CustomersState; online: boolean }) {
@@ -38,6 +48,9 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
   const [phone, setPhone] = useState(profile.phone ?? '')
   const [hours, setHours] = useState(profile.hours ?? '')
   const [afterHours, setAfterHours] = useState(profile.afterHours ?? '')
+  const [contact, setContact] = useState(profile.contact ?? '')
+  const [facebook, setFacebook] = useState(profile.facebook ?? '')
+  const [line, setLine] = useState(profile.line ?? '')
   const [server, setServer] = useState(profile.server ?? '')
   const [phoneErr, setPhoneErr] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
@@ -73,19 +86,28 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
     try {
       const nextHours = clean(hours)
       const nextAfterHours = clean(afterHours)
+      const nextContact = clean(contact)
+      const nextFacebook = clean(facebook)
+      const nextLine = clean(line)
       const extended = !archived('shopExtendedInfo')
-      const values: CopyState['values'] = extended
-        ? {
-            name: clean(name),
-            phone: clean(phone),
-            info: { hours: nextHours, afterHours: nextAfterHours },
-          }
-        : { name: clean(name), phone: clean(phone) }
+      const values: CopyState['values'] = {
+        name: clean(name),
+        phone: clean(phone),
+        info: {
+          ...(extended ? { hours: nextHours, afterHours: nextAfterHours } : {}),
+          contact: nextContact,
+          facebook: nextFacebook,
+          line: nextLine,
+        },
+      }
       try {
         await shop.save({
           name: values.name,
           phone: values.phone,
           server: clean(server),
+          contact: nextContact,
+          facebook: nextFacebook,
+          line: nextLine,
           ...(extended ? { hours: nextHours, afterHours: nextAfterHours } : {}),
         })
       } catch (e) {
@@ -120,8 +142,8 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
       title="ข้อมูลร้าน"
       subtitle={
         archived('shopExtendedInfo')
-          ? 'ชื่อร้าน เบอร์ติดต่อ และที่อยู่เซิร์ฟเวอร์'
-          : 'ชื่อร้าน เบอร์ติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์'
+          ? 'ชื่อร้าน เบอร์ติดต่อ ช่องทางติดต่อ และที่อยู่เซิร์ฟเวอร์'
+          : 'ชื่อร้าน เบอร์ติดต่อ ช่องทางติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์'
       }
       backTo="/shop/settings"
       state={online ? 'ready' : 'phoneOffline'}
@@ -143,6 +165,33 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
           error={phoneErr}
           disabled={busy}
           inputMode="tel"
+          autoComplete="off"
+        />
+        <TextArea
+          label="ข้อความถึงลูกค้า"
+          value={contact}
+          onChange={setContact}
+          placeholder="เช่น เปิดทุกวัน 09:00–18:00 หรือรายละเอียดอื่น"
+          help="พิมพ์ได้หลายบรรทัด ขึ้นบรรทัดใหม่ได้ตามต้องการ"
+          disabled={busy}
+          rows={4}
+        />
+        <TextField
+          label="Facebook"
+          value={facebook}
+          onChange={setFacebook}
+          placeholder="ลิงก์เพจ เช่น https://facebook.com/..."
+          help="ใส่ลิงก์เพจหรือชื่อเพจ ลูกค้ากดเปิดได้"
+          disabled={busy}
+          autoComplete="off"
+        />
+        <TextField
+          label="Line"
+          value={line}
+          onChange={setLine}
+          placeholder="LINE ID หรือลิงก์ เช่น @fishtank"
+          help="ใส่ LINE ID หรือลิงก์ ลูกค้ากดเพิ่มเพื่อนได้"
+          disabled={busy}
           autoComplete="off"
         />
         {!archived('shopExtendedInfo') && (
@@ -219,15 +268,15 @@ function ShopInfoForm({ profile, customers, online }: { profile: ShopProfile; cu
 
         <Note level="info">
           {archived('shopExtendedInfo')
-            ? 'ลูกค้าทุกรายเห็นชื่อร้านและเบอร์นี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'
-            : 'ลูกค้าทุกรายเห็นชื่อร้าน เบอร์ และเวลาทำการนี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'}
+            ? 'ลูกค้าทุกรายเห็นชื่อร้าน เบอร์ และช่องทางติดต่อนี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'
+            : 'ลูกค้าทุกรายเห็นชื่อร้าน เบอร์ ช่องทางติดต่อ และเวลาทำการนี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'}
         </Note>
       </div>
     </FormFrame>
   )
 }
 
-/** `/shop/settings/info` (owner only): edits shop profile (`shop_info` hours/afterHours) and copies to customers. */
+/** `/shop/settings/info` (owner only): edits shop profile (`shop_info` contact channels/hours/afterHours) and copies to customers. */
 export function ShopInfoEditPanel() {
   const tb = useTb()
   const online = useOnline()
@@ -254,8 +303,8 @@ export function ShopInfoEditPanel() {
         title="ข้อมูลร้าน"
         subtitle={
           archived('shopExtendedInfo')
-            ? 'ชื่อร้าน เบอร์ติดต่อ และที่อยู่เซิร์ฟเวอร์'
-            : 'ชื่อร้าน เบอร์ติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์'
+            ? 'ชื่อร้าน เบอร์ติดต่อ ช่องทางติดต่อ และที่อยู่เซิร์ฟเวอร์'
+            : 'ชื่อร้าน เบอร์ติดต่อ ช่องทางติดต่อ เวลาทำการ และที่อยู่เซิร์ฟเวอร์'
         }
         backTo="/shop/settings"
         state={state}

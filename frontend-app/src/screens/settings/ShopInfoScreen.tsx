@@ -1,58 +1,80 @@
-import { useNavigate, useParams } from 'react-router'
-import { archived } from '@/app/features'
-import { DetailFrame, type FrameState } from '@/app/frames'
+import { DetailFrame } from '@/app/frames'
 import { useLayout } from '@/app/layout'
+import { telOf } from '@/app/shells/customerChrome'
 import { useOnline } from '@/app/useOnline'
-import { usePond } from '@/pond/usePond'
-import { usePonds } from '@/pond/usePonds'
 import { useShop } from '@/settings/useShop'
-import { pondName, pondTech } from '@/tb/queries'
-import { Empty } from '@/ui/Feedback'
 import { Icon } from '@/ui/Icon'
-import { KeyValueRow, List } from '@/ui/List'
+import { List, ListRow } from '@/ui/List'
 
-function ShopInfoBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string }) {
+/** A page or handle becomes a Facebook link; a full URL is kept as typed. */
+function facebookHref(v: string): string {
+  const s = v.trim()
+  if (/^https?:\/\//i.test(s)) return s
+  if (/^(www\.)?facebook\.com\//i.test(s)) return `https://${s}`
+  return `https://www.facebook.com/${encodeURIComponent(s.replace(/^@/, ''))}`
+}
+
+/** A LINE ID becomes a LINE add-friend link; a full URL is kept as typed. */
+function lineHref(v: string): string {
+  const s = v.trim()
+  if (/^https?:\/\//i.test(s)) return s
+  if (/^line\.me\//i.test(s)) return `https://${s}`
+  const id = s.startsWith('@') || s.startsWith('~') ? s : `~${s}`
+  return `https://line.me/R/ti/p/${encodeURIComponent(id).replace(/%40/g, '@').replace(/%7E/g, '~')}`
+}
+
+/** `/settings/contact`: the one contact page for the whole account (same for every pond). */
+export function ShopInfoScreen() {
   const isPhone = useLayout() === 'phone'
-  const phoneOnline = useOnline()
-  const live = usePond(deviceId)
+  const online = useOnline()
   const shop = useShop()
-  const tech = pondTech(live.snapshot)
-
-  const state: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
-  const tel = shop.phone ? shop.phone.replace(/[^\d+]/g, '') : ''
-  const extended = !archived('shopExtendedInfo')
+  const tel = shop.phone ? telOf(shop.phone) : ''
+  const hasChannels = !!(shop.phone || shop.facebook || shop.line)
 
   return (
-    <DetailFrame title="ช่องทางติดต่อ" subtitle={pondTitle} backTo="/settings" state={state} onRetry={live.reload}>
+    <DetailFrame title="ช่องทางติดต่อ" backTo="/settings" state={online ? 'ready' : 'phoneOffline'}>
       <div className="st-stack">
-        {extended ? (
-          <>
-            <section className="st-box st-shophead">
-              <div className="st-shopic">
-                <Icon name="shop" size={34} style="duo" tone="power" />
-              </div>
-              <strong className="st-shopname">{shop.name ?? 'ร้านค้า'}</strong>
-              <p className="st-hint">
-                {shop.since ? `ดูแลบ่อนี้ตั้งแต่ ${shop.since}` : 'ข้อมูลร้านและช่างประจำบ่อ'}
-              </p>
-            </section>
+        <section className="st-box st-shophead">
+          <div className="st-shopic">
+            <Icon name="shop" size={34} style="duo" tone="power" />
+          </div>
+          <strong className="st-shopname">{shop.name ?? 'ร้านค้า'}</strong>
+        </section>
 
-            <List>
-              <KeyValueRow label="ช่างประจำบ่อ" value={tech.name ?? '–'} />
-              <KeyValueRow label="โทร" value={shop.phone ?? '–'} numeric />
-              {tech.phone && tech.phone !== shop.phone && <KeyValueRow label="เบอร์ช่าง" value={tech.phone} numeric />}
-              <KeyValueRow label="เปิดร้าน" value={shop.hours ?? '–'} numeric />
-              <KeyValueRow label="เรื่องอันตรายนอกเวลา" value={shop.afterHours ?? '–'} />
-            </List>
-          </>
-        ) : (
-          <section className="st-box st-shophead">
-            <div className="st-shopic">
-              <Icon name="shop" size={34} style="duo" tone="power" />
-            </div>
-            <strong className="st-shopname">{shop.name ?? 'ร้านค้า'}</strong>
-            {shop.phone && <p className="st-hint">{shop.phone}</p>}
+        {shop.contact && (
+          <section className="st-box" aria-label="ข้อความจากร้าน">
+            <p className="st-contact">{shop.contact}</p>
           </section>
+        )}
+
+        {hasChannels && (
+          <List>
+            {shop.phone && <ListRow icon="phone" tone="power" title="โทร" detail={shop.phone} href={`tel:${tel}`} wrap />}
+            {shop.facebook && (
+              <ListRow
+                icon="link"
+                tone="blue"
+                title="Facebook"
+                detail={shop.facebook}
+                href={facebookHref(shop.facebook)}
+                external
+                trailing="chevron"
+                wrap
+              />
+            )}
+            {shop.line && (
+              <ListRow
+                icon="link"
+                tone="blue"
+                title="Line"
+                detail={shop.line}
+                href={lineHref(shop.line)}
+                external
+                trailing="chevron"
+                wrap
+              />
+            )}
+          </List>
         )}
 
         {tel && (
@@ -64,35 +86,4 @@ function ShopInfoBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: st
       </div>
     </DetailFrame>
   )
-}
-
-export function ShopInfoScreen() {
-  const { deviceId = '' } = useParams()
-  const navigate = useNavigate()
-  const { ponds, loading, error, retry } = usePonds()
-
-  if (loading || error) {
-    return (
-      <DetailFrame title="ช่องทางติดต่อ" backTo="/settings" state={error ? 'loadError' : 'loading'} onRetry={retry}>
-        <div />
-      </DetailFrame>
-    )
-  }
-
-  const pond = ponds.find((p) => p.id === deviceId)
-  if (!pond) {
-    return (
-      <DetailFrame title="ช่องทางติดต่อ" backTo="/settings">
-        <Empty
-          icon="pond"
-          tone="idle"
-          title="ไม่พบบ่อนี้ในบัญชี"
-          detail="เปิดตั้งค่าจากหน้าตั้งค่า แล้วเลือกบ่อที่ต้องการ"
-          action={{ label: 'กลับไปตั้งค่า', onClick: () => navigate('/settings') }}
-        />
-      </DetailFrame>
-    )
-  }
-
-  return <ShopInfoBody key={pond.id} deviceId={pond.id} pondTitle={pondName(pond)} />
 }

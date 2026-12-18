@@ -49,7 +49,7 @@ export interface TbClient extends Auth {
   deviceFirmware(deviceId: string): Promise<DeviceFirmware>
   shopProfile(): Promise<ShopProfile>
   saveShopProfile(p: ShopProfile): Promise<void>
-  writeCustomerShop(customerId: string, p: { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null } }): Promise<void>
+  writeCustomerShop(customerId: string, p: { name: string | null; phone: string | null; info?: { since?: string | null; hours?: string | null; afterHours?: string | null; contact?: string | null; facebook?: string | null; line?: string | null } }): Promise<void>
   setPondTech(deviceId: string, tech: { name: string | null; phone: string | null }): Promise<void>
   provisionInfo(): Promise<{ key: string; secret: string } | null>
   auditLog(entity: { type: 'DEVICE' | 'ASSET'; id: string }, sinceTs: number): Promise<AuditRow[]>

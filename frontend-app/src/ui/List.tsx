@@ -9,7 +9,7 @@ export function List({ children }: { children: ReactNode }) {
 }
 
 /** Doc 2 6.3. A coloured duo icon when lit; a line icon in the idle colour when cleared, read, or off. */
-export function ListRow({ icon, tone = 'blue', lit = true, title, detail, trailing, unread, onClick }: {
+export function ListRow({ icon, tone = 'blue', lit = true, title, detail, trailing, unread, href, external, wrap, onClick }: {
   icon: IconName
   tone?: Tone
   lit?: boolean
@@ -17,9 +17,15 @@ export function ListRow({ icon, tone = 'blue', lit = true, title, detail, traili
   detail?: ReactNode
   trailing?: 'chevron' | ReactNode
   unread?: boolean
+  /** when set the whole row is a link instead of a button */
+  href?: string
+  /** open the link outside the app (Facebook, Line) */
+  external?: boolean
+  /** let a long title/detail wrap instead of ending with … */
+  wrap?: boolean
   onClick?: () => void
 }) {
-  const track = useNoNestedControl('ListRow with onClick', !!onClick)
+  const track = useNoNestedControl('ListRow with onClick', !!onClick && !href)
   const duo = lit && unread !== false && tone !== 'off'
   const body = (
     <>
@@ -27,7 +33,7 @@ export function ListRow({ icon, tone = 'blue', lit = true, title, detail, traili
         <Icon name={icon} size={22} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />
       </span>
       <span className="rtx">
-        <span className="rt">{title}</span>
+        <span className="rt">{title}</span>{' '}
         {detail !== undefined && detail !== null && <span className="rd">{detail}</span>}
       </span>
       {unread && (
@@ -45,14 +51,22 @@ export function ListRow({ icon, tone = 'blue', lit = true, title, detail, traili
       )}
     </>
   )
+  const cls = `row${wrap ? ' wrap' : ''}`
+  if (href) {
+    return (
+      <a className={`${cls} act`} href={href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}>
+        {body}
+      </a>
+    )
+  }
   if (onClick) {
     return (
-      <button type="button" ref={track} className="row act" onClick={onClick}>
+      <button type="button" ref={track} className={`${cls} act`} onClick={onClick}>
         {body}
       </button>
     )
   }
-  return <div className="row">{body}</div>
+  return <div className={cls}>{body}</div>
 }
 
 /** Doc 2 6.3: label left, value right; a number sits at the end in the number font. */

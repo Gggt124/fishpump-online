@@ -50,6 +50,9 @@ function setup(): FakeTb {
     server: 'fish.example.com',
     hours: '08:30–17:30 น.',
     afterHours: 'โทรด่วน 24 ชม.',
+    contact: 'เปิดทุกวัน 09:00–18:00\nฝากข้อความไว้ได้',
+    facebook: 'https://facebook.com/pondshop',
+    line: '@pondshop',
   }
   tb.firmware = [{ id: 'p4', version: '0.4.0', createdTime: 2 }]
   return tb
@@ -111,16 +114,23 @@ describe('Shop Settings Hub & archived staff routes', () => {
 })
 
 describe('ShopInfoEditPanel (/shop/settings/info)', () => {
-  test('the shop details show only name, phone, and server fields', async () => {
+  test('the shop details show name, phone, free-text contact, Facebook, Line, and server fields', async () => {
     await openInfo(setup())
     expect(screen.getByLabelText('ชื่อร้าน')).toHaveValue('ร้านปลาสวย')
     expect(screen.getByLabelText('เบอร์ร้าน')).toHaveValue('02-000-0000')
     expect(screen.getByLabelText('เบอร์ร้าน')).toHaveAttribute('inputmode', 'tel')
+    const contact = screen.getByLabelText('ข้อความถึงลูกค้า')
+    expect(contact.tagName).toBe('TEXTAREA')
+    expect(contact).toHaveValue('เปิดทุกวัน 09:00–18:00\nฝากข้อความไว้ได้')
+    expect(screen.getByText('พิมพ์ได้หลายบรรทัด ขึ้นบรรทัดใหม่ได้ตามต้องการ')).toBeInTheDocument()
+    expect(screen.getByLabelText('Facebook')).toHaveValue('https://facebook.com/pondshop')
+    expect(screen.getByLabelText('Facebook')).toHaveAttribute('placeholder', 'ลิงก์เพจ เช่น https://facebook.com/...')
+    expect(screen.getByLabelText('Line')).toHaveValue('@pondshop')
     expect(screen.getByLabelText('ที่อยู่เซิร์ฟเวอร์สำหรับบอร์ด')).toHaveValue('fish.example.com')
     expect(screen.getByText('ใส่ในหน้าเว็บของบอร์ดตอนผูกบอร์ด เช่น ชื่อโดเมนหรือ IP')).toBeInTheDocument()
     expect(screen.queryByLabelText('เวลาเปิดร้าน')).toBeNull()
     expect(screen.queryByLabelText('เรื่องอันตรายนอกเวลา')).toBeNull()
-    expect(screen.getByText(phrase('ลูกค้าทุกรายเห็นชื่อร้านและเบอร์นี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'))).toBeInTheDocument()
+    expect(screen.getByText(phrase('ลูกค้าทุกรายเห็นชื่อร้าน เบอร์ และช่องทางติดต่อนี้ในแอป (ไม่ส่งคำสั่งไปที่บอร์ด)'))).toBeInTheDocument()
   })
 
   test('a profile that cannot be read blocks the form instead of showing blanks', async () => {
@@ -143,11 +153,14 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
     expect(tb.log).toEqual([])
   })
 
-  test('saving the shop profile saves name/phone/server and copies only name/phone to every customer', async () => {
+  test('saving the shop profile saves name/phone/contact channels/server and copies them to every customer', async () => {
     const tb = setup()
     await openInfo(tb)
     await replace('ชื่อร้าน', 'ร้านใหม่')
     await replace('เบอร์ร้าน', '081 111 2222')
+    await replace('ข้อความถึงลูกค้า', 'เปิดทุกวัน โทรได้เลย')
+    await replace('Facebook', 'pondshop2')
+    await replace('Line', '@pondshop2')
     await save()
 
     expect(await screen.findByText(phrase('บันทึกแล้ว ลูกค้าทุกรายเห็นข้อมูลร้านใหม่'))).toBeInTheDocument()
@@ -155,11 +168,19 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
       name: 'ร้านใหม่',
       phone: '081 111 2222',
       server: 'fish.example.com',
+      contact: 'เปิดทุกวัน โทรได้เลย',
+      facebook: 'pondshop2',
+      line: '@pondshop2',
     })
     expect(Object.keys(tb.customerShop).sort()).toEqual(['c1', 'c2', 'c3'])
     expect(tb.customerShop.c2).toEqual({
       name: 'ร้านใหม่',
       phone: '081 111 2222',
+      info: {
+        contact: 'เปิดทุกวัน โทรได้เลย',
+        facebook: 'pondshop2',
+        line: '@pondshop2',
+      },
     })
   })
 
@@ -172,6 +193,11 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
     expect(tb.customerShop.c1).toEqual({
       name: null,
       phone: '02-000-0000',
+      info: {
+        contact: 'เปิดทุกวัน 09:00–18:00\nฝากข้อความไว้ได้',
+        facebook: 'https://facebook.com/pondshop',
+        line: '@pondshop',
+      },
     })
   })
 
@@ -195,9 +221,14 @@ describe('ShopInfoEditPanel (/shop/settings/info)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'ลองเฉพาะรายที่ยังไม่ได้' }))
     expect(await screen.findByText(phrase('บันทึกแล้ว ลูกค้าทุกรายเห็นข้อมูลร้านใหม่'))).toBeInTheDocument()
     expect(tb.log).toEqual(['writeCustomerShop'])
-    expect(tb.customerShop.c2).toEqual({
+    expect(tb.customerShop.c2).toMatchObject({
       name: 'ร้านใหม่',
       phone: '02-000-0000',
+      info: {
+        contact: 'เปิดทุกวัน 09:00–18:00\nฝากข้อความไว้ได้',
+        facebook: 'https://facebook.com/pondshop',
+        line: '@pondshop',
+      },
     })
     expect(screen.queryByRole('button', { name: 'ลองเฉพาะรายที่ยังไม่ได้' })).toBeNull()
   })

@@ -119,7 +119,8 @@
   height: 1px;
   background: var(--line);
 }
-.f .row.act { cursor: pointer; }
+.f .row.act { cursor: pointer; text-decoration: none; }
+.f a.row { color: inherit; }
 .f .row.act:active { background: var(--hover); }
 @media (hover: hover) {
   .f.fd .row.act:hover { background: var(--hover); }
@@ -141,6 +142,7 @@
 .f.fd .rt { font-size: .875rem; font-weight: 600; }
 /* a button, an option and a tab cut long text with an ellipsis; everything else wraps */
 .f .row.act .rt, .f .row.act .rd, .f .opt .rt, .f .opt .rd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f .row.wrap .rt, .f .row.wrap .rd { white-space: normal; overflow-wrap: anywhere; }
 .f .chev { display: inline-flex; flex: none; color: var(--ink3); }
 .f .rtail { display: inline-flex; flex: none; align-items: center; gap: .5rem; }
 /* a row with an action button or status badge stays one line at normal text and wraps cleanly at 200% zoom */

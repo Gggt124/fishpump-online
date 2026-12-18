@@ -35,7 +35,6 @@ const obj = (v: unknown): Obj | undefined => (v && typeof v === 'object' && !Arr
 function PhonePondGroup({ deviceId }: { deviceId: string }) {
   const navigate = useNavigate()
   const live = usePond(deviceId)
-  const { name: shopName, phone: shopPhone } = useShop()
   const { people, unavailable: peopleDown } = usePondPeople(deviceId)
   const { client, telemetry: t } = live.snapshot
   const { temp, ph } = live.view
@@ -60,7 +59,6 @@ function PhonePondGroup({ deviceId }: { deviceId: string }) {
   const wifi = ssid ? `${ssid} · ${signalWord(num(t.wifi_rssi_dbm)).word}` : MISSING
 
   const peopleSub = peopleDown ? 'ติดต่อระบบไม่ได้ตอนนี้' : people.length > 0 ? `${people.length} คน` : 'ดูรายชื่อคนในบ่อ'
-  const shopSub = shopName && shopPhone ? `${shopName} · ${shopPhone}` : shopName ?? shopPhone ?? 'ดูข้อมูลติดต่อร้าน'
 
   return (
     <List>
@@ -77,7 +75,6 @@ function PhonePondGroup({ deviceId }: { deviceId: string }) {
       />
       <ListRow icon="wifi" tone="blue" title="Wi‑Fi ของบอร์ด" detail={wifi} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/wifi`)} />
       <ListRow icon="users" tone="blue" title="คนที่ดูบ่อนี้ได้" detail={peopleSub} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/people`)} />
-      <ListRow icon="shop" tone="power" title="ช่องทางติดต่อ" detail={shopSub} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/shop`)} />
     </List>
   )
 }
@@ -95,6 +92,7 @@ export function SettingsScreen() {
   const { state } = useLocation()
   const { user, signOut } = useSession()
   const { display } = useDisplay()
+  const shop = useShop()
   const { pond, ponds, loading, error, retry, choose } = useCurrentPond(askedPond(state))
   const [pickingPond, setPickingPond] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
@@ -107,6 +105,7 @@ export function SettingsScreen() {
 
   const roleText = user ? ROLE[roleOf(user)] : ''
   const pondSub = `${roleText} · ${ponds.length} บ่อ`
+  const shopSub = shop.name && shop.phone ? `${shop.name} · ${shop.phone}` : shop.name ?? shop.phone ?? 'ดูข้อมูลติดต่อร้าน'
   const frameState = error ? 'loadError' : loading ? 'loading' : 'ready'
 
   return (
@@ -155,6 +154,7 @@ export function SettingsScreen() {
         <section className="st-sec" aria-label="แอป">
           <SectionHeader title="แอป" />
           <List>
+            <ListRow icon="shop" tone="power" title="ช่องทางติดต่อ" detail={shopSub} trailing="chevron" onClick={() => navigate('/settings/contact')} />
             <ListRow icon="bell" tone="blue" title="การแจ้งเตือน" detail="Telegram, อีเมล, ช่วงเงียบ" trailing="chevron" onClick={() => navigate('/alerts/channels')} />
             <ListRow
               icon="power"

@@ -7,14 +7,23 @@ import { qk } from '@/app/queryKeys'
 
 export function useShop(): ShopContact {
   const tb = useTb()
-  const { user } = useSession()
+  const { user, role } = useSession()
   const cid = user?.customerId ?? null
-  const q = useQuery({ queryKey: qk.shopContact(cid), queryFn: () => tb.shopContact(cid!), enabled: !!cid, staleTime: 10 * 60_000 })
+  const owner = role === 'owner'
+  const q = useQuery({
+    queryKey: owner ? qk.shopProfile() : qk.shopContact(cid),
+    queryFn: () => (owner ? tb.shopProfile() : tb.shopContact(cid!)),
+    enabled: owner ? !!user : !!cid,
+    staleTime: 10 * 60_000,
+  })
   return {
     name: q.data?.name ?? null,
     phone: q.data?.phone ?? null,
     since: q.data?.since ?? null,
     hours: q.data?.hours ?? null,
     afterHours: q.data?.afterHours ?? null,
+    contact: q.data?.contact ?? null,
+    facebook: q.data?.facebook ?? null,
+    line: q.data?.line ?? null,
   }
 }

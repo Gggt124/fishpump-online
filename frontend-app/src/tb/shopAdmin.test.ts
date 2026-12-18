@@ -474,6 +474,50 @@ test('writeCustomerShop preserves existing customer shop_info.since when omitted
   })
 })
 
+test('shopProfile/saveShopProfile carry contact channels and writeCustomerShop stores them in shop_info', async () => {
+  const { ff, tb } = setup({
+    'GET /api/tenant/assets': { body: { id: { id: 'p1', entityType: 'ASSET' } } },
+    [`GET ${PROFILE_VALUES}`]: {
+      body: [
+        { key: 'shop_contact', value: 'เปิดทุกวัน 09:00–18:00\nLine: @fish' },
+        { key: 'shop_facebook', value: 'https://facebook.com/fish' },
+        { key: 'shop_line', value: '@fish' },
+      ],
+    },
+    [`POST ${PROFILE_WRITE}`]: { body: null },
+    'POST /api/plugins/telemetry/CUSTOMER/c1/attributes/SERVER_SCOPE': { body: {} },
+  })
+  expect(await tb.shopProfile()).toEqual({
+    name: null,
+    phone: null,
+    server: null,
+    contact: 'เปิดทุกวัน 09:00–18:00\nLine: @fish',
+    facebook: 'https://facebook.com/fish',
+    line: '@fish',
+  })
+
+  await tb.saveShopProfile({ name: 'ร้าน', phone: null, server: null, contact: null, facebook: 'fb', line: '' })
+  expect(sent(ff, 'POST', PROFILE_WRITE)[0].body).toEqual({
+    shop_name: 'ร้าน',
+    shop_phone: '',
+    shop_server: '',
+    shop_contact: '',
+    shop_facebook: 'fb',
+    shop_line: '',
+  })
+
+  await tb.writeCustomerShop('c1', {
+    name: 'ร้าน',
+    phone: '081',
+    info: { contact: 'ล่าสุด', facebook: null, line: '@fish' },
+  })
+  expect(sent(ff, 'POST', '/api/plugins/telemetry/CUSTOMER/c1/attributes/SERVER_SCOPE')[0].body).toEqual({
+    shop_name: 'ร้าน',
+    shop_phone: 'tel:081',
+    shop_info: { hours: '', after_hours: '', contact: 'ล่าสุด', facebook: '', line: '@fish' },
+  })
+})
+
 test('updateCustomer, deleteCustomer, and unassignDevice call expected ThingsBoard endpoints', async () => {
   const { ff, tb } = setup({
     'POST /api/customer': { body: { id: { id: 'c1' }, title: 'คุณสมชาย (ใหม่)', phone: '089', email: 'a@b.co' } },

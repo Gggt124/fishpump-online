@@ -6,10 +6,8 @@ import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { useCustomerBell, useOtherPondDanger } from '@/app/shells/customerChrome'
 import { useTelegramStatus } from '@/notify/useNotify'
-import { useShopContact } from '@/pond/useShopPhone'
 import { Button } from '@/ui/Button'
 import { List, ListRow } from '@/ui/List'
-import { CallShop } from './CallShop'
 import { useOnline } from '@/app/useOnline'
 import type { PondView } from '@/domain/pond'
 import { num } from '@/domain/values'
@@ -98,7 +96,6 @@ export function PondScreen() {
   const { bell, popover } = useCustomerBell()
   const other = useOtherPondDanger(pondId)
   const cmds = usePumpCommands()
-  const shop = useShopContact()
   const tg = useTelegramStatus()
   const { readOnly } = usePondReadOnly()
   const [picking, setPicking] = useState(false)
@@ -124,7 +121,7 @@ export function PondScreen() {
       actions={
         layout === 'phone' ? undefined : (
           <>
-            <CallShop phone={shop.phone ?? null} label="โทรหาร้าน" />
+            <Button variant="secondary" icon="phone" onClick={() => navigate('/settings/contact')}>ติดต่อ</Button>
             <Button variant="secondary" icon="tune" disabled={readOnly} onClick={() => navigate(`/settings/${pondId}/safe`)}>ช่วงปกติ</Button>
           </>
         )

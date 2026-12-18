@@ -96,17 +96,13 @@ export function SettingsShell() {
     {
       title: 'ทั่วไป',
       items: [
-        ...(activePondId
-          ? [
-              {
-                icon: 'shop' as const,
-                text: 'ช่องทางติดต่อ',
-                tone: 'power' as const,
-                current: pathname === `/settings/${activePondId}/shop`,
-                onClick: () => go(`/settings/${activePondId}/shop`),
-              },
-            ]
-          : []),
+        {
+          icon: 'shop' as const,
+          text: 'ช่องทางติดต่อ',
+          tone: 'power' as const,
+          current: pathname === '/settings/contact',
+          onClick: () => go('/settings/contact'),
+        },
         {
           icon: 'phone' as const,
           text: 'เบอร์โทร',

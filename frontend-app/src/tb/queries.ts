@@ -51,6 +51,9 @@ export interface ShopContact {
   since?: string | null
   hours?: string | null
   afterHours?: string | null
+  contact?: string | null
+  facebook?: string | null
+  line?: string | null
 }
 
 export interface PondTech {
@@ -276,11 +279,18 @@ export function createQueries(http: Http) {
         }
         const info = parseValue(raw('shop_info'))
         const rec = info && typeof info === 'object' && !Array.isArray(info) ? (info as Record<string, unknown>) : null
+        const infoText = typeof info === 'string' && info.trim() ? info.trim() : null
         const strField = (k: string) => (typeof rec?.[k] === 'string' && (rec[k] as string).trim() ? (rec[k] as string).trim() : null)
+        const contact = rec ? strField('contact') : infoText
+        const facebook = rec ? strField('facebook') : null
+        const line = rec ? strField('line') : null
         return {
           name: get('shop_name'),
           phone: phoneFromAttr(raw('shop_phone')),
           ...(rec ? { since: strField('since'), hours: strField('hours'), afterHours: strField('after_hours') } : {}),
+          ...(contact ? { contact } : {}),
+          ...(facebook ? { facebook } : {}),
+          ...(line ? { line } : {}),
         }
       } catch {
         return { name: null, phone: null }

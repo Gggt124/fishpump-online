@@ -20,7 +20,7 @@
 ### Archive-Zone (ฟีเจอร์ที่พักไว้ชั่วคราวด้วย Flag)
 
 - ทะเบียนกลาง (อ่านง่ายสำหรับมนุษย์): [`docs/frontend/archived-features.md`](../frontend/archived-features.md)
-- ตอนนี้ปิด/ซ่อนผ่าน [`frontend-app/src/app/features.ts`](../../frontend-app/src/app/features.ts): `shopStaff` (ระบบช่าง/ช่างประจำบ่อ/สิทธิ์หลายบทบาท), `familyRole` (ยุบ `family` เป็น `customer`), `shopExtendedInfo` (ข้อมูลร้านแบบเต็ม/ข้อมูลติดต่อลูกค้าเหลือชื่อร้าน+เบอร์+ปุ่มโทร) และ `shopChromeBox` (กล่องสรุปร้านใน Sidebar `/shop`) — ค่าปัจจุบันเป็น `true` ทั้งหมด
+- ตอนนี้ปิด/ซ่อนผ่าน [`frontend-app/src/app/features.ts`](../../frontend-app/src/app/features.ts): `shopStaff` (ระบบช่าง/ช่างประจำบ่อ/สิทธิ์หลายบทบาท), `familyRole` (ยุบ `family` เป็น `customer`), `shopExtendedInfo` (ข้อมูลร้านแบบเต็ม/เวลาเปิดร้าน/ข้อมูลช่าง — หน้าติดต่อลูกค้าใช้หน้า `/settings/contact` รวมศูนย์แสดงชื่อร้าน+ข้อความ+ช่องทางโทร/Facebook/Line) และ `shopChromeBox` (กล่องสรุปร้านใน Sidebar `/shop`) — ค่าปัจจุบันเป็น `true` ทั้งหมด
 - **ต่างจาก Delete-Zone:** ห้ามลบไฟล์/โค้ดที่ระบุในทะเบียนนี้ เพราะเป็นเพียงการพักไว้และต้องเปิดคืนได้ด้วยการตั้ง flag เป็น `false` (ดูขั้นตอนและไฟล์ที่เกี่ยวข้องใน [`archived-features.md`](../frontend/archived-features.md))
 
 ### Delete-Zone (สิ่งที่ตั้งใจลบทิ้งถาวร — ห้าม agent สร้างกลับคืน)
