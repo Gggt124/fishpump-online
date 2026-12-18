@@ -44,8 +44,9 @@ export function NavItem({ icon, text, current, count, tone = 'blue', category, d
 function Brand({ name }: { name?: string }) {
   return (
     <div className="logo">
-      <i><Icon name="pond" size={18} style="duo" /></i>
-      {name}
+      <img src="/icons/brand-light.png" alt="" className="logo-img logo-light" width={49} height={38} />
+      <img src="/icons/brand-dark.png" alt="" className="logo-img logo-dark" width={49} height={38} />
+      {name && <span>{name}</span>}
     </div>
   )
 }

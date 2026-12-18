@@ -90,7 +90,7 @@ describe('SideNav, NavItem, SideRail', () => {
     const { container } = render(
       <div className="f fd">
         <SideNav
-          brand="FishPump"
+          brand="Drum filter"
           sections={[
             { items: [
               { icon: 'pond', text: 'ภาพรวม', current: true, onClick },
@@ -102,6 +102,9 @@ describe('SideNav, NavItem, SideRail', () => {
         />
       </div>,
     )
+    const logo = container.querySelector('.logo') as HTMLElement
+    expect(logo).toHaveTextContent('Drum filter')
+    expect(logo.querySelectorAll('img')).toHaveLength(2)
     const nav = screen.getByRole('navigation', { name: 'เมนู' })
     expect(within(nav).getByRole('button', { name: 'ภาพรวม' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('button', { name: /แจ้งเตือน.*3/ })).toBeInTheDocument()

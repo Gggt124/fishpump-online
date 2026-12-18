@@ -217,24 +217,21 @@
   display: flex;
   align-items: center;
   gap: .625rem;
-  height: 2.5rem;
+  height: 2.75rem;
   padding: 0 .5rem;
   font-size: var(--fs-title-s);
   font-weight: 600;
   letter-spacing: -.01em;
 }
-.f .logo i {
-  display: grid;
-  place-items: center;
+.f .logo-img {
+  display: block;
   flex: none;
-  width: 1.875rem;
-  height: 1.875rem;
-  border-radius: var(--r-sm);
-  background: var(--accent);
-  color: var(--on-primary);
-  --duo: var(--on-primary);
-  --duo-o: .55;
+  width: auto;
+  height: 2.375rem;
 }
+.f .logo-dark { display: none; }
+.f[data-theme="dark"] .logo-light { display: none; }
+.f[data-theme="dark"] .logo-dark { display: block; }
 .f .sbn, .f .setnav { display: flex; flex-direction: column; }
 .f .nlist { display: flex; flex-direction: column; gap: .125rem; }
 .f .nsec {
@@ -319,7 +316,8 @@
   background: var(--sidebar);
   border-right: 1px solid var(--hair);
 }
-.f .rail .logo { padding: 0; margin-bottom: .625rem; }
+.f .rail .logo { justify-content: center; height: auto; padding: 0; margin-bottom: .625rem; }
+.f .rail .logo-img { width: 3.125rem; height: auto; }
 .f .rln, .f .rpd { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
 .f .rsep { width: 2rem; height: 1px; margin: .5rem 0; background: var(--hair); }
 .f .ri {

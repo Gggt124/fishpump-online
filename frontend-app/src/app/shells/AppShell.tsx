@@ -129,7 +129,7 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
       ) : (
         <>
           {layout === 'desk' ? (
-            <SideNav brand="FishPump" header={navHeader} sections={[{ title: 'เมนู', items }, ...(navSections ?? [])]} footer={navFooter} />
+            <SideNav brand="Drum filter" header={navHeader} sections={[{ title: 'เมนู', items }, ...(navSections ?? [])]} footer={navFooter} />
           ) : (
             <SideRail items={items} ponds={railPonds} />
           )}

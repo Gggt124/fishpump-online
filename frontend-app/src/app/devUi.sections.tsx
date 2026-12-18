@@ -1055,7 +1055,7 @@ function Navs() {
       <div className="ui-navs">
         <div className="ui-box0 ui-sbh">
           <SideNav
-            brand="FishPump"
+            brand="Drum filter"
             sections={[{ title: 'เมนู', items: MENU }, { title: 'บ่อของฉัน', count: 3, items: PONDS }]}
             footer={<SideFooter shop={{ name: 'ร้านปลาสวย', detail: 'ร้านดูแล · 02-123-4567', onCall: noop }} account={{ name: 'สมชาย ใจดี', detail: 'ลูกค้า', onClick: noop }} />}
           />
