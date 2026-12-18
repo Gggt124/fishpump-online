@@ -77,7 +77,7 @@ function PhonePondGroup({ deviceId }: { deviceId: string }) {
       />
       <ListRow icon="wifi" tone="blue" title="Wi‑Fi ของบอร์ด" detail={wifi} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/wifi`)} />
       <ListRow icon="users" tone="blue" title="คนที่ดูบ่อนี้ได้" detail={peopleSub} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/people`)} />
-      <ListRow icon="shop" tone="power" title="ร้านที่ดูแล" detail={shopSub} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/shop`)} />
+      <ListRow icon="shop" tone="power" title="ช่องทางติดต่อ" detail={shopSub} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/shop`)} />
     </List>
   )
 }

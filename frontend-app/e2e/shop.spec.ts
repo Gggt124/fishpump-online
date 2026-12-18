@@ -294,7 +294,7 @@ test('O4 customer added with pond, family invited, customer activates and sees p
   await page.getByRole('button', { name: 'ไปหน้าบ่อ' }).click()
   await expect(page).toHaveURL(/\/pond\/fp-free1/, { timeout: 15_000 })
   await page.goto('/settings')
-  await page.getByRole('navigation', { name: 'หมวดตั้งค่า' }).getByRole('button', { name: /ร้านที่ดูแล/ }).click()
+  await page.getByRole('navigation', { name: 'หมวดตั้งค่า' }).getByRole('button', { name: /ช่องทางติดต่อ/ }).click()
   await expect(page).toHaveURL(/\/settings\/fp-free1\/shop$/)
   await expect(page.getByText('ร้านปลาคราฟ')).toBeVisible()
   await expect(page.getByText('0812345678')).toBeVisible()

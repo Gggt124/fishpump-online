@@ -83,11 +83,10 @@ export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter
   const navFooter = user ? (
     <SideFooter
       shop={
-        shop.name || shop.phone
+        shop.phone
           ? {
-              name: shop.name ?? 'ร้านที่ดูแล',
-              detail: shop.phone ? `ร้านที่ดูแล · ${shop.phone}` : 'ร้านที่ดูแล',
-              tel: shop.phone ? telOf(shop.phone) : undefined,
+              name: shop.phone,
+              tel: telOf(shop.phone),
             }
           : undefined
       }

@@ -88,10 +88,11 @@ test('desk menu lists my ponds with their state; a click opens that pond', async
   expect(lastPond()).toBe('p2')
 })
 
-test('desk footer: the shop box with a โทร link and the account', async () => {
+test('desk footer: only the contact phone with a โทร link, then the account', async () => {
   const { container } = renderApp(twoPonds({ shop: { name: 'ร้านปลาสวย', phone: '021234567' } }), '/pond/p1', { layout: 'desk' })
-  expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
-  expect(container.querySelector('.sbox')).toHaveTextContent('ร้านปลาสวยร้านที่ดูแล · 021234567')
+  expect(await screen.findByText('021234567')).toBeInTheDocument()
+  expect(container.querySelector('.sbox')).toHaveTextContent('021234567')
+  expect(container.querySelector('.sbox')).not.toHaveTextContent('ร้านปลาสวย')
   expect(container.querySelector('.ub')).toHaveTextContent('ลูกค้า · somchai@gmail.com')
   expect(within(container.querySelector('.sbox') as HTMLElement).getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
   // the account is in the menu's footer and in the top bar, as on the board

@@ -22,7 +22,7 @@ const ROUTES: Array<{ route: string; shows: string }> = [
   { route: '/graph/power', shows: 'ค่าไฟช่วงนี้ประมาณ' },
   { route: '/alerts', shows: 'ใหม่' },
   { route: '/alerts/al-lay', shows: 'ค่าที่บอร์ดเห็น 29.3°' },
-  { route: '/settings', shows: 'ร้านที่ดูแล' },
+  { route: '/settings', shows: 'ช่องทางติดต่อ' },
   { route: '/settings/pond-a/pump', shows: 'ชุดเวลา 1' },
   { route: '/settings/pond-a/safe', shows: 'ค่าออกนอกช่วงปลอดภัย' },
   { route: '/settings/pond-a/guard', shows: 'ตัดปั๊มเมื่อไม่มีน้ำนาน' },

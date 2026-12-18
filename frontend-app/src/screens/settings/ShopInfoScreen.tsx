@@ -23,7 +23,7 @@ function ShopInfoBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: st
   const extended = !archived('shopExtendedInfo')
 
   return (
-    <DetailFrame title="ร้านที่ดูแล" subtitle={pondTitle} backTo="/settings" state={state} onRetry={live.reload}>
+    <DetailFrame title="ช่องทางติดต่อ" subtitle={pondTitle} backTo="/settings" state={state} onRetry={live.reload}>
       <div className="st-stack">
         {extended ? (
           <>
@@ -31,7 +31,7 @@ function ShopInfoBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: st
               <div className="st-shopic">
                 <Icon name="shop" size={34} style="duo" tone="power" />
               </div>
-              <strong className="st-shopname">{shop.name ?? 'ร้านที่ดูแล'}</strong>
+              <strong className="st-shopname">{shop.name ?? 'ร้านค้า'}</strong>
               <p className="st-hint">
                 {shop.since ? `ดูแลบ่อนี้ตั้งแต่ ${shop.since}` : 'ข้อมูลร้านและช่างประจำบ่อ'}
               </p>
@@ -50,7 +50,7 @@ function ShopInfoBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: st
             <div className="st-shopic">
               <Icon name="shop" size={34} style="duo" tone="power" />
             </div>
-            <strong className="st-shopname">{shop.name ?? 'ร้านที่ดูแล'}</strong>
+            <strong className="st-shopname">{shop.name ?? 'ร้านค้า'}</strong>
             {shop.phone && <p className="st-hint">{shop.phone}</p>}
           </section>
         )}
@@ -73,7 +73,7 @@ export function ShopInfoScreen() {
 
   if (loading || error) {
     return (
-      <DetailFrame title="ร้านที่ดูแล" backTo="/settings" state={error ? 'loadError' : 'loading'} onRetry={retry}>
+      <DetailFrame title="ช่องทางติดต่อ" backTo="/settings" state={error ? 'loadError' : 'loading'} onRetry={retry}>
         <div />
       </DetailFrame>
     )
@@ -82,7 +82,7 @@ export function ShopInfoScreen() {
   const pond = ponds.find((p) => p.id === deviceId)
   if (!pond) {
     return (
-      <DetailFrame title="ร้านที่ดูแล" backTo="/settings">
+      <DetailFrame title="ช่องทางติดต่อ" backTo="/settings">
         <Empty
           icon="pond"
           tone="idle"

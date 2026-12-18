@@ -34,7 +34,7 @@ test('S0 the settings home tells what the board has now and every row opens its 
   await expect(page.getByRole('button', { name: /ตั้งเวลาล้างกรอง/ })).toContainText('ล้าง 2 นาที')
   await expect(page.getByRole('button', { name: /กันปั๊มเดินแห้ง/ })).toContainText('เปิดอยู่')
   await expect(page.getByRole('button', { name: /Wi‑Fi ของบอร์ด/ })).toContainText('Home-Net')
-  await expect(page.getByRole('button', { name: /ร้านที่ดูแล/ })).toContainText('ร้านปลาคราฟ')
+  await expect(page.getByRole('button', { name: /ช่องทางติดต่อ/ })).toContainText('ร้านปลาคราฟ')
   await expect(page.getByText('แอป 1.0 · บอร์ด 0.5.0')).toBeVisible()
 
   for (const [row, heading] of [
@@ -44,7 +44,7 @@ test('S0 the settings home tells what the board has now and every row opens its 
     [/กันปั๊มเดินแห้ง/, 'กันปั๊มเดินแห้ง'],
     [/Wi‑Fi ของบอร์ด/, 'Wi‑Fi ของบอร์ด'],
     [/คนที่ดูบ่อนี้ได้/, 'คนที่ดูบ่อนี้ได้'],
-    [/ร้านที่ดูแล/, 'ร้านที่ดูแล'],
+    [/ช่องทางติดต่อ/, 'ช่องทางติดต่อ'],
     [/เบอร์โทร/, 'เบอร์โทร'],
     [/หน้าตาแอป/, 'หน้าตาแอป'],
   ] as const) {

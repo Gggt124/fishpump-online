@@ -86,7 +86,7 @@ export function SideNav({ brand, header, sections, footer }: {
 /** The computer sidebar footer (the board's .sfoot): the shop that looks after the pond, with a call button, then the account. */
 export function SideFooter({ shop, account }: {
   /** `tel` makes the call button a real tel: link (it wins over `onCall`) */
-  shop?: { name: string; detail: string; tel?: string; onCall?: () => void }
+  shop?: { name: string; detail?: string; tel?: string; onCall?: () => void }
   account: { name: string; detail: string; onClick: () => void }
 }) {
   return (
@@ -96,7 +96,7 @@ export function SideFooter({ shop, account }: {
           <Icon name="shop" size={20} style="duo" tone="power" />
           <span className="rtx">
             <b>{shop.name}</b>
-            <span className="num"><Phrases text={shop.detail} /></span>
+            {shop.detail && <span className="num"><Phrases text={shop.detail} /></span>}
           </span>
           {shop.tel ? (
             <a className="abtn" href={`tel:${shop.tel}`} aria-label="โทรหาร้าน">

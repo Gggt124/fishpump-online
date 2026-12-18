@@ -100,7 +100,7 @@ export function SettingsShell() {
           ? [
               {
                 icon: 'shop' as const,
-                text: 'ร้านที่ดูแล',
+                text: 'ช่องทางติดต่อ',
                 tone: 'power' as const,
                 current: pathname === `/settings/${activePondId}/shop`,
                 onClick: () => go(`/settings/${activePondId}/shop`),

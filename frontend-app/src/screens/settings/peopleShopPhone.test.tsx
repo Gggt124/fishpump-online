@@ -91,6 +91,7 @@ describe('ShopInfoScreen (/settings/:deviceId/shop)', () => {
     const tb = baseTb()
     renderApp(tb, '/settings/d1/shop', { layout: 'phone' })
 
+    expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ', level: 1 })).toBeInTheDocument()
     expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
     expect(screen.getByText('02-123-4567')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
@@ -107,7 +108,9 @@ describe('ShopInfoScreen (/settings/:deviceId/shop)', () => {
     tb.shop = { name: null, phone: null }
     renderApp(tb, '/settings/d1/shop', { layout: 'phone' })
 
-    expect(await screen.findByText('ร้านที่ดูแล')).toBeInTheDocument()
+    expect(await screen.findByText('ร้านค้า')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'ช่องทางติดต่อ', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByText('ร้านที่ดูแล')).toBeNull()
     expect(document.querySelector('a[href="tel:"]')).toBeNull()
     expect(screen.queryByRole('link', { name: /โทร/ })).toBeNull()
   })

@@ -80,6 +80,7 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(screen.getByText(/Home-Net/)).toBeInTheDocument()
     expect(screen.getByText(/2 คน/)).toBeInTheDocument()
     expect(screen.getByText(/ร้านปลาคราฟ · 0812345678/)).toBeInTheDocument()
+    expect(screen.getByText('ช่องทางติดต่อ')).toBeInTheDocument()
     expect(screen.getByText(/5\.00 บาท/)).toBeInTheDocument()
     expect(screen.getByText(/บอร์ด 0\.5\.0/)).toBeInTheDocument()
   })
@@ -190,6 +191,7 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
       if (layout !== 'phone') {
         expect(await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })).toBeInTheDocument()
         expect(await screen.findByRole('button', { name: 'ช่วงปกติของน้ำ' })).toBeInTheDocument()
+        expect(await screen.findByRole('button', { name: /ช่องทางติดต่อ/ })).toBeInTheDocument()
       } else {
         expect(await screen.findByRole('heading', { name: 'ตั้งค่า', level: 1 })).toBeInTheDocument()
       }

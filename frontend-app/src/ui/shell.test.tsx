@@ -142,6 +142,17 @@ describe('SideNav, NavItem, SideRail', () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
+  it('SideFooter with only a phone number shows no empty detail line', () => {
+    const { container } = render(
+      <div className="f fd">
+        <SideFooter shop={{ name: '02-123-4567' }} account={{ name: 'สมชาย ใจดี', detail: 'ลูกค้า', onClick: () => {} }} />
+      </div>,
+    )
+    const sbox = container.querySelector('.sbox') as HTMLElement
+    expect(sbox).toHaveTextContent('02-123-4567')
+    expect(sbox.querySelector('.rtx > span')).toBeNull()
+  })
+
   it('NavItem shows a lock for a locked item', () => {
     render(<div className="f fd"><NavItem icon="shop" text="ร้าน" locked onClick={() => {}} /></div>)
     expect(screen.getByRole('button', { name: /ร้าน.*เฉพาะเจ้าของร้าน/ })).toBeInTheDocument()
