@@ -35,22 +35,24 @@ export function Banner({ children }: { children: ReactNode }) {
   )
 }
 
-/** The brand block; the letters rise one by one only the first time the app opens. */
-let lettersShown = false
+/** The brand block; the logo rises once only the first time the app opens. */
+let brandShown = false
 export function Brand({ small, animate }: { small: boolean; animate: boolean }) {
   // decided once per mount; the flag is set in an effect, because StrictMode renders twice
-  const [rise] = useState(() => animate && !lettersShown)
+  const [rise] = useState(() => animate && !brandShown)
   useEffect(() => {
-    if (rise) lettersShown = true
+    if (rise) brandShown = true
   }, [rise])
   return (
     <div className={small ? 'brand sm' : 'brand'}>
-      <h1 className="mark" aria-label="fishpump">
-        {[...'fishpump'].map((c, i) => (
-          <span key={i} aria-hidden="true" className={rise ? 'ch' : undefined} style={rise ? { animationDelay: `${0.4 + i * 0.07}s` } : undefined}>
-            {c}
-          </span>
-        ))}
+      <h1 className="mark">
+        <img
+          src="/icons/brand-dark.png"
+          alt="Magic drum Filter"
+          width={256}
+          height={198}
+          className={rise ? 'logo-rise' : undefined}
+        />
       </h1>
       <p>ดูแลบ่อปลาคาร์ปของคุณ ได้จากทุกที่</p>
       <span className="rule" />

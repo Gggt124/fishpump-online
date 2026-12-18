@@ -124,20 +124,24 @@
 }
 
 .lg .mark {
-  font-family: "Noto Serif Thai", serif;
-  font-weight: 500;
-  font-size: min(3.25rem, 16vw);
-  letter-spacing: .02em;
-  line-height: 1.15;
+  display: flex;
+  justify-content: center;
+  margin: 0;
 }
 
-.lg .brand.sm .mark {
-  font-size: min(2.125rem, 10vw);
+.lg .mark img {
+  display: block;
+  width: min(12rem, 52vw);
+  height: auto;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55));
 }
 
-.lg .mark .ch {
-  display: inline-block;
-  animation: rise 1s cubic-bezier(.2, .8, .2, 1) both;
+.lg .brand.sm .mark img {
+  width: min(8.5rem, 38vw);
+}
+
+.lg .mark .logo-rise {
+  animation: rise 1s cubic-bezier(.2, .8, .2, 1) .3s both;
 }
 
 .lg .brand p {

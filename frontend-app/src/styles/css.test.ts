@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 
 const loginCss = readFileSync('src/styles/login.css', 'utf8')
 
-test('the login wordmark always fits the screen width', () => {
-  expect(loginCss).toMatch(/\.lg \.mark\s*\{[^}]*font-size:\s*min\(3\.25rem,\s*[\d.]+vw\)/)
-  expect(loginCss).toMatch(/\.lg \.brand\.sm \.mark\s*\{[^}]*font-size:\s*min\(2\.125rem,\s*[\d.]+vw\)/)
+test('the login brand logo always fits the screen width', () => {
+  expect(loginCss).toMatch(/\.lg \.mark img\s*\{[^}]*width:\s*min\(12rem,\s*[\d.]+vw\)/)
+  expect(loginCss).toMatch(/\.lg \.brand\.sm \.mark img\s*\{[^}]*width:\s*min\(8\.5rem,\s*[\d.]+vw\)/)
 })
 
 test('a login input fills its min-height box, so the whole box takes the tap', () => {

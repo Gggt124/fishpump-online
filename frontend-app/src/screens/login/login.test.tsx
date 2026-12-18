@@ -36,7 +36,7 @@ async function openSheet() {
 
 test('ก1 shows the brand, the sign-in button and the photo credit', () => {
   renderAt('/login')
-  expect(screen.getByRole('heading', { name: 'fishpump' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Magic drum Filter' })).toBeInTheDocument()
   expect(screen.getByText('ภาพ: Iván Martínez Díaz / Unsplash')).toBeInTheDocument()
   expect(screen.queryByRole('form')).toBeNull()
 })
