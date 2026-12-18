@@ -28,3 +28,9 @@
 
 /* Phrases: one phrase is one inline box, so Thai breaks only between phrases (the legacy .nb is not loaded in F) */
 .f .nb { display: inline-block; }
+
+/* Theme-aware brand logo pair (light vs dark) */
+.f .brand-img { display: block; flex: none; height: auto; }
+.f .brand-dark { display: none; }
+.f[data-theme="dark"] .brand-light { display: none; }
+.f[data-theme="dark"] .brand-dark { display: block; }

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { BrandLogo } from './BrandLogo'
 import { Icon } from './Icon'
 import { IconButton } from './IconButton'
 
@@ -26,7 +27,11 @@ export function AppBar({ title, subtitle, left = null, onBack, onAccount, right,
     <header className="abar">
       <div className="abl">
         {left === 'back' && <IconButton icon="back" label="กลับ" onClick={onBack} />}
-        {left === 'account' && <IconButton icon="user" label="บัญชีของฉัน" onClick={onAccount} />}
+        {left === 'account' && (
+          <button type="button" className="abtn ablogo" aria-label="บัญชีของฉัน" onClick={onAccount}>
+            <BrandLogo className="ablogo-img" />
+          </button>
+        )}
       </div>
       <h1 className="atitle" aria-label={subtitle && !onTitle ? title : undefined}>
         {onTitle ? (

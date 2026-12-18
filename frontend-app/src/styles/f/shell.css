@@ -65,6 +65,8 @@
 }
 .f .abar > * { min-height: 3.25rem; }
 .f .abl, .f .abr { display: grid; place-items: center; min-width: 0; }
+.f .abtn.ablogo { border-radius: var(--r-sm); }
+.f .ablogo-img { width: 2.5rem; }
 .f .atitle {
   margin: 0;
   display: flex;
@@ -224,14 +226,9 @@
   letter-spacing: -.01em;
 }
 .f .logo-img {
-  display: block;
-  flex: none;
   width: auto;
   height: 2.375rem;
 }
-.f .logo-dark { display: none; }
-.f[data-theme="dark"] .logo-light { display: none; }
-.f[data-theme="dark"] .logo-dark { display: block; }
 .f .sbn, .f .setnav { display: flex; flex-direction: column; }
 .f .nlist { display: flex; flex-direction: column; gap: .125rem; }
 .f .nsec {

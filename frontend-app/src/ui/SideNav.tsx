@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Avatar } from './Avatar'
+import { BrandLogo } from './BrandLogo'
 import { Icon, type IconName, type Tone } from './Icon'
 import { IconButton } from './IconButton'
 import { Phrases } from './Phrases'
@@ -44,8 +45,7 @@ export function NavItem({ icon, text, current, count, tone = 'blue', category, d
 function Brand({ name }: { name?: string }) {
   return (
     <div className="logo">
-      <img src="/icons/brand-light.png" alt="" className="logo-img logo-light" width={49} height={38} />
-      <img src="/icons/brand-dark.png" alt="" className="logo-img logo-dark" width={49} height={38} />
+      <BrandLogo className="logo-img" />
       {name && <span>{name}</span>}
     </div>
   )

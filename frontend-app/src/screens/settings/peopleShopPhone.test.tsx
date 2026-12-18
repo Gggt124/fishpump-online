@@ -96,6 +96,9 @@ describe('ShopInfoScreen (/settings/contact)', () => {
 
     expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ', level: 1 })).toBeInTheDocument()
     expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
+    const head = document.querySelector('.st-shophead') as HTMLElement
+    expect(head.querySelectorAll('img.st-shoplogo')).toHaveLength(2)
+    expect(head.querySelector('.st-shopic')).toBeNull()
     expect(screen.queryByText('บ่อหน้าบ้าน')).toBeNull()
     expect(screen.getByText(/เปิดทุกวัน 09:00–18:00/)).toBeInTheDocument()
     expect(screen.getByText(/ฝากข้อความได้ตลอด/)).toBeInTheDocument()

@@ -2,7 +2,7 @@ import { DetailFrame } from '@/app/frames'
 import { telOf } from '@/app/shells/customerChrome'
 import { useOnline } from '@/app/useOnline'
 import { useShop } from '@/settings/useShop'
-import { Icon } from '@/ui/Icon'
+import { BrandLogo } from '@/ui/BrandLogo'
 import { List, ListRow } from '@/ui/List'
 
 /** A page or handle becomes a Facebook link; a full URL is kept as typed. */
@@ -33,9 +33,7 @@ export function ShopInfoScreen() {
     <DetailFrame title="ช่องทางติดต่อ" backTo="/settings" state={online ? 'ready' : 'phoneOffline'}>
       <div className="st-stack">
         <section className="st-box st-shophead">
-          <div className="st-shopic">
-            <Icon name="shop" size={34} style="duo" tone="power" />
-          </div>
+          <BrandLogo className="st-shoplogo" />
           <strong className="st-shopname">{shop.name ?? 'ร้านค้า'}</strong>
         </section>
 

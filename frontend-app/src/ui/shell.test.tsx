@@ -48,6 +48,20 @@ describe('AppBar', () => {
     render(<div className="f"><AppBar title="บ่อ" /></div>)
     expect(screen.queryByRole('button')).toBeNull()
   })
+
+  it('shows the brand logo for account left button and reports click', async () => {
+    const onAccount = vi.fn()
+    const { container } = render(
+      <div className="f">
+        <AppBar title="บ่อหลังบ้าน" left="account" onAccount={onAccount} />
+      </div>,
+    )
+    const btn = screen.getByRole('button', { name: 'บัญชีของฉัน' })
+    expect(btn.querySelectorAll('img')).toHaveLength(2)
+    await userEvent.click(btn)
+    expect(onAccount).toHaveBeenCalledOnce()
+    expect(await axe(container)).toHaveNoViolations()
+  })
 })
 
 describe('BottomNav', () => {
