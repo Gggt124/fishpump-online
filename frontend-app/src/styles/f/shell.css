@@ -65,8 +65,6 @@
 }
 .f .abar > * { min-height: 3.25rem; }
 .f .abl, .f .abr { display: grid; place-items: center; min-width: 0; }
-.f .abtn.ablogo { border-radius: var(--r-sm); }
-.f .ablogo-img { width: 2.5rem; }
 .f .atitle {
   margin: 0;
   display: flex;

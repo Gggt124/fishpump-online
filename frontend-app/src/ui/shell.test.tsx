@@ -49,7 +49,7 @@ describe('AppBar', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('shows the brand logo for account left button and reports click', async () => {
+  it('shows the duotone profile icon for account left button and reports click', async () => {
     const onAccount = vi.fn()
     const { container } = render(
       <div className="f">
@@ -57,7 +57,8 @@ describe('AppBar', () => {
       </div>,
     )
     const btn = screen.getByRole('button', { name: 'บัญชีของฉัน' })
-    expect(btn.querySelectorAll('img')).toHaveLength(2)
+    expect(btn.querySelector('svg.t-blue')).toBeInTheDocument()
+    expect(btn.querySelectorAll('img')).toHaveLength(0)
     await userEvent.click(btn)
     expect(onAccount).toHaveBeenCalledOnce()
     expect(await axe(container)).toHaveNoViolations()
