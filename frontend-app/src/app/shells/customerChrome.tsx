@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useMatch, useNavigate } from 'react-router'
 import { useActiveAlerts } from '@/alerts/useAlerts'
+import { archived } from '@/app/features'
 import { useSession } from '@/app/session'
 import type { AlertView } from '@/domain/alerts'
 import { agoText, clockText } from '@/domain/format'
@@ -52,7 +53,7 @@ const PAGES: Array<{ to: string; label: string; icon: IconName; words: string }>
   { to: '/pump', label: 'ปั๊มน้ำ', icon: 'pump', words: 'ปั๊ม น้ำ หยุด เปิด ปลดล็อก กันเดินแห้ง' },
   { to: '/cooling', label: 'ชิลเลอร์', icon: 'cool', words: 'ชิลเลอร์ ความเย็น' },
   { to: '/wash', label: 'ล้างกรอง', icon: 'wash', words: 'ล้างกรอง กรอง' },
-  { to: '/power', label: 'ไฟฟ้า', icon: 'power', words: 'ไฟ ไฟฟ้า วัตต์ ค่าไฟ' },
+  { to: '/power', label: 'ไฟฟ้า', icon: 'power', words: archived('powerCost') ? 'ไฟ ไฟฟ้า วัตต์' : 'ไฟ ไฟฟ้า วัตต์ ค่าไฟ' },
 ]
 const TABS: Array<{ to: string; label: string; icon: IconName }> = [
   { to: '/graph', label: 'กราฟ', icon: 'chart' },

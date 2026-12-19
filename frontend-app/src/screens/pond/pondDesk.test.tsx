@@ -448,10 +448,9 @@ describe('desk overview chart pickers', () => {
     expect(powerWidget.querySelectorAll('.lc-rb.hcc')).toHaveLength(3)
     expect(within(powerWidget).getByText('ปั๊มน้ำ:')).toBeInTheDocument()
     expect(within(powerWidget).getByText('ชิลเลอร์:')).toBeInTheDocument()
-    // 7 days * (1 kWh pump + 2 kWh chiller) = 21.0 kWh; at 6 baht/unit = 126 baht
+    // 7 days * (1 kWh pump + 2 kWh chiller) = 21.0 kWh (baht hidden while powerCost is archived)
     expect(within(powerWidget).getByText(/21\.0 kWh/)).toBeInTheDocument()
-    expect(within(powerWidget).getByText(/126 บาท/)).toBeInTheDocument()
-    expect(within(powerWidget).getByText('หน่วยละ 6.00 บาท')).toBeInTheDocument()
+    expect(within(powerWidget).queryByText(/บาท/)).toBeNull()
     expect(within(powerWidget).getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=power&r=7d')
   })
 
@@ -478,7 +477,7 @@ describe('desk overview chart pickers', () => {
     await userEvent.click(within(powerWidget).getByRole('radio', { name: '7 วัน' }))
 
     await waitFor(() => expect(within(powerWidget).getByText(/7\.0 kWh/)).toBeInTheDocument())
-    expect(within(powerWidget).getByText('หน่วยละ 5.00 บาท')).toBeInTheDocument()
+    expect(within(powerWidget).queryByText(/บาท/)).toBeNull()
     expect(within(powerWidget).getByText(phrase('ยังไม่มีประวัติกำลังไฟ (W) ช่วงนี้ · ดูสรุปหน่วยไฟด้านบน'))).toBeInTheDocument()
   })
 

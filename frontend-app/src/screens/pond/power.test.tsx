@@ -33,16 +33,18 @@ const page = (tb: ReturnType<typeof createFakeTb>, opts: Parameters<typeof rende
 const row = (label: string) => screen.getByText(label).closest('.kv, .pmrow, .ptile') as HTMLElement
 
 describe('the numbers', () => {
-  test('total and split; today kWh and baht at the unit price', async () => {
+  test('total and split; today kWh shown without cost while powerCost is archived', async () => {
     page(tbWith())
     expect(await screen.findByRole('heading', { name: 'ไฟฟ้า' })).toBeInTheDocument()
     expect(screen.getByLabelText('รวม 822 วัตต์')).toBeInTheDocument()
     expect(within(row('ปั๊มน้ำ')).getByText('182 W')).toBeInTheDocument()
     expect(within(row('ชิลเลอร์')).getByText('640 W')).toBeInTheDocument()
     expect(screen.getByText(phrase('มิเตอร์วัดไฟของปั๊มน้ำกับชิลเลอร์ ส่วนล้างกรองไม่มีมิเตอร์'))).toBeInTheDocument()
-    expect(screen.getByText('ค่าไฟโดยประมาณ')).toBeInTheDocument()
-    expect(screen.getByText('฿ 5 ต่อหน่วย')).toBeInTheDocument()
-    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 316\.2 kWh/))
+    expect(screen.getByText('การใช้ไฟ')).toBeInTheDocument()
+    expect(screen.queryByText('ค่าไฟโดยประมาณ')).toBeNull()
+    expect(screen.queryByText(/ต่อหน่วย/)).toBeNull()
+    expect(screen.queryByText(/฿/)).toBeNull()
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent('6.2 kWh'))
     expect(screen.queryByText(/เฉพาะที่วัดได้/)).toBeNull()
   })
 
@@ -80,7 +82,7 @@ describe('the numbers', () => {
 
   test('only the pump has energy today: the figure is partial and says so', async () => {
     page(tbWith({}, { pump_energy_wh: series(1000, 3000) }))
-    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 102\.0 kWh/))
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent('2.0 kWh'))
     expect(screen.getByText(phrase('วันนี้นับเฉพาะมิเตอร์ที่มีข้อมูล'))).toBeInTheDocument()
   })
 
@@ -94,20 +96,20 @@ describe('the numbers', () => {
   test('a meter counter that restarts mid-day: the new reading counts as used, only the gap is lost', async () => {
     page(tbWith({}, { pump_energy_wh: series(1000, 3000, 100, 600), chiller_energy_wh: series(0, 500) }))
     // pump 2000 + 100 + 500, chiller 500 = 3.1 kWh
-    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 163\.1 kWh/))
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent('3.1 kWh'))
   })
 
   test('the last reading just before midnight is the baseline: the stretch to the first reading of the day counts', async () => {
     const before = (v: number) => ({ ts: MIDNIGHT - 60_000, value: v })
     page(tbWith({}, { pump_energy_wh: [before(1000), ...series(1500)], chiller_energy_wh: [before(200), ...series(400)] }))
     // pump 500 + chiller 200 = 0.7 kWh
-    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 40\.7 kWh/))
+    await waitFor(() => expect(row('วันนี้')).toHaveTextContent('0.7 kWh'))
   })
 
   test('the board is offline: values are — and the note says why', async () => {
     page(createFakeTb({ snapshots: { d1: offlineSnapshot(NOW) } }))
     await screen.findByRole('heading', { name: 'ไฟฟ้า' })
-    expect(await screen.findByText(/บอร์ดออฟไลน์/)).toBeInTheDocument()
+    expect(await screen.findByText(phrase('บอร์ดออฟไลน์ ไม่ทราบกำลังไฟตอนนี้'))).toBeInTheDocument()
     expect(screen.queryByText('180 W')).toBeNull()
     expect(screen.getByLabelText('รวม ไม่ทราบ')).toBeInTheDocument()
   })
@@ -196,8 +198,9 @@ describe('เดือนนี้ถึงวันนี้', () => {
       }
       page(tb)
       await screen.findByRole('heading', { name: 'ไฟฟ้า' })
-      // 5 days * (500 + 1500) Wh = 10.0 kWh * ฿5 = ฿ 50
-      await waitFor(() => expect(row('เดือนนี้ถึงวันนี้')).toHaveTextContent(/฿ 5010\.0 kWh/))
+      // 5 days * (500 + 1500) Wh = 10.0 kWh (baht hidden while powerCost is archived)
+      await waitFor(() => expect(row('เดือนนี้ถึงวันนี้')).toHaveTextContent('10.0 kWh'))
+      expect(screen.queryByText(/฿/)).toBeNull()
       expect(screen.queryByText(/เดือนนี้นับเฉพาะ/)).toBeNull()
     } finally {
       vi.useRealTimers()
@@ -223,8 +226,8 @@ describe('เดือนนี้ถึงวันนี้', () => {
       }
       page(tb)
       await screen.findByRole('heading', { name: 'ไฟฟ้า' })
-      // 5 days * 1000 Wh = 5.0 kWh * ฿5 = ฿ 25
-      await waitFor(() => expect(row('เดือนนี้ถึงวันนี้')).toHaveTextContent(/฿ 255\.0 kWh/))
+      // 5 days * 1000 Wh = 5.0 kWh (baht hidden while powerCost is archived)
+      await waitFor(() => expect(row('เดือนนี้ถึงวันนี้')).toHaveTextContent('5.0 kWh'))
       expect(screen.getByText(/เดือนนี้นับเฉพาะ/)).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
@@ -240,61 +243,11 @@ describe('the rows', () => {
     expect(router.state.location.search).toBe('?k=power')
   })
 
-  test('unit price sheet: 5.5 then บันทึก saves unitPrice 5.5 and the card follows', async () => {
-    const tb = tbWith({}, ENERGY, { fishpump: { unitPrice: 5 } })
-    page(tb)
-    await userEvent.click(await screen.findByRole('button', { name: /ค่าไฟต่อหน่วย/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })
-    await userEvent.click(within(sheet).getByRole('button', { name: 'เพิ่มราคาต่อหน่วย' }))
-    // the card has not moved yet: nothing is saved until บันทึก
-    expect(screen.getByText('฿ 5 ต่อหน่วย')).toBeInTheDocument()
-    await userEvent.click(within(sheet).getByRole('button', { name: 'บันทึก' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeNull())
-    expect(tb.savedSettings.at(-1)).toEqual({ fishpump: expect.objectContaining({ unitPrice: 5.5 }) })
-    expect(screen.getByText('฿ 5.5 ต่อหน่วย')).toBeInTheDocument()
-    await waitFor(() => expect(row('วันนี้')).toHaveTextContent(/฿ 346\.2 kWh/))
-  })
-
-  test('the stepper stops at 1 and 15', async () => {
-    page(tbWith({}, ENERGY, { fishpump: { unitPrice: 15 } }))
-    await userEvent.click(await screen.findByRole('button', { name: /ค่าไฟต่อหน่วย/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })
-    expect(within(sheet).getByRole('button', { name: 'เพิ่มราคาต่อหน่วย' })).toBeDisabled()
-    expect(within(sheet).getByRole('button', { name: 'ลดราคาต่อหน่วย' })).toBeEnabled()
-  })
-
-  test('a save that does not reach the account: the card behind already has the price, the sheet says so and offers a retry', async () => {
-    const tb = tbWith({}, ENERGY, { fishpump: { unitPrice: 5 } })
-    page(tb)
-    await userEvent.click(await screen.findByRole('button', { name: /ค่าไฟต่อหน่วย/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })
-    // the account copy has loaded by now, so the failure is the save itself
-    await waitFor(() => expect(tb.settings).toBeDefined())
-    vi.spyOn(tb, 'saveUserSettings').mockRejectedValue(new Error('network'))
-    await userEvent.click(within(sheet).getByRole('button', { name: 'เพิ่มราคาต่อหน่วย' }))
-    await userEvent.click(within(sheet).getByRole('button', { name: 'บันทึก' }))
-    expect(await within(sheet).findByText(phrase('ใช้ในเครื่องนี้แล้ว แต่ยังบันทึกลงบัญชีไม่ได้ ลองอีกครั้งภายหลัง'))).toBeInTheDocument()
-    expect(within(sheet).getByRole('button', { name: 'ลองบันทึกอีกครั้ง' })).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeInTheDocument()
-    // this phone already uses 5.5
-    expect(screen.getByText('฿ 5.5 ต่อหน่วย')).toBeInTheDocument()
-    // a retry that reaches the account closes the sheet
-    vi.mocked(tb.saveUserSettings).mockRestore()
-    await userEvent.click(within(sheet).getByRole('button', { name: 'ลองบันทึกอีกครั้ง' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeNull())
-    expect(tb.savedSettings.at(-1)).toEqual({ fishpump: expect.objectContaining({ unitPrice: 5.5 }) })
-  })
-
-  test('the sheet shows two decimals, the range hint, and ยกเลิก closes it without saving', async () => {
-    const tb = tbWith({}, ENERGY, { fishpump: { unitPrice: 5.25 } })
-    page(tb)
-    await userEvent.click(await screen.findByRole('button', { name: /ค่าไฟต่อหน่วย/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })
-    await waitFor(() => expect(within(sheet).getByRole('spinbutton')).toHaveTextContent('5.25 บาท'))
-    expect(within(sheet).getByText(phrase('ตั้งได้ 1.00–15.00 บาท ทีละ 0.5'))).toBeInTheDocument()
-    await userEvent.click(within(sheet).getByRole('button', { name: 'ยกเลิก' }))
-    expect(screen.queryByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeNull()
-    expect(tb.savedSettings).toEqual([])
+  test('hides unit price row and sheet while powerCost is archived', async () => {
+    page(tbWith({}, ENERGY, { fishpump: { unitPrice: 5 } }))
+    await screen.findByRole('heading', { name: 'ไฟฟ้า' })
+    expect(screen.queryByRole('button', { name: /ค่าไฟต่อหน่วย/ })).toBeNull()
+    expect(screen.queryByText('ค่าไฟต่อหน่วย')).toBeNull()
   })
 })
 

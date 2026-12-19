@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router'
+import { archived } from '@/app/features'
 import { SettingsPane } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
@@ -110,13 +111,17 @@ export function SettingsShell() {
           current: pathname === '/settings/phone',
           onClick: () => go('/settings/phone'),
         },
-        {
-          icon: 'power' as const,
-          text: 'ค่าไฟต่อหน่วย',
-          tone: 'power' as const,
-          current: pathname === '/settings/unit-price',
-          onClick: () => go('/settings/unit-price'),
-        },
+        ...(archived('powerCost')
+          ? []
+          : [
+              {
+                icon: 'power' as const,
+                text: 'ค่าไฟต่อหน่วย',
+                tone: 'power' as const,
+                current: pathname === '/settings/unit-price',
+                onClick: () => go('/settings/unit-price'),
+              },
+            ]),
         {
           icon: 'sun' as const,
           text: 'หน้าตาแอป',

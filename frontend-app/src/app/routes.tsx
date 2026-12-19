@@ -15,6 +15,7 @@ import { SessionProvider, useSession } from '@/app/session'
 import { safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
 import { BlockedScreen, LoadError, Splash } from '@/app/AppStatus'
+import { archived } from '@/app/features'
 
 const paneLoading = <div className="empty" role="status" aria-busy="true"><p>กำลังโหลด…</p></div>
 
@@ -50,6 +51,11 @@ const PhoneScreen = lazyRoute(() => import('@/screens/settings/PhoneScreen').the
 const DisplayScreen = lazyRoute(() => import('@/screens/settings/DisplayScreen').then((m) => m.DisplayScreen))
 const PasswordScreen = lazyRoute(() => import('@/screens/settings/PasswordPanel').then((m) => m.PasswordScreen))
 const UnitPriceScreen = lazyRoute(() => import('@/screens/settings/UnitPricePanel').then((m) => m.UnitPriceScreen))
+
+function UnitPriceRoute() {
+  if (archived('powerCost')) return <Navigate to="/settings" replace />
+  return <UnitPriceScreen />
+}
 
 const GraphFullScreen = lazy(() => import('@/screens/graph/GraphFullScreen'))
 const LazyShopF = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopF })))
@@ -207,7 +213,7 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             <Route path="phone" element={<PhoneScreen />} />
             <Route path="display" element={<DisplayScreen />} />
             <Route path="password" element={<PasswordScreen />} />
-            <Route path="unit-price" element={<UnitPriceScreen />} />
+            <Route path="unit-price" element={<UnitPriceRoute />} />
           </Route>
         </Route>
         <Route

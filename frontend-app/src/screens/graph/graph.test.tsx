@@ -212,7 +212,7 @@ describe('/graph phone F layout', () => {
     expect(screen.getByRole('link', { name: /เต็มจอ/ })).toHaveAttribute('href', '/graph/full?k=ph&r=24h')
   })
 
-  test('switching metric to ไฟฟ้า updates URL and displays dual-line Watt LineChart, kWh, cost baht, peak W, and comparison', async () => {
+  test('switching metric to ไฟฟ้า updates URL and displays dual-line Watt LineChart, kWh, peak W, and comparison without baht', async () => {
     const tb = pondTb(powerBuckets(), runs24History())
     tb.settings = { fishpump: { unitPrice: 4 } }
     const { container, router } = renderApp(tb, '/graph')
@@ -226,14 +226,13 @@ describe('/graph phone F layout', () => {
     expect(screen.getAllByText(/ปั๊มน้ำ \(W\)/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/ชิลเลอร์ \(W\)/).length).toBeGreaterThanOrEqual(1)
 
-    // pump 2.4 kWh + chiller 12.5 kWh = 14.9 kWh; 14.9 * 4 = 60 baht
-    expect(await screen.findByText('14.9 kWh')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getAllByText(/60 บาท/).length).toBeGreaterThanOrEqual(1))
-    expect(screen.getAllByText(/4\.00 บาทต่อหน่วย/).length).toBeGreaterThanOrEqual(1)
+    // pump 2.4 kWh + chiller 12.5 kWh = 14.9 kWh (cost hidden while powerCost is archived)
+    expect(await screen.findAllByText('14.9 kWh')).not.toHaveLength(0)
+    expect(screen.queryByText(/บาท/)).toBeNull()
+    expect(screen.queryByText('ค่าไฟช่วงนี้ประมาณ')).toBeNull()
     expect(screen.getAllByText(/12\.5 kWh/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/2\.4 kWh/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('รวมทั้งหมด')).toBeInTheDocument()
-    expect(screen.getByText(/14\.9 kWh · ประมาณ 60 บาท/)).toBeInTheDocument()
     expect(screen.getByText('กำลังไฟสูงสุด')).toBeInTheDocument()
     expect(screen.getByText(`${clockText(PEAK_POWER_TS)} · 1200 W`)).toBeInTheDocument()
     // prior 24h: 24 * (100 + 600) = 16.8 kWh vs 14.9 -> น้อยลง 11%
@@ -364,7 +363,8 @@ describe('/graph desktop layout', () => {
     expect(within(side).getByText('รวมทั้งหมด')).toBeInTheDocument()
     expect(within(side).getByText('กำลังไฟสูงสุด')).toBeInTheDocument()
     expect(within(side).getByText(`${clockText(PEAK_POWER_TS)} · 1200 W`)).toBeInTheDocument()
-    expect(within(side).getByText(/4\.00 บาทต่อหน่วย/)).toBeInTheDocument()
+    expect(screen.queryByText(/ค่าไฟช่วงนี้ประมาณ/)).toBeNull()
+    expect(screen.queryByText(/บาท/)).toBeNull()
     expect(within(side).getByText(phrase('น้อยลง 11%'))).toBeInTheDocument()
   })
 })
@@ -392,7 +392,7 @@ describe('empty, incomplete, and error states', () => {
   test('energy-only fixture shows fallback notice above energy summary without crashing', async () => {
     const { container } = renderApp(pondTb(powerEnergyOnlyBuckets()), '/graph?k=power&r=24h')
     expect(await screen.findByText(phrase('ยังไม่มีประวัติกำลังไฟ (W) ช่วงนี้ · ดูสรุปหน่วยไฟด้านล่าง'))).toBeInTheDocument()
-    expect(screen.getByText('14.9 kWh')).toBeInTheDocument()
+    expect(screen.getAllByText('14.9 kWh').length).toBeGreaterThanOrEqual(1)
     expect(container.querySelector('.lc')).toBeNull()
   })
 
@@ -504,7 +504,7 @@ describe('multi-pond support and accessibility', () => {
     phoneTemp.unmount()
 
     const phonePower = renderApp(tb, '/graph?k=power&r=24h')
-    await screen.findByText('14.9 kWh')
+    await waitFor(() => expect(screen.getAllByText('14.9 kWh').length).toBeGreaterThanOrEqual(1))
     expect(await axe(phonePower.container)).toHaveNoViolations()
     phonePower.unmount()
 

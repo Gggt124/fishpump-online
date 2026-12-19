@@ -48,6 +48,20 @@ test.each(['/shop/settings/techs', '/shop/settings/roles'])(
   },
 )
 
+test('archived /settings/unit-price redirects to /settings', async () => {
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot(
+        { telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } },
+        Date.now(),
+      ),
+    },
+  })
+  const { router } = renderApp(tb, '/settings/unit-price', { layout: 'desk' })
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+})
+
 test('customer visiting /shop is redirected to /pond', async () => {
   const tb = createFakeTb({
     user: CUSTOMER,

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { archived } from '@/app/features'
 import { PageFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
@@ -152,12 +153,14 @@ export function GraphScreen() {
           {rangePicker}
 
           {kind === 'power' && data.energy && data.energy.totalKwh !== null && !data.loading && !data.error && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="ptile">
-                <span className="pcap">ค่าไฟช่วงนี้ประมาณ</span>
-                <span className="ptb num">{data.energy.costBaht} บาท</span>
-                <span className="pcap num">หน่วยละ {display.unitPrice.toFixed(2)} บาท</span>
-              </div>
+            <div className={archived('powerCost') ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-2 gap-2.5'}>
+              {!archived('powerCost') && (
+                <div className="ptile">
+                  <span className="pcap">ค่าไฟช่วงนี้ประมาณ</span>
+                  <span className="ptb num">{data.energy.costBaht} บาท</span>
+                  <span className="pcap num">หน่วยละ {display.unitPrice.toFixed(2)} บาท</span>
+                </div>
+              )}
               <div className="ptile">
                 <span className="pcap">ใช้ไฟรวม</span>
                 <span className="ptb num">{data.energy.totalKwh.toFixed(1)} kWh</span>
@@ -224,15 +227,17 @@ export function GraphScreen() {
             <div className="bento">
               {kind === 'power' && hasPowerEnergy && data.energy && data.energy.totalKwh !== null ? (
                 <>
-                  <Widget title="ค่าไฟช่วงนี้ประมาณ" icon="wallet" tone="power" span={3}>
-                    <Kpi
-                      value={String(data.energy.costBaht ?? 0)}
-                      unit="บาท"
-                      level="ok"
-                      status={`หน่วยละ ${display.unitPrice.toFixed(2)} บาท`}
-                    />
-                  </Widget>
-                  <Widget title="ใช้ไฟรวม" icon="power" tone="power" span={3}>
+                  {!archived('powerCost') && (
+                    <Widget title="ค่าไฟช่วงนี้ประมาณ" icon="wallet" tone="power" span={3}>
+                      <Kpi
+                        value={String(data.energy.costBaht ?? 0)}
+                        unit="บาท"
+                        level="ok"
+                        status={`หน่วยละ ${display.unitPrice.toFixed(2)} บาท`}
+                      />
+                    </Widget>
+                  )}
+                  <Widget title="ใช้ไฟรวม" icon="power" tone="power" span={archived('powerCost') ? 4 : 3}>
                     <Kpi
                       value={data.energy.totalKwh.toFixed(1)}
                       unit="kWh"
@@ -240,7 +245,7 @@ export function GraphScreen() {
                       status={data.energy.compare ? data.energy.compare.text : 'ข้อมูลไม่ครบบางช่วง'}
                     />
                   </Widget>
-                  <Widget title="ปั๊มน้ำ" icon="pump" tone={data.energy.pumpKwh !== null ? 'pump' : 'off'} span={3}>
+                  <Widget title="ปั๊มน้ำ" icon="pump" tone={data.energy.pumpKwh !== null ? 'pump' : 'off'} span={archived('powerCost') ? 4 : 3}>
                     <Kpi
                       value={data.energy.pumpKwh !== null ? data.energy.pumpKwh.toFixed(1) : '–'}
                       unit={data.energy.pumpKwh !== null ? 'kWh' : undefined}
@@ -248,7 +253,7 @@ export function GraphScreen() {
                       status={data.energy.pumpKwh !== null ? RANGES[range].label : 'ไม่มีข้อมูล'}
                     />
                   </Widget>
-                  <Widget title="ชิลเลอร์" icon="cool" tone={data.energy.chillerKwh !== null ? 'cool' : 'off'} span={3}>
+                  <Widget title="ชิลเลอร์" icon="cool" tone={data.energy.chillerKwh !== null ? 'cool' : 'off'} span={archived('powerCost') ? 4 : 3}>
                     <Kpi
                       value={data.energy.chillerKwh !== null ? data.energy.chillerKwh.toFixed(1) : '–'}
                       unit={data.energy.chillerKwh !== null ? 'kWh' : undefined}

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { usePondAlerts } from '@/alerts/useAlerts'
+import { archived } from '@/app/features'
 import { clockText, countdownText, durationText } from '@/domain/format'
 import { RANGES, type RangeId } from '@/domain/history'
 import type { GaugeView, PondView } from '@/domain/pond'
@@ -233,11 +234,11 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
             <div className="gpwr">
               <span className="gpwr-main">
                 <b className="num">{data.energy.totalKwh.toFixed(1)} kWh</b>
-                {data.energy.costBaht !== null && (
+                {!archived('powerCost') && data.energy.costBaht !== null && (
                   <span className="gpwr-cost num">ประมาณ {data.energy.costBaht} บาท</span>
                 )}
               </span>
-              <span className="pcap num">หน่วยละ {display.unitPrice.toFixed(2)} บาท</span>
+              {!archived('powerCost') && <span className="pcap num">หน่วยละ {display.unitPrice.toFixed(2)} บาท</span>}
             </div>
           )}
           {hasPowerLines || !hasEnergy ? (

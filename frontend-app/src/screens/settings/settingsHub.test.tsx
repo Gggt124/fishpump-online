@@ -84,7 +84,8 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(within(appSection).getByRole('button', { name: /ช่องทางติดต่อ/ })).toBeInTheDocument()
     const pondSection = screen.getByRole('region', { name: /^บ่อ · / })
     expect(within(pondSection).queryByRole('button', { name: /ช่องทางติดต่อ/ })).toBeNull()
-    expect(screen.getByText(/5\.00 บาท/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ค่าไฟต่อหน่วย/ })).toBeNull()
+    expect(screen.queryByText(/5\.00 บาท/)).toBeNull()
     expect(screen.getByText(/บอร์ด 0\.5\.0/)).toBeInTheDocument()
   })
 
@@ -152,22 +153,12 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(await screen.findByText('เปลี่ยนรหัสผ่านแล้ว')).toBeInTheDocument()
   })
 
-  test('unit price sheet steps in 0.25 increments (1..15) and warns when local_only', async () => {
+  test('archived /settings/unit-price redirects to /settings and hides nav item', async () => {
     const tb = makeTb()
-    const u = userEvent.setup()
-    renderApp(tb, '/settings', { layout: 'phone', notify: makeNotify() })
-
-    await u.click(await screen.findByRole('button', { name: /ค่าไฟต่อหน่วย/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })
-    await u.click(within(sheet).getByRole('button', { name: 'เพิ่มราคาต่อหน่วย' }))
-    expect(within(sheet).getByText('5.25 บาท')).toBeInTheDocument()
-
-    tb.saveUserSettings = async () => {
-      throw new Error('offline')
-    }
-    await u.click(within(sheet).getByRole('button', { name: 'บันทึก' }))
-    expect(await within(sheet).findByText(/ยังบันทึกลงบัญชีไม่ได้/)).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'ค่าไฟต่อหน่วย' })).toBeInTheDocument()
+    const { router } = renderApp(tb, '/settings/unit-price', { layout: 'desk', notify: makeNotify() })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+    const nav = await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })
+    expect(within(nav).queryByRole('button', { name: /ค่าไฟต่อหน่วย/ })).toBeNull()
   })
 
   test('logout button opens confirm dialog before calling logout', async () => {
@@ -195,7 +186,7 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
   test('desktop renders SettingsLayout with left nav and panel routes and passes axe across layouts', async () => {
     for (const [layout, route] of [
       ['phone', '/settings'],
-      ['narrow', '/settings/unit-price'],
+      ['narrow', '/settings/display'],
       ['desk', '/settings/password'],
     ] as const) {
       const tb = makeTb({ user: { ...OWNER, customerId: 'c1', authority: 'CUSTOMER_USER', fishpumpRole: null } })
@@ -216,7 +207,7 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
 
   test('desktop settings nav keeps ช่องทางติดต่อ under ทั่วไป and opens the global page', async () => {
     const tb = makeTb()
-    const { router } = renderApp(tb, '/settings/unit-price', { layout: 'desk', notify: makeNotify() })
+    const { router } = renderApp(tb, '/settings/display', { layout: 'desk', notify: makeNotify() })
     const nav = await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })
     expect(within(nav).getByText('ทั่วไป')).toBeInTheDocument()
     await userEvent.click(within(nav).getByRole('button', { name: /ช่องทางติดต่อ/ }))

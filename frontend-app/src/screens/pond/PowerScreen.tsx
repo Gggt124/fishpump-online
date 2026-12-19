@@ -3,6 +3,7 @@
 // On the phone a page of its own; on narrow and desk the Drawer over the overview.
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { archived } from '@/app/features'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { useOnline } from '@/app/useOnline'
 import { powerTotal } from '@/domain/power'
@@ -80,6 +81,8 @@ export function PowerScreen() {
   const totalLabel = total === null ? 'รวม ไม่ทราบ' : `รวม ${total} วัตต์${partial ? ' เฉพาะที่วัดได้' : ''}`
   const scale = Math.max(1200, pumpW ?? 0, chillerW ?? 0)
 
+  const costArchived = archived('powerCost')
+
   return (
     <DetailFrame title="ไฟฟ้า" subtitle={live.name} state={frame} onRetry={live.reload}>
       <div className="pstack">
@@ -95,7 +98,7 @@ export function PowerScreen() {
               <span className="pcap"><Phrases text={aged} /></span>
             </>
           )}
-          {!online && <Note>บอร์ดออฟไลน์ ไม่ทราบค่าไฟตอนนี้</Note>}
+          {!online && <Note>{costArchived ? 'บอร์ดออฟไลน์ ไม่ทราบกำลังไฟตอนนี้' : 'บอร์ดออฟไลน์ ไม่ทราบค่าไฟตอนนี้'}</Note>}
           <div className="pmeters">
             <MeterBar label="ปั๊มน้ำ" icon="pump" tone="pump" w={pumpW} scale={scale} fault={power.fault.pump} online={online} aged={!!aged} />
             <MeterBar label="ชิลเลอร์" icon="cool" tone="cool" w={chillerW} scale={scale} fault={power.fault.chiller} online={online} aged={!!aged} />
@@ -103,18 +106,30 @@ export function PowerScreen() {
           <span className="pcap"><Phrases text="มิเตอร์วัดไฟของปั๊มน้ำกับชิลเลอร์ ส่วนล้างกรองไม่มีมิเตอร์" /></span>
         </Card>
 
-        <section aria-label="ค่าไฟโดยประมาณ">
-          <SectionHeader title="ค่าไฟโดยประมาณ" note={`฿ ${power.unitPrice} ต่อหน่วย`} />
+        <section aria-label={costArchived ? 'การใช้ไฟ' : 'ค่าไฟโดยประมาณ'}>
+          <SectionHeader title={costArchived ? 'การใช้ไฟ' : 'ค่าไฟโดยประมาณ'} note={costArchived ? undefined : `฿ ${power.unitPrice} ต่อหน่วย`} />
           <div className="grid grid-cols-2 gap-2.5">
             <div className="ptile">
               <span className="pcap">วันนี้</span>
-              <span className="ptb num">{power.todayBaht === null ? '—' : `฿ ${power.todayBaht}`}</span>
-              {power.todayKwh !== null && <span className="pcap num">{power.todayKwh.toFixed(1)} kWh</span>}
+              {costArchived ? (
+                <span className="ptb num">{power.todayKwh === null ? '—' : `${power.todayKwh.toFixed(1)} kWh`}</span>
+              ) : (
+                <>
+                  <span className="ptb num">{power.todayBaht === null ? '—' : `฿ ${power.todayBaht}`}</span>
+                  {power.todayKwh !== null && <span className="pcap num">{power.todayKwh.toFixed(1)} kWh</span>}
+                </>
+              )}
             </div>
             <div className="ptile">
               <span className="pcap">เดือนนี้ถึงวันนี้</span>
-              <span className="ptb num">{power.monthBaht === null ? '—' : `฿ ${power.monthBaht}`}</span>
-              {power.monthKwh !== null && <span className="pcap num">{power.monthKwh.toFixed(1)} kWh</span>}
+              {costArchived ? (
+                <span className="ptb num">{power.monthKwh === null ? '—' : `${power.monthKwh.toFixed(1)} kWh`}</span>
+              ) : (
+                <>
+                  <span className="ptb num">{power.monthBaht === null ? '—' : `฿ ${power.monthBaht}`}</span>
+                  {power.monthKwh !== null && <span className="pcap num">{power.monthKwh.toFixed(1)} kWh</span>}
+                </>
+              )}
             </div>
           </div>
           {power.todayPartial && <p className="pcap pnote"><Phrases text="วันนี้นับเฉพาะมิเตอร์ที่มีข้อมูล" /></p>}
@@ -139,10 +154,12 @@ export function PowerScreen() {
 
         <List>
           <ListRow icon="graph" tone="blue" title="ดูกราฟไฟฟ้า" detail="24 ชม. / 7 วัน / 30 วัน" trailing="chevron" onClick={() => navigate('/graph?k=power')} />
-          <ListRow icon="wallet" tone="power" title="ค่าไฟต่อหน่วย" detail={`${power.unitPrice} บาท`} trailing={readOnly ? undefined : 'chevron'} onClick={readOnly ? undefined : () => setPricing(true)} />
+          {!costArchived && (
+            <ListRow icon="wallet" tone="power" title="ค่าไฟต่อหน่วย" detail={`${power.unitPrice} บาท`} trailing={readOnly ? undefined : 'chevron'} onClick={readOnly ? undefined : () => setPricing(true)} />
+          )}
         </List>
       </div>
-      <UnitPriceSheet open={pricing} onClose={() => setPricing(false)} />
+      {!costArchived && <UnitPriceSheet open={pricing} onClose={() => setPricing(false)} />}
     </DetailFrame>
   )
 }

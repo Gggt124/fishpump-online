@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { archived } from '@/app/features'
 import { PageFrame } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
@@ -156,14 +157,16 @@ export function SettingsScreen() {
           <List>
             <ListRow icon="shop" tone="power" title="ช่องทางติดต่อ" detail={shopSub} trailing="chevron" onClick={() => navigate('/settings/contact')} />
             <ListRow icon="bell" tone="blue" title="การแจ้งเตือน" detail="Telegram, อีเมล, ช่วงเงียบ" trailing="chevron" onClick={() => navigate('/alerts/channels')} />
-            <ListRow
-              icon="power"
-              tone="power"
-              title="ค่าไฟต่อหน่วย"
-              detail={`${display.unitPrice.toFixed(2)} บาท`}
-              trailing="chevron"
-              onClick={() => setPriceOpen(true)}
-            />
+            {!archived('powerCost') && (
+              <ListRow
+                icon="power"
+                tone="power"
+                title="ค่าไฟต่อหน่วย"
+                detail={`${display.unitPrice.toFixed(2)} บาท`}
+                trailing="chevron"
+                onClick={() => setPriceOpen(true)}
+              />
+            )}
             <ListRow
               icon="sun"
               tone="cool"
@@ -179,7 +182,7 @@ export function SettingsScreen() {
       </div>
 
       <PasswordSheet open={pwOpen} onClose={() => setPwOpen(false)} />
-      <UnitPriceSheet open={priceOpen} onClose={() => setPriceOpen(false)} />
+      {!archived('powerCost') && <UnitPriceSheet open={priceOpen} onClose={() => setPriceOpen(false)} />}
       <Sheet open={pickingPond} onClose={() => setPickingPond(false)} title="เลือกบ่อ">
         <div role="radiogroup" aria-label="เลือกบ่อ" className="st-stack">
           {ponds.map((p) => {

@@ -7,6 +7,7 @@ export const ARCHIVED_FEATURES = {
   familyRole: true,
   shopExtendedInfo: true,
   shopChromeBox: true,
+  powerCost: true,
 } as const
 
 export type ArchivedFeature = keyof typeof ARCHIVED_FEATURES

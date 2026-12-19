@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { archived } from '@/app/features'
 import { pondLook } from '@/app/shells/customerChrome'
 import { costBaht, type RangeEnergySummary } from '@/domain/energy'
 import { clockText, durationText } from '@/domain/format'
@@ -229,10 +230,11 @@ export function PowerDetailsRows({ range, energy, powerPeak, unitPrice }: {
   powerPeak: PowerPeak | null
   unitPrice: number
 }) {
+  const costArchived = archived('powerCost')
   const { label } = RANGES[range]
   const hasEnergy = !!energy && energy.totalKwh !== null
   const incomplete = hasEnergy && (energy.hasGaps || energy.incompleteBefore || !energy.compare)
-  const totalCost = hasEnergy ? (energy.costBaht ?? costBaht(energy.totalKwh!, unitPrice)) : null
+  const totalCost = !costArchived && hasEnergy ? (energy.costBaht ?? costBaht(energy.totalKwh!, unitPrice)) : null
   const totalText = hasEnergy
     ? totalCost !== null
       ? `${energy.totalKwh!.toFixed(1)} kWh · ประมาณ ${totalCost} บาท`
@@ -262,7 +264,7 @@ export function PowerDetailsRows({ range, energy, powerPeak, unitPrice }: {
       {incomplete && (
         <Note level="info">ข้อมูลไม่ครบบางช่วง</Note>
       )}
-      {hasEnergy && (
+      {!costArchived && hasEnergy && (
         <p className="pcap gr-rate">
           <Phrases text={`ค่าไฟคิดจาก ${unitPrice.toFixed(2)} บาทต่อหน่วย แก้ได้ที่ ตั้งค่า › ค่าไฟต่อหน่วย ตัวเลขเป็นค่าประมาณ อาจไม่ตรงกับบิลการไฟฟ้า`} />
         </p>
@@ -317,7 +319,8 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
         />
       )
     }
-    const cost = hasEnergy ? (data.energy!.costBaht ?? costBaht(data.energy!.totalKwh!, unitPrice)) : null
+    const costArchived = archived('powerCost')
+    const cost = !costArchived && hasEnergy ? (data.energy!.costBaht ?? costBaht(data.energy!.totalKwh!, unitPrice)) : null
     return (
       <div className="gbody">
         {showPowerHeader && hasEnergy && data.energy && data.energy.totalKwh !== null && (
@@ -326,7 +329,7 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
               <b className="num">{data.energy.totalKwh.toFixed(1)} kWh</b>
               {cost !== null && <span className="gpwr-cost num">ประมาณ {cost} บาท</span>}
             </span>
-            <span className="pcap num">หน่วยละ {unitPrice.toFixed(2)} บาท</span>
+            {!costArchived && <span className="pcap num">หน่วยละ {unitPrice.toFixed(2)} บาท</span>}
           </div>
         )}
         {hasLines ? (

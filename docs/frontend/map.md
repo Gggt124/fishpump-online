@@ -5,7 +5,7 @@
 
 > เอกสารฉบับนี้อธิบายสถานะโค้ดปัจจุบันหลังตัด legacy (`Phase 6`) ส่วน [`2026-12-10-f-frontend-architecture.md`](../superpowers/specs/2026-12-10-f-frontend-architecture.md) เป็นสเปกออกแบบตั้งต้น · **กฎการอัปเดต:** หากเปลี่ยนโครงสร้างโฟลเดอร์ ย้าย module เพิ่ม route หรือเปลี่ยน ownership ของ data/command ต้องอัปเดตไฟล์นี้ในชุดงานเดียวกัน
 >
-> **ฟีเจอร์ที่พักไว้ (Archive Flags):** ระบบช่าง/หลายบทบาท (`shopStaff`), บทบาทคนในบ้าน (`familyRole`), ข้อมูลร้านแบบเต็ม (`shopExtendedInfo`) และกล่องร้านใน Sidebar `/shop` (`shopChromeBox`) ถูกเก็บโค้ดไว้ครบแต่ซ่อน/ปิดผ่าน [`frontend-app/src/app/features.ts`](../../frontend-app/src/app/features.ts) — ดูรายละเอียด วิธีเปิดคืน และไฟล์ที่เกี่ยวข้องที่ [`archived-features.md`](archived-features.md)
+> **ฟีเจอร์ที่พักไว้ (Archive Flags):** ระบบช่าง/หลายบทบาท (`shopStaff`), บทบาทคนในบ้าน (`familyRole`), ข้อมูลร้านแบบเต็ม (`shopExtendedInfo`), กล่องร้านใน Sidebar `/shop` (`shopChromeBox`) และระบบคำนวณค่าไฟ (`powerCost`) ถูกเก็บโค้ดไว้ครบแต่ซ่อน/ปิดผ่าน [`frontend-app/src/app/features.ts`](../../frontend-app/src/app/features.ts) — ดูรายละเอียด วิธีเปิดคืน และไฟล์ที่เกี่ยวข้องที่ [`archived-features.md`](archived-features.md)
 
 ---
 
