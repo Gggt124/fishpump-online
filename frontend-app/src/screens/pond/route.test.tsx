@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { lastPond } from '@/pond/usePonds'
-import { createFakeTb } from '@/test/fakeTb'
+import { CUSTOMER, createFakeTb, makeSnapshot } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { setViewportWidth } from '@/test/setup'
@@ -120,5 +121,31 @@ test('PondIndex caps waiting for settled summaries at 2 s when multiple ponds ex
     await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1'))
   } finally {
     vi.useRealTimers()
+  }
+})
+
+test('customer pond tab links directly to lastPond even when another pond has danger', async () => {
+  localStorage.setItem('fp.pond', 'p2')
+  try {
+    const tb = createFakeTb({
+      user: CUSTOMER,
+      ponds: [
+        { id: 'p1', name: 'fishpump-1', label: 'บ่อ 1' },
+        { id: 'p2', name: 'fishpump-2', label: 'บ่อ 2' },
+      ],
+      snapshots: {
+        p1: makeSnapshot({ telemetry: { water_ph: 7.4 }, server: { active: true } }, NOW),
+        p2: makeSnapshot({ telemetry: { water_ph: 7.5 }, server: { active: true } }, NOW),
+      },
+      alarms: {
+        p1: [{ id: 'a1', type: 'ph_high', severity: 'CRITICAL', status: 'ACTIVE_UNACK', createdTime: NOW - 60_000, originatorId: 'p1', originatorName: 'fishpump-1' }],
+      },
+    })
+    const { router } = renderApp(tb, '/settings', { layout: 'phone' })
+    await screen.findByText(/ลูกค้า/)
+    await userEvent.click(screen.getByRole('button', { name: 'บ่อ' }))
+    expect(router.state.location.pathname).toBe('/pond/p2')
+  } finally {
+    localStorage.removeItem('fp.pond')
   }
 })
