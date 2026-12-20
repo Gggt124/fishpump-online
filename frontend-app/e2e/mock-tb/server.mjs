@@ -664,6 +664,15 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
   ]
   const UI_ACCOUNTS = [accounts.customer.email, 'newcustomer@e2e.test']
   const control = async (req, res, path) => {
+    if (req.method === 'GET' && path === '/__mock/') {
+      const html = readFileSync(new URL('./control-ui.html', import.meta.url), 'utf8')
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(html),
+      })
+      return res.end(html)
+    }
     if (req.method === 'GET' && path === '/__mock/health') return send(res, 200, { ok: true })
     if (req.method === 'GET' && path === '/__mock/calls') return send(res, 200, state.calls)
     if (req.method === 'GET' && path === '/__mock/acks') return send(res, 200, state.acks)
@@ -1844,6 +1853,10 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock')
     try {
+      if (req.method === 'GET' && url.pathname === '/__mock') {
+        res.writeHead(302, { location: '/__mock/' })
+        return res.end()
+      }
       if (url.pathname.startsWith('/__mock/')) return await control(req, res, url.pathname)
       if (isNotifyPath(url.pathname)) return await notifyApi(req, res, url)
       if (!url.pathname.startsWith('/api/')) return send(res, 404, { message: 'not found' })

@@ -981,4 +981,28 @@ describe('control ui api', () => {
     await ctl('scenario', { name: 'refreshFails', status: null })
     assert.equal((await call('/api/auth/token', { method: 'POST', body: { refreshToken } })).status, 200)
   })
+
+  it('GET /__mock redirects to /__mock/ and GET /__mock/ serves Thai control UI HTML', async () => {
+    const redir = await fetch(base + '/__mock', { redirect: 'manual' })
+    assert.equal(redir.status, 302)
+    assert.equal(redir.headers.get('location'), '/__mock/')
+
+    const page = await call('/__mock/')
+    assert.equal(page.status, 200)
+    assert.match(page.headers.get('content-type') ?? '', /text\/html/i)
+    assert.equal(page.headers.get('cache-control'), 'no-store')
+    const html = await page.text()
+    assert.ok(html.includes('Mock TB Control'))
+    assert.ok(html.includes('/__mock/state'))
+    assert.ok(html.includes('rule_65001'))
+  })
+
+  it('GET /__mock/ stays reachable while scenario is down', async () => {
+    await ctl('scenario', { name: 'down' })
+    const page = await call('/__mock/')
+    assert.equal(page.status, 200)
+    const snap = await call('/__mock/state')
+    assert.equal(snap.status, 200)
+    assert.equal((await snap.json()).scenario.down, true)
+  })
 })
