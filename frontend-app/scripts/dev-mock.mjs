@@ -30,7 +30,7 @@ export function formatBanner({ viteUrl, mockPort, accounts }) {
     `  Mock TB: http://127.0.0.1:${mockPort}`,
     '  Accounts:',
     ...accountLines,
-    `  Tip: toggle mock states (e.g. offline/locked) via http://127.0.0.1:${mockPort}/__mock/`,
+    `  Tip: open mock control UI at http://127.0.0.1:${mockPort}/__mock/`,
   ].join('\n')
 }
 

@@ -655,6 +655,14 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
   }
 
   // ---- control api -------------------------------------------------------
+  const UI_TELEMETRY_KEYS = [
+    'pt100_temp_c', 'water_ph', 'pump_voltage_v',
+    'dry_run_state', 'dry_run_trips', 'pump_is_running', 'relay1_on', 'flow_on',
+    'wash_running', 'wash_phase', 'wash_countdown_sec',
+    'cooling_mode_name', 'cooling_on', 'cooling_sensor_state', 'cooling_fault_code',
+    'cooling_duty_pct', 'chiller_power_w', 'pump_power_w',
+  ]
+  const UI_ACCOUNTS = [accounts.customer.email, 'newcustomer@e2e.test']
   const control = async (req, res, path) => {
     if (req.method === 'GET' && path === '/__mock/health') return send(res, 200, { ok: true })
     if (req.method === 'GET' && path === '/__mock/calls') return send(res, 200, state.calls)
@@ -683,6 +691,31 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
         server: Object.fromEntries(Object.entries(d.server ?? {}).map(([k, e]) => [k, e.value])),
       })))
     }
+    if (req.method === 'GET' && path === '/__mock/state') {
+      const notify = {}
+      const onboarding = {}
+      for (const email of UI_ACCOUNTS) {
+        const u = userByEmail(email)
+        const rec = u ? state.notifyByUser.get(u.id) : null
+        notify[email] = rec ? { state: rec.telegram.state, username: rec.telegram.username } : { state: 'none', username: null }
+        const raw = state.userSettings.get(email)?.fishpump?.onboarded_at
+        onboarding[email] = typeof raw === 'number' ? raw : null
+      }
+      return send(res, 200, {
+        scenario: { ...state.scenario },
+        devices: [...state.devices.values()].map((d) => ({
+          id: d.id,
+          label: d.label,
+          active: d.active,
+          ageSec: d.ageSec,
+          rpcMode: state.rpcModes.get(d.id) ?? 'ok',
+          alarms: d.alarms,
+          telemetry: Object.fromEntries(UI_TELEMETRY_KEYS.map((k) => [k, d.telemetry[k]?.value ?? null])),
+        })),
+        notify,
+        onboarding,
+      })
+    }
     if (req.method !== 'POST') return send(res, 404, { message: 'no such control call' })
     const body = await readJson(req)
     if (body === null) return send(res, 400, { message: 'bad json' })
@@ -707,13 +740,15 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
           s.slowMs = body.ms
           break
         case 'up': s.down = false; break
-        case 'http500': s.http500 = true; break
-        case 'html502': s.html502 = true; break
+        case 'http500': s.http500 = typeof body.on === 'boolean' ? body.on : true; break
+        case 'html502': s.html502 = typeof body.on === 'boolean' ? body.on : true; break
         case 'jwtTtl':
           if (!isNum(body.sec)) return send(res, 400, { message: 'jwtTtl needs a number sec' })
           s.jwtTtlSec = body.sec
           break
-        case 'refreshFails': s.refreshFails = Number(body.status) || 500; break
+        case 'refreshFails':
+          s.refreshFails = body.status === null || body.status === 0 ? null : (Number(body.status) || 500)
+          break
         default: return send(res, 400, { message: `unknown scenario ${body.name}` })
       }
       return send(res, 200, { ok: true })

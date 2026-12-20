@@ -926,3 +926,59 @@ describe('phase 5: shop contracts on mock-tb', () => {
     assert.equal(custs.some((c) => c.id.id === cid), false)
   })
 })
+
+describe('control ui api', () => {
+  it('GET /__mock/state returns live snapshot without mutating notify state', async () => {
+    await ctl('push', { id: 'pond-a', active: false, telemetry: { pt100_temp_c: 31.2, dry_run_state: 'locked' } })
+    await ctl('device', { id: 'pond-a', ageSec: 120, alarms: [{ type: 'rule_65001', severity: 'CRITICAL' }] })
+    await ctl('rpc', { id: 'pond-a', mode: 'timeout' })
+    await ctl('notify', { email: 'customer@e2e.test', state: 'linked', username: 'somchai' })
+    await ctl('onboarding', { email: 'newcustomer@e2e.test', onboardedAt: null })
+    await ctl('scenario', { name: 'slow', ms: 1500 })
+
+    const res = await call('/__mock/state')
+    assert.equal(res.status, 200)
+    const snap = await res.json()
+    assert.equal(snap.scenario.slowMs, 1500)
+    assert.equal(snap.scenario.down, false)
+
+    const pondA = snap.devices.find((d) => d.id === 'pond-a')
+    assert.ok(pondA)
+    assert.equal(pondA.active, false)
+    assert.equal(pondA.ageSec, 120)
+    assert.equal(pondA.rpcMode, 'timeout')
+    assert.equal(pondA.alarms.length, 1)
+    assert.equal(pondA.alarms[0].type, 'rule_65001')
+    assert.equal(pondA.telemetry.pt100_temp_c, 31.2)
+    assert.equal(pondA.telemetry.dry_run_state, 'locked')
+
+    const pondB = snap.devices.find((d) => d.id === 'pond-b')
+    assert.ok(pondB)
+    assert.equal(pondB.rpcMode, 'ok')
+
+    assert.deepEqual(snap.notify['customer@e2e.test'], { state: 'linked', username: 'somchai' })
+    assert.deepEqual(snap.notify['newcustomer@e2e.test'], { state: 'none', username: null })
+    assert.equal(typeof snap.onboarding['customer@e2e.test'], 'number')
+    assert.equal(snap.onboarding['newcustomer@e2e.test'], null)
+  })
+
+  it('POST /__mock/scenario supports toggling http500, html502, and refreshFails off while keeping defaults', async () => {
+    const token = await ownerToken()
+
+    await ctl('scenario', { name: 'http500' })
+    assert.equal((await call('/api/auth/user', { jwt: token })).status, 500)
+    await ctl('scenario', { name: 'http500', on: false })
+    assert.equal((await call('/api/auth/user', { jwt: token })).status, 200)
+
+    await ctl('scenario', { name: 'html502' })
+    assert.equal((await call('/api/auth/user', { jwt: token })).status, 502)
+    await ctl('scenario', { name: 'html502', on: false })
+    assert.equal((await call('/api/auth/user', { jwt: token })).status, 200)
+
+    const { refreshToken } = await (await login()).json()
+    await ctl('scenario', { name: 'refreshFails', status: 503 })
+    assert.equal((await call('/api/auth/token', { method: 'POST', body: { refreshToken } })).status, 503)
+    await ctl('scenario', { name: 'refreshFails', status: null })
+    assert.equal((await call('/api/auth/token', { method: 'POST', body: { refreshToken } })).status, 200)
+  })
+})
