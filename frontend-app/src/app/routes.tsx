@@ -30,16 +30,22 @@ function lazyRoute<P extends object>(load: () => Promise<ComponentType<P>>, fall
   }
 }
 
+const loadAlertsScreen = () => import('@/screens/alerts/AlertsScreen').then((m) => m.AlertsScreen)
+const loadGraphScreen = () => import('@/screens/graph/GraphScreen').then((m) => m.GraphScreen)
+const loadSettingsShell = () => import('@/screens/settings/SettingsShell').then((m) => m.SettingsShell)
+const loadSettingsScreen = () => import('@/screens/settings/SettingsScreen').then((m) => m.SettingsScreen)
+const loadShopRoutes = () => import('./shopRoutes')
+
 const LoginScreen = lazyRoute(() => import('@/screens/login/LoginScreen').then((m) => m.LoginScreen), <Splash theme="light" />)
 const SetPasswordScreen = lazyRoute(() => import('@/screens/login/SetPasswordScreen').then((m) => m.SetPasswordScreen), <Splash theme="light" />)
 const AlertDetailScreen = lazyRoute(() => import('@/screens/alerts/AlertDetailScreen').then((m) => m.AlertDetailScreen))
-const AlertsScreen = lazyRoute(() => import('@/screens/alerts/AlertsScreen').then((m) => m.AlertsScreen))
+const AlertsScreen = lazyRoute(loadAlertsScreen)
 const RuleEditScreen = lazyRoute(() => import('@/screens/alerts/RuleEditScreen').then((m) => m.RuleEditScreen))
 const TelegramLinkScreen = lazyRoute(() => import('@/screens/alerts/TelegramLinkScreen').then((m) => m.TelegramLinkScreen))
-const GraphScreen = lazyRoute(() => import('@/screens/graph/GraphScreen').then((m) => m.GraphScreen))
+const GraphScreen = lazyRoute(loadGraphScreen)
 const StartScreen = lazyRoute(() => import('@/screens/start/StartScreen').then((m) => m.StartScreen))
-const SettingsShell = lazyRoute(() => import('@/screens/settings/SettingsShell').then((m) => m.SettingsShell))
-const SettingsScreen = lazyRoute(() => import('@/screens/settings/SettingsScreen').then((m) => m.SettingsScreen))
+const SettingsShell = lazyRoute(loadSettingsShell)
+const SettingsScreen = lazyRoute(loadSettingsScreen)
 const SafeRangeScreen = lazyRoute(() => import('@/screens/settings/SafeRangeScreen').then((m) => m.SafeRangeScreen))
 const PumpTimerScreen = lazyRoute(() => import('@/screens/settings/PumpTimerScreen').then((m) => m.PumpTimerScreen))
 const WashTimerScreen = lazyRoute(() => import('@/screens/settings/WashTimerScreen').then((m) => m.WashTimerScreen))
@@ -58,26 +64,26 @@ function UnitPriceRoute() {
 }
 
 const GraphFullScreen = lazy(() => import('@/screens/graph/GraphFullScreen'))
-const LazyShopF = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopF })))
-const LazyRequireShop = lazy(() => import('./shopRoutes').then((m) => ({ default: m.RequireShop })))
-const LazyShopOverview = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopOverviewRoute })))
-const LazyShopPond = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopPondRoute })))
-const LazyShopGuard = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopGuardRoute })))
-const LazyShopCooling = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopCoolingRoute })))
-const LazyShopRules = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopRulesRoute })))
-const LazyShopRuleEdit = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopRuleEditRoute })))
-const LazyShopCustomers = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopCustomersRoute })))
-const LazyShopAdd = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopAddRoute })))
-const LazyShopFirmware = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopFirmwareRoute })))
-const LazyShopSettings = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopSettingsRoute })))
-const LazyShopSettingsIndex = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopSettingsIndexRoute })))
-const LazyShopTechs = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopTechsRoute })))
-const LazyShopInfo = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopInfoRoute })))
-const LazyShopRoles = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopRolesRoute })))
-const LazyShopNotify = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopNotifyRoute })))
-const LazyShopDisplay = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopDisplayRoute })))
-const LazyShopPassword = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopPasswordRoute })))
-const LazyShopAlerts = lazy(() => import('./shopRoutes').then((m) => ({ default: m.ShopAlertsRoute })))
+const LazyShopF = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopF })))
+const LazyRequireShop = lazy(() => loadShopRoutes().then((m) => ({ default: m.RequireShop })))
+const LazyShopOverview = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopOverviewRoute })))
+const LazyShopPond = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopPondRoute })))
+const LazyShopGuard = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopGuardRoute })))
+const LazyShopCooling = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopCoolingRoute })))
+const LazyShopRules = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopRulesRoute })))
+const LazyShopRuleEdit = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopRuleEditRoute })))
+const LazyShopCustomers = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopCustomersRoute })))
+const LazyShopAdd = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopAddRoute })))
+const LazyShopFirmware = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopFirmwareRoute })))
+const LazyShopSettings = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopSettingsRoute })))
+const LazyShopSettingsIndex = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopSettingsIndexRoute })))
+const LazyShopTechs = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopTechsRoute })))
+const LazyShopInfo = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopInfoRoute })))
+const LazyShopRoles = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopRolesRoute })))
+const LazyShopNotify = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopNotifyRoute })))
+const LazyShopDisplay = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopDisplayRoute })))
+const LazyShopPassword = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopPasswordRoute })))
+const LazyShopAlerts = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopAlertsRoute })))
 
 export type AppRouter = ReturnType<typeof createBrowserRouter>
 
@@ -107,15 +113,46 @@ function RequireSession({ theme }: { theme?: ThemeChoice }) {
   )
 }
 
+export function shouldPreloadRoutes(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData !== true
+}
+
+export function preloadMainRoutes(role: Role | null): void {
+  if (!role || !shouldPreloadRoutes()) return
+  const loaders: Array<() => Promise<unknown>> =
+    role === 'owner' || (!archived('shopStaff') && role === 'technician')
+      ? [loadShopRoutes, loadGraphScreen, loadAlertsScreen, loadSettingsShell]
+      : [loadGraphScreen, loadAlertsScreen, loadSettingsShell, loadSettingsScreen]
+  for (const load of loaders) {
+    void load().catch(() => {})
+  }
+}
+
 /** Above routes: the root font size is the user's text size, inside the signed-in app (login keeps its own). */
 function SignedInShell() {
   const { display } = useDisplay()
+  const { role } = useSession()
   useEffect(() => {
     document.documentElement.style.fontSize = TEXT_SCALE[display.textSize]
     return () => {
       document.documentElement.style.fontSize = ''
     }
   }, [display.textSize])
+  useEffect(() => {
+    if (!role || !shouldPreloadRoutes()) return
+    const run = () => preloadMainRoutes(role)
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(run, { timeout: 2000 })
+      return () => w.cancelIdleCallback?.(id)
+    }
+    const id = window.setTimeout(run, 800)
+    return () => window.clearTimeout(id)
+  }, [role])
   return <Outlet />
 }
 

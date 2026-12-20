@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, useBlocker } from 'react-router'
 import { App } from '@/app/App'
-import { RootLayout } from '@/app/routes'
+import { preloadMainRoutes, RootLayout, shouldPreloadRoutes } from '@/app/routes'
 import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { renderApp } from '@/test/renderApp'
 
@@ -103,3 +103,15 @@ test.each([['phone', false, false], ['narrow', true, false], ['desk', true, true
     expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
   },
 )
+
+test('shouldPreloadRoutes returns false when navigator.connection.saveData is true', () => {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } }
+  const prev = nav.connection
+  Object.defineProperty(nav, 'connection', { configurable: true, value: { saveData: true } })
+  try {
+    expect(shouldPreloadRoutes()).toBe(false)
+    expect(() => preloadMainRoutes('customer')).not.toThrow()
+  } finally {
+    Object.defineProperty(nav, 'connection', { configurable: true, value: prev })
+  }
+})
