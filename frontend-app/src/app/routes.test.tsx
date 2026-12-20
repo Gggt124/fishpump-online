@@ -164,3 +164,57 @@ test('BottomNav invokes onIntent on pointerenter, pointerdown, and focus', () =>
   expect(onIntent).toHaveBeenCalledTimes(3)
   expect(onIntent).toHaveBeenCalledWith('/graph')
 })
+
+test('customer tabs reuse one persistent BottomNav DOM node and keep /start outside shell', async () => {
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot(
+        { telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } },
+        Date.now(),
+      ),
+    },
+  })
+  const { router } = renderApp(tb, '/pond/d1', { layout: 'phone' })
+  const nav = await screen.findByRole('navigation', { name: 'เมนู' })
+  expect(document.querySelectorAll('.shell')).toHaveLength(1)
+
+  await userEvent.click(screen.getByRole('button', { name: 'กราฟ' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/graph'))
+  expect(screen.getByRole('navigation', { name: 'เมนู' })).toBe(nav)
+  expect(document.querySelectorAll('.shell')).toHaveLength(1)
+
+  await userEvent.click(screen.getByRole('button', { name: 'ตั้งค่า' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+  expect(screen.getByRole('navigation', { name: 'เมนู' })).toBe(nav)
+  expect(document.querySelectorAll('.shell')).toHaveLength(1)
+})
+
+test('desktop /settings and /shop/settings render exactly one .shell', async () => {
+  const tbCust = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot(
+        { telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } },
+        Date.now(),
+      ),
+    },
+  })
+  const first = renderApp(tbCust, '/settings', { layout: 'desk' })
+  await waitFor(() => expect(document.querySelectorAll('.shell')).toHaveLength(1))
+  expect(document.querySelectorAll('.sb')).toHaveLength(1)
+  first.unmount()
+
+  const tbOwner = createFakeTb({
+    user: OWNER,
+    snapshots: {
+      d1: makeSnapshot(
+        { telemetry: { relay1_on: true }, client: { alarm_rules: [] }, server: { active: true } },
+        Date.now(),
+      ),
+    },
+  })
+  renderApp(tbOwner, '/shop/settings', { layout: 'desk' })
+  await waitFor(() => expect(document.querySelectorAll('.shell')).toHaveLength(1))
+  expect(document.querySelectorAll('.sb')).toHaveLength(1)
+})

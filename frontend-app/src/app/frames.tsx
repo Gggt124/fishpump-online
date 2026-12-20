@@ -12,8 +12,10 @@ import { PageHeader } from '@/ui/PageHeader'
 import { SaveBar } from '@/ui/SaveBar'
 import { SettingsCard, SettingsLayout, SettingsNav } from '@/ui/SettingsLayout'
 import { useInspectorDrawerOpen } from '@/ui/useInspectorDrawer'
+import { usePresence } from '@/ui/usePresence'
 import { useLayout } from './layout'
 import { AppShell, type ShellProps } from './shells/AppShell'
+import { useHasPersistentShell, useRegisterShellChrome, type ShellChrome } from './shells/ShellChromeContext'
 import { useShell } from './shells/ShellContext'
 
 /** Doc 3 3.1: what a page is waiting for or showing instead of its content. */
@@ -91,6 +93,15 @@ function StateBody({ state, onRetry, children }: { state: FrameState; onRetry?: 
 
 type StateProps = { state?: FrameState; onRetry?: () => void }
 
+/** Renders children inside the enclosing PersistentShellLayout when present, or mounts AppShell inline in standalone tests. */
+export function ShellFrame({ children, ...chrome }: ShellChrome & { children: ReactNode }) {
+  const shell = useShell()
+  const persistent = useHasPersistentShell()
+  useRegisterShellChrome(chrome, persistent)
+  if (persistent) return <>{children}</>
+  return <AppShell {...shell} {...chrome}>{children}</AppShell>
+}
+
 /** A tab's main page. Phone: AppBar + content + BottomNav. Computer: TopBar + PageHeader (title and actions) + content. */
 export function PageFrame({ title, description, actions, state = 'ready', onRetry, children, ...chrome }: StateProps & Chrome & {
   title: string
@@ -99,15 +110,14 @@ export function PageFrame({ title, description, actions, state = 'ready', onRetr
   actions?: ReactNode
   children: ReactNode
 }) {
-  const shell = useShell()
   const phone = useLayout() === 'phone'
   return (
-    <AppShell {...shell} {...chrome} title={title}>
+    <ShellFrame {...chrome} title={title}>
       <Area>
         {phone ? actions && <div className="flex gap-2">{actions}</div> : <PageHeader title={title} description={description} actions={actions} />}
         <StateBody state={state} onRetry={onRetry}>{children}</StateBody>
       </Area>
-    </AppShell>
+    </ShellFrame>
   )
 }
 
@@ -118,7 +128,6 @@ export function DetailFrame({ title, subtitle, backTo, state = 'ready', onRetry,
   backTo?: string
   children: ReactNode
 }) {
-  const shell = useShell()
   const navigate = useNavigate()
   const inDrawer = useDrawerTitle(title)
   const inSettingsPane = useContext(InSettingsPaneContext)
@@ -143,9 +152,9 @@ export function DetailFrame({ title, subtitle, backTo, state = 'ready', onRetry,
     )
   }
   return (
-    <AppShell {...shell} title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
+    <ShellFrame title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
       <Area>{body}</Area>
-    </AppShell>
+    </ShellFrame>
   )
 }
 
@@ -205,7 +214,6 @@ export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, s
   save: { onSave(): void; busy: boolean; error: string | null; label?: string; busyText?: string; disabled?: boolean }
   children: ReactNode
 }) {
-  const shell = useShell()
   const layout = useLayout()
   const navigate = useNavigate()
   const inDrawer = useDrawerTitle(title)
@@ -240,12 +248,12 @@ export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, s
   }
   if (layout === 'phone') {
     return (
-      <AppShell {...shell} form title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
+      <ShellFrame form title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
         <Area>
           <StateBody state={state} onRetry={onRetry}>{fields}</StateBody>
           {hasForm && <SaveBar>{error}{button}</SaveBar>}
         </Area>
-      </AppShell>
+      </ShellFrame>
     )
   }
   const card = hasForm ? (
@@ -260,9 +268,9 @@ export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, s
   )
   if (inSettingsPane) return <Area>{card}</Area>
   return (
-    <AppShell {...shell} form title={title}>
+    <ShellFrame form title={title}>
       <Area>{card}</Area>
-    </AppShell>
+    </ShellFrame>
   )
 }
 
@@ -272,24 +280,23 @@ export function SettingsFrame({ title, nav, children }: {
   nav: { to: string; label: string; icon: IconName }[]
   children: ReactNode
 }) {
-  const shell = useShell()
   const layout = useLayout()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   if (layout === 'phone') {
     return (
-      <AppShell {...shell} title={title} onBack={() => navigate('..')}>
+      <ShellFrame title={title} onBack={() => navigate('..')}>
         <Area>{children}</Area>
-      </AppShell>
+      </ShellFrame>
     )
   }
   const items = nav.map((n) => ({ icon: n.icon, text: n.label, current: pathname === n.to, onClick: () => navigate(n.to) }))
   return (
-    <AppShell {...shell} title={title}>
+    <ShellFrame title={title}>
       <Area>
         <SettingsLayout nav={<SettingsNav sections={[{ title, items }]} />}>{children}</SettingsLayout>
       </Area>
-    </AppShell>
+    </ShellFrame>
   )
 }
 
@@ -303,14 +310,23 @@ export function DetailHost({ children }: { children: ReactNode }) {
   const here = useResolvedPath('.').pathname
   const inspectorOpen = useInspectorDrawerOpen()
   const [title, setTitle] = useState('')
-  if (!outlet) return <>{children}</>
-  if (layout === 'phone') return <Outlet />
+  const desktopDrawer = layout !== 'phone' && !inspectorOpen
+  const presence = usePresence(desktopDrawer && Boolean(outlet), 180)
+  const lastOutletRef = useRef<ReactNode>(null)
+  if (outlet) lastOutletRef.current = outlet
+  useEffect(() => {
+    if (!presence.mounted && !outlet) lastOutletRef.current = null
+  }, [presence.mounted, outlet])
+
+  if (layout === 'phone') return outlet ? <Outlet /> : <>{children}</>
   if (inspectorOpen) return <>{children}</>
+  const shown = outlet ?? (presence.mounted ? lastOutletRef.current : null)
+  if (!presence.mounted && !outlet) return <>{children}</>
   return (
     <>
       {children}
-      <Drawer open onClose={() => navigate(here)} title={title}>
-        <InDrawerContext.Provider value={{ setTitle }}>{outlet}</InDrawerContext.Provider>
+      <Drawer open={Boolean(outlet)} onClose={() => navigate(here)} title={title}>
+        <InDrawerContext.Provider value={{ setTitle }}>{shown}</InDrawerContext.Provider>
       </Drawer>
     </>
   )

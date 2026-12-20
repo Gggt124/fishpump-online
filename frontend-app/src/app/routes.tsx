@@ -14,6 +14,7 @@ import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
 import { SessionProvider, useSession } from '@/app/session'
 import { safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
+import { PersistentShellLayout } from '@/app/shells/ShellChromeContext'
 import { BlockedScreen, LoadError, Splash } from '@/app/AppStatus'
 import { archived } from '@/app/features'
 import { DelayedFallback } from './DelayedFallback'
@@ -215,16 +216,6 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
       <Route path="/login/resetPassword" element={<ActivateRoute mode="reset" />} />
       <Route element={<RequireSession theme={theme} />}>
         <Route element={<CustomerF theme={theme} />}>
-          <Route path="/pond" element={<PondIndex />} />
-          <Route path="/pond/:pondId" element={<PondRoute />}>
-            <Route path="water/:kind" element={<WaterRoute />} />
-            <Route path="pump" element={<PumpScreen />} />
-            <Route path="working/:job" element={<WorkingScreen />} />
-            <Route path="cooling" element={<CoolingScreen />} />
-            <Route path="wash" element={<WashScreen />} />
-            <Route path="power" element={<PowerScreen />} />
-          </Route>
-          <Route path="/graph" element={<GraphScreen />} />
           <Route
             path="/graph/full"
             element={
@@ -234,30 +225,42 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
             }
           />
           <Route path="/graph/power" element={<Navigate to="/graph?k=power" replace />} />
-          <Route path="/alerts" element={<AlertsScreen tab="feed" />}>
-            <Route path=":alarmId" element={<AlertDetailScreen />} />
-          </Route>
-          <Route path="/alerts/rules" element={<AlertsScreen tab="rules" />}>
-            <Route path="new" element={<RuleEditScreen />} />
-            <Route path=":ruleId" element={<RuleEditScreen />} />
-          </Route>
-          <Route path="/alerts/channels" element={<AlertsScreen tab="channels" />} />
-          <Route path="/alerts/telegram" element={<TelegramLinkScreen />} />
           <Route path="/start" element={<StartScreen />} />
-          <Route path="/settings" element={<SettingsShell />}>
-            <Route index element={<SettingsScreen />} />
-            <Route path=":deviceId/safe" element={<SafeRangeScreen />} />
-            <Route path=":deviceId/pump" element={<PumpTimerScreen />} />
-            <Route path=":deviceId/wash" element={<WashTimerScreen />} />
-            <Route path=":deviceId/guard" element={<GuardScreen />} />
-            <Route path=":deviceId/wifi" element={<WifiScreen />} />
-            <Route path=":deviceId/people" element={<PeopleScreen />} />
-            <Route path=":deviceId/shop" element={<Navigate to="/settings/contact" replace />} />
-            <Route path="contact" element={<ShopInfoScreen />} />
-            <Route path="phone" element={<PhoneScreen />} />
-            <Route path="display" element={<DisplayScreen />} />
-            <Route path="password" element={<PasswordScreen />} />
-            <Route path="unit-price" element={<UnitPriceRoute />} />
+          <Route element={<PersistentShellLayout />}>
+            <Route path="/pond" element={<PondIndex />} />
+            <Route path="/pond/:pondId" element={<PondRoute />}>
+              <Route path="water/:kind" element={<WaterRoute />} />
+              <Route path="pump" element={<PumpScreen />} />
+              <Route path="working/:job" element={<WorkingScreen />} />
+              <Route path="cooling" element={<CoolingScreen />} />
+              <Route path="wash" element={<WashScreen />} />
+              <Route path="power" element={<PowerScreen />} />
+            </Route>
+            <Route path="/graph" element={<GraphScreen />} />
+            <Route path="/alerts" element={<AlertsScreen tab="feed" />}>
+              <Route path=":alarmId" element={<AlertDetailScreen />} />
+            </Route>
+            <Route path="/alerts/rules" element={<AlertsScreen tab="rules" />}>
+              <Route path="new" element={<RuleEditScreen />} />
+              <Route path=":ruleId" element={<RuleEditScreen />} />
+            </Route>
+            <Route path="/alerts/channels" element={<AlertsScreen tab="channels" />} />
+            <Route path="/alerts/telegram" element={<TelegramLinkScreen />} />
+            <Route path="/settings" element={<SettingsShell />}>
+              <Route index element={<SettingsScreen />} />
+              <Route path=":deviceId/safe" element={<SafeRangeScreen />} />
+              <Route path=":deviceId/pump" element={<PumpTimerScreen />} />
+              <Route path=":deviceId/wash" element={<WashTimerScreen />} />
+              <Route path=":deviceId/guard" element={<GuardScreen />} />
+              <Route path=":deviceId/wifi" element={<WifiScreen />} />
+              <Route path=":deviceId/people" element={<PeopleScreen />} />
+              <Route path=":deviceId/shop" element={<Navigate to="/settings/contact" replace />} />
+              <Route path="contact" element={<ShopInfoScreen />} />
+              <Route path="phone" element={<PhoneScreen />} />
+              <Route path="display" element={<DisplayScreen />} />
+              <Route path="password" element={<PasswordScreen />} />
+              <Route path="unit-price" element={<UnitPriceRoute />} />
+            </Route>
           </Route>
         </Route>
         <Route
@@ -268,31 +271,33 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
           }
         >
           <Route element={<LazyRequireShop />}>
-            <Route path="/shop" element={<LazyShopOverview />} />
-            <Route path="/shop/ponds" element={<LazyShopOverview all />} />
-            <Route path="/shop/pond/:deviceId" element={<LazyShopPond />}>
-              <Route path="guard" element={<LazyShopGuard />} />
-              <Route path="cooling" element={<LazyShopCooling />} />
-              <Route path="rules" element={<LazyShopRules />} />
-              <Route path="rules/new" element={<LazyShopRuleEdit />} />
-              <Route path="rules/:ruleId" element={<LazyShopRuleEdit />} />
-            </Route>
-            <Route path="/shop/customers" element={<LazyShopCustomers />} />
-            <Route path="/shop/customers/:userId" element={<LazyShopCustomers />} />
-            <Route path="/shop/alerts" element={<LazyShopAlerts />} />
-            <Route path="/shop/alerts/:alarmId" element={<LazyShopAlerts />} />
-            <Route path="/shop/add" element={<LazyShopAdd />} />
-            <Route path="/shop/firmware" element={<Navigate to="/shop/settings/firmware" replace />} />
-            <Route path="/shop/settings" element={<LazyShopSettings />}>
-              <Route index element={<LazyShopSettingsIndex />} />
-              <Route path="firmware" element={<LazyShopFirmware />} />
-              <Route path="roles" element={<LazyShopRoles />} />
-              <Route path="notify" element={<LazyShopNotify />} />
-              <Route path="display" element={<LazyShopDisplay />} />
-              <Route path="password" element={<LazyShopPassword />} />
-              <Route element={<LazyRequireShop ownerOnly />}>
-                <Route path="techs" element={<LazyShopTechs />} />
-                <Route path="info" element={<LazyShopInfo />} />
+            <Route element={<PersistentShellLayout />}>
+              <Route path="/shop" element={<LazyShopOverview />} />
+              <Route path="/shop/ponds" element={<LazyShopOverview all />} />
+              <Route path="/shop/pond/:deviceId" element={<LazyShopPond />}>
+                <Route path="guard" element={<LazyShopGuard />} />
+                <Route path="cooling" element={<LazyShopCooling />} />
+                <Route path="rules" element={<LazyShopRules />} />
+                <Route path="rules/new" element={<LazyShopRuleEdit />} />
+                <Route path="rules/:ruleId" element={<LazyShopRuleEdit />} />
+              </Route>
+              <Route path="/shop/customers" element={<LazyShopCustomers />} />
+              <Route path="/shop/customers/:userId" element={<LazyShopCustomers />} />
+              <Route path="/shop/alerts" element={<LazyShopAlerts />} />
+              <Route path="/shop/alerts/:alarmId" element={<LazyShopAlerts />} />
+              <Route path="/shop/add" element={<LazyShopAdd />} />
+              <Route path="/shop/firmware" element={<Navigate to="/shop/settings/firmware" replace />} />
+              <Route path="/shop/settings" element={<LazyShopSettings />}>
+                <Route index element={<LazyShopSettingsIndex />} />
+                <Route path="firmware" element={<LazyShopFirmware />} />
+                <Route path="roles" element={<LazyShopRoles />} />
+                <Route path="notify" element={<LazyShopNotify />} />
+                <Route path="display" element={<LazyShopDisplay />} />
+                <Route path="password" element={<LazyShopPassword />} />
+                <Route element={<LazyRequireShop ownerOnly />}>
+                  <Route path="techs" element={<LazyShopTechs />} />
+                  <Route path="info" element={<LazyShopInfo />} />
+                </Route>
               </Route>
             </Route>
           </Route>

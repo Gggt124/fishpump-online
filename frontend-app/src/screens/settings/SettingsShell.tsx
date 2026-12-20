@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { archived } from '@/app/features'
-import { SettingsPane } from '@/app/frames'
+import { SettingsPane, ShellFrame } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
-import { AppShell } from '@/app/shells/AppShell'
-import { useShell } from '@/app/shells/ShellContext'
 import { useCurrentPond } from '@/pond/useCurrentPond'
 import { rememberPond } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
@@ -20,7 +18,6 @@ import { Sheet } from '@/ui/Sheet'
 
 export function SettingsShell() {
   const layout = useLayout()
-  const shell = useShell()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { deviceId } = useParams()
@@ -153,7 +150,7 @@ export function SettingsShell() {
   ]
 
   return (
-    <AppShell {...shell} title="ตั้งค่า">
+    <ShellFrame title="ตั้งค่า">
       <PageHeader title="ตั้งค่า" description={activePond ? `${pLabel} · ตั้งค่าบ่อและบัญชีของคุณ` : 'ตั้งค่าบัญชีและแอป'} />
       {error ? (
         <Empty icon="cloudx" tone="bad" title="โหลดรายชื่อบ่อไม่สำเร็จ" action={{ label: 'ลองใหม่', onClick: retry }} />
@@ -212,6 +209,6 @@ export function SettingsShell() {
         confirm={{ label: 'ออกจากระบบ', variant: 'danger', onClick: () => signOut() }}
         cancel={{ onClick: () => setConfirmLogout(false) }}
       />
-    </AppShell>
+    </ShellFrame>
   )
 }

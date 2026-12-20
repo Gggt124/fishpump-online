@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { Navigate, Outlet } from 'react-router'
 import { archived } from '@/app/features'
+import { DelayedFallback } from '@/app/DelayedFallback'
 import { FRoot } from '@/app/FRoot'
 import { useResolvedTheme } from '@/app/resolvedTheme'
 import { useSession } from '@/app/session'
@@ -70,10 +71,12 @@ function ShopFReady({ theme, motion }: { theme: 'light' | 'dark'; motion: boolea
       <ShellProvider kind="shop" tabs={tabs} role={role ?? undefined} {...chrome}>
         <Suspense
           fallback={
-            <div className="p-4 flex flex-col gap-3" role="status" aria-busy="true">
-              <Skeleton w="100%" h={96} r={16} />
-              <Skeleton w="100%" h={64} r={16} />
-            </div>
+            <DelayedFallback delayMs={180}>
+              <div className="p-4 flex flex-col gap-3" role="status" aria-busy="true">
+                <Skeleton w="100%" h={96} r={16} />
+                <Skeleton w="100%" h={64} r={16} />
+              </div>
+            </DelayedFallback>
           }
         >
           <Outlet />

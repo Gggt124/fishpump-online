@@ -2,10 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { qk, qkRoot } from '@/app/queryKeys'
+import { ShellFrame } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
-import { AppShell } from '@/app/shells/AppShell'
-import { useShell } from '@/app/shells/ShellContext'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
 import { useUnsavedGuard } from '@/app/unsaved'
 import { bindProgress, freeBoards, type BindStep } from '@/domain/bind'
@@ -625,7 +624,6 @@ function DoneStep({ w, set, reset }: { w: Wiz; set: (p: Partial<Wiz>) => void; r
 export function AddPondScreen() {
   const layout = useLayout()
   const phone = layout === 'phone'
-  const shell = useShell()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const toast = useToast()
@@ -656,8 +654,7 @@ export function AddPondScreen() {
   const title = phone && step === 2 ? `ผูกบอร์ดกับ ${w.pond}` : 'เพิ่มบ่อใหม่'
 
   return (
-    <AppShell
-      {...shell}
+    <ShellFrame
       form
       title={title}
       bell={bell}
@@ -694,6 +691,6 @@ export function AddPondScreen() {
         {step === 4 && <DoneStep w={viewW} set={set} reset={reset} />}
       </div>
       {guard.dialog}
-    </AppShell>
+    </ShellFrame>
   )
 }

@@ -2,13 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { archived } from '@/app/features'
-import { DetailFrame, PageFrame, SettingsPane } from '@/app/frames'
+import { DetailFrame, PageFrame, SettingsPane, ShellFrame } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { qk } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
 import { useOnline } from '@/app/useOnline'
-import { AppShell } from '@/app/shells/AppShell'
-import { useShell } from '@/app/shells/ShellContext'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
 import { compareVersion } from '@/domain/ota'
 import { can } from '@/domain/permissions'
@@ -51,7 +49,6 @@ function useOutdatedCount(): { outdated: number; newestFw: string | null } {
 export function ShopSettingsScreen() {
   const layout = useLayout()
   const phone = layout === 'phone'
-  const shell = useShell()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const toast = useToast()
@@ -158,7 +155,7 @@ export function ShopSettingsScreen() {
   const who = user?.firstName || user?.email || 'บัญชีร้าน'
 
   return (
-    <AppShell {...shell} title="ร้าน" bell={bell}>
+    <ShellFrame title="ร้าน" bell={bell}>
       {popover}
       <PageHeader
         title="ร้าน"
@@ -185,7 +182,7 @@ export function ShopSettingsScreen() {
         confirm={{ label: 'ออกจากระบบ', variant: 'danger', onClick: () => signOut() }}
         cancel={{ onClick: () => setConfirmLogout(false) }}
       />
-    </AppShell>
+    </ShellFrame>
   )
 }
 
@@ -232,8 +229,7 @@ export function ShopSettingsIndex() {
         <section className="st-sec" aria-label="บัญชี">
           <List>
             <ListRow
-              icon="user"
-              tone="blue"
+              avatar={user?.firstName || user?.email || 'บัญชีผู้ใช้'}
               title={user?.firstName || user?.email || 'บัญชีผู้ใช้'}
               detail={user?.email ? `${user.email} · ${accountDetail}` : accountDetail}
             />
