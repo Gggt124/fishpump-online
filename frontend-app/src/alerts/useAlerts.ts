@@ -8,7 +8,7 @@ import { usePonds } from '@/pond/usePonds'
 import type { TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { pondName } from '@/tb/queries'
-import { qk, qkRoot } from '@/app/queryKeys'
+import { qk, qkRoot, STALE_TIME } from '@/app/queryKeys'
 
 const REFRESH_MS = 30_000
 
@@ -22,6 +22,7 @@ export function useActiveAlerts() {
     queries: ponds.map((p) => ({
       queryKey: qk.alarms(p.id),
       queryFn: () => tb.activeAlarms(p.id),
+      staleTime: STALE_TIME.summary,
       refetchInterval: REFRESH_MS,
     })),
   })
@@ -63,6 +64,7 @@ export function useAlerts() {
     queries: a.ponds.map((p) => ({
       queryKey: qk.alarmsCleared(p.id),
       queryFn: () => tb.clearedAlarms(p.id, Date.now() - HISTORY_DAYS * 86_400_000),
+      staleTime: STALE_TIME.summary,
       refetchInterval: REFRESH_MS,
     })),
   })
@@ -111,10 +113,16 @@ export function useAlerts() {
  *  useAlerts but by this pond's id, so another pond (even one with the same name) never mixes in or pushes rows out. */
 export function usePondAlerts(pondId: string, pondName: string) {
   const tb = useTb()
-  const active = useQuery({ queryKey: qk.alarms(pondId), queryFn: () => tb.activeAlarms(pondId), refetchInterval: REFRESH_MS })
+  const active = useQuery({
+    queryKey: qk.alarms(pondId),
+    queryFn: () => tb.activeAlarms(pondId),
+    staleTime: STALE_TIME.summary,
+    refetchInterval: REFRESH_MS,
+  })
   const cleared = useQuery({
     queryKey: qk.alarmsCleared(pondId),
     queryFn: () => tb.clearedAlarms(pondId, Date.now() - HISTORY_DAYS * 86_400_000),
+    staleTime: STALE_TIME.summary,
     refetchInterval: REFRESH_MS,
   })
   const now = Date.now()

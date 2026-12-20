@@ -52,9 +52,9 @@ test('a pond missing from a stale cached list waits for the refetch before sayin
   expect(await screen.findByRole('radiogroup', { name: 'เลือกค่าที่ดู' })).toBeInTheDocument()
   tb.ponds = [...tb.ponds, { id: 'p3', name: 'fishpump-000003', label: 'บ่อ ค' }]
   tb.snapshots.p3 = okSnapshot(NOW)
-  // the cached list is past its 10 s staleTime, so opening the pond page refetches it in the background
+  // the cached list is past its 5 m STALE_TIME.static, so opening the pond page refetches it in the background
   const realNow = Date.now.bind(Date)
-  const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 11_000)
+  const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 5 * 60_000 + 1_000)
   try {
     await act(() => router.navigate('/pond/p3'))
     await waitFor(() => expect(lastPond()).toBe('p3'))

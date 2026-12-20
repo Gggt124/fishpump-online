@@ -5,7 +5,7 @@ import { dryRunState } from '@/domain/values'
 import type { DeviceSnapshot, TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { emptySnapshot } from '@/tb/live'
-import { qk } from '@/app/queryKeys'
+import { qk, STALE_TIME } from '@/app/queryKeys'
 import { getPondSnapshotState, refreshPondSnapshot, subscribePond } from './pondStore'
 
 /** the socket has been down this long: values that still look fresh may no longer be true */
@@ -69,7 +69,7 @@ export function usePond(deviceId: string): PondLive {
     queryKey: qk.alarms(deviceId),
     queryFn: () => tb.activeAlarms(deviceId),
     enabled: !!deviceId,
-    staleTime: 30_000,
+    staleTime: STALE_TIME.summary,
     refetchInterval: 30_000,
   })
   const { refetch } = alarmsQ

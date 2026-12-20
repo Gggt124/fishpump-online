@@ -5,7 +5,7 @@ import { useReducedMotion } from '@/ui/useReducedMotion'
 import { useTb } from '@/tb/context'
 import { DEFAULT_DISPLAY, parseDisplay, type Display } from './display'
 import { MotionOverride } from './motionOverride'
-import { qk } from '@/app/queryKeys'
+import { qk, STALE_TIME } from '@/app/queryKeys'
 
 const CACHE_KEY = 'fp.display'
 
@@ -77,6 +77,7 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   const q = useQuery({
     queryKey: qk.userSettings(),
     queryFn: () => tb.userSettings(),
+    staleTime: STALE_TIME.static,
     // a failed read is tried again, not given up on
     refetchInterval: (query) => (query.state.status === 'error' ? 15_000 : false),
   })

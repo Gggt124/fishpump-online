@@ -49,3 +49,10 @@ export type QkRoot =
 
 /** the first element alone, to invalidate a whole group of keys */
 export const qkRoot = (name: QkRoot) => [name] as const
+
+export const STALE_TIME = {
+  /** Structural data that rarely changes and is invalidated explicitly on mutations */
+  static: 5 * 60_000,
+  /** Summary and alarm data that already polls on a 30–60 s interval */
+  summary: 30_000,
+} as const

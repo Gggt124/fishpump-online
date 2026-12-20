@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useActiveAlerts } from '@/alerts/useAlerts'
 import { archived } from '@/app/features'
-import { qk } from '@/app/queryKeys'
+import { qk, STALE_TIME } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
 import type { AlertView } from '@/domain/alerts'
 import { agoText } from '@/domain/format'
@@ -52,11 +52,13 @@ export function useShopChrome(): Pick<ShellValue, 'navHeader' | 'navSections' | 
     queryKey: qk.customers(),
     queryFn: () => tb.listCustomers(),
     enabled: !!user && staff,
+    staleTime: STALE_TIME.static,
   })
   const packages = useQuery({
     queryKey: qk.fwPackages(),
     queryFn: () => tb.firmwarePackages(),
     enabled: !!user && staff,
+    staleTime: STALE_TIME.static,
   })
 
   const newestFw = packages.data?.[0]?.version ?? null
@@ -98,7 +100,7 @@ export function useShopChrome(): Pick<ShellValue, 'navHeader' | 'navSections' | 
           onClick: () => navigate('/shop/add'),
         },
         {
-          icon: 'bell',
+          icon: 'tune',
           text: 'การแจ้งเตือนของฉัน',
           current: pathname === '/shop/alerts' && tabParam === 'channels',
           onClick: () => navigate('/shop/alerts?tab=channels'),

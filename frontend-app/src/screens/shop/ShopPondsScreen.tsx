@@ -5,7 +5,7 @@ import { ackShopAlert } from '@/alerts/ack'
 import { useAlerts } from '@/alerts/useAlerts'
 import { PageFrame } from '@/app/frames'
 import { useLayout } from '@/app/layout'
-import { qk, qkRoot } from '@/app/queryKeys'
+import { qk, qkRoot, STALE_TIME } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
 import { useOnline } from '@/app/useOnline'
@@ -177,8 +177,6 @@ function AttentionPanel({ unacked, ackingId, now, online, onAck }: {
   return (
     <Card
       title={`ต้องดูตอนนี้ · ${unacked.length}`}
-      icon={unacked.length > 0 ? 'bad' : 'ok'}
-      tone={unacked.length > 0 ? 'bad' : 'guard'}
       aside={
         unacked.length > 0 ? (
           <Button variant="link" size="sm" onClick={() => navigate('/shop/alerts')}>
@@ -249,7 +247,7 @@ function RecentEventsPanel({ alerts }: { alerts: ReturnType<typeof useAlerts> })
     .slice(0, RECENT_EVENTS_LIMIT)
 
   return (
-    <Card title="เหตุการณ์ล่าสุด · ทุกบ่อ" icon="clock" tone="blue">
+    <Card title="เหตุการณ์ล่าสุด · ทุกบ่อ">
       {alerts.error || (items.length === 0 && alerts.historyError) ? (
         <Note level="bad">โหลดเหตุการณ์ไม่สำเร็จ</Note>
       ) : alerts.loading || (items.length === 0 && alerts.clearedLoading) ? (
@@ -292,7 +290,11 @@ export function ShopPondsScreen() {
 
   const shop = useShopPonds()
   const alerts = useAlerts()
-  const packages = useQuery({ queryKey: qk.fwPackages(), queryFn: () => tb.firmwarePackages() })
+  const packages = useQuery({
+    queryKey: qk.fwPackages(),
+    queryFn: () => tb.firmwarePackages(),
+    staleTime: STALE_TIME.static,
+  })
 
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Level | null>(null)

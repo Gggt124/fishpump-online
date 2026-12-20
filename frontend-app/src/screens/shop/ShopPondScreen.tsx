@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { archived } from '@/app/features'
 import { DetailHost, PageFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
-import { qk, qkRoot } from '@/app/queryKeys'
+import { qk, qkRoot, STALE_TIME } from '@/app/queryKeys'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
 import { useOnline } from '@/app/useOnline'
 import { explainError } from '@/domain/errors'
@@ -368,7 +368,7 @@ function OverviewTab({
   )
 
   const devicesList = (
-    <Card title="อุปกรณ์" icon="pump" tone={offline ? 'off' : 'blue'}>
+    <Card title="อุปกรณ์">
       <div className="shop-dev-list">
         <div className="dv2">
           <span className={`rico ${!offline && v.pump.level === 'ok' ? 't-pump' : 'idle'}`}>
@@ -677,7 +677,11 @@ export function ShopPondScreen() {
   const tb = useTb()
   const navigate = useNavigate()
   const shop = useShopPonds()
-  const customers = useQuery({ queryKey: qk.customers(), queryFn: () => tb.listCustomers() })
+  const customers = useQuery({
+    queryKey: qk.customers(),
+    queryFn: () => tb.listCustomers(),
+    staleTime: STALE_TIME.static,
+  })
   const { bell, popover } = useShopBellPopover()
 
   useEffect(() => {

@@ -5,7 +5,8 @@ import { parseValue } from '@/tb/live'
 import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
 import { pondName, type Pond } from '@/tb/queries'
-import { qk } from '@/app/queryKeys'
+import { qk, STALE_TIME } from '@/app/queryKeys'
+import { seedPondSnapshot } from './pondStore'
 
 /** view: null while loading, or when its status could not be read (failed: true) */
 export type PondItem = Pond & {
@@ -42,6 +43,7 @@ export function usePonds(): {
     queryKey: qk.ponds(user?.id),
     queryFn: () => tb.listPonds(user!),
     enabled: !!user,
+    staleTime: STALE_TIME.static,
   })
   const ponds = list.data ?? []
   const details = useQueries({
@@ -49,10 +51,12 @@ export function usePonds(): {
       queryKey: qk.pondSummary(p.id),
       queryFn: async () => {
         const [s, a] = await Promise.all([tb.snapshot(p.id), tb.activeAlarms(p.id)])
+        seedPondSnapshot(tb, p.id, s)
         const view = derivePond(s, a, Date.now())
         const ruleMeta = parseRuleMeta(s.server.rule_meta?.value ?? s.client.rule_meta?.value)
         return { view, fw: fwOf(s.client.tb_link?.value), lastSeen: view.lastTs, ruleMeta }
       },
+      staleTime: STALE_TIME.summary,
       refetchInterval: 60_000,
     })),
   })
