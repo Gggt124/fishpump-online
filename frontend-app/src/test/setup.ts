@@ -4,6 +4,7 @@ import { afterEach, expect } from 'vitest'
 import * as axeMatchers from 'vitest-axe/matchers'
 import { resetCommandWaits } from '@/pond/commandWait'
 import { resetJobs } from '@/pond/jobs'
+import { resetPondCache } from '@/pond/pondStore'
 
 expect.extend(axeMatchers)
 
@@ -76,4 +77,5 @@ afterEach(() => {
   lists.clear()
   resetJobs()
   resetCommandWaits()
+  resetPondCache()
 })

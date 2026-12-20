@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { isBlockedRole, roleOf, type Role } from '@/domain/permissions'
 import { resetCommandWaits } from '@/pond/commandWait'
 import { resetJobs } from '@/pond/jobs'
+import { resetPondCache } from '@/pond/pondStore'
 import { clearDisplayCache } from '@/settings/useDisplay'
 import { useTb } from '@/tb/context'
 import type { TbUser } from '@/tb/types'
@@ -62,6 +63,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         qc.clear()
         resetJobs()
         resetCommandWaits()
+        resetPondCache()
         clearDisplayCache()
       }),
     [tb, qc],
