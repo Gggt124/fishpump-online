@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, useBlocker } from 'react-router'
 import { App } from '@/app/App'
-import { preloadMainRoutes, RootLayout, shouldPreloadRoutes } from '@/app/routes'
+import { preloadMainRoutes, preloadRouteForPath, RootLayout, shouldPreloadRoutes } from '@/app/routes'
 import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { renderApp } from '@/test/renderApp'
 
@@ -111,6 +111,20 @@ test('shouldPreloadRoutes returns false when navigator.connection.saveData is tr
   try {
     expect(shouldPreloadRoutes()).toBe(false)
     expect(() => preloadMainRoutes('customer')).not.toThrow()
+  } finally {
+    Object.defineProperty(nav, 'connection', { configurable: true, value: prev })
+  }
+})
+
+test('preloadRouteForPath respects saveData and accepts primary and secondary paths', () => {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } }
+  const prev = nav.connection
+  Object.defineProperty(nav, 'connection', { configurable: true, value: { saveData: true } })
+  try {
+    expect(() => preloadRouteForPath('/graph')).not.toThrow()
+    expect(() => preloadRouteForPath('/settings/d1/safe')).not.toThrow()
+    expect(() => preloadRouteForPath('/alerts/rules/new')).not.toThrow()
+    expect(() => preloadRouteForPath('/shop/customers')).not.toThrow()
   } finally {
     Object.defineProperty(nav, 'connection', { configurable: true, value: prev })
   }

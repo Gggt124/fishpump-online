@@ -16,15 +16,24 @@ export type NavItemProps = {
   /** the second line of a pond row, in the colour of `tone` */
   detail?: ReactNode
   onClick: () => void
+  onIntent?: () => void
   /** shows a lock and says it is for the shop owner (doc 3 3.1); the caller decides what a press does */
   locked?: boolean
 }
 
 /** Doc 2 7.5. Current = selected fill, primary-ink text, duo icon. */
-export function NavItem({ icon, text, current, count, tone = 'blue', category, detail, onClick, locked }: NavItemProps) {
+export function NavItem({ icon, text, current, count, tone = 'blue', category, detail, onClick, onIntent, locked }: NavItemProps) {
   const lit = !!current || !!category || !!detail
   return (
-    <button type="button" className={detail ? 'ni pd' : 'ni'} aria-current={current ? 'page' : undefined} onClick={onClick}>
+    <button
+      type="button"
+      className={detail ? 'ni pd' : 'ni'}
+      aria-current={current ? 'page' : undefined}
+      onPointerEnter={onIntent}
+      onPointerDown={onIntent}
+      onFocus={onIntent}
+      onClick={onClick}
+    >
       <Icon name={icon} size={20} style={lit ? 'duo' : 'line'} tone={lit ? tone : 'idle'} />
       {detail ? (
         <span className="rtx">
@@ -137,7 +146,17 @@ export function SideRail({ items, ponds }: { items: NavItemProps[]; ponds?: Rail
         {items.map((item) => {
           const label = [item.text, item.count ? String(item.count) : '', item.locked ? 'เฉพาะเจ้าของร้าน' : ''].filter(Boolean).join(', ')
           return (
-            <button key={item.text} type="button" className="ri" aria-label={label} aria-current={item.current ? 'page' : undefined} onClick={item.onClick}>
+            <button
+              key={item.text}
+              type="button"
+              className="ri"
+              aria-label={label}
+              aria-current={item.current ? 'page' : undefined}
+              onPointerEnter={item.onIntent}
+              onPointerDown={item.onIntent}
+              onFocus={item.onIntent}
+              onClick={item.onClick}
+            >
               <Icon name={item.icon} size={22} style={item.current ? 'duo' : 'line'} tone={item.current ? (item.tone ?? 'blue') : 'idle'} />
               {!!item.count && <span className="rc num" aria-hidden="true">{item.count}</span>}
               {item.locked && <span className="rlk" aria-hidden="true"><Icon name="lock" size={16} /></span>}

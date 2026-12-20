@@ -4,10 +4,11 @@ import { Icon, type IconName } from './Icon'
 export type BottomTab = { key: string; text: string; icon: IconName; count?: number; locked?: boolean }
 
 /** Doc 2 7.2, phone: 4 equal cells, 78 high, opaque. The current cell has a duo icon and a capsule that slides. */
-export function BottomNav({ tabs, current, onChange }: {
+export function BottomNav({ tabs, current, onChange, onIntent }: {
   tabs: BottomTab[]
   current: string
   onChange: (key: string) => void
+  onIntent?: (key: string) => void
 }) {
   const index = tabs.findIndex((t) => t.key === current)
   return (
@@ -16,7 +17,16 @@ export function BottomNav({ tabs, current, onChange }: {
       {tabs.map((t) => {
         const on = t.key === current
         return (
-          <button key={t.key} type="button" className="tab" aria-current={on ? 'page' : undefined} onClick={() => onChange(t.key)}>
+          <button
+            key={t.key}
+            type="button"
+            className="tab"
+            aria-current={on ? 'page' : undefined}
+            onPointerEnter={() => onIntent?.(t.key)}
+            onPointerDown={() => onIntent?.(t.key)}
+            onFocus={() => onIntent?.(t.key)}
+            onClick={() => onChange(t.key)}
+          >
             <span className="bti">
               <Icon name={t.icon} size={24} style={on ? 'duo' : 'line'} tone={on ? 'blue' : undefined} />
               {!!t.count && <span className="bcnt num" aria-hidden="true">{t.count}</span>}
