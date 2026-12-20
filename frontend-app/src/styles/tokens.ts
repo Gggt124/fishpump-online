@@ -146,6 +146,10 @@ export const F_SCALE = {
     base: 'calc(var(--m) * .2s) ease',
     move: 'calc(var(--m) * .26s) cubic-bezier(.3,.8,.3,1)',
     panel: 'calc(var(--m) * .28s) cubic-bezier(.2,.8,.2,1)',
+    enter: 'calc(var(--m) * .16s) cubic-bezier(.05,.7,.1,1)',
+    exit: 'calc(var(--m) * .11s) cubic-bezier(.3,0,.8,.15)',
+    'panel-exit': 'calc(var(--m) * .18s) cubic-bezier(.3,0,.8,.15)',
+    std: 'calc(var(--m) * .26s) cubic-bezier(.2,0,0,1)',
   } as Record<string, string>,
   // doc 1 8: overlays share one layer and stack in DOM (open) order; a toast is above them all
   z: { overlay: '30', toast: '60' } as Record<string, string>,

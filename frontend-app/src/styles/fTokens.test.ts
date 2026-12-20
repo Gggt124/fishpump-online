@@ -112,3 +112,11 @@ test('every colour in styles/f/*.css (outside tokens.css) comes from tokens', ()
   }
   expect(offenders).toEqual([])
 })
+
+test('m3 fluidity motion tokens exist and scale by --m', () => {
+  const css = renderTokensCss()
+  expect(css).toContain('--t-enter:calc(var(--m) * .16s) cubic-bezier(.05,.7,.1,1)')
+  expect(css).toContain('--t-exit:calc(var(--m) * .11s) cubic-bezier(.3,0,.8,.15)')
+  expect(css).toContain('--t-panel-exit:calc(var(--m) * .18s) cubic-bezier(.3,0,.8,.15)')
+  expect(css).toContain('--t-std:calc(var(--m) * .26s) cubic-bezier(.2,0,0,1)')
+})

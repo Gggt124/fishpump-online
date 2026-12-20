@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
 import { createBrowserRouter, createMemoryRouter, createRoutesFromElements, Navigate, Outlet, Route, useLocation, type RouteObject } from 'react-router'
 import { PondIndex } from '@/screens/pond/PondIndex'
 import { PondRoute, WaterRoute } from '@/screens/pond/PondRoute'
@@ -16,6 +16,7 @@ import { safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
 import { BlockedScreen, LoadError, Splash } from '@/app/AppStatus'
 import { archived } from '@/app/features'
+import { DelayedFallback } from './DelayedFallback'
 import {
   loadAlertDetailScreen,
   loadAlertsScreen,
@@ -42,16 +43,7 @@ import {
   shouldPreloadRoutes,
 } from './routePreload'
 
-export { preloadMainRoutes, preloadRouteForPath, shouldPreloadRoutes }
-
-export function DelayedFallback({ delayMs = 180, children }: { delayMs?: number; children: ReactNode }) {
-  const [show, setShow] = useState(false)
-  useEffect(() => {
-    const id = window.setTimeout(() => setShow(true), delayMs)
-    return () => window.clearTimeout(id)
-  }, [delayMs])
-  return show ? <>{children}</> : null
-}
+export { DelayedFallback, preloadMainRoutes, preloadRouteForPath, shouldPreloadRoutes }
 
 const paneLoading = <div className="empty" role="status" aria-busy="true"><p>กำลังโหลด…</p></div>
 const delayedPaneLoading = <DelayedFallback delayMs={180}>{paneLoading}</DelayedFallback>
