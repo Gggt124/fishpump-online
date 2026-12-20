@@ -399,6 +399,14 @@ describe('Toast', () => {
     fireEvent.click(screen.getByRole('button', { name: 'เสร็จ' }))
     expect(await axe(container)).toHaveNoViolations()
   })
+
+  it('status.css defines toast enter/exit animations and diagonal 2s shimmer scaled by --m', () => {
+    expect(css).toMatch(/@keyframes f-toast-in/)
+    expect(css).toMatch(/@keyframes f-toast-out/)
+    expect(css).toMatch(/\.f \.toast\[data-closing\]/)
+    expect(css).toMatch(/linear-gradient\(-65deg,/)
+    expect(css).toMatch(/fshimmer calc\(var\(--m\) \* 2s\)/)
+  })
 })
 
 describe('Feedback', () => {

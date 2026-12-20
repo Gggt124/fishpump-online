@@ -5,24 +5,31 @@ import { Icon, type IconName } from './Icon'
 import { IconButton } from './IconButton'
 import { OverlayPortal } from './overlayLayer'
 import { Phrases } from './Phrases'
+import { canAnimateMotion } from './usePresence'
 
 type ToastLevel = 'info' | 'done' | 'bad'
 type ToastAction = { label: string; onPress: () => void }
 
 /** Doc 2 5.8: gone by itself after 4 seconds, except `bad`, which stays until it is closed. */
 const LEAVE_MS = 4000
+const EXIT_MS = 110
 
 const ICON: Record<ToastLevel, IconName> = { info: 'info', done: 'ok', bad: 'bad' }
 
 /** Doc 2 5.8. `onClose` is only for the `bad` one, which has to be closed by hand. */
-export function Toast({ level = 'info', children, action, onClose }: {
+export function Toast({ level = 'info', closing = false, children, action, onClose }: {
   level?: ToastLevel
+  closing?: boolean
   children: ReactNode
   action?: ToastAction
   onClose?: () => void
 }) {
   return (
-    <div className={`toast ${level}`} role={level === 'bad' ? 'alert' : 'status'}>
+    <div
+      className={`toast ${level}`}
+      role={level === 'bad' ? 'alert' : 'status'}
+      data-closing={closing ? '' : undefined}
+    >
       <Icon name={ICON[level]} size={20} style="duo" />
       <span className="tx">{typeof children === 'string' ? <Phrases text={children} /> : children}</span>
       {action && (
@@ -40,6 +47,7 @@ interface Shown {
   msg: string
   level: ToastLevel
   action?: ToastAction
+  closing?: boolean
 }
 type Show = (msg: string, opts?: { level?: ToastLevel; action?: ToastAction }) => void
 
@@ -52,13 +60,31 @@ export function ToastHost({ children }: { children?: ReactNode }) {
   const [toasts, setToasts] = useState<Shown[]>([])
   const nextId = useRef(1)
   const max = useLayout() === 'phone' ? 1 : 3
+  const hostRef = useRef<HTMLDivElement>(null)
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+  const exitTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+
+  const removeNow = useCallback((id: number) => {
+    clearTimeout(timers.current.get(id))
+    timers.current.delete(id)
+    clearTimeout(exitTimers.current.get(id))
+    exitTimers.current.delete(id)
+    setToasts((l) => l.filter((x) => x.id !== id))
+  }, [])
 
   const close = useCallback((id: number) => {
     clearTimeout(timers.current.get(id))
     timers.current.delete(id)
-    setToasts((l) => l.filter((x) => x.id !== id))
-  }, [])
+    const motionOff = Boolean(hostRef.current?.closest('.f[data-motion="off"]'))
+    if (!canAnimateMotion() || motionOff) {
+      removeNow(id)
+      return
+    }
+    setToasts((l) => l.map((x) => (x.id === id ? { ...x, closing: true } : x)))
+    if (!exitTimers.current.has(id)) {
+      exitTimers.current.set(id, setTimeout(() => removeNow(id), EXIT_MS))
+    }
+  }, [removeNow])
 
   const maxRef = useRef(max)
   useEffect(() => {
@@ -75,8 +101,11 @@ export function ToastHost({ children }: { children?: ReactNode }) {
   // that was dropped (or closed) loses its timer here
   useEffect(() => {
     const t = timers.current
+    const ex = exitTimers.current
     for (const toast of toasts) {
-      if (toast.level !== 'bad' && !t.has(toast.id)) t.set(toast.id, setTimeout(() => close(toast.id), LEAVE_MS))
+      if (toast.level !== 'bad' && !toast.closing && !t.has(toast.id)) {
+        t.set(toast.id, setTimeout(() => close(toast.id), LEAVE_MS))
+      }
     }
     for (const [id, timer] of t) {
       if (!toasts.some((x) => x.id === id)) {
@@ -84,12 +113,21 @@ export function ToastHost({ children }: { children?: ReactNode }) {
         t.delete(id)
       }
     }
+    for (const [id, timer] of ex) {
+      if (!toasts.some((x) => x.id === id)) {
+        clearTimeout(timer)
+        ex.delete(id)
+      }
+    }
   }, [toasts, close])
   useEffect(() => {
     const t = timers.current
+    const ex = exitTimers.current
     return () => {
       t.forEach(clearTimeout)
       t.clear()
+      ex.forEach(clearTimeout)
+      ex.clear()
     }
   }, [])
 
@@ -99,11 +137,12 @@ export function ToastHost({ children }: { children?: ReactNode }) {
       {/* always in the page, so a screen reader is already listening when the first toast arrives:
           polite for info and done; a bad toast is its own role=alert inside it. In FRoot's overlay layer. */}
       <OverlayPortal>
-        <div className="toasts" aria-live="polite">
+        <div ref={hostRef} className="toasts" aria-live="polite">
           {toasts.map((toast) => (
             <Toast
               key={toast.id}
               level={toast.level}
+              closing={toast.closing}
               onClose={() => close(toast.id)}
               action={toast.action && { label: toast.action.label, onPress: () => { toast.action?.onPress(); close(toast.id) } }}
             >

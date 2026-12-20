@@ -329,6 +329,13 @@ describe('Tabs', () => {
     const { container } = render(<TabsHarness />)
     expect(await axe(container)).toHaveNoViolations()
   })
+
+  it('renders a sliding indicator element with fallback rule before measurement', () => {
+    const { container } = render(<TabsHarness />)
+    expect(container.querySelector('.tabs .tind')).not.toBeNull()
+    expect(css).toMatch(/\.f \.tabs:not\(\[data-ready\]\) button\[aria-selected="true"\]::before/)
+    expect(css).toMatch(/\.f \.tabs > \.tind/)
+  })
 })
 
 const STEPS = [

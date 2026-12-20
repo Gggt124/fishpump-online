@@ -255,6 +255,8 @@
   pointer-events: none;
 }
 .f.fd .toasts { left: auto; width: 23.75rem; max-width: calc(100vw - 2rem); }
+@keyframes f-toast-in { from { opacity: 0; transform: translateY(-.625rem) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes f-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-.5rem) scale(.98); } }
 .f .toast {
   display: flex;
   align-items: center;
@@ -267,9 +269,11 @@
   font-size: .875rem;
   box-shadow: var(--shadow-pop);
   pointer-events: auto;
+  animation: f-toast-in var(--t-enter) both;
   --duo: currentColor;
   --duo-o: .5;
 }
+.f .toast[data-closing] { animation: f-toast-out var(--t-exit) both; pointer-events: none; }
 .f .toast.bad { background: var(--toast-bad-bg); }
 .f .toast > svg { flex: none; }
 .f .toast.info > svg { color: var(--toast-ic-info); }
@@ -298,12 +302,12 @@
 .f .empty > span { font-size: var(--fs-small); color: var(--ink3); }
 .f .empty .btn { margin-top: .5rem; }
 
-@keyframes fshimmer { from { background-position: -12.5rem 0; } to { background-position: 12.5rem 0; } }
+@keyframes fshimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .f .skel {
   display: inline-block;
   border-radius: var(--r-md);
-  background: linear-gradient(90deg, var(--track) 0, var(--skeleton) 50%, var(--track) 100%) 0 0 / 25rem 100%;
-  animation: fshimmer calc(var(--m) * 1.5s) linear infinite;
+  background: linear-gradient(-65deg, var(--track) 25%, var(--skeleton) 50%, var(--track) 75%) 0 0 / 250% 100%;
+  animation: fshimmer calc(var(--m) * 2s) linear infinite;
 }
 /* motion off: a flat fill */
 .f[data-motion="off"] .skel { animation: none; background: var(--track); }
