@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { qk } from '@/app/queryKeys'
+import { qk, STALE_TIME } from '@/app/queryKeys'
 import { energyBars, rangeEnergySummary, type EnergyBar, type RangeEnergySummary } from '@/domain/energy'
 import {
   DAY,
@@ -125,7 +125,7 @@ export function useGraphData(
       }
     },
     enabled: enabled && !isPower && seriesKey.length > 0,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
 
@@ -150,7 +150,7 @@ export function useGraphData(
       }
     },
     enabled: enabled && isPower,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
 
@@ -168,7 +168,7 @@ export function useGraphData(
       }
     },
     enabled: enabled && isPower,
-    staleTime: 60_000,
+    staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
 
@@ -179,7 +179,7 @@ export function useGraphData(
       return tb.history(pondId, RUNS_24H_KEYS, end - DAY - BEFORE_MS, end)
     },
     enabled: enabled && range === '24h',
-    staleTime: 60_000,
+    staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
 
@@ -191,7 +191,7 @@ export function useGraphData(
       return tb.aggHistory(pondId, RUNS_DAILY_KEYS, start, end, DAY, 'AVG')
     },
     enabled: enabled && range !== '24h',
-    staleTime: 60_000,
+    staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
 

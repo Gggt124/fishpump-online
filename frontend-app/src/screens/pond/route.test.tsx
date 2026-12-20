@@ -138,7 +138,23 @@ test('customer pond tab links directly to lastPond even when another pond has da
         p2: makeSnapshot({ telemetry: { water_ph: 7.5 }, server: { active: true } }, NOW),
       },
       alarms: {
-        p1: [{ id: 'a1', type: 'ph_high', severity: 'CRITICAL', status: 'ACTIVE_UNACK', createdTime: NOW - 60_000, originatorId: 'p1', originatorName: 'fishpump-1' }],
+        p1: [
+          {
+            id: 'a1',
+            type: 'ph_high',
+            severity: 'CRITICAL',
+            acknowledged: false,
+            startTs: NOW - 60_000,
+            name: null,
+            ruleId: null,
+            deviceId: 'p1',
+            signal: 'water_ph',
+            value: 9.2,
+            status: 'ACTIVE',
+            clearTs: null,
+            shopAck: null,
+          },
+        ],
       },
     })
     const { router } = renderApp(tb, '/settings', { layout: 'phone' })

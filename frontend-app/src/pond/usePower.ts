@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { qk } from '@/app/queryKeys'
+import { qk, STALE_TIME } from '@/app/queryKeys'
 import { costBaht, monthToDateEnergy, startOfLocalMonth, todayEnergy } from '@/domain/energy'
 import { DAY } from '@/domain/history'
 import { powerTotal, readNumber } from '@/domain/power'
@@ -47,6 +47,7 @@ export function usePower(pondId: string, now: number): Power {
   const hist = useQuery({
     queryKey: qk.today(pondId, 'energy', midnight),
     queryFn: () => tb.history(pondId, ENERGY_KEYS, midnight - BASELINE_MS, Math.max(Date.now(), now)),
+    staleTime: STALE_TIME.history,
     refetchInterval: 60_000,
   })
   const monthHist = useQuery({
@@ -59,7 +60,7 @@ export function usePower(pondId: string, now: number): Power {
       ])
       return { min, max }
     },
-    staleTime: 60_000,
+    staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
   const { pump: pumpW, chiller: chillerW } = view.powerW

@@ -1,7 +1,7 @@
 // The cards of the pond page on the phone (doc 3 6.1, board home tab). One small component per card.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { qk } from '@/app/queryKeys'
+import { qk, STALE_TIME } from '@/app/queryKeys'
 import { clockText, countdownText } from '@/domain/format'
 import { washCycleText, washClock, washView } from '@/domain/wash'
 import type { GaugeView, PondView } from '@/domain/pond'
@@ -85,7 +85,9 @@ export function PumpCard({ view, pump, onOpen }: {
       <div className="prun">
         <span className="ptxt">
           <span className={`pword ${WORD[t.level]}`}>
-            <Icon name={WORD_ICON[t.level]} size={22} style={WORD_TONE[t.level] ? 'duo' : 'line'} tone={WORD_TONE[t.level]} />
+            {!view.dryRunLocked && (
+              <Icon name={WORD_ICON[t.level]} size={22} style={WORD_TONE[t.level] ? 'duo' : 'line'} tone={WORD_TONE[t.level]} />
+            )}
             {view.dryRunLocked ? 'ปั๊มถูกล็อก' : t.state}
           </span>
           <span className="pcap"><Phrases text={t.sub} /></span>
@@ -204,6 +206,7 @@ export function TempChart({ pondId, view, now }: { pondId: string; view: PondVie
       const end = Date.now()
       return tb.history(pondId, [key], end - DAY_MS, end)
     },
+    staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
   const points = q.data?.[key] ?? []

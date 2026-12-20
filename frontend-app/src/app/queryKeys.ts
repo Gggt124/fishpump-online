@@ -55,4 +55,6 @@ export const STALE_TIME = {
   static: 5 * 60_000,
   /** Summary and alarm data that already polls on a 30–60 s interval */
   summary: 30_000,
+  /** Historical time-series and energy rollups that poll on a 1–5 min interval */
+  history: 60_000,
 } as const
