@@ -125,3 +125,42 @@ test('usePonds carries the board version and the newest value time for the shop'
   expect(result.current.ponds[0].lastSeen).toBe(NOW - 5000)
   expect(result.current.updatedAt).not.toBeNull()
 })
+
+test('usePond returns cached snapshot immediately when remounted for the same pond', async () => {
+  const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.4 }, server: { active: true } }, NOW) } })
+  const snapSpy = vi.spyOn(tb, 'snapshot')
+  const wrap = wrapper(tb)
+  const first = renderHook(() => usePond('d1'), { wrapper: wrap })
+  await waitFor(() => expect(first.result.current.loading).toBe(false))
+  expect(first.result.current.view.ph.value).toBe(7.4)
+  first.unmount()
+
+  const second = renderHook(() => usePond('d1'), { wrapper: wrap })
+  expect(second.result.current.loading).toBe(false)
+  expect(second.result.current.view.ph.value).toBe(7.4)
+  expect(snapSpy).toHaveBeenCalledTimes(1)
+})
+
+test('usePond with empty deviceId does not open a socket or query alarms', async () => {
+  const tb = createFakeTb()
+  const subSpy = vi.spyOn(tb, 'subscribe')
+  const snapSpy = vi.spyOn(tb, 'snapshot')
+  const alarmSpy = vi.spyOn(tb, 'activeAlarms')
+  const { result } = renderHook(() => usePond(''), { wrapper: wrapper(tb) })
+  expect(result.current.loading).toBe(true)
+  expect(subSpy).not.toHaveBeenCalled()
+  expect(snapSpy).not.toHaveBeenCalled()
+  expect(alarmSpy).not.toHaveBeenCalled()
+})
+
+test('two simultaneous usePond calls for the same pond share one WebSocket', () => {
+  const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.2 }, server: { active: true } }, NOW) } })
+  const wrap = wrapper(tb)
+  const a = renderHook(() => usePond('d1'), { wrapper: wrap })
+  const b = renderHook(() => usePond('d1'), { wrapper: wrap })
+  expect(tb.subscribers('d1')).toBe(1)
+  a.unmount()
+  expect(tb.subscribers('d1')).toBe(1)
+  b.unmount()
+  expect(tb.subscribers('d1')).toBe(0)
+})

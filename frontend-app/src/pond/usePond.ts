@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { derivePond, type PondView } from '@/domain/pond'
 import { dryRunState } from '@/domain/values'
 import type { DeviceSnapshot, TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { emptySnapshot } from '@/tb/live'
 import { qk } from '@/app/queryKeys'
+import { getPondSnapshotState, refreshPondSnapshot, subscribePond } from './pondStore'
 
 /** the socket has been down this long: values that still look fresh may no longer be true */
 const LINK_LOST_AFTER_MS = 10_000
@@ -29,62 +30,29 @@ export interface PondLive {
   latestSnapshot(): DeviceSnapshot
 }
 
-function mergeSnap(base: DeviceSnapshot, top: DeviceSnapshot): DeviceSnapshot {
-  return {
-    telemetry: { ...base.telemetry, ...top.telemetry },
-    client: { ...base.client, ...top.client },
-    server: { ...base.server, ...top.server },
-  }
-}
-
-/** Live values of one pond (WebSocket), its active alarms (every 30 s and when the dry-run state changes), and the derived view. */
+/** Live values of one pond (shared ref-counted WebSocket + in-memory cache), its active alarms, and the derived view. */
 export function usePond(deviceId: string): PondLive {
   const tb = useTb()
-  const [snap, setSnap] = useState<{ id: string; s: DeviceSnapshot } | null>(null)
-  const [linkUp, setLinkUp] = useState(false)
+  const [, setTick] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const [linkLost, setLinkLost] = useState(false)
-  const [readFailed, setReadFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
   const latest = useRef<DeviceSnapshot>(emptySnapshot())
 
   useEffect(() => {
-    let live = true
-    latest.current = emptySnapshot()
-    setSnap(null)
-    setReadFailed(false)
-    setLinkUp(false)
     setLinkLost(false)
-    const stop = tb.subscribe(deviceId, (s) => {
-      setSnap((prev) => {
-        const next = prev && prev.id === deviceId ? mergeSnap(prev.s, s) : s
-        latest.current = next
-        return { id: deviceId, s: next }
-      })
-    }, setLinkUp)
-    // the REST read fills the page at once, and keeps it filled if the socket cannot connect; merge keeps server attrs (tech, rule_meta)
-    void tb.snapshot(deviceId).then(
-      (s) => {
-        if (!live) return
-        setSnap((prev) => {
-          const next = prev && prev.id === deviceId ? mergeSnap(s, prev.s) : s
-          latest.current = next
-          return { id: deviceId, s: next }
-        })
-      },
-      () => {
-        if (live) setReadFailed(true)
-      },
-    )
-    return () => {
-      live = false
-      stop()
-    }
-  }, [tb, deviceId, attempt])
+    if (!deviceId) return
+    const stop = subscribePond(tb, deviceId, () => setTick((n) => n + 1))
+    return stop
+  }, [tb, deviceId])
+
+  const state = getPondSnapshotState(tb, deviceId)
+  const snapshot = useMemo(() => state.snapshot ?? emptySnapshot(), [state.snapshot])
+  latest.current = snapshot
+  const linkUp = state.linkUp
 
   // a link that is not up for 10 s (lost, or never came up): the page stops saying it is live
   useEffect(() => {
-    if (linkUp) {
+    if (!deviceId || linkUp) {
       setLinkLost(false)
       return
     }
@@ -97,11 +65,11 @@ export function usePond(deviceId: string): PondLive {
     return () => clearInterval(t)
   }, [])
 
-  const snapshot = useMemo(() => (snap && snap.id === deviceId ? snap.s : emptySnapshot()), [snap, deviceId])
-
   const alarmsQ = useQuery({
     queryKey: qk.alarms(deviceId),
     queryFn: () => tb.activeAlarms(deviceId),
+    enabled: !!deviceId,
+    staleTime: 30_000,
     refetchInterval: 30_000,
   })
   const { refetch } = alarmsQ
@@ -116,6 +84,12 @@ export function usePond(deviceId: string): PondLive {
 
   const alarms = useMemo(() => alarmsQ.data ?? [], [alarmsQ.data])
   const view = useMemo(() => derivePond(snapshot, alarms, now, { linkUp, linkLost }), [snapshot, alarms, now, linkUp, linkLost])
+  const reload = useCallback(() => {
+    void refreshPondSnapshot(tb, deviceId, { force: true })
+  }, [tb, deviceId])
+  const reloadAlarms = useCallback(() => {
+    if (deviceId) void refetch()
+  }, [deviceId, refetch])
 
   return {
     snapshot,
@@ -123,10 +97,10 @@ export function usePond(deviceId: string): PondLive {
     view,
     now,
     linkUp,
-    loading: !(snap && snap.id === deviceId),
-    loadFailed: readFailed && !(snap && snap.id === deviceId),
-    reload: () => setAttempt((a) => a + 1),
-    reloadAlarms: () => void refetch(),
+    loading: state.snapshot === null,
+    loadFailed: state.readFailed && state.snapshot === null,
+    reload,
+    reloadAlarms,
     latestSnapshot: () => latest.current,
   }
 }
