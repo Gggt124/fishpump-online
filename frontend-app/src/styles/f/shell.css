@@ -22,11 +22,20 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   box-sizing: border-box;
   padding: 1rem 1rem 1.5rem;
 }
 .f.fd .shmain { padding: 1.5rem 1.75rem 2.5rem; }
 .f .shmain:focus { outline: none; }
+
+/* route & sub-tab compositor transitions (all scaled by --m) */
+@keyframes f-rm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes f-rm-push { from { opacity: 0; transform: translateX(1rem); } to { opacity: 1; transform: none; } }
+@keyframes f-rm-pop { from { opacity: 0; transform: translateX(-.75rem); } to { opacity: 1; transform: none; } }
+.f .rm-fade { animation: f-rm-fade var(--t-enter) both; }
+.f .rm-push { animation: f-rm-push calc(var(--m) * .22s) cubic-bezier(.05, .7, .1, 1) both; }
+.f .rm-pop { animation: f-rm-pop calc(var(--m) * .18s) cubic-bezier(.05, .7, .1, 1) both; }
 
 /* thin top progress bar shown only when a route transition stays pending > 150 ms */
 .f .nav-progress {
@@ -138,15 +147,23 @@
   overflow-x: clip;
 }
 .f .pill {
-  --pw: min(3.625rem, calc((100% - .75rem) / var(--n, 4)));
   position: absolute;
   top: .5rem;
-  width: var(--pw);
+  left: .375rem;
+  width: calc((100% - .75rem) / var(--n, 4));
   height: 2rem;
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform calc(var(--m) * .32s) cubic-bezier(.2, 0, 0, 1);
+  pointer-events: none;
+}
+.f .pill::before {
+  content: "";
+  display: block;
+  width: min(3.625rem, 100%);
+  height: 100%;
+  margin: 0 auto;
   border-radius: 1rem;
   background: var(--primary-soft);
-  left: calc(.375rem + (100% - .75rem) / var(--n, 4) * var(--i, 0) + ((100% - .75rem) / var(--n, 4) - var(--pw)) / 2);
-  transition: left calc(var(--m) * .36s) cubic-bezier(.3, 1.25, .5, 1);
 }
 .f .pill[hidden] { display: none; }
 .f .tab {
@@ -161,6 +178,7 @@
   color: var(--ink2);
   font-size: var(--fs-caption);
   font-weight: 500;
+  transition: background var(--t-fast);
 }
 .f .tab[aria-current="page"] { color: var(--primary-ink); font-weight: 600; }
 .f .bti { position: relative; display: grid; place-items: center; height: 2rem; }
@@ -273,6 +291,7 @@
   font-weight: 500;
   color: var(--ink2);
   text-align: start;
+  transition: background var(--t-fast);
   --duo: currentColor;
   --duo-o: .45;
 }
@@ -343,6 +362,7 @@
   height: 2.75rem;
   border-radius: var(--r-sm);
   color: var(--ink2);
+  transition: background var(--t-fast);
   --duo: currentColor;
   --duo-o: .45;
 }

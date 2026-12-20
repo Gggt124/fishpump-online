@@ -48,13 +48,17 @@ export type ShellProps = {
   navFooter?: ReactNode
   /** narrow computer: each pond as a state icon under the rail's menu */
   railPonds?: RailPond[]
+  /** optional ref forwarded to the scrollable <main> area */
+  mainRef?: RefObject<HTMLElement | null>
+  /** optional data prefetch hook fired on nav tab hover/focus intent */
+  onIntentData?: (path: string) => void
 }
 
 /** Doc 2 7.4. Phone: AppBar + content + BottomNav (a `form` page has no BottomNav; its SaveBar is in the content).
  *  Narrow (768-1023): SideRail + TopBar. Desk: SideNav + TopBar. Its main area is the only scroll area on the page.
  *  An `ownerOnly` tab is locked for a technician: a lock, and a press shows a toast instead of going there (doc 3 3.1).
  *  Layout only: the ToastHost is above it, in ShellProvider (the route-level shell). */
-export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, crumbs, search, navHeader, navSections, navFooter, railPonds, children }: ShellProps & { children: ReactNode }) {
+export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBack, onTitle, bell, account, crumbs, search, navHeader, navSections, navFooter, railPonds, mainRef, onIntentData, children }: ShellProps & { children: ReactNode }) {
   const layout = useLayout()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -82,7 +86,9 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
     })
   }
   const intent = (t: NavTab) => {
-    if (!locked(t)) preloadRouteForPath(t.to)
+    if (locked(t)) return
+    preloadRouteForPath(t.to)
+    onIntentData?.(t.to)
   }
   const items: NavItemProps[] = tabs.map((t) => ({
     icon: t.icon,
@@ -95,7 +101,7 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
   }))
 
   const main = (
-    <main id={MAIN_ID} className="shmain" tabIndex={-1}>
+    <main id={MAIN_ID} ref={mainRef} className="shmain" tabIndex={-1}>
       {children}
     </main>
   )

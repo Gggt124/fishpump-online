@@ -49,21 +49,32 @@ describe('AppBar', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('shows the duotone profile icon for account left button and reports click', async () => {
+  it('shows the rounded-square initial Avatar for account left button when accountName is given, and outline user icon otherwise', async () => {
     const onAccount = vi.fn()
-    const { container } = render(
+    const { container, rerender } = render(
+      <div className="f">
+        <AppBar title="บ่อหลังบ้าน" left="account" accountName="สมชาย" onAccount={onAccount} />
+      </div>,
+    )
+    const btn = screen.getByRole('button', { name: 'บัญชีของฉัน (สมชาย)' })
+    const av = btn.querySelector('.av.s32')
+    expect(av).toBeInTheDocument()
+    expect(av).toHaveTextContent('ส')
+    await userEvent.click(btn)
+    expect(onAccount).toHaveBeenCalledOnce()
+    expect(await axe(container)).toHaveNoViolations()
+
+    rerender(
       <div className="f">
         <AppBar title="บ่อหลังบ้าน" left="account" onAccount={onAccount} />
       </div>,
     )
-    const btn = screen.getByRole('button', { name: 'บัญชีของฉัน' })
-    const svg = btn.querySelector('svg.t-blue')
+    const fallbackBtn = screen.getByRole('button', { name: 'บัญชีของฉัน' })
+    const svg = fallbackBtn.querySelector('svg')
     expect(svg).toBeInTheDocument()
-    expect(svg).toHaveAttribute('width', '30')
-    expect(svg).toHaveAttribute('height', '30')
-    expect(btn.querySelectorAll('img')).toHaveLength(0)
-    await userEvent.click(btn)
-    expect(onAccount).toHaveBeenCalledOnce()
+    expect(svg).not.toHaveClass('t-blue')
+    expect(svg).toHaveAttribute('width', '22')
+    expect(svg).toHaveAttribute('height', '22')
     expect(await axe(container)).toHaveNoViolations()
   })
 })
@@ -236,11 +247,13 @@ describe('TopBar', () => {
     expect(screen.getByRole('searchbox', { name: 'ค้นหา' })).toHaveFocus()
   })
 
-  it('bell press and account press are reported', async () => {
+  it('bell press and account press are reported, and bell uses outline style without tone class', async () => {
     const bell = vi.fn()
     const account = vi.fn()
     render(<div className="f fd"><TopBar {...props} bell={{ count: 0, onClick: bell, expanded: true }} account={{ name: 'ก', onClick: account }} /></div>)
-    await userEvent.click(screen.getByRole('button', { name: 'แจ้งเตือน' }))
+    const bellBtn = screen.getByRole('button', { name: 'แจ้งเตือน' })
+    expect(bellBtn.querySelector('svg')).not.toHaveClass('t-blue')
+    await userEvent.click(bellBtn)
     await userEvent.click(screen.getByRole('button', { name: /บัญชี/ }))
     expect(bell).toHaveBeenCalled()
     expect(account).toHaveBeenCalled()
@@ -299,7 +312,9 @@ describe('shell.css', () => {
   })
 
   it('fences every rule under .f and never lays out with a width media query', () => {
-    const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/(^|\})\s*[^{}@]+\{/g) ?? []
+    const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const noKeyframes = noComments.replace(/@keyframes\s+[\w-]+\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '')
+    const selectors = noKeyframes.match(/(^|\})\s*[^{}@]+\{/g) ?? []
     for (const s of selectors) {
       for (const part of s.replace(/^\}/, '').replace(/\{$/, '').split(',')) expect(part.trim()).toMatch(/^\.f\b/)
     }
