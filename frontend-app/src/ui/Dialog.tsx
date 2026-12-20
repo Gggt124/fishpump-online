@@ -1,9 +1,10 @@
-import { useId, useRef } from 'react'
+import { useId, useRef, type RefObject } from 'react'
 import { useLayout } from '@/app/layout'
 import { Button } from './Button'
 import { Icon, type IconName } from './Icon'
 import { OverlayPortal } from './overlayLayer'
 import { useFocusTrap, useScrollLock } from './useFocusTrap'
+import { usePresence } from './usePresence'
 import { Phrases } from './Phrases'
 
 /** Doc 2 8.2. For what cannot be undone, and for being signed out. First focus is on cancel, so a stray Enter
@@ -18,8 +19,12 @@ export function Dialog({ open, title, detail, tone, confirm, extra, cancel }: {
   extra?: { label: string; onClick: () => void; disabled?: boolean }
   cancel: { label?: string; onClick: () => void; disabled?: boolean }
 }) {
-  if (!open) return null
-  return <DialogBody title={title} detail={detail} tone={tone} confirm={confirm} extra={extra} cancel={cancel} />
+  const ref = useRef<HTMLDivElement>(null)
+  const { mounted, closing } = usePresence(open, 110, ref)
+  if (!mounted) return null
+  return (
+    <DialogBody panelRef={ref} closing={closing} title={title} detail={detail} tone={tone} confirm={confirm} extra={extra} cancel={cancel} />
+  )
 }
 
 /** A disabled action says so with aria-disabled (never `disabled`, which would drop focus) and ignores presses. */
@@ -27,7 +32,9 @@ function press(a: { onClick: () => void; disabled?: boolean }) {
   return a.disabled ? { 'aria-disabled': true as const, onClick: () => {} } : { onClick: a.onClick }
 }
 
-function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
+function DialogBody({ panelRef, closing, title, detail, tone, confirm, extra, cancel }: {
+  panelRef: RefObject<HTMLDivElement | null>
+  closing: boolean
   title: string
   detail?: string
   tone?: 'bad' | 'info'
@@ -35,10 +42,9 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   extra?: { label: string; onClick: () => void; disabled?: boolean }
   cancel: { label?: string; onClick: () => void; disabled?: boolean }
 }) {
-  const ref = useRef<HTMLDivElement>(null)
   const id = useId()
-  useFocusTrap(ref, true, cancel.disabled ? () => {} : cancel.onClick)
-  useScrollLock(true)
+  useFocusTrap(panelRef, !closing, cancel.disabled ? () => {} : cancel.onClick)
+  useScrollLock(!closing)
   const look = tone ?? (confirm.variant === 'danger' ? 'bad' : 'info')
   const phone = useLayout() === 'phone'
   const yes = <Button key="yes" variant={confirm.variant} icon={confirm.icon} busy={confirm.busy} {...press(confirm)}>{confirm.label}</Button>
@@ -46,14 +52,16 @@ function DialogBody({ title, detail, tone, confirm, extra, cancel }: {
   const no = <Button key="no" variant="secondary" data-autofocus="" {...press(cancel)}>{cancel.label ?? 'ยกเลิก'}</Button>
   return (
     <OverlayPortal>
-      <div className="modalbg" aria-hidden="true" />
+      <div className="modalbg" data-closing={closing ? '' : undefined} aria-hidden="true" />
       <div
-        ref={ref}
+        ref={panelRef}
         className="modal"
         role="dialog"
-        aria-modal="true"
+        aria-modal={closing ? undefined : 'true'}
+        aria-hidden={closing ? 'true' : undefined}
         aria-labelledby={id}
         aria-describedby={detail ? `${id}-d` : undefined}
+        data-closing={closing ? '' : undefined}
         tabIndex={-1}
       >
         <span className={`micon ${look === 'bad' ? 't-bad' : 't-blue'}`}>

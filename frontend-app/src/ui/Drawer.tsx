@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Dialog } from './Dialog'
 import { IconButton } from './IconButton'
 import { OverlayPortal } from './overlayLayer'
 import { useFocusTrap, useScrollLock } from './useFocusTrap'
+import { usePresence } from './usePresence'
 
 /** Doc 2 8.4. Slides in from the right, 480 wide, over a scrim. Esc, the scrim and the × close it. The save button
  *  goes in `footer`, at the end of the content. `dirty` asks first (doc 3 3.3). */
@@ -17,11 +18,19 @@ export function Drawer({ open, onClose, title, children, footer, dirty, save }: 
    *  no error itself: the consumer shows the save error inside the content, as FormFrame's SaveBar does. */
   save?: () => Promise<{ ok: boolean }>
 }) {
-  if (!open) return null
-  return <DrawerBody onClose={onClose} title={title} footer={footer} dirty={dirty} save={save}>{children}</DrawerBody>
+  const ref = useRef<HTMLDivElement>(null)
+  const { mounted, closing } = usePresence(open, 180, ref)
+  if (!mounted) return null
+  return (
+    <DrawerBody panelRef={ref} closing={closing} onClose={onClose} title={title} footer={footer} dirty={dirty} save={save}>
+      {children}
+    </DrawerBody>
+  )
 }
 
-function DrawerBody({ onClose, title, children, footer, dirty, save }: {
+function DrawerBody({ panelRef, closing, onClose, title, children, footer, dirty, save }: {
+  panelRef: RefObject<HTMLDivElement | null>
+  closing: boolean
   onClose: () => void
   title: string
   children: ReactNode
@@ -29,7 +38,6 @@ function DrawerBody({ onClose, title, children, footer, dirty, save }: {
   dirty?: boolean
   save?: () => Promise<{ ok: boolean }>
 }) {
-  const ref = useRef<HTMLDivElement>(null)
   const id = useId()
   const [asking, setAsking] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -50,12 +58,21 @@ function DrawerBody({ onClose, title, children, footer, dirty, save }: {
     }
   }
   const requestClose = () => (dirty ? setAsking(true) : onClose())
-  useFocusTrap(ref, true, requestClose)
-  useScrollLock(true)
+  useFocusTrap(panelRef, !closing, requestClose)
+  useScrollLock(!closing)
   return (
     <OverlayPortal>
-      <div className="drwbg" onClick={requestClose} aria-hidden="true" />
-      <div ref={ref} className="drw" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+      <div className="drwbg" data-closing={closing ? '' : undefined} onClick={closing ? undefined : requestClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        className="drw"
+        role="dialog"
+        aria-modal={closing ? undefined : 'true'}
+        aria-hidden={closing ? 'true' : undefined}
+        aria-labelledby={id}
+        data-closing={closing ? '' : undefined}
+        tabIndex={-1}
+      >
         <div className="ih">
           <h2 id={id}>{title}</h2>
           <IconButton icon="close" label="ปิด" onClick={requestClose} />
@@ -66,7 +83,7 @@ function DrawerBody({ onClose, title, children, footer, dirty, save }: {
         </div>
       </div>
       <Dialog
-        open={asking}
+        open={asking && !closing}
         title="บันทึกที่แก้ไหม?"
         detail="ที่แก้ไว้ยังไม่ได้ส่งไปที่บอร์ด"
         confirm={save

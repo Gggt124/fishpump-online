@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { OverlayPortal } from './overlayLayer'
 import { useFocusTrap } from './useFocusTrap'
+import { usePresence } from './usePresence'
 
 /** Doc 2 8.3. The bell box: 316 wide, under `anchor`, its right edge on the anchor's. A press outside, or Esc, closes it. */
 export function Popover({ open, onClose, anchor, title, children, footer }: {
@@ -11,24 +12,31 @@ export function Popover({ open, onClose, anchor, title, children, footer }: {
   children: ReactNode
   footer?: ReactNode
 }) {
-  if (!open) return null
-  return <PopoverBody onClose={onClose} anchor={anchor} title={title} footer={footer}>{children}</PopoverBody>
+  const ref = useRef<HTMLDivElement>(null)
+  const { mounted, closing } = usePresence(open, 110, ref)
+  if (!mounted) return null
+  return (
+    <PopoverBody panelRef={ref} closing={closing} onClose={onClose} anchor={anchor} title={title} footer={footer}>
+      {children}
+    </PopoverBody>
+  )
 }
 
 const GAP = 8
 const EDGE = 8
 
-function PopoverBody({ onClose, anchor, title, children, footer }: {
+function PopoverBody({ panelRef, closing, onClose, anchor, title, children, footer }: {
+  panelRef: RefObject<HTMLDivElement | null>
+  closing: boolean
   onClose: () => void
   anchor: RefObject<HTMLElement | null>
   title: string
   children: ReactNode
   footer?: ReactNode
 }) {
-  const ref = useRef<HTMLDivElement>(null)
   const id = useId()
   const [pos, setPos] = useState<{ top: number; right: number }>({ top: 0, right: EDGE })
-  useFocusTrap(ref, true, onClose)
+  useFocusTrap(panelRef, !closing, onClose)
 
   useLayoutEffect(() => {
     const place = () => {
@@ -43,8 +51,17 @@ function PopoverBody({ onClose, anchor, title, children, footer }: {
 
   return (
     <OverlayPortal>
-      <div className="popbg" onClick={onClose} aria-hidden="true" />
-      <div ref={ref} className="pop" role="dialog" aria-labelledby={id} style={pos} tabIndex={-1}>
+      <div className="popbg" data-closing={closing ? '' : undefined} onClick={closing ? undefined : onClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        className="pop"
+        role="dialog"
+        aria-hidden={closing ? 'true' : undefined}
+        aria-labelledby={id}
+        data-closing={closing ? '' : undefined}
+        style={pos}
+        tabIndex={-1}
+      >
         <h2 className="pophd" id={id}>{title}</h2>
         {children}
         {footer && <div className="popdiv" aria-hidden="true" />}

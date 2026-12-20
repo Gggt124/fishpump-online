@@ -9,6 +9,11 @@
 @keyframes f-drw { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes f-dlg { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @keyframes f-pop { from { opacity: 0; transform: scale(.94) translateY(-.375rem); } to { opacity: 1; transform: none; } }
+@keyframes f-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes f-down { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes f-drw-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes f-dlg-out { from { opacity: 1; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(-50%, -48%) scale(.97); } }
+@keyframes f-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.94) translateY(-.25rem); } }
 
 /* ---------- the dark layer behind a Sheet, Dialog or Drawer ---------- */
 .f .sheetbg, .f .modalbg, .f .drwbg {
@@ -93,7 +98,7 @@
   color: var(--ink);
   box-shadow: var(--shadow-modal);
   text-align: center;
-  animation: f-pop var(--t-base) both;
+  animation: f-pop var(--t-enter) both;
 }
 .f .modal:focus { outline: none; }
 .f .micon { display: grid; --duo: currentColor; --duo-o: .5; }
@@ -128,7 +133,7 @@
   color: var(--ink);
   box-shadow: var(--shadow-pop);
   transform-origin: calc(100% - 1.625rem) 0;
-  animation: f-pop var(--t-base) both;
+  animation: f-pop var(--t-enter) both;
 }
 .f .pop:focus { outline: none; }
 .f.fd .pop { border-radius: var(--r-lg); }
@@ -253,3 +258,12 @@
 /* taller than the window: it goes with the page, no scroll of its own */
 .f .insp.tall { position: static; }
 .f .insp.tall .ih { position: static; }
+
+/* ---------- asymmetric exit animations (M3 emphasized accelerate, scaled by --m) ---------- */
+.f .sheetbg[data-closing], .f .drwbg[data-closing] { animation: f-fade-out var(--t-panel-exit) both; pointer-events: none; }
+.f .modalbg[data-closing], .f .popbg[data-closing] { animation: f-fade-out var(--t-exit) both; pointer-events: none; }
+.f .sheet[data-closing] { animation: f-down var(--t-panel-exit) both; pointer-events: none; }
+.f.fd .sheet[data-closing] { animation: f-dlg-out var(--t-exit) both; pointer-events: none; }
+.f .drw[data-closing] { animation: f-drw-out var(--t-panel-exit) both; pointer-events: none; }
+.f .modal[data-closing] { animation: f-pop-out var(--t-exit) both; pointer-events: none; }
+.f .pop[data-closing] { animation: f-pop-out var(--t-exit) both; pointer-events: none; }
