@@ -21,7 +21,7 @@ import { StatusHero } from '@/ui/StatusHero'
 import { CoolCard, PhCard, PowerCardPond, PumpCard, TempCard, TempChartCard, WashCard } from './PondScreen.parts'
 import { PondDesk } from './PondDesk'
 import { PondPicker } from './PondPicker'
-import { heroText, lockedSince, statusLine } from './pondText'
+import { heroText, lockedSince } from './pondText'
 import { StopSheet } from './StopSheet'
 
 export interface PumpControlView {
@@ -108,12 +108,11 @@ export function PondScreen() {
   // a locked pump's "ดู" goes to the pump page (where the unlock is), even when another alarm is critical too
   const seeAlarm = view.online && view.level === 'bad' && !view.dryRunLocked ? view.dangerAlarm : null
   const pumpControl = pumpControlFor(view, phoneOnline, cmds, () => open('pump'), readOnly)
+  const clockMin = Math.floor(live.now / 60_000) * 60_000
 
   return (
     <PageFrame
       title={name}
-      subtitle={frame === 'ready' || frame === 'phoneOffline' ? statusLine(view) : undefined}
-      description={frame === 'ready' || frame === 'phoneOffline' ? statusLine(view) : undefined}
       onTitle={() => setPicking(true)}
       bell={bell}
       account={{ name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') }}
@@ -122,7 +121,7 @@ export function PondScreen() {
         layout === 'phone' ? undefined : (
           <>
             <Button variant="secondary" icon="phone" onClick={() => navigate('/settings/contact')}>ติดต่อ</Button>
-            <Button variant="secondary" icon="tune" disabled={readOnly} onClick={() => navigate(`/settings/${pondId}/safe`)}>ช่วงปกติ</Button>
+            <Button variant="secondary" icon="tune" disabled={readOnly} onClick={() => navigate(`/settings/${pondId}/safe`)}>ตั้งค่าเกณฑ์</Button>
           </>
         )
       }
@@ -164,7 +163,7 @@ export function PondScreen() {
               <div className="flex"><WashCard view={view} onOpen={() => open('wash')} /></div>
               <div className="col-span-2 flex"><PowerCardPond view={view} onOpen={() => open('power')} /></div>
             </div>
-            <TempChartCard pondId={pondId} view={view} now={live.now} />
+            <TempChartCard pondId={pondId} view={view} now={clockMin} />
           </>
         ) : (
           <PondDesk pondId={pondId} name={name} view={view} snapshot={live.snapshot} now={live.now} cols={layout === 'desk' ? 12 : 6} pump={pumpControl} open={open} readOnly={readOnly} />

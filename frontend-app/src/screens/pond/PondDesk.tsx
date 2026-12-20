@@ -1,6 +1,6 @@
 // The pond overview on narrow and desk (doc 3 6.1 "คอม"): a bento of widgets under the hero. PondScreen passes what it
 // already worked out; this file only lays it out. Every widget opens its page in the Drawer (DetailHost in PondRoute).
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { usePondAlerts } from '@/alerts/useAlerts'
 import { archived } from '@/app/features'
@@ -68,9 +68,10 @@ function GaugeWidget({ title, icon, tone, g, view, onOpen }: {
   onOpen: () => void
 }) {
   const k = gaugeKpi(g, view.online)
+  const deg = g.unit === '°C' ? '°' : ''
   return (
     <Widget title={title} icon={icon} tone={k.level === 'off' ? 'off' : k.level === 'bad' ? 'bad' : tone} span={3} note={lastSeen(view)} alarm={k.level === 'bad'} onOpen={onOpen}>
-      <Kpi {...k} dial={{ frac: g.value === null ? null : frac(g.value, g.scale), tone }} />
+      <Kpi {...k} dial={{ frac: g.value === null ? null : frac(g.value, g.scale), tone, min: `${g.scale[0]}${deg}`, max: `${g.scale[1]}${deg}` }} />
     </Widget>
   )
 }
@@ -158,7 +159,7 @@ function OtherDevices({ view, snapshot, now, open }: { view: PondView; snapshot:
   const cyc = w.onSec !== null && w.offSec !== null ? ` · ${washCycleText(w.onSec, w.offSec)}` : ''
   const lead = w.state === 'washing' ? 'ล้างเสร็จในอีก' : 'ล้างรอบถัดไปในอีก'
   return (
-    <Widget title="อุปกรณ์อื่น" icon="cool" tone="cool" span={4} note="· บอร์ดคุมเอง">
+    <Widget title="อุปกรณ์อื่น" span={4} note="· บอร์ดคุมเอง">
       <DeviceRow
         icon="cool" tone="cool" on={on && view.cool.level === 'ok'} title="ชิลเลอร์"
         detail={`${view.cool.state} · ${view.cool.sub}`}
@@ -175,7 +176,6 @@ function OtherDevices({ view, snapshot, now, open }: { view: PondView; snapshot:
         ) : undefined}
         onOpen={() => open('wash')}
       />
-      <DeviceRow icon="guard" tone="guard" on={on} title="กันเดินแห้ง" detail={`${view.guard.state} · ${view.guard.sub}`} onOpen={() => open('pump')} />
     </Widget>
   )
 }
@@ -186,7 +186,6 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
   const [range, setRange] = useState<RangeId>('24h')
   const { display } = useDisplay()
   const meta = GRAPH_META[kind]
-  const tone = view.online ? meta.tone : ('off' as const)
   const band = kind === 'temp' ? view.temp.range : kind === 'ph' ? view.ph.range : undefined
   const data = useGraphData(pondId, kind, range, {
     tempKey: view.tempKey,
@@ -205,7 +204,6 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
     <section className="wg c8 r2 fcol" role="group" aria-label={meta.title} aria-busy={data.loading ? 'true' : undefined}>
       <div className="ghd">
         <div className="wh ghd-head">
-          <Icon name={meta.icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
           <span className="wt">{meta.title}</span>
           <span className="mut">· {RANGES[range].label}</span>
           <Link className="wlk" to={`/graph?k=${kind}&r=${range}`}>
@@ -272,7 +270,7 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
 }
 
 /** "เครื่องทำงานช่วงนี้ · 24 ชม.": how long each machine ran and when it last changed, from the board's history. */
-function RunsWidget({ pondId, now }: { pondId: string; now: number }) {
+const RunsWidget = memo(function RunsWidget({ pondId, now }: { pondId: string; now: number }) {
   const { runs, loading } = useRuns(pondId, now)
   const state = (spans: Array<[number, number]>) => {
     const l = spans.at(-1)
@@ -294,7 +292,7 @@ function RunsWidget({ pondId, now }: { pondId: string; now: number }) {
       )}
     </Widget>
   )
-}
+})
 
 type AlertRow = { key: string; title: string; sub: string; level: StatusLevel; word: string; when: string; to: string }
 
@@ -368,15 +366,16 @@ export function PondDesk({ pondId, name, view, snapshot, now, cols, pump, open, 
   readOnly?: boolean
 }) {
   const navigate = useNavigate()
+  const clockMin = Math.floor(now / 60_000) * 60_000
   return (
     <div className="bento" data-cols={cols}>
       <GaugeWidget title="อุณหภูมิน้ำ" icon="temp" tone="temp" g={view.temp} view={view} onOpen={() => open('water/temp')} />
       <GaugeWidget title="ค่า pH" icon="ph" tone="ph" g={view.ph} view={view} onOpen={() => open('water/ph')} />
-      <PowerWidget pondId={pondId} now={now} view={view} onOpen={() => open('power')} />
+      <PowerWidget pondId={pondId} now={clockMin} view={view} onOpen={() => open('power')} />
       <PumpWidget view={view} pump={pump} onOpen={() => open('pump')} onSchedule={readOnly ? undefined : () => navigate(`/settings/${pondId}/pump`)} />
-      <ChartWidget pondId={pondId} view={view} now={now} />
+      <ChartWidget pondId={pondId} view={view} now={clockMin} />
       <OtherDevices view={view} snapshot={snapshot} now={now} open={open} />
-      <RunsWidget pondId={pondId} now={now} />
+      <RunsWidget pondId={pondId} now={clockMin} />
       <RecentAlerts pondId={pondId} name={name} />
       <SettingsInUse snapshot={snapshot} onMore={readOnly ? undefined : () => navigate('/settings')} />
     </div>

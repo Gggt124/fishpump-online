@@ -1,5 +1,6 @@
 // The cards of the pond page on the phone (doc 3 6.1, board home tab). One small component per card.
 import { useQuery } from '@tanstack/react-query'
+import { memo } from 'react'
 import { Link } from 'react-router'
 import { qk, STALE_TIME } from '@/app/queryKeys'
 import { clockText, countdownText } from '@/domain/format'
@@ -181,7 +182,7 @@ export function WashCard({ view, onOpen }: { view: PondView; onOpen: () => void 
 export function PowerCardPond({ view, onOpen }: { view: PondView; onOpen: () => void }) {
   const stale = !view.online || view.stale
   const live = usePondLive()
-  const power = usePower(live.pondId, live.now)
+  const power = usePower(live.pondId, Math.floor(live.now / 60_000) * 60_000)
   return (
     <PowerCard
       pumpW={view.powerW.pump}
@@ -197,9 +198,10 @@ export function PowerCardPond({ view, onOpen }: { view: PondView; onOpen: () => 
 }
 
 /** The 24-hour temperature line with the normal band (the phone card and the computer widget both wrap it). */
-export function TempChart({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
+export const TempChart = memo(function TempChart({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
   const tb = useTb()
   const key = view.tempKey
+  const winNow = Math.floor(now / 60_000) * 60_000
   const q = useQuery({
     queryKey: qk.history(pondId, key),
     queryFn: () => {
@@ -213,11 +215,11 @@ export function TempChart({ pondId, view, now }: { pondId: string; view: PondVie
   const last = view.temp.value
   const [lo, hi] = view.temp.range
   const label = `กราฟอุณหภูมิน้ำ 24 ชั่วโมง${last !== null ? ` ล่าสุด ${last.toFixed(1)} องศา` : ''} ช่วงปกติ ${lo} ถึง ${hi}`
-  return <MiniChart points={points} range={view.temp.range} gapMs={GAP_MS} start={now - DAY_MS} end={now} label={label} unit="°" />
-}
+  return <MiniChart points={points} range={view.temp.range} gapMs={GAP_MS} start={winNow - DAY_MS} end={winNow} label={label} unit="°" />
+})
 
 /** 24 hours of water temperature with the normal band, and a link to the graph page. */
-export function TempChartCard({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
+export const TempChartCard = memo(function TempChartCard({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
   return (
     <Card
       title="อุณหภูมิน้ำ 24 ชม."
@@ -233,4 +235,4 @@ export function TempChartCard({ pondId, view, now }: { pondId: string; view: Pon
       <TempChart pondId={pondId} view={view} now={now} />
     </Card>
   )
-}
+})
