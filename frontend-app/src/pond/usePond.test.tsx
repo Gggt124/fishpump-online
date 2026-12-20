@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { TbProvider } from '@/tb/context'
 import { createFakeTb, makeSnapshot, type FakeTb } from '@/test/fakeTb'
+import { resetPondCache, WS_GRACE_MS } from './pondStore'
 import { usePond } from './usePond'
 import { usePonds } from './usePonds'
 
@@ -29,13 +30,42 @@ test('usePond derives the view from pushed values', async () => {
   expect(result.current.view.ph.value).toBe(7.9)
 })
 
-test('usePond unsubscribes when the pond changes', async () => {
-  const tb = createFakeTb()
-  const { rerender } = renderHook(({ id }) => usePond(id), { wrapper: wrapper(tb), initialProps: { id: 'd1' } })
-  expect(tb.subscribers('d1')).toBe(1)
-  rerender({ id: 'd2' })
-  expect(tb.subscribers('d1')).toBe(0)
-  expect(tb.subscribers('d2')).toBe(1)
+test('usePond unsubscribes when the pond changes after WS_GRACE_MS', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const tb = createFakeTb()
+    const { rerender } = renderHook(({ id }) => usePond(id), { wrapper: wrapper(tb), initialProps: { id: 'd1' } })
+    expect(tb.subscribers('d1')).toBe(1)
+    rerender({ id: 'd2' })
+    expect(tb.subscribers('d2')).toBe(1)
+    expect(tb.subscribers('d1')).toBe(1)
+    await act(async () => { vi.advanceTimersByTime(WS_GRACE_MS) })
+    expect(tb.subscribers('d1')).toBe(0)
+  } finally {
+    resetPondCache()
+    vi.useRealTimers()
+  }
+})
+
+test('usePond marks linkLost immediately when socket was down >=10 s during grace period', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const start = Date.now()
+    const tb = createFakeTb({
+      snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.6, water_temp_c: 26 }, server: { active: true } }, start) },
+    })
+    const { result, unmount } = renderHook(() => usePond('d1'), { wrapper: wrapper(tb) })
+    await waitFor(() => expect(result.current.linkUp).toBe(true))
+    unmount()
+    act(() => tb.setLink('d1', false))
+    await act(async () => { vi.advanceTimersByTime(11_000) })
+
+    const remount = renderHook(() => usePond('d1'), { wrapper: wrapper(tb) })
+    await waitFor(() => expect(remount.result.current.view.title).toBe('ค่าเก่า ยังไม่รู้สถานะตอนนี้'))
+  } finally {
+    resetPondCache()
+    vi.useRealTimers()
+  }
 })
 
 test('usePond reloads alarms when dry_run_state changes', async () => {
@@ -154,13 +184,21 @@ test('usePond with empty deviceId does not open a socket or query alarms', async
 })
 
 test('two simultaneous usePond calls for the same pond share one WebSocket', () => {
-  const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.2 }, server: { active: true } }, NOW) } })
-  const wrap = wrapper(tb)
-  const a = renderHook(() => usePond('d1'), { wrapper: wrap })
-  const b = renderHook(() => usePond('d1'), { wrapper: wrap })
-  expect(tb.subscribers('d1')).toBe(1)
-  a.unmount()
-  expect(tb.subscribers('d1')).toBe(1)
-  b.unmount()
-  expect(tb.subscribers('d1')).toBe(0)
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const tb = createFakeTb({ snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.2 }, server: { active: true } }, NOW) } })
+    const wrap = wrapper(tb)
+    const a = renderHook(() => usePond('d1'), { wrapper: wrap })
+    const b = renderHook(() => usePond('d1'), { wrapper: wrap })
+    expect(tb.subscribers('d1')).toBe(1)
+    a.unmount()
+    expect(tb.subscribers('d1')).toBe(1)
+    b.unmount()
+    expect(tb.subscribers('d1')).toBe(1)
+    act(() => { vi.advanceTimersByTime(WS_GRACE_MS) })
+    expect(tb.subscribers('d1')).toBe(0)
+  } finally {
+    resetPondCache()
+    vi.useRealTimers()
+  }
 })

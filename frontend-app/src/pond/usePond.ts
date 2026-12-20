@@ -49,6 +49,7 @@ export function usePond(deviceId: string): PondLive {
   const snapshot = useMemo(() => state.snapshot ?? emptySnapshot(), [state.snapshot])
   latest.current = snapshot
   const linkUp = state.linkUp
+  const linkDownAt = state.linkDownAt
 
   // a link that is not up for 10 s (lost, or never came up): the page stops saying it is live
   useEffect(() => {
@@ -56,9 +57,15 @@ export function usePond(deviceId: string): PondLive {
       setLinkLost(false)
       return
     }
-    const t = setTimeout(() => setLinkLost(true), LINK_LOST_AFTER_MS)
+    const elapsed = linkDownAt !== null ? Math.max(0, Date.now() - linkDownAt) : 0
+    if (elapsed >= LINK_LOST_AFTER_MS) {
+      setLinkLost(true)
+      return
+    }
+    setLinkLost(false)
+    const t = setTimeout(() => setLinkLost(true), LINK_LOST_AFTER_MS - elapsed)
     return () => clearTimeout(t)
-  }, [linkUp, deviceId])
+  }, [linkUp, linkDownAt, deviceId])
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)

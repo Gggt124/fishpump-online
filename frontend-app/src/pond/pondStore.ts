@@ -3,15 +3,24 @@ import type { DeviceSnapshot, TbClient, TsValue } from '@/tb/client'
 /** Matches the board's 30 s heartbeat and STALE_TIME.summary. */
 export const SNAPSHOT_STALE_MS = 30_000
 
+/** Keep WebSocket open briefly after last consumer unmounts so tab hops avoid handshake churn. */
+export const WS_GRACE_MS = 20_000
+
+/** Cap concurrent unsubscribed ponds kept alive in grace state (LRU eviction). */
+export const WS_GRACE_MAX = 2
+
 export interface PondSnapshotState {
   snapshot: DeviceSnapshot | null
   snapshotAt: number
   linkUp: boolean
+  linkDownAt: number | null
   readFailed: boolean
 }
 
 interface PondEntry extends PondSnapshotState {
   stopWs: (() => void) | null
+  graceTimer: ReturnType<typeof setTimeout> | null
+  graceAt: number | null
   refCount: number
   inflightSnapshot: Promise<void> | null
   listeners: Set<() => void>
@@ -21,6 +30,7 @@ const EMPTY_STATE: PondSnapshotState = {
   snapshot: null,
   snapshotAt: 0,
   linkUp: false,
+  linkDownAt: null,
   readFailed: false,
 }
 
@@ -45,8 +55,11 @@ function entryFor(tb: TbClient, deviceId: string): PondEntry {
       snapshot: null,
       snapshotAt: 0,
       linkUp: false,
+      linkDownAt: null,
       readFailed: false,
       stopWs: null,
+      graceTimer: null,
+      graceAt: null,
       refCount: 0,
       inflightSnapshot: null,
       listeners: new Set(),
@@ -78,8 +91,35 @@ function mergeSnapshotNewest(base: DeviceSnapshot | null, incoming: DeviceSnapsh
   }
 }
 
+function closeEntrySocket(e: PondEntry) {
+  if (e.graceTimer !== null) {
+    clearTimeout(e.graceTimer)
+    e.graceTimer = null
+  }
+  e.graceAt = null
+  const stop = e.stopWs
+  e.stopWs = null
+  e.linkUp = false
+  e.linkDownAt = null
+  stop?.()
+}
+
+function evictGraceOverflow(m: Map<string, PondEntry>) {
+  const grace: PondEntry[] = []
+  for (const entry of m.values()) {
+    if (entry.refCount === 0 && entry.graceTimer !== null) grace.push(entry)
+  }
+  if (grace.length <= WS_GRACE_MAX) return
+  grace.sort((a, b) => (a.graceAt ?? 0) - (b.graceAt ?? 0))
+  const overflow = grace.length - WS_GRACE_MAX
+  for (let i = 0; i < overflow; i += 1) {
+    closeEntrySocket(grace[i])
+  }
+}
+
 function startSocket(tb: TbClient, deviceId: string, e: PondEntry) {
   if (e.stopWs) return
+  e.linkDownAt = Date.now()
   e.stopWs = tb.subscribe(
     deviceId,
     (s) => {
@@ -87,8 +127,16 @@ function startSocket(tb: TbClient, deviceId: string, e: PondEntry) {
       notify(e)
     },
     (up) => {
-      if (e.linkUp === up) return
-      e.linkUp = up
+      if (up) {
+        if (e.linkUp && e.linkDownAt === null) return
+        e.linkUp = true
+        e.linkDownAt = null
+        notify(e)
+        return
+      }
+      if (e.linkDownAt === null) e.linkDownAt = Date.now()
+      if (!e.linkUp) return
+      e.linkUp = false
       notify(e)
     },
   )
@@ -102,6 +150,7 @@ export function getPondSnapshotState(tb: TbClient, deviceId: string): PondSnapsh
     snapshot: e.snapshot,
     snapshotAt: e.snapshotAt,
     linkUp: e.linkUp,
+    linkDownAt: e.linkDownAt,
     readFailed: e.readFailed,
   }
 }
@@ -150,21 +199,29 @@ export function seedPondSnapshot(tb: TbClient, deviceId: string, snapshot: Devic
 
 export function subscribePond(tb: TbClient, deviceId: string, listener: () => void): () => void {
   if (!deviceId) return () => {}
+  const m = mapFor(tb)
   const e = entryFor(tb, deviceId)
+  if (e.graceTimer !== null) {
+    clearTimeout(e.graceTimer)
+    e.graceTimer = null
+    e.graceAt = null
+  }
   e.listeners.add(listener)
   e.refCount += 1
-  if (e.refCount === 1) startSocket(tb, deviceId, e)
+  if (e.refCount === 1 && !e.stopWs) startSocket(tb, deviceId, e)
   if (!e.snapshot || Date.now() - e.snapshotAt >= SNAPSHOT_STALE_MS) {
     void refreshPondSnapshot(tb, deviceId)
   }
   return () => {
     e.listeners.delete(listener)
     e.refCount = Math.max(0, e.refCount - 1)
-    if (e.refCount === 0) {
-      const stop = e.stopWs
-      e.stopWs = null
-      e.linkUp = false
-      stop?.()
+    if (e.refCount === 0 && e.stopWs) {
+      if (e.graceTimer !== null) clearTimeout(e.graceTimer)
+      e.graceAt = Date.now()
+      e.graceTimer = setTimeout(() => {
+        if (e.refCount === 0) closeEntrySocket(e)
+      }, WS_GRACE_MS)
+      evictGraceOverflow(m)
     }
   }
 }
@@ -172,11 +229,9 @@ export function subscribePond(tb: TbClient, deviceId: string, listener: () => vo
 export function resetPondCache(): void {
   for (const m of allMaps) {
     for (const e of m.values()) {
-      const stop = e.stopWs
-      e.stopWs = null
       e.refCount = 0
       e.listeners.clear()
-      stop?.()
+      closeEntrySocket(e)
     }
     m.clear()
   }

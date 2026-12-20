@@ -7,25 +7,124 @@ import {
   seedPondSnapshot,
   SNAPSHOT_STALE_MS,
   subscribePond,
+  WS_GRACE_MAX,
+  WS_GRACE_MS,
 } from './pondStore'
 
 const NOW = 1_700_000_000_000
 
-test('multiple subscribers share one WebSocket and close it when the last unsubscribes', () => {
-  const tb = createFakeTb({
-    snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.4 }, server: { active: true } }, NOW) },
-  })
-  const subSpy = vi.spyOn(tb, 'subscribe')
-  const stop1 = subscribePond(tb, 'd1', () => {})
-  const stop2 = subscribePond(tb, 'd1', () => {})
-  expect(subSpy).toHaveBeenCalledTimes(1)
-  expect(tb.subscribers('d1')).toBe(1)
+test('multiple subscribers share one WebSocket and close it after WS_GRACE_MS', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  try {
+    const tb = createFakeTb({
+      snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.4 }, server: { active: true } }, NOW) },
+    })
+    const subSpy = vi.spyOn(tb, 'subscribe')
+    const stop1 = subscribePond(tb, 'd1', () => {})
+    const stop2 = subscribePond(tb, 'd1', () => {})
+    expect(subSpy).toHaveBeenCalledTimes(1)
+    expect(tb.subscribers('d1')).toBe(1)
 
-  stop1()
-  expect(tb.subscribers('d1')).toBe(1)
+    stop1()
+    expect(tb.subscribers('d1')).toBe(1)
 
-  stop2()
-  expect(tb.subscribers('d1')).toBe(0)
+    stop2()
+    expect(tb.subscribers('d1')).toBe(1)
+
+    vi.advanceTimersByTime(WS_GRACE_MS - 1)
+    expect(tb.subscribers('d1')).toBe(1)
+
+    vi.advanceTimersByTime(1)
+    expect(tb.subscribers('d1')).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('resubscribing before WS_GRACE_MS cancels timer and keeps linkUp', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  try {
+    const tb = createFakeTb({
+      snapshots: { d1: makeSnapshot({ telemetry: { water_ph: 7.4 }, server: { active: true } }, NOW) },
+    })
+    const subSpy = vi.spyOn(tb, 'subscribe')
+    const stop1 = subscribePond(tb, 'd1', () => {})
+    tb.setLink('d1', true)
+    expect(getPondSnapshotState(tb, 'd1').linkUp).toBe(true)
+
+    stop1()
+    vi.advanceTimersByTime(WS_GRACE_MS - 5000)
+    const stop2 = subscribePond(tb, 'd1', () => {})
+    vi.advanceTimersByTime(WS_GRACE_MS)
+
+    expect(subSpy).toHaveBeenCalledTimes(1)
+    expect(tb.subscribers('d1')).toBe(1)
+    expect(getPondSnapshotState(tb, 'd1').linkUp).toBe(true)
+    stop2()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('grace pool enforces WS_GRACE_MAX LRU eviction', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  try {
+    expect(WS_GRACE_MAX).toBe(2)
+    const tb = createFakeTb()
+    const stop1 = subscribePond(tb, 'd1', () => {})
+    stop1()
+    vi.setSystemTime(NOW + 100)
+    const stop2 = subscribePond(tb, 'd2', () => {})
+    stop2()
+    vi.setSystemTime(NOW + 200)
+    const stop3 = subscribePond(tb, 'd3', () => {})
+    stop3()
+
+    expect(tb.subscribers('d1')).toBe(0)
+    expect(tb.subscribers('d2')).toBe(1)
+    expect(tb.subscribers('d3')).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('linkDownAt tracks when socket dropped while unsubscribed in grace', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  try {
+    const tb = createFakeTb()
+    const stop = subscribePond(tb, 'd1', () => {})
+    tb.setLink('d1', true)
+    expect(getPondSnapshotState(tb, 'd1').linkDownAt).toBeNull()
+
+    stop()
+    vi.setSystemTime(NOW + 5_000)
+    tb.setLink('d1', false)
+    expect(getPondSnapshotState(tb, 'd1').linkDownAt).toBe(NOW + 5_000)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('resetPondCache cancels pending grace timer and closes socket immediately', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  try {
+    const tb = createFakeTb()
+    const stop = subscribePond(tb, 'd1', () => {})
+    stop()
+    expect(tb.subscribers('d1')).toBe(1)
+
+    resetPondCache()
+    expect(tb.subscribers('d1')).toBe(0)
+    expect(getPondSnapshotState(tb, 'd1').snapshot).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('cached snapshot remains available after unsubscribe and skips fresh REST refetch', async () => {
@@ -43,18 +142,19 @@ test('cached snapshot remains available after unsubscribe and skips fresh REST r
 
     stop1()
     expect(getPondSnapshotState(tb, 'd1').snapshot?.telemetry.water_ph?.value).toBe(7.5)
+    vi.advanceTimersByTime(WS_GRACE_MS)
     expect(getPondSnapshotState(tb, 'd1').linkUp).toBe(false)
 
     // Within SNAPSHOT_STALE_MS: no REST refetch
     const stop2 = subscribePond(tb, 'd1', () => {})
-    await vi.runAllTimersAsync()
+    await Promise.resolve()
     expect(snapSpy).toHaveBeenCalledTimes(1)
     stop2()
 
     // Past SNAPSHOT_STALE_MS: triggers background REST refetch
     vi.setSystemTime(NOW + SNAPSHOT_STALE_MS + 1)
     const stop3 = subscribePond(tb, 'd1', () => {})
-    await vi.runAllTimersAsync()
+    await Promise.resolve()
     expect(snapSpy).toHaveBeenCalledTimes(2)
     stop3()
   } finally {
