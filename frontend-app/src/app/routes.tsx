@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { createBrowserRouter, createMemoryRouter, createRoutesFromElements, Navigate, Outlet, Route, useLocation, type RouteObject } from 'react-router'
 import { PondIndex } from '@/screens/pond/PondIndex'
 import { PondRoute, WaterRoute } from '@/screens/pond/PondRoute'
@@ -44,9 +44,19 @@ import {
 
 export { preloadMainRoutes, preloadRouteForPath, shouldPreloadRoutes }
 
-const paneLoading = <div className="empty" role="status" aria-busy="true"><p>กำลังโหลด…</p></div>
+export function DelayedFallback({ delayMs = 180, children }: { delayMs?: number; children: ReactNode }) {
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    const id = window.setTimeout(() => setShow(true), delayMs)
+    return () => window.clearTimeout(id)
+  }, [delayMs])
+  return show ? <>{children}</> : null
+}
 
-function lazyRoute<P extends object>(load: () => Promise<ComponentType<P>>, fallback: ReactNode = paneLoading) {
+const paneLoading = <div className="empty" role="status" aria-busy="true"><p>กำลังโหลด…</p></div>
+const delayedPaneLoading = <DelayedFallback delayMs={180}>{paneLoading}</DelayedFallback>
+
+function lazyRoute<P extends object>(load: () => Promise<ComponentType<P>>, fallback: ReactNode = delayedPaneLoading) {
   const Comp = lazy(() => load().then((c) => ({ default: c })))
   return function LazyRoute(props: P) {
     return (
@@ -226,7 +236,7 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
           <Route
             path="/graph/full"
             element={
-              <Suspense fallback={<div className="empty" role="status"><p>กำลังโหลดกราฟ…</p></div>}>
+              <Suspense fallback={<DelayedFallback delayMs={180}><div className="empty" role="status"><p>กำลังโหลดกราฟ…</p></div></DelayedFallback>}>
                 <GraphFullScreen />
               </Suspense>
             }
@@ -260,7 +270,7 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
         </Route>
         <Route
           element={
-            <Suspense fallback={<div className="f p-4" role="status" aria-busy="true">กำลังโหลด…</div>}>
+            <Suspense fallback={<DelayedFallback delayMs={180}><div className="f p-4" role="status" aria-busy="true">กำลังโหลด…</div></DelayedFallback>}>
               <LazyShopF theme={theme} />
             </Suspense>
           }

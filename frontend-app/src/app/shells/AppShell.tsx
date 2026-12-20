@@ -1,7 +1,8 @@
-import type { ComponentProps, ReactNode, RefObject } from 'react'
+import { useEffect, useState, useTransition, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import type { Role } from '@/domain/permissions'
 import { useLayout } from '@/app/layout'
+import { preloadRouteForPath } from '@/app/routePreload'
 import { AppBar } from '@/ui/AppBar'
 import { BottomNav } from '@/ui/BottomNav'
 import { IconButton } from '@/ui/IconButton'
@@ -59,9 +60,30 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
   const { pathname } = useLocation()
   const toast = useToast()
   const current = currentTab(tabs, pathname)
+  const [isPending, startTransition] = useTransition()
+  const [showProgress, setShowProgress] = useState(false)
+  useEffect(() => {
+    if (!isPending) {
+      setShowProgress(false)
+      return
+    }
+    const id = window.setTimeout(() => setShowProgress(true), 150)
+    return () => window.clearTimeout(id)
+  }, [isPending])
 
   const locked = (t: NavTab) => !!t.ownerOnly && role === 'technician'
-  const go = (t: NavTab) => (locked(t) ? toast.show('เฉพาะเจ้าของร้าน') : navigate(t.to))
+  const go = (t: NavTab) => {
+    if (locked(t)) {
+      toast.show('เฉพาะเจ้าของร้าน')
+      return
+    }
+    startTransition(() => {
+      navigate(t.to)
+    })
+  }
+  const intent = (t: NavTab) => {
+    if (!locked(t)) preloadRouteForPath(t.to)
+  }
   const items: NavItemProps[] = tabs.map((t) => ({
     icon: t.icon,
     text: layout === 'desk' && t.deskLabel ? t.deskLabel : t.label,
@@ -69,6 +91,7 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
     count: t.badge,
     locked: locked(t),
     onClick: () => go(t),
+    onIntent: () => intent(t),
   }))
 
   const main = (
@@ -79,6 +102,7 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
 
   return (
     <div className="shell" data-kind={kind} data-form={form ? '' : undefined}>
+      {showProgress && <div className="nav-progress" aria-hidden="true" />}
       <a
         className="skip"
         href={`#${MAIN_ID}`}
@@ -98,14 +122,13 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
             left={onBack ? 'back' : account ? 'account' : null}
             onBack={onBack}
             onAccount={account?.onClick}
+            accountName={account?.name}
             onTitle={onTitle}
             right={
               bell && (
                 <IconButton
                   icon="bell"
                   label={bell.count > 0 ? `แจ้งเตือน ${bell.count} เรื่องใหม่` : 'แจ้งเตือน'}
-                  tone="blue"
-                  lit
                   dot={bell.count > 0}
                   expanded={bell.expanded}
                   onClick={bell.onClick}
@@ -119,6 +142,10 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
             <BottomNav
               tabs={tabs.map((t) => ({ key: t.to, text: t.label, icon: t.icon, count: t.badge, locked: locked(t) }))}
               current={current?.to ?? ''}
+              onIntent={(key) => {
+                const t = tabs.find((x) => x.to === key)
+                if (t) intent(t)
+              }}
               onChange={(key) => {
                 const t = tabs.find((x) => x.to === key)
                 if (t) go(t)

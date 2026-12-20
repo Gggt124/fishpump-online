@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, useBlocker } from 'react-router'
 import { App } from '@/app/App'
-import { preloadMainRoutes, preloadRouteForPath, RootLayout, shouldPreloadRoutes } from '@/app/routes'
+import { DelayedFallback, preloadMainRoutes, preloadRouteForPath, RootLayout, shouldPreloadRoutes } from '@/app/routes'
+import { BottomNav } from '@/ui/BottomNav'
 import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { renderApp } from '@/test/renderApp'
 
@@ -128,4 +129,38 @@ test('preloadRouteForPath respects saveData and accepts primary and secondary pa
   } finally {
     Object.defineProperty(nav, 'connection', { configurable: true, value: prev })
   }
+})
+
+test('DelayedFallback stays hidden until delayMs elapses', () => {
+  vi.useFakeTimers()
+  try {
+    render(<DelayedFallback delayMs={180}><p>กำลังโหลด…</p></DelayedFallback>)
+    expect(screen.queryByText('กำลังโหลด…')).toBeNull()
+
+    act(() => { vi.advanceTimersByTime(179) })
+    expect(screen.queryByText('กำลังโหลด…')).toBeNull()
+
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(screen.getByText('กำลังโหลด…')).toBeInTheDocument()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('BottomNav invokes onIntent on pointerenter, pointerdown, and focus', () => {
+  const onIntent = vi.fn()
+  render(
+    <BottomNav
+      tabs={[{ key: '/graph', text: 'กราฟ', icon: 'chart' }]}
+      current=""
+      onChange={() => {}}
+      onIntent={onIntent}
+    />,
+  )
+  const btn = screen.getByRole('button', { name: 'กราฟ' })
+  fireEvent.pointerEnter(btn)
+  fireEvent.pointerDown(btn)
+  fireEvent.focus(btn)
+  expect(onIntent).toHaveBeenCalledTimes(3)
+  expect(onIntent).toHaveBeenCalledWith('/graph')
 })
