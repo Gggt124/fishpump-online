@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { qk, STALE_TIME } from '@/app/queryKeys'
 import { energyBars, rangeEnergySummary, type EnergyBar, type RangeEnergySummary } from '@/domain/energy'
 import {
@@ -14,6 +14,7 @@ import {
 } from '@/domain/history'
 import { DEFAULT_RANGES } from '@/domain/rules'
 import { dailyRunHours, runSpans, washingPoints, type DailyRunHours } from '@/domain/runs'
+import type { TbClient } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import type { TsValue } from '@/tb/live'
 import type { Runs } from './useRuns'
@@ -87,29 +88,20 @@ function computePowerPeak(pump: TsValue[], chiller: TsValue[]): PowerPeak | null
   return best
 }
 
-/**
- * Shared TanStack Query hook for PondDesk, /graph, and /graph/full so switching views or opening
- * full-screen reuses warm cached data (staleTime 60s, refetch every 5m).
- */
-export function useGraphData(
+/** Query option builders shared between useGraphData and idle/intent prefetching. */
+export function waterGraphQueryOptions(
+  tb: TbClient,
   pondId: string,
-  kind: GraphKind,
   range: RangeId,
-  opts: UseGraphDataOpts = {},
-): GraphData {
-  const tb = useTb()
-  const [mountNow] = useState(() => Date.now())
-  const enabled = opts.enabled ?? true
-  const isPower = kind === 'power'
-  const seriesKey = kind === 'temp' ? (opts.tempKey ?? 'pt100_temp_c') : 'water_ph'
-  const band = opts.band ?? (kind === 'temp' ? DEFAULT_RANGES.temp : DEFAULT_RANGES.ph)
-  const unitPrice = opts.unitPrice ?? 5
+  kind: 'temp' | 'ph',
+  seriesKey: string,
+  now?: number,
+) {
   const cfg = RANGES[range]
-
-  const waterQ = useQuery({
+  return queryOptions({
     queryKey: qk.graphSeries(pondId, range, kind, seriesKey),
     queryFn: async () => {
-      const end = opts.now ?? Date.now()
+      const end = now ?? Date.now()
       const { start } = rangeWindow(range, end)
       const [avgRes, minRes, maxRes] = await Promise.all([
         tb.aggHistory(pondId, [seriesKey], start, end, cfg.bucketMs, 'AVG'),
@@ -124,15 +116,17 @@ export function useGraphData(
         max: maxRes[seriesKey] ?? [],
       }
     },
-    enabled: enabled && !isPower && seriesKey.length > 0,
     staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
+}
 
-  const powerQ = useQuery({
+export function powerGraphQueryOptions(tb: TbClient, pondId: string, range: RangeId, now?: number) {
+  const cfg = RANGES[range]
+  return queryOptions({
     queryKey: qk.graph(pondId, range, 'power'),
     queryFn: async () => {
-      const end = opts.now ?? Date.now()
+      const end = now ?? Date.now()
       const { start } = rangeWindow(range, end)
       const prevStart = start - cfg.spanMs
       const bucketMs = cfg.energyBucketMs
@@ -149,15 +143,17 @@ export function useGraphData(
         beforeBars: energyBars(prevStart, start, bucketMs, pump, chiller),
       }
     },
-    enabled: enabled && isPower,
     staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
+}
 
-  const powerLinesQ = useQuery({
+export function powerLinesGraphQueryOptions(tb: TbClient, pondId: string, range: RangeId, now?: number) {
+  const cfg = RANGES[range]
+  return queryOptions({
     queryKey: qk.graphSeries(pondId, range, 'power', 'power_w'),
     queryFn: async () => {
-      const end = opts.now ?? Date.now()
+      const end = now ?? Date.now()
       const { start } = rangeWindow(range, end)
       const res = await tb.aggHistory(pondId, POWER_KEYS, start, end, cfg.bucketMs, 'AVG')
       return {
@@ -167,32 +163,79 @@ export function useGraphData(
         chiller: res.chiller_power_w ?? [],
       }
     },
-    enabled: enabled && isPower,
     staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
+}
 
-  const runs24Q = useQuery({
+export function runs24GraphQueryOptions(tb: TbClient, pondId: string, now?: number) {
+  return queryOptions({
     queryKey: qk.graphRuns(pondId, '24h'),
     queryFn: () => {
-      const end = opts.now ?? Date.now()
+      const end = now ?? Date.now()
       return tb.history(pondId, RUNS_24H_KEYS, end - DAY - BEFORE_MS, end)
     },
-    enabled: enabled && range === '24h',
     staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
   })
+}
 
-  const runsDailyQ = useQuery({
+export function runsDailyGraphQueryOptions(tb: TbClient, pondId: string, range: RangeId, now?: number) {
+  return queryOptions({
     queryKey: qk.graphRuns(pondId, range),
     queryFn: () => {
-      const end = opts.now ?? Date.now()
+      const end = now ?? Date.now()
       const { start } = rangeWindow(range, end)
       return tb.aggHistory(pondId, RUNS_DAILY_KEYS, start, end, DAY, 'AVG')
     },
-    enabled: enabled && range !== '24h',
     staleTime: STALE_TIME.history,
     refetchInterval: 5 * 60_000,
+  })
+}
+
+/**
+ * Shared TanStack Query hook for PondDesk, /graph, and /graph/full so switching views or opening
+ * full-screen reuses warm cached data (staleTime 60s, refetch every 5m).
+ */
+export function useGraphData(
+  pondId: string,
+  kind: GraphKind,
+  range: RangeId,
+  opts: UseGraphDataOpts = {},
+): GraphData {
+  const tb = useTb()
+  const [mountNow] = useState(() => Date.now())
+  const enabled = opts.enabled ?? true
+  const isPower = kind === 'power'
+  const waterKind: 'temp' | 'ph' = kind === 'ph' ? 'ph' : 'temp'
+  const seriesKey = kind === 'temp' ? (opts.tempKey ?? 'pt100_temp_c') : 'water_ph'
+  const band = opts.band ?? (kind === 'temp' ? DEFAULT_RANGES.temp : DEFAULT_RANGES.ph)
+  const unitPrice = opts.unitPrice ?? 5
+  const cfg = RANGES[range]
+
+  const waterQ = useQuery({
+    ...waterGraphQueryOptions(tb, pondId, range, waterKind, seriesKey, opts.now),
+    enabled: enabled && !isPower && seriesKey.length > 0,
+  })
+
+  const powerQ = useQuery({
+    ...powerGraphQueryOptions(tb, pondId, range, opts.now),
+    enabled: enabled && isPower,
+  })
+
+  const powerLinesQ = useQuery({
+    ...powerLinesGraphQueryOptions(tb, pondId, range, opts.now),
+    enabled: enabled && isPower,
+  })
+
+  const runs24Q = useQuery({
+    ...runs24GraphQueryOptions(tb, pondId, opts.now),
+    enabled: enabled && range === '24h',
+  })
+
+  const runsDailyQ = useQuery({
+    ...runsDailyGraphQueryOptions(tb, pondId, range, opts.now),
+    enabled: enabled && range !== '24h',
   })
 
   const runsQ = range === '24h' ? runs24Q : runsDailyQ
