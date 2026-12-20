@@ -45,13 +45,15 @@ export function AlertsScreen({ tab = 'feed' }: { tab?: AlertsTab }) {
             { value: 'channels', text: 'ช่องทาง' },
           ]}
         />
-        {tab === 'feed' && <AlertsFeedTab a={a} selectedId={params.alarmId ?? null} />}
-        {tab === 'rules' && (
-          <DetailHost>
-            <RulesTab />
-          </DetailHost>
-        )}
-        {tab === 'channels' && <ChannelsTab />}
+        <div key={tab} className="rm-fade">
+          {tab === 'feed' && <AlertsFeedTab a={a} selectedId={params.alarmId ?? null} />}
+          {tab === 'rules' && (
+            <DetailHost>
+              <RulesTab />
+            </DetailHost>
+          )}
+          {tab === 'channels' && <ChannelsTab />}
+        </div>
       </div>
     </PageFrame>
   )

@@ -218,3 +218,22 @@ test('desktop /settings and /shop/settings render exactly one .shell', async () 
   await waitFor(() => expect(document.querySelectorAll('.shell')).toHaveLength(1))
   expect(document.querySelectorAll('.sb')).toHaveLength(1)
 })
+
+test('sub-tab content uses .rm-fade wrapper on /alerts and desktop /settings', async () => {
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot(
+        { telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } },
+        Date.now(),
+      ),
+    },
+  })
+  const alerts = renderApp(tb, '/alerts', { layout: 'phone' })
+  await screen.findByRole('tablist', { name: 'หมวดแจ้งเตือน' })
+  expect(document.querySelector('.al-stack .rm-fade')).not.toBeNull()
+  alerts.unmount()
+
+  renderApp(tb, '/settings', { layout: 'desk' })
+  await waitFor(() => expect(document.querySelector('.setc .rm-fade')).not.toBeNull())
+})

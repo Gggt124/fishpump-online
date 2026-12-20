@@ -226,7 +226,7 @@ test('detail screen shows 3 sections (happened, boardDid, whatNext), graph link 
   expect(screen.getByRole('heading', { name: 'บอร์ดทำอะไรไปแล้ว' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'ควรทำอะไรต่อ' })).toBeInTheDocument()
   expect(screen.getByText(phrase(`น้ำอุ่นกว่าปกติ · ค่าที่บอร์ดเห็น 29.3° · ตั้งแต่ ${clockText(NOW - 30 * 60_000)}`))).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:0812345678')
+  expect(await screen.findByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:0812345678')
 
   await userEvent.click(screen.getByRole('button', { name: 'รับทราบ' }))
   await waitFor(() => expect(tb.acked).toEqual(['warm']))

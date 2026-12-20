@@ -170,7 +170,9 @@ export function ShopSettingsScreen() {
         }
       >
         <SettingsPane>
-          <Outlet />
+          <div key={pathname} className="rm-fade">
+            <Outlet />
+          </div>
         </SettingsPane>
       </SettingsLayout>
 

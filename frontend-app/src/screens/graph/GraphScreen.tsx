@@ -106,7 +106,6 @@ export function GraphScreen() {
 
   const name = pondName(pond)
   const meta = GRAPH_META[kind]
-  const tone = view && !view.online ? ('off' as const) : meta.tone
   const metricPicker = <Segmented label="เลือกค่าที่ดู" value={kind} options={METRIC_OPTIONS} onChange={pickKind} />
   const rangePicker = <Segmented label="ช่วงเวลา" value={range} options={RANGE_OPTIONS} onChange={pickRange} />
   const fullHref = `/graph/full?k=${kind}&r=${range}`
@@ -152,7 +151,8 @@ export function GraphScreen() {
           {metricPicker}
           {rangePicker}
 
-          {kind === 'power' && data.energy && data.energy.totalKwh !== null && !data.loading && !data.error && (
+          <div key={`${kind}:${range}`} className="rm-fade gr-stack">
+            {kind === 'power' && data.energy && data.energy.totalKwh !== null && !data.loading && !data.error && (
             <div className={archived('powerCost') ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-2 gap-2.5'}>
               {!archived('powerCost') && (
                 <div className="ptile">
@@ -173,8 +173,6 @@ export function GraphScreen() {
 
           <Card
             title={meta.title}
-            icon={meta.icon}
-            tone={tone}
             aside={hasChartData ? fullLink : undefined}
           >
             {waterStatus && (
@@ -206,11 +204,7 @@ export function GraphScreen() {
           </Card>
 
           {kind !== 'power' && !data.loading && !data.error && (
-            <Card
-              title="ช่วงที่ออกนอกปกติ"
-              icon="warn"
-              tone={!data.stats ? 'off' : data.outEvents.length > 0 ? 'warn' : 'guard'}
-            >
+            <Card title="ช่วงที่ออกนอกปกติ">
               <OutOfRangeContent kind={kind} range={range} stats={data.stats} outEvents={data.outEvents} />
             </Card>
           )}
@@ -220,9 +214,10 @@ export function GraphScreen() {
               <RunsContent range={range} runs24={data.runs24} dailyRuns={data.dailyRuns} now={data.end} />
             </Card>
           )}
+          </div>
         </div>
       ) : (
-        <div className="gr-desk">
+        <div key={`${kind}:${range}`} className="rm-fade gr-desk">
           {!data.loading && !data.error && !powerMissing && (
             <div className="bento">
               {kind === 'power' && hasPowerEnergy && data.energy && data.energy.totalKwh !== null ? (
@@ -237,7 +232,7 @@ export function GraphScreen() {
                       />
                     </Widget>
                   )}
-                  <Widget title="ใช้ไฟรวม" icon="power" tone="power" span={archived('powerCost') ? 4 : 3}>
+                  <Widget title="ใช้ไฟรวม" span={archived('powerCost') ? 4 : 3}>
                     <Kpi
                       value={data.energy.totalKwh.toFixed(1)}
                       unit="kWh"
@@ -285,7 +280,7 @@ export function GraphScreen() {
                         : bandCaption
                     const out = v !== undefined && band !== undefined && (v < band[0] || v > band[1])
                     return (
-                      <Widget key={statKey} title={statLabel} icon={meta.icon} tone={v === undefined ? 'off' : out ? 'bad' : meta.tone} span={3}>
+                      <Widget key={statKey} title={statLabel} span={3}>
                         <Kpi
                           value={v === undefined ? '–' : v.toFixed(1)}
                           unit={v === undefined ? undefined : meta.unit}
@@ -296,12 +291,7 @@ export function GraphScreen() {
                       </Widget>
                     )
                   })}
-                  <Widget
-                    title="ออกนอกช่วงปกติ"
-                    icon="warn"
-                    tone={!data.stats ? 'off' : data.outEvents.length === 0 ? 'guard' : 'bad'}
-                    span={3}
-                  >
+                  <Widget title="ออกนอกช่วงปกติ" span={3}>
                     <Kpi
                       value={data.stats ? String(data.outEvents.length) : '–'}
                       unit={data.stats ? 'ครั้ง' : undefined}
@@ -317,7 +307,6 @@ export function GraphScreen() {
           <div className="bento">
             <section className="wg c8 fcol" role="group" aria-label={meta.title} aria-busy={data.loading ? 'true' : undefined}>
               <div className="wh">
-                <Icon name={meta.icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
                 <span className="wt">{meta.title}</span>
                 <span className="mut">· {RANGES[range].label}</span>
                 {hasChartData && (
@@ -345,12 +334,7 @@ export function GraphScreen() {
                 )
               ) : (
                 !data.loading && !data.error && (
-                  <Widget
-                    title="ช่วงที่ออกนอกปกติ"
-                    icon="warn"
-                    tone={!data.stats ? 'off' : data.outEvents.length > 0 ? 'warn' : 'guard'}
-                    span={4}
-                  >
+                  <Widget title="ช่วงที่ออกนอกปกติ" span={4}>
                     <OutOfRangeContent kind={kind} range={range} stats={data.stats} outEvents={data.outEvents} />
                   </Widget>
                 )
