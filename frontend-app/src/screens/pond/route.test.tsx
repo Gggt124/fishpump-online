@@ -92,3 +92,33 @@ test('the pond chosen is remembered', async () => {
   renderApp(twoPonds(), '/pond/p2')
   await waitFor(() => expect(lastPond()).toBe('p2'))
 })
+
+test('PondIndex redirects immediately when the account has a single pond even before snapshot settles', async () => {
+  const tb = createFakeTb({
+    ponds: [{ id: 'p1', name: 'fishpump-000001', label: 'บ่อเดียว' }],
+    snapshots: { p1: okSnapshot(NOW) },
+  })
+  tb.snapshot = () => new Promise(() => {}) // never resolves
+  const { router } = renderApp(tb, '/pond')
+  await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1'))
+})
+
+test('PondIndex caps waiting for settled summaries at 2 s when multiple ponds exist', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const tb = twoPonds()
+    tb.snapshot = () => new Promise(() => {}) // never resolves
+    const { router } = renderApp(tb, '/pond')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pond'))
+    await act(async () => {
+      vi.advanceTimersByTime(1_500)
+    })
+    expect(router.state.location.pathname).toBe('/pond')
+    await act(async () => {
+      vi.advanceTimersByTime(600)
+    })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pond/p1'))
+  } finally {
+    vi.useRealTimers()
+  }
+})
