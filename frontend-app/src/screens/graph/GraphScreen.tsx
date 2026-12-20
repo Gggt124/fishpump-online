@@ -25,9 +25,10 @@ import {
   fmtBand,
   GRAPH_META,
   METRIC_OPTIONS,
-  parseKind,
   RANGE_OPTIONS,
+  resolveKind,
   resolveRange,
+  saveKind,
   saveRange,
   whenText,
 } from './graphHelpers'
@@ -44,7 +45,7 @@ export function GraphScreen() {
   const { state } = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const kind = parseKind(searchParams.get('k'))
+  const kind = resolveKind(searchParams.get('k'))
   const range = resolveRange(searchParams.get('r'))
   const { pond, ponds, loading: pondsLoading, error: pondsError, retry: pondsRetry, choose } = useCurrentPond(askedPond(state))
   const { signOut, user } = useSession()
@@ -56,6 +57,7 @@ export function GraphScreen() {
   const [picking, setPicking] = useState(false)
 
   const pickKind = (next: GraphKind) => {
+    saveKind(next)
     setSearchParams({ k: next, r: range })
   }
 

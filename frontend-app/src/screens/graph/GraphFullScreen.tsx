@@ -12,8 +12,8 @@ import { Note } from '@/ui/Note'
 import { Segmented } from '@/ui/Segmented'
 import {
   GRAPH_META,
-  parseKind,
   RANGE_OPTIONS,
+  resolveKind,
   resolveRange,
   saveRange,
 } from './graphHelpers'
@@ -23,7 +23,7 @@ export function GraphFullScreen() {
   const { state } = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const kind = parseKind(searchParams.get('k'))
+  const kind = resolveKind(searchParams.get('k'))
   const range = resolveRange(searchParams.get('r'))
   const { pond, loading: pondsLoading, error: pondsError, retry: pondsRetry } = useCurrentPond(askedPond(state))
   const { display } = useDisplay()
@@ -102,7 +102,7 @@ function GraphFullBody({ pondId, pondLabel, view, kind, range, unitPrice, onRang
   pondId: string
   pondLabel: string
   view: ReturnType<typeof useCurrentPond>['pond'] extends infer P ? P extends { view: infer V } ? V : never : never
-  kind: ReturnType<typeof parseKind>
+  kind: ReturnType<typeof resolveKind>
   range: RangeId
   unitPrice: number
   onRange: (r: RangeId) => void

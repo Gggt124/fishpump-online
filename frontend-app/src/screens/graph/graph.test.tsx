@@ -9,6 +9,7 @@ import { createFakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { lockedSnapshot, okSnapshot } from '@/test/snapshots'
+import { resolveKind, saveKind, savedKind } from './graphHelpers'
 
 const NOW = new Date(2026, 10, 30, 15, 12, 0).getTime()
 const MIN5 = 5 * 60_000
@@ -511,5 +512,32 @@ describe('multi-pond support and accessibility', () => {
     const deskTemp = renderApp(tb, '/graph?k=temp&r=24h', { layout: 'desk' })
     await waitFor(() => expect(deskTemp.container.querySelector('.lc .lc-plot')).not.toBeNull())
     expect(await axe(deskTemp.container)).toHaveNoViolations()
+  })
+})
+
+describe('graph kind preference memory', () => {
+  test('defaults to temp, persists chosen kind in sessionStorage, and lets explicit ?k win', () => {
+    expect(savedKind()).toBe('temp')
+    expect(resolveKind(null)).toBe('temp')
+    saveKind('ph')
+    expect(savedKind()).toBe('ph')
+    expect(resolveKind(null)).toBe('ph')
+    expect(resolveKind('power')).toBe('power')
+    expect(resolveKind('invalid')).toBe('ph')
+  })
+
+  test('returning to /graph restores last picked metric', async () => {
+    const tb = pondTb(
+      { ...steady('pt100_temp_c', 26), ...steady('water_ph', 7.4) },
+      runs24History(),
+    )
+    const first = renderApp(tb, '/graph', { layout: 'phone' })
+    await screen.findByRole('radio', { name: 'pH' })
+    await userEvent.click(screen.getByRole('radio', { name: 'pH' }))
+    expect(savedKind()).toBe('ph')
+    first.unmount()
+
+    renderApp(tb, '/graph', { layout: 'phone' })
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'pH' })).toHaveAttribute('aria-checked', 'true'))
   })
 })

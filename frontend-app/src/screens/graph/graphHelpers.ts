@@ -6,6 +6,7 @@ import type { GraphData, GraphKind } from '@/pond/useGraphData'
 import type { Runs } from '@/pond/useRuns'
 import type { IconName, Tone } from '@/ui/Icon'
 
+export const KIND_KEY = 'fp.graphKind'
 export const RANGE_KEY = 'fp.range'
 const RANGE_IDS = Object.keys(RANGES) as RangeId[]
 
@@ -26,9 +27,33 @@ export const RANGE_OPTIONS: Array<{ value: RangeId; text: string }> = RANGE_IDS.
   text: RANGES[id].label,
 }))
 
-export function parseKind(raw: string | null): GraphKind {
+export function parseKindOrNull(raw: string | null): GraphKind | null {
   if (raw === 'ph' || raw === 'power' || raw === 'temp') return raw
-  return 'temp'
+  return null
+}
+
+export function parseKind(raw: string | null): GraphKind {
+  return parseKindOrNull(raw) ?? 'temp'
+}
+
+export function savedKind(): GraphKind {
+  try {
+    return parseKindOrNull(sessionStorage.getItem(KIND_KEY)) ?? 'temp'
+  } catch {
+    return 'temp'
+  }
+}
+
+export function saveKind(kind: GraphKind): void {
+  try {
+    sessionStorage.setItem(KIND_KEY, kind)
+  } catch {
+    // private mode or blocked storage: kind still updates in URL
+  }
+}
+
+export function resolveKind(param: string | null): GraphKind {
+  return parseKindOrNull(param) ?? savedKind()
 }
 
 export function parseRange(raw: string | null): RangeId | null {
