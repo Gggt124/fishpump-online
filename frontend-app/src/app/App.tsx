@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { RouterProvider } from 'react-router'
 import { createBrowserNotifyClient, type NotifyClient } from '@/notify/client'
 import { NotifyProvider } from '@/notify/context'
@@ -12,6 +12,9 @@ export function App({ tb, notify, router }: { tb: TbClient; notify?: NotifyClien
     () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000, networkMode: 'always' } } }),
   )
   const notifyClient = useMemo(() => notify ?? createBrowserNotifyClient(tb), [notify, tb])
+  useEffect(() => {
+    delete document.documentElement.dataset.bootTheme
+  }, [])
   return (
     <QueryClientProvider client={qc}>
       <TbProvider client={tb}>
