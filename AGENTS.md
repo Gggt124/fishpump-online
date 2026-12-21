@@ -51,12 +51,12 @@ If you catch yourself thinking:
 
 ---
 
-## 🎨 Canvas Look Check — Mandatory per Frontend Phase
+## 🎨 Design Look Check (OpenDesign-first) — Mandatory per Frontend Phase
 
 At the end of **every F frontend phase**, BEFORE final completion/handoff:
 
-1. **Always compare against the Canvas boards** (`design/canvas/project/F-CustPhone.dc.html`, `F-CustDesk.dc.html`, and the corresponding `F-Shop*` boards) using `design/canvas/shoot.mjs` + live screenshots of the running app (`390x844` phone and `1440x900` desk, light & dark themes).
-2. **Inspect rendered screenshots directly** and fix genuine visual, layout, component, and copy mismatches cleanly without breaking spec or test contracts.
+1. **Use the OpenDesign-first baseline** (`design/opendesign/`) with `scripts/opendesign-verify/shoot.mjs` + live screenshots of the running app (`390x844` phone and `1440x900` desk, light & dark themes). Follow skill [`.agents/skills/opendesign-look-check/SKILL.md`](.agents/skills/opendesign-look-check/SKILL.md) (mirrored in `.claude/skills/opendesign-look-check/SKILL.md`) for OpenDesign MCP vs local fallback and the exceptions ledger (`docs/frontend/history.md`, `docs/backlog/after-frontend.md`).
+2. **Inspect rendered screenshots directly** and fix genuine visual, layout, component, and copy mismatches cleanly without breaking spec or test contracts. (`design/canvas/project/` is archive only.)
 3. **Re-run full verification** (typecheck, lint, build, Vitest, Playwright E2E, and look-check shots) after the final edit.
 
 ---
