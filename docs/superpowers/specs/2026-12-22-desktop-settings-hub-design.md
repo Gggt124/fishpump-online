@@ -2,7 +2,7 @@
 
 วันที่: 2026-12-22  
 ขอบเขต: ฝั่งลูกค้า (`/settings`, `/settings/*`) และฝั่งร้าน (`/shop/settings`, `/shop/settings/*`) บนเลย์เอาต์ `narrow` และ `desk` (`.f.fd`)  
-สถานะ: ร่างเพื่อทบทวนก่อนเขียนแผนลงมือ (`writing-plans`)  
+สถานะ: อัปเดตหลังจบ `/grilling` (Q1–Q11) — รอยืนยันเพื่อเริ่ม `writing-plans`  
 ไฟล์อ้างอิงดีไซน์: [`design/opendesign/settings-desk-drafts.html`](../../../design/opendesign/settings-desk-drafts.html) (Default: `mode=B`, ใช้ชุดไอคอน Solar จริงจาก `src/ui/icons.gen.ts` + โลโก้ `Magic drum Filter` จริง)
 
 ---
@@ -42,8 +42,8 @@
 - **PageHeader:**
   - หัวข้อ: `ตั้งค่า`
   - คำอธิบาย: `{ชื่อบ่อ} · กดการ์ดเพื่อแก้ไขค่า` (หรือ `ตั้งค่าบัญชีและแอป` กรณีไม่มีบ่อ)
-  - `actions`: ปุ่ม **สลับบ่อ** (`.st-pondpick`: จุดสถานะ + ชื่อบ่อ + ไอคอน `down`) แสดงเฉพาะเมื่อ `ponds.length > 1` กดแล้วเปิด `Sheet` เลือกบ่อตัวเดิม
-- **กลุ่มที่ 1 — `บ่อ · {ชื่อบ่อ}` (Grid 3 คอลัมน์บน `desk`, 2 คอลัมน์เมื่อพื้นที่แคบ/narrow):**
+  - `actions`: ปุ่ม **สลับบ่อ** (`.st-pondpick`: จุดสถานะ + ชื่อบ่อ + ไอคอน `down`) แสดง **เฉพาะบน `narrow` (`768–1023px`) และเมื่อ `ponds.length > 1`** (บน `desk` ซ่อนเพื่อไม่ให้ซ้ำกับ `SideNav` ฝั่งซ้าย — Q9=A) กดแล้วเปิด `Sheet` เลือกบ่อตัวเดิม
+- **กลุ่มที่ 1 — `บ่อ · {ชื่อบ่อ}` (Grid แบบ `@container` + `auto-fill / minmax`: จอกว้างได้ 3 คอลัมน์, `narrow`/จอ `1024px` ลดเป็น 2 คอลัมน์อัตโนมัติ — Q1=A):**
   1. `ช่วงปกติของน้ำ` — `temp` (`duo`, `tone="temp"`) — ค่าสด: `24–28° · pH 7.0–8.2` → `/settings/:deviceId/safe`
   2. `ตั้งเวลาปั๊ม` — `pump` (`duo`, `tone="pump"`) — ค่าสด: `เปิด 30 นาที · พัก 30 นาที` → `/settings/:deviceId/pump`
   3. `ตั้งเวลาล้างกรอง` — `wash` (`duo`, `tone="wash"`) — ค่าสด: `ล้าง 2 นาที · เว้น 4 ชม.` → `/settings/:deviceId/wash`
@@ -85,17 +85,25 @@
 ทุก route ย่อยภายใต้ `/settings/*` (ยกเว้น index) และ `/shop/settings/*` (ยกเว้น index) จะห่อด้วย `SettingsPane` โหมด `split`:
 
 - **TopBar breadcrumb:** `ตั้งค่า / {ชื่อหน้า}` หรือ `ร้าน / {ชื่อหน้า}` (คลิก `ตั้งค่า` / `ร้าน` กลับไปหน้า Hub)
-- **Back Bar (เหนือเลย์เอาต์ 2 คอลัมน์):**
-  - ซ้าย: ปุ่ม `← กลับไปหน้าตั้งค่า` (หรือ `← กลับไปหน้าร้าน`) ใช้ `<Icon name="back" size={18} />`
-  - ขวา: ปุ่ม **สลับบ่อ** (`.st-pondpick`) เฉพาะเมื่ออยู่บน route ที่มี `:deviceId` และ `ponds.length > 1` (สลับแล้วเปลี่ยน `:deviceId` ใน URL เดิมทันที เช่น `/settings/pond-a/wash` → `/settings/pond-b/wash`)
-- **เลย์เอาต์ `SettingsSplit` (คอนเทนเนอร์ `max-width: 70rem`):**
-  - **คอลัมน์ซ้าย (`.set-meta`, กว้าง `17.5rem` / `280px`, sticky):**
+- **Back Bar (เหนือเนื้อหา):**
+  - ซ้าย: ปุ่ม `← กลับไปหน้าตั้งค่า` (หรือ `← กลับไปหน้าร้าน`) ใช้ `<Icon name="back" size={18} />` — **เคารพ `backTo` ของหน้าลูกก่อน** เมื่อมาจาก wizard เช่น `?from=/start` (`← กลับไปตั้งค่าเริ่มต้น`) หรือ `?from=/shop/add` (`← กลับไปเพิ่มบ่อ`) (Q3=A)
+  - ขวา: ปุ่ม **สลับบ่อ** (`.st-pondpick`) เฉพาะ **บน `narrow`**, อยู่บน route ที่มี `:deviceId`, และ `ponds.length > 1` (สลับผ่าน `navigate()` เท่านั้น เพื่อให้ `useUnsavedGuard` ดักจับครบ และไม่เรียก `rememberPond` ก่อนออกจากหน้าสำเร็จ — Q5=A, Q9=A)
+- **พฤติกรรมคลิกบ่อใน `SideNav` (บน `desk` — Q2=A, Q8=B):**
+  - ขณะอยู่ `/settings` (Hub): สลับบ่อที่แสดงใน Hub ทันที (อัปเดต `rememberPond` และ query/state)
+  - ขณะอยู่ `/settings/:deviceId/*`: เรียก `navigate(pathname.replace(...))` สลับบ่อในหน้าตั้งค่าเดิมทันที (ผ่าน `useUnsavedGuard`) และไม่เรียก `rememberPond` ก่อน navigation สำเร็จ (Q5=A)
+  - ขณะอยู่หน้าทั่วไปที่ไม่ผูกบ่อ (`/settings/contact`, `/settings/phone`, `/settings/display`, `/settings/password`): กระโดดไปหน้าภาพรวม `/pond/:newId` ตามปกติ (Q8=B)
+  - `useCurrentPondId()` ใน `customerChrome.tsx` รองรับ `/settings/:deviceId/*` เพิ่มเติมเพื่อให้ไฮไลต์บ่อที่กำลังตั้งค่าอยู่ตรงกับความจริงใน `SideNav`
+- **เลย์เอาต์ `SettingsSplit` (คอนเทนเนอร์ `max-width: 70rem`, ใช้ CSS `@container` — Q1=A):**
+  - เมื่อความกว้าง `.set-wrap` `>= ~860px`: 2 คอลัมน์ — ซ้าย `.set-meta` กว้าง `16.25rem` (`260px`, sticky) + ขวา `.set-body` (`minmax(0, 1fr)`)
+  - เมื่อความกว้าง `.set-wrap` `< ~860px` (เช่น `narrow 768–1023px` และ `desk 1024–1180px`): ซ้อนเป็น 1 คอลัมน์ (หัวข้อ+คำอธิบายด้านบน / การ์ดฟอร์มเต็มความกว้างด้านล่าง)
+  - **คอลัมน์ซ้าย (`.set-meta`):**
     - ไอคอนประจำหมวด (`<Icon size={22} style="duo" tone={...} />`) + หัวข้อ `<h1>` (semantic level 1 สำหรับหน้าแก้ไข)
     - คำอธิบายสั้น (ใช้ `description` / `subtitle` ของหน้า หรือคำอธิบายเฉพาะหมวดจากตารางกลาง)
     - กล่องสรุป `ค่าปัจจุบัน` (ถ้ามี `liveValue` จาก hook ของบ่อ/บัญชี)
   - **คอลัมน์ขวา (`.set-body`, `minmax(0, 1fr)`):**
-    - แสดงฟอร์ม/เนื้อหาเดิมของแต่ละหน้าใน `<SettingsCard>` (ไม่ต้องซ้ำหัวข้อใหญ่ `h2` ภายในการ์ดเมื่ออยู่ใน `split` mode เพื่อลดความซ้ำซ้อน) พร้อม `error` และปุ่ม `บันทึกลงบอร์ด` / `บันทึก` ที่ footer ตามเดิม
-  - **เฉพาะหน้า `SafeRangeBody` บนคอม:** วางการ์ด `อุณหภูมิน้ำ` และ `ค่า pH` แบบ **2 คอลัมน์ข้างกัน** (`.st-g2`) เมื่ออยู่ในโหมดคอม (`.f.fd`) และใช้หัวข้อการ์ดเป็น `h2` (สอดคล้องกับ `h1` ในคอลัมน์ซ้าย ไม่ข้ามระดับ heading สำหรับ `vitest-axe`) ให้ตรงกับ draft Option B ที่อนุมัติแล้ว
+    - แสดงฟอร์ม/เนื้อหาเดิมของแต่ละหน้าใน `<SettingsCard>` โดย **ซ่อนหัวข้อซ้ำ** ในโหมด `split` และคง `aria-label` บน section ให้ screen reader และเทสต์ใช้งานได้ครบ (Q10=A) พร้อม `error` และปุ่ม `บันทึกลงบอร์ด` / `บันทึก` ที่ footer ตามเดิม
+  - **เฉพาะหน้า `SafeRangeBody` บนคอม:** ใช้ CSS `@container` บนกล่องฟอร์ม — วางการ์ด `อุณหภูมิน้ำ` และ `ค่า pH` แบบ **2 คอลัมน์ข้างกัน** (`.st-g2`) เมื่อกว้าง `>= ~580px` (ไม่งั้นเรียง 1 คอลัมน์ — Q1=A) และใช้หัวข้อการ์ดเป็น `h2` (สอดคล้องกับ `h1` ในคอลัมน์ซ้าย ไม่ข้ามระดับ heading สำหรับ `vitest-axe`) ให้ตรงกับ draft Option B ที่อนุมัติแล้ว
+  - **เฉพาะหน้า `FirmwareScreen` (`/shop/settings/firmware` — Q4=A, Q11=A):** ใช้โหมด `full` (1 คอลัมน์เต็มความกว้าง `max-width: 70rem`) แสดง `SettingsBackBar` (`← กลับไปหน้าร้าน`) + หัวข้อ `<h1> อัปเดตบอร์ด` + คำอธิบายสั้นเหนือการ์ดตารางเต็มความกว้าง
 
 ---
 
@@ -104,13 +112,14 @@
 | ไฟล์ | การเปลี่ยนแปลง |
 |---|---|
 | `src/ui/SettingsLayout.tsx` | คง `SettingsLayout`, `SettingsNav`, `SettingsCard` เดิมไว้ และเพิ่ม component pure presentation: `SettingsHubSection`, `SettingsHubCard`, `SettingsSplit`, `SettingsBackBar` |
-| `src/app/frames.tsx` | เพิ่ม context `SettingsPaneConfig` (`mode: 'card' \| 'split'`, `backTo`, `backLabel`, `icon?`, `tone?`, `description?`, `liveValue?`, `actions?`) ใน `SettingsPane` เพื่อให้ `FormFrame` และ `DetailFrame` บนคอมเรนเดอร์เป็นเลย์เอาต์ 2 คอลัมน์ `SettingsSplit` พร้อม `SettingsBackBar` และ `TopBar` breadcrumb โดยไม่ต้องแก้โค้ดฟอร์มทั้ง 17 หน้าทีละไฟล์ |
+| `src/app/frames.tsx` | เพิ่ม context `SettingsPaneConfig` (`mode: 'card' \| 'split' \| 'full'`, `backTo`, `backLabel`, `icon?`, `tone?`, `description?`, `liveValue?`, `actions?`) ใน `SettingsPane` เพื่อให้ `FormFrame` และ `DetailFrame` บนคอมเรนเดอร์เป็นเลย์เอาต์ `SettingsSplit` (2 คอลัมน์ ซ่อนหัวข้อซ้ำในการ์ดขวา เก็บ `aria-label` — Q10=A) หรือ `full` (สำหรับ `FirmwareScreen` — Q4=A, Q11=A) พร้อม `SettingsBackBar` ที่เคารพ `backTo` ของหน้าลูก (Q3=A) และ `TopBar` breadcrumb โดยไม่ต้องแก้โค้ดฟอร์มทั้ง 17 หน้าทีละไฟล์ |
+| `src/app/shells/customerChrome.tsx` | ปรับ `useCurrentPondId()` ให้ match `/settings/:deviceId/*` เพิ่มเติม และปรับการกดบ่อใน `SideNav` ให้ context-aware: อยู่ `/settings` สลับบ่อใน Hub, อยู่ `/settings/:deviceId/*` เรียก `navigate` สลับบ่อในหน้าเดิม (ผ่าน `useUnsavedGuard`, ไม่เรียก `rememberPond` ก่อน navigation สำเร็จ), อยู่หน้าตั้งค่าทั่วไปที่ไม่ผูกบ่อ (`/settings/contact`, `phone`, `display`, `password`) ไป `/pond/:newId` ตามปกติ (Q2=A, Q5=A, Q8=B) |
 | `src/screens/settings/settingsMeta.ts` | *(ไฟล์ใหม่)* รวมศูนย์ metadata ของหมวดตั้งค่าลูกค้า (key, icon, tone, title, description) และ hook `usePondSettingsSummary(deviceId)` สำหรับดึงค่าปัจจุบันสดชุดเดียว ใช้ร่วมกันทั้ง **Phone Hub (`SettingsScreen`)**, **Desktop Hub**, และ **Edit Split Left Column (`SettingsShell`)** |
-| `src/screens/settings/SettingsScreen.tsx` | มือถือคงโครง `List`/`ListRow` เดิมแต่ดึงข้อความสดจาก `usePondSettingsSummary`; คอมเปลี่ยนจากเรนเดอร์ `SafeRangeBody` มาเรนเดอร์ **Desktop Hub Grid** (`SettingsHubSection` + `SettingsHubCard`) |
-| `src/screens/settings/SettingsShell.tsx` | ตัด `SettingsLayout` + `SettingsNav` ออก; หน้า index (`/settings`) ส่งต่อให้ `SettingsScreen` เรนเดอร์ Hub; หน้าย่อยห่อ `<Outlet />` ด้วย `SettingsPane` โหมด `split` พร้อมส่ง `backTo="/settings"`, `backLabel="กลับไปหน้าตั้งค่า"`, `crumbs`, `icon/tone/description/liveValue`, และปุ่มสลับบ่อใน `actions` |
-| `src/screens/settings/SafeRangeScreen.tsx` | จัดวางการ์ด `อุณหภูมิน้ำ` และ `ค่า pH` เป็น grid 2 คอลัมน์ (`.st-g2`) และใช้หัวข้อการ์ด `h2` เมื่อ `layout !== 'phone'` |
-| `src/screens/shop/ShopSettingsScreen.tsx` | ตัด `SettingsLayout` + `SettingsNav` ออก; หน้า index (`/shop/settings`) บนคอมแสดง **Shop Hub Grid** (`งานของร้าน`, `แอป`, `บัญชี`) โดยคง logic archive flag และ `ownerGate`; หน้าย่อยห่อ `<Outlet />` ด้วย `SettingsPane` โหมด `split` พร้อม `backTo="/shop/settings"`, `backLabel="กลับไปหน้าร้าน"`, และ `crumbs` |
-| `src/styles/f/settings.css` | เพิ่มคลาส F-scoped สำหรับ `.set-wrap`, `.set-hub`, `.set-grid`, `.set-hcard`, `.set-hico` (ใช้ `color-mix` หรือ token `--ai-*` / `--primary-soft`), `.set-backbar`, `.set-split`, `.set-meta`, `.set-live`, และ `.st-pondpick` โดยใช้เฉพาะ tokens จาก `tokens.css` (ไม่แก้ `tokens.ts` เว้นแต่จำเป็น) |
+| `src/screens/settings/SettingsScreen.tsx` | มือถือคงโครง `List`/`ListRow` เดิมแต่ดึงข้อความสดจาก `usePondSettingsSummary`; คอมเปลี่ยนจากเรนเดอร์ `SafeRangeBody` มาเรนเดอร์ **Desktop Hub Grid** (`SettingsHubSection` + `SettingsHubCard`) โดยแสดงปุ่ม `.st-pondpick` เฉพาะบน `narrow` (Q9=A) และคงการ์ด `ออกจากระบบ` ในกลุ่ม `บัญชี` (Q6=A) |
+| `src/screens/settings/SettingsShell.tsx` | ตัด `SettingsLayout` + `SettingsNav` ออก; หน้า index (`/settings`) ส่งต่อให้ `SettingsScreen` เรนเดอร์ Hub; หน้าย่อยห่อ `<Outlet />` ด้วย `SettingsPane` โหมด `split` พร้อมส่ง `backTo="/settings"`, `backLabel="กลับไปหน้าตั้งค่า"`, `crumbs`, `icon/tone/description/liveValue`, และปุ่มสลับบ่อเฉพาะบน `narrow` (Q9=A); ย้าย `rememberPond` ไปทำงานเมื่อ `:deviceId` เปลี่ยนจริง (Q5=A) |
+| `src/screens/settings/SafeRangeScreen.tsx` | ใช้ `@container` query วางการ์ด `อุณหภูมิน้ำ` และ `ค่า pH` เป็น grid 2 คอลัมน์ (`.st-g2`) เมื่อกล่องฟอร์มกว้าง `>= ~580px` (Q1=A) และใช้หัวข้อการ์ด `h2` เมื่อ `layout !== 'phone'` |
+| `src/screens/shop/ShopSettingsScreen.tsx` | ตัด `SettingsLayout` + `SettingsNav` ออก; หน้า index (`/shop/settings`) บนคอมแสดง **Shop Hub Grid** (`งานของร้าน`, `แอป`, `บัญชี`) โดยคง logic archive flag และ `ownerGate`; หน้าย่อยห่อ `<Outlet />` ด้วย `SettingsPane` โหมด `full` สำหรับ `/shop/settings/firmware` (Q4=A, Q11=A) และโหมด `split` สำหรับหน้าอื่น พร้อม `backTo="/shop/settings"`, `backLabel="กลับไปหน้าร้าน"`, และ `crumbs` |
+| `src/styles/f/settings.css` | เพิ่มคลาส F-scoped พร้อม CSS `@container` สำหรับ `.set-wrap`, `.set-hub`, `.set-grid`, `.set-hcard`, `.set-hico` (ใช้ `color-mix(in srgb, var(--tone-*) 12%, transparent)`), `.set-backbar`, `.set-split`, `.set-meta`, `.set-live`, และ `.st-pondpick` โดยใช้เฉพาะ tokens จาก `tokens.css` (ไม่แก้ `tokens.ts` เว้นแต่จำเป็น) |
 | `src/styles/f/shell.css` | คงกฎ `.setl`/`.setn`/`.setc`/`.scard` เดิมไว้สำหรับ `SettingsFrame` และเทสต์เดิม (ไม่ต้องเพิ่ม width media query) |
 
 ---
@@ -138,7 +147,7 @@
 
 ### E2E (Playwright)
 - `e2e/settings.spec.ts`:
-  - อัปเดต **S10** (`desktop 1440x900`) ให้ตรวจหน้า Hub Grid `/settings` → กดการ์ด `ตั้งเวลาล้างกรอง` → ตรวจ URL `/settings/pond-a/wash` และปุ่ม `กลับไปหน้าตั้งค่า` → กดปุ่มสลับบ่อ (`.st-pondpick`) เปลี่ยนเป็น `บ่อหลังบ้าน` → ตรวจ URL `/settings/pond-b/wash`
+  - อัปเดต **S10** (`desktop 1440x900`) ให้ตรวจหน้า Hub Grid `/settings` → กดการ์ด `ตั้งเวลาล้างกรอง` → ตรวจ URL `/settings/pond-a/wash` และปุ่ม `กลับไปหน้าตั้งค่า` → กดบ่อ `บ่อหลังบ้าน` ใน `SideNav` (บน `desk` ซ่อน `.st-pondpick` แล้ว — Q2=A, Q9=A) → ตรวจ URL `/settings/pond-b/wash`
 - `e2e/shop.spec.ts`:
   - อัปเดตจุดบรรทัด ~297 ที่คลิก `navigation "หมวดตั้งค่า"` → กดการ์ด `ช่องทางติดต่อ` บนหน้า Hub
 
@@ -161,3 +170,19 @@
 
 - อัปเดต [`docs/frontend/history.md`](../../frontend/history.md) เพิ่มรายการ UI Exception / Architecture decision เรื่องหน้าตั้งค่าบนคอมเปลี่ยนเป็น Hub Grid + Focused 2-Column Edit (Option B) แทน `SettingsNav` ซ้อน
 - อัปเดต [`docs/frontend/map.md`](../../frontend/map.md) เพิ่ม `settingsMeta.ts` ในตารางโมดูล `src/screens/settings/`
+
+## 9. บันทึกผลการตัดสินใจจาก `/grilling` (Q1–Q11)
+
+| ข้อ | การตัดสินใจ |
+|---|---|
+| **Q1** | **A** — ใช้ CSS `@container` + `auto-fill / minmax`: Hub 3→2 คอลัมน์, `SettingsSplit` `< ~860px` ซ้อนแนวตั้ง, `SafeRangeBody` 2 คอลัมน์เมื่อฟอร์มกว้าง `>= ~580px` |
+| **Q2** | **A** — กดบ่อใน `SideNav` แบบ context-aware ขณะอยู่ `/settings` (Hub) หรือ `/settings/:deviceId/*` |
+| **Q3** | **A** — `SettingsBackBar` เคารพ `backTo` ของหน้าลูกเมื่อมาจาก `?from=/start` หรือ `?from=/shop/add` |
+| **Q4** | **A** — `FirmwareScreen` (`/shop/settings/firmware`) ใช้โหมด `full` 1 คอลัมน์เต็มความกว้าง `max-width: 70rem` |
+| **Q5** | **A** — เรียก `rememberPond` หลัง navigation สำเร็จเท่านั้น (ให้ `useUnsavedGuard` ดักจับครบไม่จำบ่อผิด) |
+| **Q6** | **A** — คงการ์ด `ออกจากระบบ` ในกลุ่ม `บัญชี` ตาม draft Option B (มี `Dialog` ยืนยัน) |
+| **Q7** | **A** — ไม่อัปเดต `f-cust-desk.html` / `f-shop-desk.html` ในรอบนี้ (ตรวจ live app ก่อนค่อยอัปเดตบอร์ดหลัก) |
+| **Q8** | **B** — กดบ่อใน `SideNav` ขณะอยู่หน้าทั่วไปที่ไม่ผูกบ่อ (`/settings/contact`, `phone`, `display`, `password`) ไป `/pond/:newId` ตามปกติ |
+| **Q9** | **A** — ซ่อน `.st-pondpick` บน `desk` (`>=1024px`) และโชว์เฉพาะ `narrow` (`768–1023px`) |
+| **Q10** | **A** — ซ่อนหัวข้อซ้ำในการ์ดขวาของโหมด `split` และเก็บ `aria-label` บน section |
+| **Q11** | **A** — `FirmwareScreen` แสดง `SettingsBackBar` + `<h1> อัปเดตบอร์ด` + คำอธิบายเหนือการ์ดตารางเต็มความกว้าง |
