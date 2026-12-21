@@ -75,4 +75,4 @@ Feature Hooks (pond/, alerts/, settings/, shop/, notify/)
 | ตั้งค่าบ่อ (10 หน้า) & `/start` Onboarding | `src/screens/settings/*`, `src/screens/start/StartScreen.tsx`, `src/domain/onboarding.ts` | `e2e/settings.spec.ts`, `e2e/start.spec.ts` |
 | Design Tokens, CSS `.f`, Contrast, Tap targets, Bundle Size | `src/styles/tokens.ts`, `src/styles/f/*.css`, `scripts/size.mjs` | `src/arch.test.ts`, `src/styles/*.test.ts`, `npm run size`, `e2e/ui-gallery.spec.ts` |
 | จำลองสถานะใน `dev:mock` และข้อมูลจำลอง | `e2e/mock-tb/server.mjs`, `scripts/dev-mock.mjs` | `node --test e2e/mock-tb/server.test.mjs` |
-| เทียบดีไซน์ / Look Check (OpenDesign-first) | `design/opendesign/` (`index.html`, `f-*.html`, `dcrender.js`, `koi.jpg`; `design/canvas/project/` เป็น archive) | `node scripts/opendesign-verify/shoot.mjs`, `audit.mjs`, skill `opendesign-look-check` |
+| เทียบดีไซน์ / Look Check (OpenDesign-first) | `design/opendesign/` (`index.html`, `f-*.html`, `dcrender.js`, `koi.jpg`; `design/canvas/project/` เป็น archive) | `node scripts/opendesign-verify/shoot.mjs`, `audit.mjs`, `sync.mjs`, skill `opendesign-look-check` |

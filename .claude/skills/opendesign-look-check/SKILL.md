@@ -11,12 +11,16 @@ Use this skill whenever a task requires inspecting the F design baseline, runnin
 
 - **Active baseline (Single Source of Truth):** `design/opendesign/` (`index.html`, `f-cust-phone.html`, `f-cust-desk.html`, `f-shop-phone.html`, `f-shop-desk.html`, `f-system.html`, `dcrender.js`, `koi.jpg`).
 - **Archive only (do not use as active baseline):** `design/canvas/project/F-*.dc.html`.
-- **Verification scripts (Git-tracked):** `scripts/opendesign-verify/` (`serve.mjs`, `shoot.mjs`, `audit.mjs`, `shots_smoke.json`).
+- **Verification scripts (Git-tracked):** `scripts/opendesign-verify/` (`serve.mjs`, `shoot.mjs`, `audit.mjs`, `sync.mjs`, `shots_smoke.json`).
 
 ## 2. Tool Selection Order (OpenDesign-first + Local Fallback)
 
 1. **When your harness is connected to OpenDesign MCP and the app is running:**
-   - Use OpenDesign MCP to inspect, search, edit, or commission design runs against the `design/opendesign` project.
+   - OpenDesign `0.27.4` previews only files inside its managed project folder (`%APPDATA%\Open Design\namespaces\release-stable-win\data\projects\<id>\`; `linkedDirs` does not populate the preview pane).
+   - Keep `design/opendesign/` as the Git-tracked source of truth and sync via `scripts/opendesign-verify/sync.mjs`:
+     - Before reviewing edits made inside OpenDesign: `node scripts/opendesign-verify/sync.mjs status` → `pull` if needed.
+     - After editing `design/opendesign/` directly from a harness: `node scripts/opendesign-verify/sync.mjs push` so the OpenDesign preview updates immediately.
+   - Use OpenDesign MCP to inspect, search, edit, or commission design runs against the project (`9cfa9fed-ffd6-415b-b0a4-dd41e94ce8b0` by default; override with `--project <id>` or `--od-dir <path>`).
    - Issue MCP calls sequentially (one at a time) rather than large parallel bursts to avoid daemon timeouts.
    - Keep `URLSearchParams` support (`?theme=...&state=...`) intact when modifying F-series boards so `shoot.mjs` and `audit.mjs` can still switch theme/state.
    - In user-facing prose, use only `OpenDesign Cloud` or `Local Codex` as OpenDesign mode names — never expose internal tool names, runtime IDs, or endpoints as product copy.
