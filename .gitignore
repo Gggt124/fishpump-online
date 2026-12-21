@@ -68,3 +68,8 @@ __pycache__/
 firmware/build_block/
 firmware/build_ota/
 .claude/launch.json
+
+# OpenDesign local project metadata
+design/opendesign/.file-versions/
+design/opendesign/.od-manifest.json
+design/opendesign/*.artifact.json
