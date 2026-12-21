@@ -89,17 +89,33 @@ describe('Shop Settings Hub & archived staff routes', () => {
     expect(await screen.findByLabelText('ชื่อร้าน')).toBeInTheDocument()
   })
 
-  test('owner on desktop settings sees only the two shop work entries and no lock notes', async () => {
+  test('owner on desktop settings hub sees 3 card groups with only the two shop work entries and no lock notes', async () => {
+    const u = userEvent.setup()
     const r = renderApp(setup(), '/shop/settings', { layout: 'desk' })
 
-    const nav = await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })
-    expect(within(nav).getByRole('button', { name: /อัปเดตบอร์ด/ })).toBeInTheDocument()
-    expect(within(nav).getByRole('button', { name: /ข้อมูลร้าน/ })).toBeInTheDocument()
-    expect(within(nav).queryByRole('button', { name: /ช่างในร้าน/ })).toBeNull()
-    expect(within(nav).queryByRole('button', { name: /ใครทำอะไรได้บ้าง/ })).toBeNull()
+    expect(await screen.findByRole('heading', { level: 1, name: 'ร้าน' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'หมวดตั้งค่า' })).toBeNull()
+    const work = screen.getByRole('region', { name: 'งานของร้าน' })
+    expect(within(work).getByRole('button', { name: /อัปเดตบอร์ด/ })).toBeInTheDocument()
+    expect(within(work).getByRole('button', { name: /ข้อมูลร้าน/ })).toBeInTheDocument()
+    expect(within(work).queryByRole('button', { name: /ช่างในร้าน/ })).toBeNull()
+    expect(within(work).queryByRole('button', { name: /ใครทำอะไรได้บ้าง/ })).toBeNull()
     expect(screen.queryByText(/กุญแจ/)).toBeNull()
     expect(screen.queryByText(/เฉพาะเจ้าของร้าน/)).toBeNull()
-    expect(r.router.state.location.pathname).toBe('/shop/settings')
+
+    await u.click(within(work).getByRole('button', { name: /อัปเดตบอร์ด/ }))
+    await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings/firmware'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'อัปเดตบอร์ด' })).toBeInTheDocument()
+    expect(document.querySelector('.set-full')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'กลับไปหน้าร้าน' })).toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'กลับไปหน้าร้าน' }))
+    await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings'))
+
+    await u.click(screen.getByRole('button', { name: /ข้อมูลร้าน/ }))
+    await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings/info'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'ข้อมูลร้าน' })).toBeInTheDocument()
+    expect(document.querySelector('.set-split')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'กลับไปหน้าร้าน' })).toBeInTheDocument()
   })
 
   test('archived technician routes redirect to /shop/settings', async () => {
@@ -309,10 +325,8 @@ test.each([
   const r = renderApp(setup(), path, { layout })
   if (path === '/shop/settings/info') {
     await screen.findByLabelText('ชื่อร้าน')
-  } else if (layout === 'phone') {
-    await screen.findByText('ร้านปลาสวย')
   } else {
-    await screen.findByText('บ่อหน้าบ้าน')
+    await screen.findByText('ร้านปลาสวย')
   }
   await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull())
   await waitFor(() => expect(screen.queryByText(/กำลังโหลด|กำลังอ่านสถานะ/)).toBeNull())

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { archived } from '@/app/features'
-import { DetailFrame, PageFrame, SettingsPane, ShellFrame } from '@/app/frames'
+import { DetailFrame, PageFrame, SettingsPane, ShellFrame, type SettingsPaneConfig } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { qk } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
@@ -16,19 +16,82 @@ import { useShopProfile } from '@/shop/useShopProfile'
 import { useTb } from '@/tb/context'
 import { Badge } from '@/ui/Badge'
 import { Dialog } from '@/ui/Dialog'
-import { Icon } from '@/ui/Icon'
+import { Icon, type IconName, type Tone } from '@/ui/Icon'
 import { List, ListRow, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
-import { PageHeader } from '@/ui/PageHeader'
-import { SettingsLayout, SettingsNav } from '@/ui/SettingsLayout'
+import { SettingsHubCard, SettingsHubSection } from '@/ui/SettingsLayout'
 import { useToast } from '@/ui/Toast'
 import { PasswordSheet } from '@/screens/settings/PasswordPanel'
-import { FirmwareScreen } from './FirmwareScreen'
 import { ShopChannelsTab } from './ShopAlertsScreen'
 
 const APP_VER = '1.0'
 const THEME = { light: 'สว่าง', dark: 'มืด', system: 'ตามมือถือ' } as const
 const SIZE = { normal: 'ปกติ', large: 'ใหญ่', xlarge: 'ใหญ่มาก' } as const
+
+interface ShopMetaEntry {
+  mode: 'split' | 'full'
+  icon: IconName
+  tone: Tone
+  title: string
+  description: string
+}
+
+const SHOP_META: Record<string, ShopMetaEntry> = {
+  firmware: {
+    mode: 'full',
+    icon: 'dl',
+    tone: 'blue',
+    title: 'อัปเดตบอร์ด',
+    description: 'ส่งรุ่นใหม่ไปที่บอร์ดผ่านอินเทอร์เน็ต ลูกค้าไม่ต้องทำอะไร',
+  },
+  info: {
+    mode: 'split',
+    icon: 'shop',
+    tone: 'power',
+    title: 'ข้อมูลร้าน',
+    description: 'ลูกค้าทุกรายเห็นชื่อร้าน เบอร์ และช่องทางติดต่อนี้ในแอป',
+  },
+  notify: {
+    mode: 'split',
+    icon: 'bell',
+    tone: 'blue',
+    title: 'การแจ้งเตือนของฉัน',
+    description: 'แต่ละคนตั้งช่องทางของตัวเอง',
+  },
+  display: {
+    mode: 'split',
+    icon: 'sun',
+    tone: 'cool',
+    title: 'หน้าตาแอป',
+    description: 'เลือกธีมสี ขนาดตัวอักษร และการเคลื่อนไหวของแอปในบัญชีนี้',
+  },
+  password: {
+    mode: 'split',
+    icon: 'lock',
+    tone: 'blue',
+    title: 'เปลี่ยนรหัสผ่าน',
+    description: 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 6 ตัวอักษร',
+  },
+  techs: {
+    mode: 'split',
+    icon: 'users',
+    tone: 'blue',
+    title: 'ช่างในร้าน',
+    description: 'เพิ่มหรือลบบัญชีช่าง',
+  },
+  roles: {
+    mode: 'split',
+    icon: 'shield',
+    tone: 'guard',
+    title: 'ใครทำอะไรได้บ้าง',
+    description: 'สิทธิ์ของเจ้าของธุรกิจและลูกค้า',
+  },
+}
+
+function routeKeyOf(pathname: string): string {
+  const parts = pathname.split('/').filter(Boolean)
+  return parts[parts.length - 1] ?? ''
+}
 
 function useOutdatedCount(): { outdated: number; newestFw: string | null } {
   const tb = useTb()
@@ -45,150 +108,69 @@ function useOutdatedCount(): { outdated: number; newestFw: string | null } {
   return { outdated, newestFw }
 }
 
-/** `/shop/settings` phone hub or desktop `SettingsLayout` shell wrapping nested `/shop/settings/*` views. */
+/** `/shop/settings` wrapper: Phone or Index renders directly; desktop sub-routes wrap in SettingsPane (full for firmware, split for others). */
 export function ShopSettingsScreen() {
   const layout = useLayout()
   const phone = layout === 'phone'
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const toast = useToast()
-  const { user, role, signOut } = useSession()
   const { profile } = useShopProfile()
-  const { outdated } = useOutdatedCount()
+  const { display } = useDisplay()
   const { bell, popover } = useShopBellPopover()
-  const [confirmLogout, setConfirmLogout] = useState(false)
 
-  if (phone) {
+  const isIndex = pathname === '/shop/settings' || pathname === '/shop/settings/'
+  if (phone || isIndex) {
     return <Outlet />
   }
 
-  const canTechs = role !== null && can(role, 'shop.techs')
-  const canInfo = role !== null && can(role, 'shop.info')
-  const ownerGate = (allowed: boolean, to: string) => {
-    if (!allowed) {
-      if (!archived('shopStaff')) toast.show('เฉพาะเจ้าของร้าน')
-    } else navigate(to)
+  const routeKey = routeKeyOf(pathname)
+  const meta: ShopMetaEntry = SHOP_META[routeKey] ?? {
+    mode: 'split',
+    icon: 'gear',
+    tone: 'blue',
+    title: 'ร้าน',
+    description: '',
   }
 
-  const workItems = [
-    {
-      icon: 'dl' as const,
-      text: 'อัปเดตบอร์ด',
-      tone: 'blue' as const,
-      count: outdated > 0 ? outdated : undefined,
-      current: pathname === '/shop/settings' || pathname === '/shop/settings/firmware' || pathname === '/shop/firmware',
-      onClick: () => navigate('/shop/settings/firmware'),
-    },
-    {
-      icon: 'users' as const,
-      text: 'ช่างในร้าน',
-      tone: 'blue' as const,
-      locked: archived('shopStaff') ? false : !canTechs,
-      current: pathname === '/shop/settings/techs',
-      onClick: () => ownerGate(canTechs, '/shop/settings/techs'),
-    },
-    {
-      icon: 'shop' as const,
-      text: 'ข้อมูลร้าน',
-      tone: 'power' as const,
-      locked: archived('shopStaff') ? false : !canInfo,
-      current: pathname === '/shop/settings/info',
-      onClick: () => ownerGate(canInfo, '/shop/settings/info'),
-    },
-    {
-      icon: 'shield' as const,
-      text: 'ใครทำอะไรได้บ้าง',
-      tone: 'guard' as const,
-      current: pathname === '/shop/settings/roles',
-      onClick: () => navigate('/shop/settings/roles'),
-    },
-  ]
+  const liveValue =
+    routeKey === 'info'
+      ? profile?.name || undefined
+      : routeKey === 'notify'
+        ? 'Telegram, อีเมล, ช่วงเงียบ'
+        : routeKey === 'display'
+          ? `ธีม${THEME[display.theme]} · ตัวอักษร${SIZE[display.textSize]}`
+          : undefined
 
-  const sections = [
-    {
-      title: 'งานของร้าน',
-      items: archived('shopStaff')
-        ? workItems.filter((i) => i.text !== 'ช่างในร้าน' && i.text !== 'ใครทำอะไรได้บ้าง')
-        : workItems,
-    },
-    {
-      title: 'แอป',
-      items: [
-        {
-          icon: 'bell' as const,
-          text: 'การแจ้งเตือนของฉัน',
-          tone: 'blue' as const,
-          current: pathname === '/shop/settings/notify',
-          onClick: () => navigate('/shop/settings/notify'),
-        },
-        {
-          icon: 'sun' as const,
-          text: 'หน้าตาแอป',
-          tone: 'cool' as const,
-          current: pathname === '/shop/settings/display',
-          onClick: () => navigate('/shop/settings/display'),
-        },
-      ],
-    },
-    {
-      title: 'บัญชี',
-      items: [
-        {
-          icon: 'lock' as const,
-          text: 'เปลี่ยนรหัสผ่าน',
-          tone: 'blue' as const,
-          current: pathname === '/shop/settings/password',
-          onClick: () => navigate('/shop/settings/password'),
-        },
-        {
-          icon: 'logout' as const,
-          text: 'ออกจากระบบ',
-          tone: 'bad' as const,
-          current: false,
-          onClick: () => setConfirmLogout(true),
-        },
-      ],
-    },
-  ]
-
-  const shopName = profile?.name || 'ร้านของฉัน'
-  const who = user?.firstName || user?.email || 'บัญชีร้าน'
+  const config: SettingsPaneConfig = {
+    mode: meta.mode,
+    backTo: '/shop/settings',
+    backLabel: 'กลับไปหน้าร้าน',
+    icon: meta.icon,
+    tone: meta.tone,
+    description: meta.description,
+    liveValue,
+  }
 
   return (
-    <ShellFrame title="ร้าน" bell={bell}>
+    <ShellFrame
+      title={meta.title}
+      bell={bell}
+      crumbs={[
+        { text: 'ร้าน', onClick: () => navigate('/shop/settings') },
+        { text: meta.title },
+      ]}
+    >
       {popover}
-      <PageHeader
-        title="ร้าน"
-        description={`${who} · ${role === 'owner' ? 'เจ้าของธุรกิจ' : 'ลูกค้า'} · ${shopName}`}
-      />
-      <SettingsLayout
-        nav={
-          <div className="shop-stack">
-            <SettingsNav sections={sections} />
-            {!archived('shopStaff') && (!canTechs || !canInfo) && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
-          </div>
-        }
-      >
-        <SettingsPane>
-          <div key={pathname} className="rm-fade">
-            <Outlet />
-          </div>
-        </SettingsPane>
-      </SettingsLayout>
-
-      <Dialog
-        open={confirmLogout}
-        title="ออกจากระบบ?"
-        detail="คุณต้องเข้าสู่ระบบใหม่อีกครั้งเมื่อกลับมาใช้งาน"
-        tone="bad"
-        confirm={{ label: 'ออกจากระบบ', variant: 'danger', onClick: () => signOut() }}
-        cancel={{ onClick: () => setConfirmLogout(false) }}
-      />
+      <SettingsPane config={config}>
+        <div key={pathname} className="rm-fade">
+          <Outlet />
+        </div>
+      </SettingsPane>
     </ShellFrame>
   )
 }
 
-/** `/shop/settings` index route: Phone Hub on mobile; Firmware panel on narrow/desk. */
+/** `/shop/settings` index route: Phone Hub on mobile; 3-group Shop Hub Grid on narrow/desk. */
 export function ShopSettingsIndex() {
   const layout = useLayout()
   const navigate = useNavigate()
@@ -201,14 +183,11 @@ export function ShopSettingsIndex() {
   const [pwOpen, setPwOpen] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
 
-  if (layout !== 'phone') {
-    return <FirmwareScreen />
-  }
-
   const canTechs = role !== null && can(role, 'shop.techs')
   const canInfo = role !== null && can(role, 'shop.info')
   const roleLabel = role === 'owner' ? 'เจ้าของธุรกิจ' : 'ลูกค้า'
   const shopName = profile?.name || 'ร้านของฉัน'
+  const who = user?.firstName || user?.email || 'บัญชีร้าน'
   const accountDetail = `${roleLabel} · ${shopName}`
 
   const ownerGate = (allowed: boolean, to: string) => {
@@ -223,6 +202,117 @@ export function ShopSettingsIndex() {
       <span className="sr-only">เฉพาะเจ้าของร้าน</span>
     </span>
   )
+
+  const logoutDialog = (
+    <Dialog
+      open={confirmLogout}
+      title="ออกจากระบบ?"
+      detail="คุณต้องเข้าสู่ระบบใหม่อีกครั้งเมื่อกลับมาใช้งาน"
+      tone="bad"
+      confirm={{ label: 'ออกจากระบบ', variant: 'danger', onClick: () => signOut() }}
+      cancel={{ onClick: () => setConfirmLogout(false) }}
+    />
+  )
+
+  const fwDetail = outdated > 0 ? `ยังเป็นรุ่นเก่า ${outdated} บ่อ` : newestFw ? `รุ่นล่าสุด ${newestFw}` : 'ดูสถานะอัปเดตบอร์ด'
+  const infoDetail =
+    profile?.name ||
+    (archived('shopExtendedInfo') ? 'ชื่อร้าน เบอร์ติดต่อ และที่อยู่เซิร์ฟเวอร์' : 'ชื่อร้าน เบอร์ติดต่อ และเวลาทำการ')
+
+  if (layout !== 'phone') {
+    return (
+      <PageFrame title="ร้าน" description={`${who} · ${accountDetail}`} bell={bell}>
+        {popover}
+        <div className="set-wrap">
+          <div className="set-hub">
+            <SettingsHubSection title="งานของร้าน" cols={2}>
+              <SettingsHubCard
+                icon="dl"
+                tone="blue"
+                title="อัปเดตบอร์ด"
+                detail={fwDetail}
+                trailing={
+                  outdated > 0 ? (
+                    <>
+                      <Badge level="warn">{outdated}</Badge>
+                      <Icon name="right" size={16} style="line" />
+                    </>
+                  ) : undefined
+                }
+                onClick={() => navigate('/shop/settings/firmware')}
+              />
+              {!archived('shopStaff') && (
+                <SettingsHubCard
+                  icon="users"
+                  tone="blue"
+                  title="ช่างในร้าน"
+                  detail="เพิ่มหรือลบบัญชีช่าง"
+                  trailing={canTechs ? undefined : lockTail}
+                  onClick={() => ownerGate(canTechs, '/shop/settings/techs')}
+                />
+              )}
+              <SettingsHubCard
+                icon="shop"
+                tone="power"
+                title="ข้อมูลร้าน"
+                detail={infoDetail}
+                trailing={archived('shopStaff') || canInfo ? undefined : lockTail}
+                onClick={() => ownerGate(canInfo, '/shop/settings/info')}
+              />
+              {!archived('shopStaff') && (
+                <SettingsHubCard
+                  icon="shield"
+                  tone="guard"
+                  title="ใครทำอะไรได้บ้าง"
+                  detail="สิทธิ์ของเจ้าของธุรกิจและลูกค้า"
+                  onClick={() => navigate('/shop/settings/roles')}
+                />
+              )}
+            </SettingsHubSection>
+
+            {!archived('shopStaff') && (!canTechs || !canInfo) && <Note level="info">เมนูที่มีกุญแจ เฉพาะเจ้าของร้านเปิดได้</Note>}
+
+            <SettingsHubSection title="แอป" cols={2}>
+              <SettingsHubCard
+                icon="bell"
+                tone="blue"
+                title="การแจ้งเตือนของฉัน"
+                detail="Telegram, อีเมล, ช่วงเงียบ"
+                onClick={() => navigate('/shop/settings/notify')}
+              />
+              <SettingsHubCard
+                icon="sun"
+                tone="cool"
+                title="หน้าตาแอป"
+                detail={`ธีม${THEME[display.theme]} · ตัวอักษร${SIZE[display.textSize]}`}
+                onClick={() => navigate('/shop/settings/display')}
+              />
+            </SettingsHubSection>
+
+            <SettingsHubSection title="บัญชี" cols={2}>
+              <SettingsHubCard
+                icon="lock"
+                tone="blue"
+                title="เปลี่ยนรหัสผ่าน"
+                detail="เปลี่ยนรหัสผ่านสำหรับบัญชีนี้"
+                onClick={() => navigate('/shop/settings/password')}
+              />
+              <SettingsHubCard
+                icon="logout"
+                tone="bad"
+                title="ออกจากระบบ"
+                detail={user?.email ? `${user.email} · ${roleLabel}` : roleLabel}
+                danger
+                onClick={() => setConfirmLogout(true)}
+              />
+            </SettingsHubSection>
+          </div>
+          <p className="st-ver">{`แอป ${APP_VER} · บอร์ดรุ่นล่าสุด ${newestFw ?? '–'}`}</p>
+        </div>
+        {logoutDialog}
+      </PageFrame>
+    )
+  }
 
   return (
     <PageFrame title="ร้าน" bell={bell}>
@@ -245,7 +335,7 @@ export function ShopSettingsIndex() {
               icon="dl"
               tone="blue"
               title="อัปเดตบอร์ด"
-              detail={outdated > 0 ? `ยังเป็นรุ่นเก่า ${outdated} บ่อ` : newestFw ? `รุ่นล่าสุด ${newestFw}` : 'ดูสถานะอัปเดตบอร์ด'}
+              detail={fwDetail}
               trailing={
                 outdated > 0 ? (
                   <>
@@ -274,7 +364,7 @@ export function ShopSettingsIndex() {
               tone="power"
               lit={canInfo}
               title="ข้อมูลร้าน"
-              detail={profile?.name || (archived('shopExtendedInfo') ? 'ชื่อร้าน เบอร์ติดต่อ และที่อยู่เซิร์ฟเวอร์' : 'ชื่อร้าน เบอร์ติดต่อ และเวลาทำการ')}
+              detail={infoDetail}
               trailing={archived('shopStaff') || canInfo ? 'chevron' : lockTail}
               onClick={() => ownerGate(canInfo, '/shop/settings/info')}
             />
@@ -331,14 +421,7 @@ export function ShopSettingsIndex() {
       </div>
 
       <PasswordSheet open={pwOpen} onClose={() => setPwOpen(false)} />
-      <Dialog
-        open={confirmLogout}
-        title="ออกจากระบบ?"
-        detail="คุณต้องเข้าสู่ระบบใหม่อีกครั้งเมื่อกลับมาใช้งาน"
-        tone="bad"
-        confirm={{ label: 'ออกจากระบบ', variant: 'danger', onClick: () => signOut() }}
-        cancel={{ onClick: () => setConfirmLogout(false) }}
-      />
+      {logoutDialog}
     </PageFrame>
   )
 }

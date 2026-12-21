@@ -344,27 +344,28 @@ export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, s
     )
   }
   if (inSettingsPane) {
-    const content = hasForm ? (
+    const body = (
       <StateBody state={state} onRetry={onRetry}>
+        {fields}
+        {error}
+      </StateBody>
+    )
+    if (inSettingsPane.mode === 'card' && !hasForm) {
+      return <Area><StateBody state={state} onRetry={onRetry}>{null}</StateBody></Area>
+    }
+    return (
+      <Area>
         {renderSettingsPaneBody({
           config: inSettingsPane,
           title,
           subtitle,
-          body: (
-            <>
-              {fields}
-              {error}
-            </>
-          ),
-          footer: button,
+          body,
+          footer: hasForm ? button : undefined,
           backTo,
           navigate,
         })}
-      </StateBody>
-    ) : (
-      <StateBody state={state} onRetry={onRetry}>{null}</StateBody>
+      </Area>
     )
-    return <Area>{content}</Area>
   }
   const card = hasForm ? (
     <StateBody state={state} onRetry={onRetry}>
