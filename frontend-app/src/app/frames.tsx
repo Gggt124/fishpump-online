@@ -10,7 +10,7 @@ import { Skeleton } from '@/ui/Feedback'
 import { Note } from '@/ui/Note'
 import { PageHeader } from '@/ui/PageHeader'
 import { SaveBar } from '@/ui/SaveBar'
-import { SettingsBackBar, SettingsCard, SettingsLayout, SettingsNav, SettingsSplit } from '@/ui/SettingsLayout'
+import { SettingsCard, SettingsLayout, SettingsNav, SettingsSplit } from '@/ui/SettingsLayout'
 import { useInspectorDrawerOpen } from '@/ui/useInspectorDrawer'
 import { usePresence } from '@/ui/usePresence'
 import { useLayout } from './layout'
@@ -83,30 +83,44 @@ function renderSettingsPaneBody({
     return (
       <div className="set-wrap">
         <div className="set-full">
-          <SettingsBackBar label={backLabel} onBack={() => navigate(target)} actions={config.actions} />
-          <header className="set-fullhd">
-            <h1>
-              {config.icon && <Icon name={config.icon} size={22} style="duo" tone={config.tone} />}
-              <span>{title}</span>
-            </h1>
-            {desc && <p>{desc}</p>}
+          <header className="set-edhd">
+            <div className="set-edtitle">
+              <h1>
+                {config.icon && (
+                  <span className={`set-hico h-${config.tone ?? 'blue'}`}>
+                    <Icon name={config.icon} size={22} style="duo" tone={config.tone ?? 'blue'} />
+                  </span>
+                )}
+                <span>{title}</span>
+              </h1>
+              {desc && <p className="set-mdesc">{desc}</p>}
+            </div>
+            <div className="set-edacts">
+              {config.actions}
+              <button type="button" className="set-backbtn" onClick={() => navigate(target)}>
+                <Icon name="back" size={18} style="line" />
+                <span>{backLabel}</span>
+              </button>
+            </div>
           </header>
-          <SettingsCard title={title} hideHeading footer={footer}>
-            {body}
-          </SettingsCard>
+          <div className="set-body">
+            <SettingsCard title={title} hideHeading footer={footer}>
+              {body}
+            </SettingsCard>
+          </div>
         </div>
       </div>
     )
   }
   return (
     <div className="set-wrap">
-      <SettingsBackBar label={backLabel} onBack={() => navigate(target)} actions={config.actions} />
       <SettingsSplit
         icon={config.icon}
         tone={config.tone}
         title={title}
         description={desc}
-        liveValue={config.liveValue}
+        back={{ label: backLabel, onBack: () => navigate(target) }}
+        actions={config.actions}
       >
         <SettingsCard title={title} hideHeading footer={footer}>
           {body}

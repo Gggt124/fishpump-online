@@ -304,7 +304,7 @@ describe('states', () => {
     expect(screen.getByText('card')).toBeInTheDocument()
   })
 
-  it('SettingsPane split mode renders back bar, h1 meta column, live value, and hides duplicate card heading', () => {
+  it('SettingsPane split mode renders full-width top header, borderless back button on right, omits live value card, and hides duplicate card heading', () => {
     solo(
       1200,
       <SettingsPane config={{ mode: 'split', backTo: '/settings', backLabel: 'กลับไปหน้าตั้งค่า', icon: 'temp', tone: 'temp', description: 'คำอธิบายหมวด', liveValue: '24–28°' }}>
@@ -313,10 +313,13 @@ describe('states', () => {
         </FormFrame>
       </SettingsPane>,
     )
-    expect(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'ช่วงปกติของน้ำ' })).toBeInTheDocument()
-    expect(screen.getByText('คำอธิบายหมวด')).toBeInTheDocument()
-    expect(screen.getByText('24–28°')).toBeInTheDocument()
+    const head = document.querySelector('.set-edhd') as HTMLElement
+    expect(head).not.toBeNull()
+    expect(within(head).getByRole('button', { name: 'กลับไปหน้าตั้งค่า' })).toBeInTheDocument()
+    expect(within(head).getByRole('heading', { level: 1, name: 'ช่วงปกติของน้ำ' })).toBeInTheDocument()
+    expect(within(head).getByText('คำอธิบายหมวด')).toBeInTheDocument()
+    expect(document.querySelector('.set-live')).toBeNull()
+    expect(screen.queryByText('24–28°')).toBeNull()
     const card = screen.getByRole('region', { name: 'ช่วงปกติของน้ำ' })
     expect(within(card).queryByRole('heading', { name: 'ช่วงปกติของน้ำ' })).toBeNull()
   })

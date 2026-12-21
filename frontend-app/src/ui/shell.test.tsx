@@ -313,7 +313,7 @@ describe('PageHeader and SettingsLayout', () => {
             <SettingsHubCard icon="logout" tone="bad" title="ออกจากระบบ" detail="somchai@test" danger onClick={onClick} />
           </SettingsHubSection>
           <SettingsBackBar label="กลับไปหน้าตั้งค่า" onBack={onBack} actions={<button type="button">สลับบ่อ</button>} />
-          <SettingsSplit icon="temp" tone="temp" title="ช่วงปกติของน้ำ" description="คำอธิบาย" liveValue="24–28°">
+          <SettingsSplit icon="temp" tone="temp" title="ช่วงปกติของน้ำ" description="คำอธิบาย" back={{ label: 'กลับ', onBack }}>
             <SettingsCard title="ช่วงปกติของน้ำ" hideHeading footer={<button type="button">บันทึก</button>}>
               <p>ฟอร์ม</p>
             </SettingsCard>
@@ -326,10 +326,12 @@ describe('PageHeader and SettingsLayout', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
     await userEvent.click(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' }))
     expect(onBack).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+    expect(onBack).toHaveBeenCalledTimes(2)
     expect(screen.getByRole('heading', { level: 1, name: 'ช่วงปกติของน้ำ' })).toBeInTheDocument()
     const card = screen.getByRole('region', { name: 'ช่วงปกติของน้ำ' })
     expect(within(card).queryByRole('heading', { name: 'ช่วงปกติของน้ำ' })).toBeNull()
-    expect(screen.getByText('24–28°')).toBeInTheDocument()
+    expect(container.querySelector('.set-live')).toBeNull()
     expect(await axe(container)).toHaveNoViolations()
   })
 })

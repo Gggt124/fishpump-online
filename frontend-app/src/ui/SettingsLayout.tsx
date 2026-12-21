@@ -115,29 +115,42 @@ export function SettingsBackBar({ label, onBack, actions }: {
   )
 }
 
-export function SettingsSplit({ icon, tone, title, description, liveValue, children }: {
+export function SettingsSplit({ icon, tone, title, description, back, actions, children }: {
   icon?: IconName
   tone?: Tone
   title: string
   description?: string
+  back?: { label: string; onBack: () => void }
+  actions?: ReactNode
   liveValue?: string
   children: ReactNode
 }) {
   return (
     <div className="set-split">
-      <div className="set-meta">
-        <h1>
-          {icon && <Icon name={icon} size={22} style="duo" tone={tone} />}
-          <span>{title}</span>
-        </h1>
-        {description && <p className="set-mdesc">{description}</p>}
-        {liveValue && (
-          <div className="set-live">
-            <b>ค่าปัจจุบัน</b>
-            <span>{liveValue}</span>
+      <header className="set-edhd">
+        <div className="set-edtitle">
+          <h1>
+            {icon && (
+              <span className={`set-hico h-${tone ?? 'blue'}`}>
+                <Icon name={icon} size={22} style="duo" tone={tone ?? 'blue'} />
+              </span>
+            )}
+            <span>{title}</span>
+          </h1>
+          {description && <p className="set-mdesc">{description}</p>}
+        </div>
+        {(actions || back) && (
+          <div className="set-edacts">
+            {actions}
+            {back && (
+              <button type="button" className="set-backbtn" onClick={back.onBack}>
+                <Icon name="back" size={18} style="line" />
+                <span>{back.label}</span>
+              </button>
+            )}
           </div>
         )}
-      </div>
+      </header>
       <div className="set-body">{children}</div>
     </div>
   )

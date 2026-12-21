@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
+import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { useUnsavedGuard } from '@/app/unsaved'
 import { useOnline } from '@/app/useOnline'
@@ -113,6 +114,7 @@ export function SafeRangeBody({
   returnTo?: string
 }) {
   const Heading = 'h2'
+  const phone = useLayout() === 'phone'
   const live = usePond(deviceId)
   const phoneOnline = useOnline()
   const toast = useToast()
@@ -166,9 +168,11 @@ export function SafeRangeBody({
 
   const body = (
     <div className="st-stack">
-      <p className="st-hint">
-        <Phrases text="แอปจะแจ้งเตือนเมื่อน้ำออกนอกช่วงนี้นานเกิน 5 นาที และแถบเขียวในกราฟใช้ช่วงนี้" />
-      </p>
+      {phone && (
+        <p className="st-hint">
+          <Phrases text="แอปจะแจ้งเตือนเมื่อน้ำออกนอกช่วงนี้นานเกิน 5 นาที และแถบเขียวในกราฟใช้ช่วงนี้" />
+        </p>
+      )}
       {!canEdit && <Note level="info">ลูกค้าดูช่วงปกติได้อย่างเดียว ร้านเท่านั้นที่ปรับช่วงนี้ได้</Note>}
       {!form ? (
         <Note level="warn">{MISSING}</Note>
