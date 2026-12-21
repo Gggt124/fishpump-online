@@ -1,0 +1,10 @@
+[
+  { "board": "index.html", "w": 1440, "h": 900, "audit": false, "name": "hub-index" },
+  { "board": "f-cust-phone.html", "props": { "theme": "สว่าง", "state": "ปกติ" }, "w": 390, "h": 844, "name": "cust-phone-light" },
+  { "board": "f-cust-phone.html", "props": { "theme": "มืด", "state": "ปกติ" }, "w": 390, "h": 844, "name": "cust-phone-dark" },
+  { "board": "f-cust-desk.html", "props": { "theme": "สว่าง", "state": "ปกติ" }, "w": 1440, "h": 900, "name": "cust-desk-light" },
+  { "board": "f-cust-desk.html", "props": { "theme": "มืด", "state": "ปกติ" }, "w": 1440, "h": 900, "name": "cust-desk-dark" },
+  { "board": "f-shop-phone.html", "props": { "theme": "สว่าง", "state": "มีเรื่อง" }, "w": 390, "h": 844, "name": "shop-phone-light" },
+  { "board": "f-shop-desk.html", "props": { "theme": "สว่าง", "state": "มีเรื่อง" }, "w": 1440, "h": 900, "name": "shop-desk-light" },
+  { "board": "f-system.html", "props": { "theme": "สว่าง" }, "w": 1440, "h": 900, "name": "system-light" }
+]
