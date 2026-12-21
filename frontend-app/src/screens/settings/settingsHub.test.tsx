@@ -153,12 +153,12 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(await screen.findByText('เปลี่ยนรหัสผ่านแล้ว')).toBeInTheDocument()
   })
 
-  test('archived /settings/unit-price redirects to /settings and hides nav item', async () => {
+  test('archived /settings/unit-price redirects to /settings and hides Hub card', async () => {
     const tb = makeTb()
     const { router } = renderApp(tb, '/settings/unit-price', { layout: 'desk', notify: makeNotify() })
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
-    const nav = await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })
-    expect(within(nav).queryByRole('button', { name: /ค่าไฟต่อหน่วย/ })).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'ตั้งค่า', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ค่าไฟต่อหน่วย/ })).toBeNull()
   })
 
   test('logout button opens confirm dialog before calling logout', async () => {
@@ -183,21 +183,69 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(loggedOut).toBe(true)
   })
 
-  test('desktop renders SettingsLayout with left nav and panel routes and passes axe across layouts', async () => {
+  test('desktop hub shows 3 card groups with live values, hides duplicate pond picker on desk, and opens split edit pages', async () => {
+    const tb = makeTb({
+      ponds: [
+        { id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' },
+        { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' },
+      ],
+      snapshots: {
+        d1: makeSnapshot({ telemetry: { pump_active_set: 1, wifi_rssi_dbm: -55 }, client: { alarm_rules: RULES, cfg_pump: CFG_PUMP, cfg_protection: { pump: { enabled: true } }, wifi: { ssid: 'Home-Net' }, tb_link: { fw_version: '0.5.0' } }, server: { active: true } }, Date.now()),
+        d2: makeSnapshot({ client: { wifi: { ssid: 'Pond2-Net' } }, server: { active: true } }, Date.now()),
+      },
+    })
+    const u = userEvent.setup()
+    const { router } = renderApp(tb, '/settings', { layout: 'desk', notify: makeNotify() })
+
+    expect(await screen.findByRole('heading', { name: 'ตั้งค่า', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'หมวดตั้งค่า' })).toBeNull()
+    expect(document.querySelector('.st-pondpick')).toBeNull()
+    expect(await screen.findByRole('region', { name: 'บ่อ · บ่อหน้าบ้าน' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'ทั่วไป' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'บัญชี' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /ช่วงปกติของน้ำ/ })).toHaveTextContent(/24–28°.*pH 7\.0–8\.2/)
+
+    await u.click(screen.getByRole('button', { name: /ตั้งเวลาล้างกรอง/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/d1/wash'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาล้างกรอง' })).toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+  })
+
+  test('narrow layout shows pond picker button on hub and switches pond', async () => {
+    const tb = makeTb({
+      ponds: [
+        { id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' },
+        { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' },
+      ],
+      snapshots: {
+        d1: makeSnapshot({ server: { active: true }, client: { wifi: { ssid: 'Home-Net' } } }, Date.now()),
+        d2: makeSnapshot({ server: { active: true }, client: { wifi: { ssid: 'Pond2-Net' } } }, Date.now()),
+      },
+    })
+    const u = userEvent.setup()
+    renderApp(tb, '/settings', { layout: 'narrow', notify: makeNotify() })
+    await screen.findByRole('region', { name: 'บ่อ · บ่อหน้าบ้าน' })
+    const pickBtn = document.querySelector('.st-pondpick') as HTMLButtonElement
+    expect(pickBtn).not.toBeNull()
+    await u.click(pickBtn)
+    const sheet = await screen.findByRole('dialog', { name: 'เลือกบ่อ' })
+    await u.click(within(sheet).getByRole('radio', { name: /บ่อหลังบ้าน/ }))
+    expect(await screen.findByRole('region', { name: 'บ่อ · บ่อหลังบ้าน' })).toBeInTheDocument()
+  })
+
+  test('desktop hub and split pages pass axe across phone, narrow, and desk', async () => {
     for (const [layout, route] of [
       ['phone', '/settings'],
+      ['narrow', '/settings'],
       ['narrow', '/settings/display'],
+      ['desk', '/settings'],
+      ['desk', '/settings/d1/safe'],
       ['desk', '/settings/password'],
     ] as const) {
       const tb = makeTb({ user: { ...OWNER, customerId: 'c1', authority: 'CUSTOMER_USER', fishpumpRole: null } })
       const { container, unmount } = renderApp(tb, route, { layout, notify: makeNotify() })
-      if (layout !== 'phone') {
-        expect(await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })).toBeInTheDocument()
-        expect(await screen.findByRole('button', { name: 'ช่วงปกติของน้ำ' })).toBeInTheDocument()
-        expect(await screen.findByRole('button', { name: /ช่องทางติดต่อ/ })).toBeInTheDocument()
-      } else {
-        expect(await screen.findByRole('heading', { name: 'ตั้งค่า', level: 1 })).toBeInTheDocument()
-      }
+      await screen.findByRole('heading', { level: 1 })
       await waitFor(async () => {
         expect((await axe(container)).violations).toEqual([])
       })
@@ -205,14 +253,13 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     }
   })
 
-  test('desktop settings nav keeps ช่องทางติดต่อ under ทั่วไป and opens the global page', async () => {
+  test('desktop settings hub opens global ช่องทางติดต่อ page from ทั่วไป', async () => {
     const tb = makeTb()
-    const { router } = renderApp(tb, '/settings/display', { layout: 'desk', notify: makeNotify() })
-    const nav = await screen.findByRole('navigation', { name: 'หมวดตั้งค่า' })
-    expect(within(nav).getByText('ทั่วไป')).toBeInTheDocument()
-    await userEvent.click(within(nav).getByRole('button', { name: /ช่องทางติดต่อ/ }))
+    const { router } = renderApp(tb, '/settings', { layout: 'desk', notify: makeNotify() })
+    const gen = await screen.findByRole('region', { name: 'ทั่วไป' })
+    await userEvent.click(within(gen).getByRole('button', { name: /ช่องทางติดต่อ/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/contact'))
-    expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'ช่องทางติดต่อ' })).toBeInTheDocument()
     expect(await screen.findByText('ร้านปลาคราฟ')).toBeInTheDocument()
   })
 

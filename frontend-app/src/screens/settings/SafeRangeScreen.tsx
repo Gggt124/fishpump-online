@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
-import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { useUnsavedGuard } from '@/app/unsaved'
 import { useOnline } from '@/app/useOnline'
@@ -113,7 +112,7 @@ export function SafeRangeBody({
   backTo?: string
   returnTo?: string
 }) {
-  const Heading = useLayout() === 'phone' ? 'h2' : 'h3'
+  const Heading = 'h2'
   const live = usePond(deviceId)
   const phoneOnline = useOnline()
   const toast = useToast()
@@ -175,47 +174,49 @@ export function SafeRangeBody({
         <Note level="warn">{MISSING}</Note>
       ) : (
         <>
-          <section className="st-box" aria-label="อุณหภูมิน้ำ">
-            <div className="st-cardhead">
-              <Heading>อุณหภูมิน้ำ</Heading>
-            </div>
-            <RangeBar label="ช่วงอุณหภูมิ" range={form.temp} scale={TEMP_SCALE} format={(v) => `${v.toFixed(1)}°`} />
-            <RangePair
-              kind="temp"
-              label="อุณหภูมิ"
-              range={form.temp}
-              text={(v) => `${v.toFixed(1)} °C`}
-              disabled={!canEdit || busy}
-              onStep={(end, d) => edit({ temp: stepRange(form.temp, end, d, 'temp') })}
-            />
-          </section>
-
-          <section className="st-box" aria-label="ค่า pH">
-            <div className="st-cardhead">
-              <Heading>ค่า pH</Heading>
-            </div>
-            <RangeBar label="ช่วง pH" range={form.ph} scale={PH_SCALE} format={(v) => v.toFixed(1)} ph />
-            <RangePair
-              kind="ph"
-              label="ค่า pH "
-              range={form.ph}
-              text={(v) => v.toFixed(1)}
-              disabled={!canEdit || busy}
-              onStep={(end, d) => edit({ ph: stepRange(form.ph, end, d, 'ph') })}
-            />
-            {canEdit && (
-              <div style={{ marginTop: 'var(--sp-12)' }}>
-                <Button
-                  variant="link"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => edit({ temp: [...DEFAULT_RANGES.temp], ph: [...DEFAULT_RANGES.ph] })}
-                >
-                  ใช้ค่าเริ่มต้น (24–28° · pH 7.0–8.2)
-                </Button>
+          <div className="st-safe-pair">
+            <section className="st-box" aria-label="อุณหภูมิน้ำ">
+              <div className="st-cardhead">
+                <Heading>อุณหภูมิน้ำ</Heading>
               </div>
-            )}
-          </section>
+              <RangeBar label="ช่วงอุณหภูมิ" range={form.temp} scale={TEMP_SCALE} format={(v) => `${v.toFixed(1)}°`} />
+              <RangePair
+                kind="temp"
+                label="อุณหภูมิ"
+                range={form.temp}
+                text={(v) => `${v.toFixed(1)} °C`}
+                disabled={!canEdit || busy}
+                onStep={(end, d) => edit({ temp: stepRange(form.temp, end, d, 'temp') })}
+              />
+            </section>
+
+            <section className="st-box" aria-label="ค่า pH">
+              <div className="st-cardhead">
+                <Heading>ค่า pH</Heading>
+              </div>
+              <RangeBar label="ช่วง pH" range={form.ph} scale={PH_SCALE} format={(v) => v.toFixed(1)} ph />
+              <RangePair
+                kind="ph"
+                label="ค่า pH "
+                range={form.ph}
+                text={(v) => v.toFixed(1)}
+                disabled={!canEdit || busy}
+                onStep={(end, d) => edit({ ph: stepRange(form.ph, end, d, 'ph') })}
+              />
+              {canEdit && (
+                <div style={{ marginTop: 'var(--sp-12)' }}>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => edit({ temp: [...DEFAULT_RANGES.temp], ph: [...DEFAULT_RANGES.ph] })}
+                  >
+                    ใช้ค่าเริ่มต้น (24–28° · pH 7.0–8.2)
+                  </Button>
+                </div>
+              )}
+            </section>
+          </div>
 
           <section className="st-sec" aria-label="แจ้งเตือนเมื่อ">
             <List>
