@@ -316,4 +316,39 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
       unmount()
     }
   })
+
+  test('SideNav pond clicks are context-aware on settings hub, pond sub-pages, and global pages', async () => {
+    const tb = makeTb({
+      ponds: [
+        { id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' },
+        { id: 'd2', name: 'fp-2', label: 'บ่อหลังบ้าน' },
+      ],
+      snapshots: {
+        d1: makeSnapshot({ server: { active: true }, client: { wifi: { ssid: 'Home-Net' } } }, Date.now()),
+        d2: makeSnapshot({ server: { active: true }, client: { wifi: { ssid: 'Pond2-Net' } } }, Date.now()),
+      },
+    })
+    const u = userEvent.setup()
+    const { router } = renderApp(tb, '/settings', { layout: 'desk', notify: makeNotify() })
+
+    // On Hub: switches pond inside Hub
+    await screen.findByRole('region', { name: 'บ่อ · บ่อหน้าบ้าน' })
+    const nav = screen.getByRole('navigation', { name: 'เมนู' })
+    await u.click(within(nav).getByRole('button', { name: /บ่อหลังบ้าน/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+    expect(await screen.findByRole('region', { name: 'บ่อ · บ่อหลังบ้าน' })).toBeInTheDocument()
+
+    // On pond sub-page: switches :deviceId in place
+    await u.click(screen.getByRole('button', { name: /ตั้งเวลาล้างกรอง/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/d2/wash'))
+    await u.click(within(screen.getByRole('navigation', { name: 'เมนู' })).getByRole('button', { name: /บ่อหน้าบ้าน/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/d1/wash'))
+
+    // On non-pond global page: navigates to /pond/:id (Q8=B)
+    await u.click(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' }))
+    await u.click(await screen.findByRole('button', { name: /หน้าตาแอป/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/display'))
+    await u.click(within(screen.getByRole('navigation', { name: 'เมนู' })).getByRole('button', { name: /บ่อหลังบ้าน/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pond/d2'))
+  })
 })

@@ -1,13 +1,15 @@
 // The customer's chrome around every F page (doc 3 3.5, 4.3): the computer menu's ponds and account,
 // the narrow rail's ponds, and the bell with its box.
 import { useRef, useState, type ReactNode } from 'react'
-import { Link, useMatch, useNavigate } from 'react-router'
+import { Link, useLocation, useMatch, useNavigate } from 'react-router'
 import { useActiveAlerts } from '@/alerts/useAlerts'
 import { archived } from '@/app/features'
 import { useSession } from '@/app/session'
 import type { AlertView } from '@/domain/alerts'
 import { agoText, clockText } from '@/domain/format'
+import { askedPond } from '@/pond/useCurrentPond'
 import { lastPond, rememberPond, sortedPonds, usePonds, type PondItem } from '@/pond/usePonds'
+import { NON_POND_SETTINGS } from '@/screens/settings/settingsMeta'
 import { pondName } from '@/tb/queries'
 import { Empty } from '@/ui/Feedback'
 import { Icon, type IconName, type Tone } from '@/ui/Icon'
@@ -40,9 +42,17 @@ export function pondLook(p: PondItem): { level: RailPond['level']; icon: IconNam
   return { level, ...LOOK[level], line: pondLine(p) }
 }
 
+function settingsPondIdOf(pathname: string): string | null {
+  const m = pathname.match(/^\/settings\/([^/]+)(?:\/|$)/)
+  if (!m || NON_POND_SETTINGS.has(m[1])) return null
+  return m[1]
+}
+
 /** The pond the customer is on: the one in the address, else the one last chosen (every tab uses the same pond). */
 function useCurrentPondId(): string | null {
-  return useMatch('/pond/:pondId/*')?.params.pondId ?? lastPond()
+  const pondMatch = useMatch('/pond/:pondId/*')?.params.pondId
+  const { pathname, state } = useLocation()
+  return pondMatch ?? settingsPondIdOf(pathname) ?? askedPond(state) ?? lastPond()
 }
 
 /** Called once in CustomerF: the parts of the computer menu that every customer F page shares. */
@@ -67,8 +77,19 @@ export function useCustomerChrome(): Pick<ShellValue, 'navSections' | 'navFooter
   const { ponds } = usePonds()
   const { user } = useSession()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const current = useCurrentPondId()
   const open = (id: string) => {
+    if (pathname === '/settings' || pathname === '/settings/') {
+      rememberPond(id)
+      navigate('/settings', { state: { pondId: id } })
+      return
+    }
+    if (settingsPondIdOf(pathname)) {
+      // Q5=A: defer rememberPond until SettingsShell sees the committed :deviceId
+      navigate(pathname.replace(/^\/settings\/[^/]+/, `/settings/${id}`))
+      return
+    }
     rememberPond(id)
     navigate(`/pond/${id}`)
   }
