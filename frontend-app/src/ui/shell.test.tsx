@@ -8,7 +8,7 @@ import { AppBar } from './AppBar'
 import { BottomNav } from './BottomNav'
 import { PageHeader } from './PageHeader'
 import { SaveBar } from './SaveBar'
-import { SettingsCard, SettingsLayout, SettingsNav } from './SettingsLayout'
+import { SettingsCard, SettingsHubCard, SettingsHubSection, SettingsLayout, SettingsNav, SettingsBackBar, SettingsSplit } from './SettingsLayout'
 import { NavItem, SideFooter, SideNav, SideRail } from './SideNav'
 import { TopBar } from './TopBar'
 
@@ -298,6 +298,38 @@ describe('PageHeader and SettingsLayout', () => {
     // save first, then cancel
     const buttons = within(card).getAllByRole('button').map((b) => b.textContent)
     expect(buttons).toEqual(['บันทึก', 'ยกเลิก'])
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('SettingsHubSection, SettingsHubCard, SettingsBackBar, and SettingsSplit render accessibly', async () => {
+    const onClick = vi.fn()
+    const onBack = vi.fn()
+    const { container } = render(
+      <div className="f fd">
+        <div className="set-wrap">
+          <SettingsHubSection title="บ่อ · บ่อหน้าบ้าน" cols={3}>
+            <SettingsHubCard icon="temp" tone="temp" title="ช่วงปกติของน้ำ" detail="24–28° · pH 7.0–8.2" onClick={onClick} />
+            <SettingsHubCard icon="phone" tone="blue" title="เบอร์โทร" detail="089-876-5432" onClick={onClick} />
+            <SettingsHubCard icon="logout" tone="bad" title="ออกจากระบบ" detail="somchai@test" danger onClick={onClick} />
+          </SettingsHubSection>
+          <SettingsBackBar label="กลับไปหน้าตั้งค่า" onBack={onBack} actions={<button type="button">สลับบ่อ</button>} />
+          <SettingsSplit icon="temp" tone="temp" title="ช่วงปกติของน้ำ" description="คำอธิบาย" liveValue="24–28°">
+            <SettingsCard title="ช่วงปกติของน้ำ" hideHeading footer={<button type="button">บันทึก</button>}>
+              <p>ฟอร์ม</p>
+            </SettingsCard>
+          </SettingsSplit>
+        </div>
+      </div>,
+    )
+    expect(screen.getByRole('region', { name: 'บ่อ · บ่อหน้าบ้าน' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /ช่วงปกติของน้ำ/ }))
+    expect(onClick).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' }))
+    expect(onBack).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { level: 1, name: 'ช่วงปกติของน้ำ' })).toBeInTheDocument()
+    const card = screen.getByRole('region', { name: 'ช่วงปกติของน้ำ' })
+    expect(within(card).queryByRole('heading', { name: 'ช่วงปกติของน้ำ' })).toBeNull()
+    expect(screen.getByText('24–28°')).toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
   })
 })
