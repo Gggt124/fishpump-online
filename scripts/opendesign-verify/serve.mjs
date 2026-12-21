@@ -75,6 +75,11 @@ export function startStaticServer(rootDir) {
         return
       }
       if (!existsSync(target) || statSync(target).isDirectory()) {
+        if (path.relative(resolvedRoot, target) === 'favicon.ico') {
+          res.writeHead(204)
+          res.end()
+          return
+        }
         res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
         res.end('Not found')
         return

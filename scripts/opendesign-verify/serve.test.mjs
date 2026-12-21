@@ -62,6 +62,9 @@ test('startStaticServer serves files with MIME types, returns 404/403, and close
       const r404 = await fetch(`${srv.url}/missing.html`)
       assert.equal(r404.status, 404)
 
+      const rFav = await fetch(`${srv.url}/favicon.ico`)
+      assert.equal(rFav.status, 204)
+
       const rTrav = await fetch(`${srv.url}/..%2f..%2fetc%2fpasswd`)
       assert.equal(rTrav.status, 403)
     } finally {
