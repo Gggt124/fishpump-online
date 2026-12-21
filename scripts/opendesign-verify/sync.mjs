@@ -1,7 +1,7 @@
 // Two-way sync helper between Git-tracked design/opendesign/ and the OpenDesign desktop project folder.
-// Usage: node scripts/opendesign-verify/sync.mjs <status|push|pull> [--dir <path>] [--od-dir <path>] [--project <id>]
+// Usage: node scripts/opendesign-verify/sync.mjs <status|push|pull> [--dir <path>] [--od-dir <path>] [--project <id>] [--force]
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_DESIGN_DIR } from './serve.mjs'
@@ -33,13 +33,26 @@ export function listDesignFiles(dir) {
     throw new Error(`Directory not found: ${path.resolve(dir)}`)
   }
   const map = new Map()
-  for (const name of readdirSync(dir).sort()) {
-    if (isIgnoredEntry(name)) continue
-    const full = path.join(dir, name)
-    if (!statSync(full).isFile()) continue
-    map.set(name, sha256File(full))
+  const walk = (currentDir, relPrefix) => {
+    for (const name of readdirSync(currentDir).sort()) {
+      if (isIgnoredEntry(name)) continue
+      const full = path.join(currentDir, name)
+      const rel = relPrefix ? `${relPrefix}/${name}` : name
+      const stat = statSync(full)
+      if (stat.isDirectory()) {
+        walk(full, rel)
+      } else if (stat.isFile()) {
+        map.set(rel, { hash: sha256File(full), mtimeMs: stat.mtimeMs })
+      }
+    }
   }
-  return map
+  walk(dir, '')
+  return new Map([...map.entries()].sort(([a], [b]) => a.localeCompare(b)))
+}
+
+function compareMtime(repoMtime, odMtime) {
+  if (Math.abs(repoMtime - odMtime) < 1) return 'equal'
+  return repoMtime > odMtime ? 'repo' : 'od'
 }
 
 export function diffDirs(repoDir, odDir) {
@@ -48,37 +61,75 @@ export function diffDirs(repoDir, odDir) {
   const onlyInRepo = []
   const onlyInOd = []
   const modified = []
+  const modifiedDetails = []
   const same = []
 
-  for (const [name, hash] of repoFiles) {
-    if (!odFiles.has(name)) onlyInRepo.push(name)
-    else if (odFiles.get(name) === hash) same.push(name)
-    else modified.push(name)
+  for (const [relPath, repoMeta] of repoFiles) {
+    const odMeta = odFiles.get(relPath)
+    if (!odMeta) onlyInRepo.push(relPath)
+    else if (odMeta.hash === repoMeta.hash) same.push(relPath)
+    else {
+      modified.push(relPath)
+      modifiedDetails.push({
+        path: relPath,
+        repoMtime: new Date(repoMeta.mtimeMs).toISOString(),
+        odMtime: new Date(odMeta.mtimeMs).toISOString(),
+        newer: compareMtime(repoMeta.mtimeMs, odMeta.mtimeMs),
+      })
+    }
   }
-  for (const name of odFiles.keys()) {
-    if (!repoFiles.has(name)) onlyInOd.push(name)
+  for (const relPath of odFiles.keys()) {
+    if (!repoFiles.has(relPath)) onlyInOd.push(relPath)
   }
-  return { onlyInRepo, onlyInOd, modified, same }
+  onlyInRepo.sort()
+  onlyInOd.sort()
+  modified.sort()
+  modifiedDetails.sort((a, b) => a.path.localeCompare(b.path))
+  same.sort()
+  return { onlyInRepo, onlyInOd, modified, modifiedDetails, same }
 }
 
-export function syncDirs(mode, repoDir, odDir) {
+function copyWithParents(src, dst) {
+  mkdirSync(path.dirname(dst), { recursive: true })
+  copyFileSync(src, dst)
+}
+
+export function syncDirs(mode, repoDir, odDir, { force = false } = {}) {
   if (mode !== 'status' && mode !== 'push' && mode !== 'pull') {
     throw new Error('Mode must be status|push|pull')
   }
   const diff = diffDirs(repoDir, odDir)
   const copied = []
+  const skipped = []
   if (mode === 'push') {
-    for (const name of [...diff.onlyInRepo, ...diff.modified].sort()) {
-      copyFileSync(path.join(repoDir, name), path.join(odDir, name))
-      copied.push(name)
+    for (const relPath of diff.onlyInRepo) {
+      copyWithParents(path.join(repoDir, relPath), path.join(odDir, relPath))
+      copied.push(relPath)
+    }
+    for (const detail of diff.modifiedDetails) {
+      if (force || detail.newer === 'repo') {
+        copyWithParents(path.join(repoDir, detail.path), path.join(odDir, detail.path))
+        copied.push(detail.path)
+      } else {
+        skipped.push(detail)
+      }
     }
   } else if (mode === 'pull') {
-    for (const name of [...diff.onlyInOd, ...diff.modified].sort()) {
-      copyFileSync(path.join(odDir, name), path.join(repoDir, name))
-      copied.push(name)
+    for (const relPath of diff.onlyInOd) {
+      copyWithParents(path.join(odDir, relPath), path.join(repoDir, relPath))
+      copied.push(relPath)
+    }
+    for (const detail of diff.modifiedDetails) {
+      if (force || detail.newer === 'od') {
+        copyWithParents(path.join(odDir, detail.path), path.join(repoDir, detail.path))
+        copied.push(detail.path)
+      } else {
+        skipped.push(detail)
+      }
     }
   }
-  return { copied, diff }
+  copied.sort()
+  return { copied, skipped, diff }
 }
 
 export function parseSyncArgs(argv) {
@@ -86,6 +137,7 @@ export function parseSyncArgs(argv) {
   let dir = DEFAULT_DESIGN_DIR
   let project = process.env.OPENDESIGN_PROJECT_ID || DEFAULT_OD_PROJECT_ID
   let odDir = ''
+  let force = false
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -103,6 +155,7 @@ export function parseSyncArgs(argv) {
     if (arg === '--dir' || arg.startsWith('--dir=')) dir = path.resolve(readVal('--dir'))
     else if (arg === '--od-dir' || arg.startsWith('--od-dir=')) odDir = path.resolve(readVal('--od-dir'))
     else if (arg === '--project' || arg.startsWith('--project=')) project = readVal('--project')
+    else if (arg === '--force') force = true
     else positional.push(arg)
   }
 
@@ -110,7 +163,7 @@ export function parseSyncArgs(argv) {
   if (mode !== 'status' && mode !== 'push' && mode !== 'pull') {
     throw new Error('Mode must be status|push|pull')
   }
-  return { mode, dir, odDir: odDir || resolveDefaultOdDir(project), project }
+  return { mode, dir, odDir: odDir || resolveDefaultOdDir(project), project, force }
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
@@ -123,8 +176,11 @@ if (isMain) {
     process.exit(1)
   }
   try {
-    const { copied, diff } = syncDirs(opts.mode, opts.dir, opts.odDir)
-    console.log(JSON.stringify({ mode: opts.mode, repoDir: opts.dir, odDir: opts.odDir, copied, ...diff }, null, 2))
+    const { copied, skipped, diff } = syncDirs(opts.mode, opts.dir, opts.odDir, { force: opts.force })
+    console.log(
+      JSON.stringify({ mode: opts.mode, force: opts.force, repoDir: opts.dir, odDir: opts.odDir, copied, skipped, ...diff }, null, 2),
+    )
+    if (skipped.length > 0) process.exit(2)
   } catch (err) {
     console.error(err.message)
     process.exit(1)

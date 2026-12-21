@@ -15,11 +15,13 @@ Use this skill whenever a task requires inspecting the F design baseline, runnin
 
 ## 2. Tool Selection Order (OpenDesign-first + Local Fallback)
 
-1. **When your harness is connected to OpenDesign MCP and the app is running:**
+1. **When your harness is connected to OpenDesign MCP and the app is running (including user sketches/uploads):**
    - OpenDesign `0.27.4` previews only files inside its managed project folder (`%APPDATA%\Open Design\namespaces\release-stable-win\data\projects\<id>\`; `linkedDirs` does not populate the preview pane).
-   - Keep `design/opendesign/` as the Git-tracked source of truth and sync via `scripts/opendesign-verify/sync.mjs`:
-     - Before reviewing edits made inside OpenDesign: `node scripts/opendesign-verify/sync.mjs status` → `pull` if needed.
-     - After editing `design/opendesign/` directly from a harness: `node scripts/opendesign-verify/sync.mjs push` so the OpenDesign preview updates immediately.
+   - Keep `design/opendesign/` as the Git-tracked copy for other harnesses, Git diffs, and local `shoot.mjs`/`audit.mjs` runs. Sync recursively with `scripts/opendesign-verify/sync.mjs`:
+     - **Before editing repo files or running `push`:** run `node scripts/opendesign-verify/sync.mjs status` and `pull` first if OpenDesign has newer edits or new sketches/uploads (`onlyInOd` or `modifiedDetails[].newer === "od"`).
+     - **After editing via OpenDesign MCP (and before `shoot.mjs`, `audit.mjs`, or committing):** run `node scripts/opendesign-verify/sync.mjs pull` so `design/opendesign/` reflects the latest OpenDesign state.
+     - **After editing `design/opendesign/` directly from a harness:** run `node scripts/opendesign-verify/sync.mjs push` so the OpenDesign preview updates immediately.
+     - **Conflict guard:** `sync.mjs` refuses to overwrite a newer or equal-mtime modified file on the target side (`skipped` + exit code `2`). Inspect `modifiedDetails` before deciding; never pass `--force` blindly over unsaved sketches/edits.
    - Use OpenDesign MCP to inspect, search, edit, or commission design runs against the project (`9cfa9fed-ffd6-415b-b0a4-dd41e94ce8b0` by default; override with `--project <id>` or `--od-dir <path>`).
    - Issue MCP calls sequentially (one at a time) rather than large parallel bursts to avoid daemon timeouts.
    - Keep `URLSearchParams` support (`?theme=...&state=...`) intact when modifying F-series boards so `shoot.mjs` and `audit.mjs` can still switch theme/state.
