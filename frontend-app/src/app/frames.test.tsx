@@ -9,7 +9,7 @@ import { Inspector } from '@/ui/Inspector'
 import { TextField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 import { setViewportWidth } from '@/test/setup'
-import { DetailFrame, DetailHost, FormFrame, PageFrame, SettingsFrame } from './frames'
+import { DetailFrame, DetailHost, FormFrame, PageFrame, SettingsFrame, SettingsPane } from './frames'
 import { FRoot } from './FRoot'
 import { CUSTOMER_TABS } from './shells/nav'
 import { ShellProvider } from './shells/ShellContext'
@@ -302,6 +302,57 @@ describe('states', () => {
     const nav = screen.getByRole('navigation', { name: 'หมวดตั้งค่า' })
     expect(within(nav).getByRole('button', { name: /ปั๊ม/ })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('card')).toBeInTheDocument()
+  })
+
+  it('SettingsPane split mode renders back bar, h1 meta column, live value, and hides duplicate card heading', () => {
+    solo(
+      1200,
+      <SettingsPane config={{ mode: 'split', backTo: '/settings', backLabel: 'กลับไปหน้าตั้งค่า', icon: 'temp', tone: 'temp', description: 'คำอธิบายหมวด', liveValue: '24–28°' }}>
+        <FormFrame title="ช่วงปกติของน้ำ" save={{ onSave() {}, busy: false, error: null }}>
+          <p>ฟิลด์</p>
+        </FormFrame>
+      </SettingsPane>,
+    )
+    expect(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'ช่วงปกติของน้ำ' })).toBeInTheDocument()
+    expect(screen.getByText('คำอธิบายหมวด')).toBeInTheDocument()
+    expect(screen.getByText('24–28°')).toBeInTheDocument()
+    const card = screen.getByRole('region', { name: 'ช่วงปกติของน้ำ' })
+    expect(within(card).queryByRole('heading', { name: 'ช่วงปกติของน้ำ' })).toBeNull()
+  })
+
+  it('SettingsPane respects child backTo override and backLabels for wizard flows', () => {
+    solo(
+      1200,
+      <SettingsPane
+        config={{
+          mode: 'split',
+          backTo: '/settings',
+          backLabel: 'กลับไปหน้าตั้งค่า',
+          backLabels: { '/start?step=3': 'กลับไปตั้งค่าเริ่มต้น' },
+        }}
+      >
+        <DetailFrame title="ช่วงปกติของน้ำ" backTo="/start?step=3">
+          <p>เนื้อหา</p>
+        </DetailFrame>
+      </SettingsPane>,
+    )
+    expect(screen.getByRole('button', { name: 'กลับไปตั้งค่าเริ่มต้น' })).toBeInTheDocument()
+  })
+
+  it('SettingsPane full mode renders full-width header above card body', () => {
+    solo(
+      1200,
+      <SettingsPane config={{ mode: 'full', backTo: '/shop/settings', backLabel: 'กลับไปหน้าร้าน', icon: 'dl', tone: 'blue', description: 'อัปเดตเฟิร์มแวร์' }}>
+        <DetailFrame title="อัปเดตบอร์ด">
+          <p>ตาราง</p>
+        </DetailFrame>
+      </SettingsPane>,
+    )
+    expect(screen.getByRole('button', { name: 'กลับไปหน้าร้าน' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'อัปเดตบอร์ด' })).toBeInTheDocument()
+    expect(screen.getByText('อัปเดตเฟิร์มแวร์')).toBeInTheDocument()
+    expect(document.querySelector('.set-full')).not.toBeNull()
   })
 })
 

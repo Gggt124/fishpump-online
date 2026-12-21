@@ -5,12 +5,12 @@ import { PondPreviewBanner, usePondReadOnly } from '@/pond/preview'
 import { Button } from '@/ui/Button'
 import { Drawer } from '@/ui/Drawer'
 import { useEmbedded } from '@/ui/embedded'
-import type { IconName } from '@/ui/Icon'
+import { Icon, type IconName, type Tone } from '@/ui/Icon'
 import { Skeleton } from '@/ui/Feedback'
 import { Note } from '@/ui/Note'
 import { PageHeader } from '@/ui/PageHeader'
 import { SaveBar } from '@/ui/SaveBar'
-import { SettingsCard, SettingsLayout, SettingsNav } from '@/ui/SettingsLayout'
+import { SettingsBackBar, SettingsCard, SettingsLayout, SettingsNav, SettingsSplit } from '@/ui/SettingsLayout'
 import { useInspectorDrawerOpen } from '@/ui/useInspectorDrawer'
 import { usePresence } from '@/ui/usePresence'
 import { useLayout } from './layout'
@@ -27,11 +27,93 @@ type Chrome = Pick<ShellProps, 'subtitle' | 'onTitle' | 'bell' | 'account' | 'cr
 /** Set by DetailHost around the child route in its Drawer: a frame there drops its own AppBar and BottomNav
  *  and gives its title to the Drawer header. */
 const InDrawerContext = createContext<{ setTitle: (t: string) => void } | null>(null)
-const InSettingsPaneContext = createContext(false)
+export type SettingsPaneConfig = {
+  mode: 'card' | 'split' | 'full'
+  backTo: string
+  backLabel: string
+  backLabels?: Record<string, string>
+  icon?: IconName
+  tone?: Tone
+  description?: string
+  liveValue?: string
+  actions?: ReactNode
+}
 
-/** Wraps desktop settings child views so FormFrame and DetailFrame render as pane cards instead of nested AppShells. */
-export function SettingsPane({ children }: { children: ReactNode }) {
-  return <InSettingsPaneContext.Provider value>{children}</InSettingsPaneContext.Provider>
+const InSettingsPaneContext = createContext<SettingsPaneConfig | null>(null)
+
+/** Wraps desktop settings child views so FormFrame and DetailFrame render inside the settings pane instead of nested AppShells. */
+export function SettingsPane({
+  config = { mode: 'card', backTo: '/settings', backLabel: 'กลับไปหน้าตั้งค่า' },
+  children,
+}: {
+  config?: SettingsPaneConfig
+  children: ReactNode
+}) {
+  return <InSettingsPaneContext.Provider value={config}>{children}</InSettingsPaneContext.Provider>
+}
+
+function renderSettingsPaneBody({
+  config,
+  title,
+  subtitle,
+  body,
+  footer,
+  backTo,
+  navigate,
+}: {
+  config: SettingsPaneConfig
+  title: string
+  subtitle?: string
+  body: ReactNode
+  footer?: ReactNode
+  backTo?: string
+  navigate: ReturnType<typeof useNavigate>
+}) {
+  if (config.mode === 'card') {
+    return (
+      <SettingsCard title={title} description={subtitle} footer={footer}>
+        {body}
+      </SettingsCard>
+    )
+  }
+  const target = backTo ?? config.backTo
+  const backLabel = config.backLabels?.[target] ?? config.backLabel
+  const desc = config.description ?? subtitle
+  if (config.mode === 'full') {
+    return (
+      <div className="set-wrap">
+        <div className="set-full">
+          <SettingsBackBar label={backLabel} onBack={() => navigate(target)} actions={config.actions} />
+          <header className="set-fullhd">
+            <h1>
+              {config.icon && <Icon name={config.icon} size={22} style="duo" tone={config.tone} />}
+              <span>{title}</span>
+            </h1>
+            {desc && <p>{desc}</p>}
+          </header>
+          <SettingsCard title={title} hideHeading footer={footer}>
+            {body}
+          </SettingsCard>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="set-wrap">
+      <SettingsBackBar label={backLabel} onBack={() => navigate(target)} actions={config.actions} />
+      <SettingsSplit
+        icon={config.icon}
+        tone={config.tone}
+        title={title}
+        description={desc}
+        liveValue={config.liveValue}
+      >
+        <SettingsCard title={title} hideHeading footer={footer}>
+          {body}
+        </SettingsCard>
+      </SettingsSplit>
+    </div>
+  )
 }
 
 function useDrawerTitle(title: string) {
@@ -145,9 +227,14 @@ export function DetailFrame({ title, subtitle, backTo, state = 'ready', onRetry,
   if (inSettingsPane) {
     return (
       <Area>
-        <SettingsCard title={title} description={subtitle}>
-          {body}
-        </SettingsCard>
+        {renderSettingsPaneBody({
+          config: inSettingsPane,
+          title,
+          subtitle,
+          body,
+          backTo,
+          navigate,
+        })}
       </Area>
     )
   }
@@ -256,6 +343,29 @@ export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, s
       </ShellFrame>
     )
   }
+  if (inSettingsPane) {
+    const content = hasForm ? (
+      <StateBody state={state} onRetry={onRetry}>
+        {renderSettingsPaneBody({
+          config: inSettingsPane,
+          title,
+          subtitle,
+          body: (
+            <>
+              {fields}
+              {error}
+            </>
+          ),
+          footer: button,
+          backTo,
+          navigate,
+        })}
+      </StateBody>
+    ) : (
+      <StateBody state={state} onRetry={onRetry}>{null}</StateBody>
+    )
+    return <Area>{content}</Area>
+  }
   const card = hasForm ? (
     <StateBody state={state} onRetry={onRetry}>
       <SettingsCard title={title} description={subtitle} footer={button}>
@@ -266,7 +376,6 @@ export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, s
   ) : (
     <StateBody state={state} onRetry={onRetry}>{null}</StateBody>
   )
-  if (inSettingsPane) return <Area>{card}</Area>
   return (
     <ShellFrame form title={title}>
       <Area>{card}</Area>
