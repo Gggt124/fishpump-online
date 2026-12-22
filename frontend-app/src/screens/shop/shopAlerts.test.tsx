@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { clockText } from '@/domain/format'
 import type { TbAlarm } from '@/tb/client'
-import { createFakeNotify } from '@/test/fakeNotify'
+import { createFakeNotify, defaultNotifyMe } from '@/test/fakeNotify'
 import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
@@ -193,62 +193,88 @@ describe('ShopAlertsScreen & ShopAlertDetailPanel', () => {
     expect(narrow.container.querySelectorAll('.drw .tbar')).toHaveLength(0)
   })
 
-  test('ตั้งค่าแจ้งของฉัน tab links Telegram, saves level/quiet prefs, and shows shop copy + desk Telegram preview', async () => {
+  test('ตั้งค่าแจ้งของฉัน tab supports global defaults, rule owners, per-pond override Sheet, and Telegram linking', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     try {
       const tb = setupShop()
       const notify = createFakeNotify({
-        state: {
-          telegram: { state: 'none', username: null },
+        state: defaultNotifyMe({
           email: 'tech@shop.test',
-          levels: { warning: true, info: false },
-          quiet: { on: false, from: '22:00', to: '06:00' },
-        },
+        }),
       })
       const { router } = renderApp(tb, '/shop/alerts', { layout: 'desk', notify })
 
-      // Wait for initial feed & sidebar to settle before switching tabs
       await screen.findByRole('complementary', { name: 'น้ำร้อนเกิน' })
       const nav = await screen.findByRole('navigation', { name: 'เมนู' })
       await userEvent.click(within(nav).getByRole('button', { name: 'การแจ้งเตือนของฉัน' }))
       await waitFor(() => expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/shop/alerts?tab=channels'))
 
-      // Shop-specific copy & desk Telegram preview
       expect(await screen.findByText('ยังไม่ได้เชื่อม Telegram')).toBeInTheDocument()
       expect(screen.getByText('tech@shop.test')).toBeInTheDocument()
-      expect(screen.getByText('pH ผิดช่วง บอร์ดไม่ตอบ')).toBeInTheDocument()
-      expect(screen.getByText('อัปเดตบอร์ดเสร็จ ลูกค้าเปิดบัญชีแล้ว')).toBeInTheDocument()
       expect(screen.getByText('แต่ละคนตั้งของตัวเอง')).toBeInTheDocument()
       expect(screen.getByRole('complementary', { name: 'ตัวอย่างข้อความ Telegram' })).toBeInTheDocument()
 
-      // Save level and quiet preferences
-      expect(screen.getByRole('switch', { name: 'แจ้งเตือนระดับอันตราย' })).toHaveAttribute('aria-disabled', 'true')
-      await userEvent.click(screen.getByRole('switch', { name: 'แจ้งเตือนระดับเตือน' }))
-      await waitFor(() => expect(notify.savedPrefs[0]).toEqual({ levels: { warning: false } }))
+      // Non-overridden pond badges reflect defaultPondEnabled
+      expect(screen.getAllByText('ใช้ค่าเริ่มต้น')).toHaveLength(2)
 
-      await userEvent.click(screen.getByRole('switch', { name: 'แจ้งเตือนระดับข้อมูล' }))
-      await waitFor(() => expect(notify.savedPrefs[1]).toEqual({ levels: { info: true } }))
+      // Turn defaultPondEnabled OFF -> confirm Dialog -> badges become ใช้ค่าเริ่มต้น (ปิดอยู่)
+      await userEvent.click(screen.getByRole('switch', { name: 'เปิดรับบ่อที่ใช้ค่าเริ่มต้น' }))
+      const pondDefDlg = await screen.findByRole('dialog', { name: 'ปิดรับบ่อที่ใช้ค่าเริ่มต้นทั้งหมดไหม?' })
+      await userEvent.click(within(pondDefDlg).getByRole('button', { name: 'ปิดรับ' }))
+      await waitFor(() => expect(notify.savedPrefs[0]).toEqual({ defaultPondEnabled: false }))
+      expect(await screen.findAllByText('ใช้ค่าเริ่มต้น (ปิดอยู่)')).toHaveLength(2)
 
-      await userEvent.click(screen.getByRole('switch', { name: /ช่วงเงียบ 22:00–06:00/ }))
-      await waitFor(() => expect(notify.savedPrefs[2]).toEqual({ quiet: { on: true, from: '22:00', to: '06:00' } }))
+      // Rule owner toggle: system requires confirmation on OFF
+      await userEvent.click(screen.getByRole('switch', { name: 'กลุ่มกฎระบบ' }))
+      const sysDlg = await screen.findByRole('dialog', { name: 'ปิดรับแจ้งเตือนกลุ่มกฎระบบไหม?' })
+      await userEvent.click(within(sysDlg).getByRole('button', { name: 'ปิดรับ' }))
+      await waitFor(() => expect(notify.savedPrefs[1]).toEqual({ ruleOwners: { system: false } }))
 
-      // Link Telegram flow inside overlay
+      // Open per-pond override Sheet for บ่อหน้าบ้าน
+      await userEvent.click(screen.getByRole('button', { name: /บ่อหน้าบ้าน/ }))
+      const sheet = await screen.findByRole('dialog', { name: /ตั้งค่าแจ้งเตือน · บ่อหน้าบ้าน/ })
+      await userEvent.click(within(sheet).getByRole('radio', { name: 'กำหนดเองเฉพาะบ่อ' }))
+
+      // Pre-filled from global: enabled=false, system=false
+      expect(within(sheet).getByRole('switch', { name: 'เปิดรับแจ้งเตือนบ่อนี้' })).toHaveAttribute('aria-checked', 'false')
+
+      // Enable warning while global Email warning=false -> shows info Note inside Sheet
+      await userEvent.click(within(sheet).getByRole('switch', { name: 'ระดับเตือนของบ่อนี้' }))
+      expect(await within(sheet).findByText(/ยังไม่มีช่องทางหลักที่เปิดระดับเตือน/)).toBeInTheDocument()
+
+      // Save with enabled=false / system=false opens confirmation Dialog
+      await userEvent.click(within(sheet).getByRole('button', { name: 'บันทึก' }))
+      const saveDlg = await screen.findByRole('dialog', { name: 'บันทึกการปิดแจ้งเตือนสำคัญของบ่อนี้ไหม?' })
+      await userEvent.click(within(saveDlg).getByRole('button', { name: 'บันทึก' }))
+      await waitFor(() => expect(notify.savePondPrefCalls).toHaveLength(1))
+      expect(notify.savePondPrefCalls[0].deviceId).toBe('d1')
+      expect(notify.savePondPrefCalls[0].body.levels.warning).toBe(true)
+
+      // Reset pond back to shop defaults
+      await userEvent.click(screen.getByRole('button', { name: /บ่อหน้าบ้าน/ }))
+      const sheet2 = await screen.findByRole('dialog', { name: /ตั้งค่าแจ้งเตือน · บ่อหน้าบ้าน/ })
+      await userEvent.click(within(sheet2).getByRole('button', { name: 'กลับไปใช้ค่าเริ่มต้น' }))
+      await waitFor(() => expect(notify.resetPondPrefCalls).toEqual(['d1']))
+
+      // Link Telegram flow on dedicated /shop/alerts/telegram route
       await userEvent.click(screen.getByRole('button', { name: 'เชื่อม Telegram' }))
-      const dlg = await screen.findByRole('dialog', { name: 'เชื่อม Telegram' })
-      await userEvent.click(within(dlg).getByRole('button', { name: 'เปิด Telegram' }))
+      await waitFor(() => expect(router.state.location.pathname).toBe('/shop/alerts/telegram'))
+      expect(await screen.findByRole('heading', { name: 'รับแจ้งเตือนทาง Telegram' })).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'เปิด Telegram' }))
       await waitFor(() => expect(notify.linkCalls).toBe(1))
       expect(openSpy).toHaveBeenCalledWith('https://t.me/fishpump_bot?start=mock-token', '_blank', 'noopener,noreferrer')
-      expect(await within(dlg).findByText(phrase('รอคุณกด Start ใน Telegram…'))).toBeInTheDocument()
+      expect(await screen.findByText(phrase('รอคุณกด Start ใน Telegram…'))).toBeInTheDocument()
 
       notify.state = { ...notify.state, telegram: { state: 'linked', username: 'tech_ek' } }
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3100)
       })
 
-      expect(await within(dlg).findByText('เชื่อมแล้ว')).toBeInTheDocument()
-      expect(within(dlg).getByText(/@tech_ek/)).toBeInTheDocument()
-      await userEvent.click(within(dlg).getByRole('button', { name: 'เสร็จ' }))
+      expect(await screen.findByText('เชื่อมแล้ว')).toBeInTheDocument()
+      expect(screen.getByText(/@tech_ek/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'เสร็จ' }))
+      await waitFor(() => expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/shop/alerts?tab=channels'))
 
       expect(await screen.findByText('เชื่อมแล้ว (@tech_ek)')).toBeInTheDocument()
     } finally {

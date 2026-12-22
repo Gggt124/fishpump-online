@@ -208,3 +208,80 @@
   font-weight: 600;
 }
 .f .al-tg-hint { margin: -.375rem 0 0; text-align: center; font-size: var(--fs-caption); color: var(--ink3); line-height: 1.45; }
+
+/* Flexible notifications: channel sub-rows, quiet-hours inputs, inline errors & shop pond rows */
+.f .al-ch-sub {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: 0 .875rem 0 2.75rem;
+  border-top: 1px solid var(--line);
+}
+.f .al-ch-sub .al-rmain {
+  min-height: 3rem;
+  padding-left: .25rem;
+}
+.f .al-ch-head-end {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex: none;
+}
+.f .al-ch-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+  margin-top: .25rem;
+}
+.f .al-time-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  padding: .75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+.f .al-time-field {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  font-size: var(--fs-small);
+  color: var(--ink2);
+}
+.f .al-time-field input[type='time'] {
+  min-height: 2.75rem;
+  padding: 0 .75rem;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-md);
+  background: var(--th-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+}
+.f .al-time-field input[type='time']:focus-visible {
+  outline: 2px solid var(--primary-ink);
+  outline-offset: 2px;
+}
+.f .al-err {
+  margin: 0 .25rem;
+  font-size: var(--fs-small);
+  color: var(--bad);
+  line-height: 1.4;
+}
+.f .al-pond-meta {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex: none;
+}
+.f .al-sheet-stack {
+  display: flex;
+  flex-direction: column;
+  gap: .875rem;
+}
+.f .al-sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .625rem;
+}

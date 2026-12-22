@@ -122,7 +122,7 @@ export function useNotifyWrite() {
           const res = await notify.testTelegram()
           if (res.ok) {
             if (res.deliveryPaused && res.pauseReason) {
-              toast.show(PAUSE_TOAST[res.pauseReason], { level: 'warn' })
+              toast.show(PAUSE_TOAST[res.pauseReason], { level: 'info' })
             } else {
               toast.show('ส่งข้อความทดสอบแล้ว', { level: 'done' })
             }
