@@ -3,10 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { safeExternalUrl } from '@/app/safeFrom'
 import { useTelegramLinkPoll, useTelegramStatus } from '@/notify/useNotify'
 import { useNotifyWrite } from '@/notify/useNotifyWrite'
-import { usePond } from '@/pond/usePond'
-import { usePonds } from '@/pond/usePonds'
 import { useDisplay } from '@/settings/useDisplay'
-import { pondName } from '@/tb/queries'
 import { Button } from '@/ui/Button'
 import { Empty, Spinner } from '@/ui/Feedback'
 import { Icon } from '@/ui/Icon'
@@ -15,12 +12,13 @@ import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { StatusHero } from '@/ui/StatusHero'
 
-type Step = 1 | 2 | 3 | 4
+type Step = 1 | 2 | 3
+
+const UNLINKED_WARN = 'ยังไม่ได้เชื่อม Telegram — เรื่องสำคัญจะส่งตามช่องทางอื่นที่เปิดไว้ (เช่น Email) เชื่อมภายหลังได้ในตั้งค่า'
 
 function parseStep(raw: string | null): Step {
   if (raw === '2') return 2
-  if (raw === '3') return 3
-  if (raw === '4') return 4
+  if (raw === '3' || raw === '4') return 3
   return 1
 }
 
@@ -28,38 +26,13 @@ function StepBar({ step }: { step: Step }) {
   return (
     <div className="onb-prog">
       <div className="onb-bars" aria-hidden="true">
-        {[1, 2, 3].map((i) => (
+        {[1, 2].map((i) => (
           <span key={i} className={`onb-bar${step > i ? ' done' : step === i ? ' on' : ''}`} />
         ))}
       </div>
-      <span className="onb-stepnum">{step <= 3 ? `ขั้นที่ ${step} จาก 3` : 'พร้อมแล้ว'}</span>
+      <span className="onb-stepnum">{step <= 2 ? `ขั้นที่ ${step} จาก 2` : 'พร้อมแล้ว'}</span>
     </div>
   )
-}
-
-function RangeSummary({ pondId, label }: { pondId: string; label: string }) {
-  const live = usePond(pondId)
-  const { temp, ph } = live.view
-  const tempRange = `${temp.range[0].toFixed(1)}–${temp.range[1].toFixed(1)}°C`
-  const phRange = `${ph.range[0].toFixed(1)}–${ph.range[1].toFixed(1)}`
-  const tempNow = temp.value !== null ? `${temp.value.toFixed(1)} °C` : '–'
-  const phNow = ph.value !== null ? ph.value.toFixed(1) : '–'
-
-  return (
-    <List>
-      <KeyValueRow label="บ่อของคุณ" value={label} />
-      <KeyValueRow label="ช่วงอุณหภูมิน้ำ" value={tempRange} numeric />
-      <KeyValueRow label="อุณหภูมิตอนนี้" value={tempNow} numeric />
-      <KeyValueRow label="ช่วงค่า pH" value={phRange} numeric />
-      <KeyValueRow label="ค่า pH ตอนนี้" value={phNow} numeric />
-    </List>
-  )
-}
-
-function ReadyRangeText({ pondId }: { pondId: string }) {
-  const live = usePond(pondId)
-  const { temp, ph } = live.view
-  return <KeyValueRow label="ช่วงปกติของน้ำ" value={`${temp.range[0].toFixed(1)}–${temp.range[1].toFixed(1)}° · pH ${ph.range[0].toFixed(1)}–${ph.range[1].toFixed(1)}`} numeric />
 }
 
 export function StartScreen() {
@@ -67,8 +40,6 @@ export function StartScreen() {
   const [params, setParams] = useSearchParams()
   const step = parseStep(params.get('step'))
   const { markOnboarded } = useDisplay()
-  const { ponds } = usePonds()
-  const pond = ponds[0] ?? null
 
   const tg = useTelegramStatus()
   const notifyWrite = useNotifyWrite()
@@ -76,7 +47,6 @@ export function StartScreen() {
   const [linkUrl, setLinkUrl] = useState<string | null>(null)
   const poll = useTelegramLinkPoll(waiting)
 
-  const [skippedTg, setSkippedTg] = useState(false)
   const [testSent, setTestSent] = useState(false)
   const [testError, setTestError] = useState<string | null>(null)
   const [troubleshoot, setTroubleshoot] = useState(false)
@@ -153,7 +123,7 @@ export function StartScreen() {
                 <>
                   <Note level="warn">ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง</Note>
                   <div className="onb-acts">
-                    <Button variant="primary" onClick={() => { setSkippedTg(true); goStep(2) }}>
+                    <Button variant="primary" onClick={() => goStep(3)}>
                       ข้ามไปก่อน
                     </Button>
                   </div>
@@ -187,7 +157,7 @@ export function StartScreen() {
                     <Button variant="secondary" onClick={() => void poll.refetch()}>
                       ตรวจตอนนี้
                     </Button>
-                    <Button variant="link" onClick={() => { setSkippedTg(true); goStep(2) }}>
+                    <Button variant="link" onClick={() => goStep(3)}>
                       ข้ามไปก่อน
                     </Button>
                   </div>
@@ -214,7 +184,7 @@ export function StartScreen() {
                     <Button variant="primary" icon="tg" busy={notifyWrite.busy} onClick={() => void startLink()}>
                       เชื่อม Telegram
                     </Button>
-                    <Button variant="link" onClick={() => { setSkippedTg(true); goStep(2) }}>
+                    <Button variant="link" onClick={() => goStep(3)}>
                       ข้ามไปก่อน
                     </Button>
                   </div>
@@ -237,7 +207,7 @@ export function StartScreen() {
 
               {!linked ? (
                 <>
-                  {skippedTg && <Note level="warn">ถ้ายังไม่เชื่อม เรื่องอันตรายจะส่งทาง email อย่างเดียว</Note>}
+                  <Note level="warn">{UNLINKED_WARN}</Note>
                   <Empty
                     icon="tg"
                     tone="idle"
@@ -296,35 +266,6 @@ export function StartScreen() {
           {step === 3 && (
             <section className="onb-card" aria-labelledby="onb-step-title">
               <div className="onb-hero">
-                <div className="onb-ico" aria-hidden="true">
-                  <Icon name="temp" size={34} style="duo" tone="temp" />
-                </div>
-                <h2 id="onb-step-title">ดูช่วงปกติของน้ำ</h2>
-                <p>แอปจะเตือนเมื่ออุณหภูมิหรือค่า pH ออกนอกช่วงนี้นานเกิน 5 นาที</p>
-              </div>
-
-              {pond ? (
-                <RangeSummary pondId={pond.id} label={pondName(pond)} />
-              ) : (
-                <Note level="info">ยังไม่พบบ่อในบัญชี สามารถตั้งช่วงปกติได้ที่หน้าตั้งค่าภายหลัง</Note>
-              )}
-
-              <div className="onb-acts">
-                <Button variant="primary" onClick={() => goStep(4)}>
-                  ใช้ช่วงนี้
-                </Button>
-                {pond && (
-                  <Button variant="secondary" onClick={() => navigate(`/settings/${pond.id}/safe?from=/start`)}>
-                    แก้ช่วง
-                  </Button>
-                )}
-              </div>
-            </section>
-          )}
-
-          {step === 4 && (
-            <section className="onb-card" aria-labelledby="onb-step-title">
-              <div className="onb-hero">
                 <div className="onb-ico ok" aria-hidden="true">
                   <Icon name="ok" size={34} style="duo" tone="guard" />
                 </div>
@@ -332,12 +273,13 @@ export function StartScreen() {
                 <p>เริ่มติดตามสถานะบ่อและควบคุมอุปกรณ์ได้ทันที</p>
               </div>
 
+              {!linked && <Note level="warn">{UNLINKED_WARN}</Note>}
+
               <List>
                 <KeyValueRow
                   label="แจ้งเตือน Telegram"
                   value={linked ? (username ? `เชื่อมแล้ว · @${username}` : 'เชื่อมแล้ว') : 'ยังไม่เชื่อม'}
                 />
-                {pond && <ReadyRangeText pondId={pond.id} />}
               </List>
 
               <div className="onb-acts">
