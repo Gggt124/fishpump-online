@@ -725,7 +725,7 @@ describe('plan 3c: dropped dangerous commands and extra customers', () => {
     const owner = await ownerToken()
     await ctl('addCustomer', { title: 'คุณวิไล', devices: ['pond-b'] })
     const list = (await (await call('/api/customers?pageSize=10&page=0', { jwt: owner })).json()).data
-    assert.deepEqual(list.map((c) => c.title).sort(), ['คุณวิไล', 'คุณสมชาย'].sort())
+    assert.deepEqual(list.map((c) => c.title).sort(), ['คุณลูกค้าใหม่', 'คุณวิไล', 'คุณสมชาย'].sort())
     const infos = (await (await call('/api/tenant/deviceInfos?pageSize=10&page=0', { jwt: owner })).json()).data
     assert.equal(infos.find((d) => d.name === 'pond-b').customerTitle, 'คุณวิไล')
   })
@@ -1127,5 +1127,31 @@ describe('control ui api', () => {
     const snap = await call('/__mock/state')
     assert.equal(snap.status, 200)
     assert.equal((await snap.json()).scenario.down, true)
+  })
+
+  it('seeds separate 1-to-1 customers (สมชาย 2 ponds, คุณลูกค้าใหม่ 0 ponds) and hides Locked from listCustomers', async () => {
+    const token = await ownerToken()
+    const listRes = await call('/api/customers?pageSize=100&page=0', { jwt: token })
+    assert.equal(listRes.status, 200)
+    const customers = (await listRes.json()).data
+    assert.equal(customers.length, 2)
+    assert.deepEqual(customers.map((c) => c.title).sort(), ['คุณลูกค้าใหม่', 'คุณสมชาย'])
+
+    const somchai = customers.find((c) => c.title === 'คุณสมชาย')
+    const newCust = customers.find((c) => c.title === 'คุณลูกค้าใหม่')
+    assert.ok(somchai && newCust)
+
+    const somchaiUsers = (await (await call(`/api/customer/${somchai.id.id}/users?pageSize=100&page=0`, { jwt: token })).json()).data
+    assert.deepEqual(somchaiUsers.map((u) => u.email), ['customer@e2e.test'])
+
+    const newCustUsers = (await (await call(`/api/customer/${newCust.id.id}/users?pageSize=100&page=0`, { jwt: token })).json()).data
+    assert.deepEqual(newCustUsers.map((u) => u.email), ['newcustomer@e2e.test'])
+
+    const newCustDevices = (await (await call(`/api/customer/${newCust.id.id}/devices?pageSize=100&page=0&type=fishpump`, { jwt: token })).json()).data
+    assert.equal(newCustDevices.length, 0)
+
+    const lockedRes = await login('locked@e2e.test', 'anything')
+    assert.equal(lockedRes.status, 401)
+    assert.match((await lockedRes.json()).message, /locked/i)
   })
 })

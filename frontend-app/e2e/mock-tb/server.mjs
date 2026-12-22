@@ -16,6 +16,8 @@ const SHOP = policy.shop
 const NULL_ID = '13814000-1dd2-11b2-8080-808080808080'
 const TENANT_ID = 'e2e00000-0000-4000-8000-000000000001'
 const CUSTOMER_ID = 'e2e00000-0000-4000-8000-000000000002'
+const LOCKED_CUSTOMER_ID = 'e2e00000-0000-4000-8000-000000000003'
+const NEW_CUSTOMER_ID = 'e2e00000-0000-4000-8000-000000000004'
 const ASSET_PROFILE_ID = 'e2e00000-0000-4000-8000-0000000000b1'
 const BOARD_PROFILE_ID = 'e2e00000-0000-4000-8000-0000000000b2'
 // fake registration values the shop screen shows (never real ones)
@@ -34,7 +36,7 @@ const USERS = [
   },
   {
     email: accounts.locked.email, password: null, id: 'e2e00000-0000-4000-8000-0000000000a3',
-    authority: 'CUSTOMER_USER', customerId: CUSTOMER_ID, firstName: 'Locked', role: null, locked: true,
+    authority: 'CUSTOMER_USER', customerId: LOCKED_CUSTOMER_ID, firstName: 'Locked', role: null, locked: true,
   },
   {
     email: accounts.technician.email, password: accounts.technician.password, id: 'e2e00000-0000-4000-8000-0000000000a4',
@@ -42,7 +44,7 @@ const USERS = [
   },
   {
     email: 'newcustomer@e2e.test', password: accounts.customer.password, id: 'e2e00000-0000-4000-8000-0000000000a5',
-    authority: 'CUSTOMER_USER', customerId: CUSTOMER_ID, firstName: 'ลูกค้าใหม่', role: null,
+    authority: 'CUSTOMER_USER', customerId: NEW_CUSTOMER_ID, firstName: 'ลูกค้าใหม่', role: null,
   },
 ]
 
@@ -303,8 +305,14 @@ function freshState(simulate = false) {
     refreshes: new Map(), // refresh token -> email
     shop,
     // the shop side (plan 3c): customers and their attributes, the shop's own, accounts, assets, packages
-    customers: new Map([[CUSTOMER_ID, { id: CUSTOMER_ID, title: 'คุณสมชาย', phone: '0891234567', email: accounts.customer.email }]]),
-    customerAttrs: new Map([[CUSTOMER_ID, shop]]), // customer id -> { key: value }; the first customer's is `shop`
+    customers: new Map([
+      [CUSTOMER_ID, { id: CUSTOMER_ID, title: 'คุณสมชาย', phone: '0891234567', email: accounts.customer.email }],
+      [NEW_CUSTOMER_ID, { id: NEW_CUSTOMER_ID, title: 'คุณลูกค้าใหม่', phone: null, email: 'newcustomer@e2e.test' }],
+    ]),
+    customerAttrs: new Map([
+      [CUSTOMER_ID, shop],
+      [NEW_CUSTOMER_ID, shop],
+    ]),
     tenantAttrs: {
       shop_name: 'ร้านปลาคราฟ',
       shop_phone: '0812345678',
