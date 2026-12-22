@@ -166,8 +166,9 @@ function simPoint(ts, variant, endTs, originTs) {
 }
 
 /** Seed 32d water/power/runs + 62d cumulative energy history for interactive dev:mock simulate mode only. */
+const SIM_HISTORY_MAX_AGE_MS = 5 * 60_000
+
 function seedSimulateHistory(dev, variant, endTs) {
-  if (Object.keys(dev.history).length > 0) return
   const MIN = 60_000
   const HOUR = 60 * MIN
   const DAY = 24 * HOUR
@@ -222,7 +223,7 @@ function seedSimulateHistory(dev, variant, endTs) {
   }
   washPhasePts.sort((a, b) => a[0] - b[0])
 
-  dev.history = {
+  const generated = {
     pt100_temp_c: tempPts,
     water_ph: phPts,
     pump_power_w: pumpPowerPts,
@@ -234,11 +235,17 @@ function seedSimulateHistory(dev, variant, endTs) {
     wash_running: washRunPts,
     wash_phase: washPhasePts,
   }
-  dev.telemetry.pump_power_w = { value: HEALTHY.pump_power_w, ts: null }
-  dev.telemetry.chiller_power_w = { value: HEALTHY.chiller_power_w, ts: null }
-  dev.telemetry.pump_energy_wh = { value: Math.round(pumpWh), ts: null }
-  dev.telemetry.chiller_energy_wh = { value: Math.round(chillerWh), ts: null }
-  dev.telemetry.pump_voltage_v = { value: 228 - variant * 2, ts: null }
+  for (const [k, pts] of Object.entries(generated)) {
+    if (!dev.customHistoryKeys.has(k)) dev.history[k] = pts
+  }
+  if (!dev.simHistoryEndTs) {
+    dev.telemetry.pump_power_w = { value: HEALTHY.pump_power_w, ts: null }
+    dev.telemetry.chiller_power_w = { value: HEALTHY.chiller_power_w, ts: null }
+    dev.telemetry.pump_energy_wh = { value: Math.round(pumpWh), ts: null }
+    dev.telemetry.chiller_energy_wh = { value: Math.round(chillerWh), ts: null }
+    dev.telemetry.pump_voltage_v = { value: 228 - variant * 2, ts: null }
+  }
+  dev.simHistoryEndTs = endTs
 }
 
 function makeDevice(id, label, simulate = false) {
@@ -256,9 +263,12 @@ function makeDevice(id, label, simulate = false) {
     }),
     alarms: [],
     history: {}, // key -> [[ts, value], ...] for the aggregated queries, set through /__mock/history
+    simVariant: id === 'pond-b' ? 1 : 0,
+    simHistoryEndTs: 0,
+    customHistoryKeys: new Set(), // keys explicitly overridden via /__mock/history
     createdTime: 1_760_000_000_000,
   }
-  if (simulate) seedSimulateHistory(dev, id === 'pond-b' ? 1 : 0, Date.now())
+  if (simulate) seedSimulateHistory(dev, dev.simVariant, Date.now())
   return dev
 }
 
@@ -487,7 +497,16 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
     return out
   }
 
+  const ensureFreshSimHistory = (dev) => {
+    if (!simulate) return
+    const t = now()
+    if (t - dev.simHistoryEndTs > SIM_HISTORY_MAX_AGE_MS) {
+      seedSimulateHistory(dev, dev.simVariant, t)
+    }
+  }
+
   const historyRows = (dev, key, startTs, endTs, limit, desc) => {
+    ensureFreshSimHistory(dev)
     if (simulate && Array.isArray(dev.history[key])) {
       return dev.history[key]
         .filter(([ts]) => ts >= startTs && ts <= endTs)
@@ -514,6 +533,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
 
   /** ThingsBoard's aggregation: one row per bucket that holds points, stamped mid-bucket; empty buckets are left out */
   const aggRows = (dev, key, startTs, endTs, interval, agg, limit) => {
+    ensureFreshSimHistory(dev)
     const buckets = new Map()
     for (const [ts, value] of dev.history[key] ?? []) {
       if (ts < startTs || ts >= endTs || value === null || value === undefined || value === '' || !isNum(Number(value))) continue
@@ -908,6 +928,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       if (body.points === null) delete dev.history[body.key]
       else if (Array.isArray(body.points)) dev.history[body.key] = body.points
       else return send(res, 400, { message: 'history needs points: [[ts, value], ...] or null' })
+      dev.customHistoryKeys.add(body.key)
       return send(res, 200, { ok: true })
     }
     if (path === '/__mock/push') {
@@ -1717,13 +1738,22 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
   }
 
   // ---- notify service mock (/notify/* or rewritten /*) --------------------
+  const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/
   const notifyOf = (user) => {
     let rec = state.notifyByUser.get(user.id)
     if (!rec) {
       rec = {
         telegram: { state: 'none', username: null },
-        levels: { warning: true, info: false },
-        quiet: { on: false, from: '22:00', to: '06:00' },
+        onlineEnabled: true,
+        defaultPondEnabled: true,
+        channels: {
+          telegram: { enabled: true, levels: { critical: true, warning: false, info: false } },
+          email: { enabled: true, levels: { critical: true, warning: false, info: false } },
+          webPush: { enabled: false, levels: { critical: true, warning: false, info: false }, available: false },
+        },
+        quiet: { on: false, from: '22:00', to: '07:00', includeCritical: false },
+        ruleOwners: { system: true, shop: true, range: false, customer: false },
+        pondPrefs: new Map(), // deviceId -> { deviceId, enabled, levels, ruleOwners, updatedAt }
         mutes: new Map(), // deviceId -> Set<number>
         testError: null,
       }
@@ -1731,6 +1761,21 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
     }
     return rec
   }
+
+  const notifySnapshot = (user, rec) => ({
+    telegram: { ...rec.telegram },
+    email: user.email,
+    onlineEnabled: rec.onlineEnabled,
+    defaultPondEnabled: rec.defaultPondEnabled,
+    channels: {
+      telegram: { enabled: rec.channels.telegram.enabled, levels: { ...rec.channels.telegram.levels } },
+      email: { enabled: rec.channels.email.enabled, levels: { ...rec.channels.email.levels } },
+      webPush: { enabled: false, levels: { ...rec.channels.webPush.levels }, available: false },
+    },
+    quiet: { ...rec.quiet },
+    ruleOwners: { ...rec.ruleOwners },
+    channelStatus: { email: 'dryrun', webPush: 'pending_https' },
+  })
 
   const notifyBearer = (req) => {
     const h = req.headers.authorization ?? req.headers['x-authorization']
@@ -1743,22 +1788,14 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
     const s = stripNotifyPrefix(p)
     return (
       s === '/me/notify'
+      || s === '/me/ponds/notify'
+      || /^\/me\/ponds\/[^/]+\/notify$/.test(s)
       || s === '/me/telegram'
       || s.startsWith('/me/telegram/')
       || s === '/me/mutes'
       || s.startsWith('/me/mutes/')
       || /^\/ponds\/[^/]+\/people$/.test(s)
     )
-  }
-
-  const isRuleCriticalOrRange = (dev, ruleId) => {
-    const cur = attrValue(dev, 'alarm_rules')
-    const rules = Array.isArray(cur) ? cur : []
-    const r = rules.find((x) => x.id === ruleId)
-    if (!r) return false
-    const sev = String(r.severity ?? '').toUpperCase()
-    if (sev === 'CRITICAL') return true
-    return r.condition === 'outside' && (r.signal === 'water_ph' || r.signal === 'pt100_temp_c' || r.signal === 'water_temp_c')
   }
 
   const notifyApi = async (req, res, url) => {
@@ -1770,21 +1807,110 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
     const m = req.method
 
     if (m === 'GET' && p === '/me/notify') {
-      return send(res, 200, { telegram: { ...rec.telegram }, email: user.email, levels: { ...rec.levels }, quiet: { ...rec.quiet } })
+      return send(res, 200, notifySnapshot(user, rec))
     }
     if (m === 'PUT' && p === '/me/notify') {
       const b = await readJson(req)
-      if (!b || typeof b !== 'object') return send(res, 400, { error: 'bad_json' })
-      if (b.levels && typeof b.levels === 'object') {
-        if (typeof b.levels.warning === 'boolean') rec.levels.warning = b.levels.warning
-        if (typeof b.levels.info === 'boolean') rec.levels.info = b.levels.info
+      if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'bad_json' })
+      if (b.channels && typeof b.channels === 'object') {
+        const tg = b.channels.telegram
+        if (tg && typeof tg === 'object' && tg.levels && typeof tg.levels === 'object') {
+          if (tg.levels.warning === true || tg.levels.info === true) {
+            return send(res, 400, { error: 'telegram_critical_only' })
+          }
+        }
+        const wp = b.channels.webPush
+        if (wp && typeof wp === 'object' && wp.enabled === true) {
+          return send(res, 400, { error: 'webpush_unavailable' })
+        }
+      }
+      if (b.quiet && typeof b.quiet === 'object') {
+        const nextFrom = typeof b.quiet.from === 'string' ? b.quiet.from : rec.quiet.from
+        const nextTo = typeof b.quiet.to === 'string' ? b.quiet.to : rec.quiet.to
+        if (!HHMM_RE.test(nextFrom) || !HHMM_RE.test(nextTo) || nextFrom === nextTo) {
+          return send(res, 400, { error: 'invalid_quiet_hours' })
+        }
+      }
+      if (typeof b.onlineEnabled === 'boolean') rec.onlineEnabled = b.onlineEnabled
+      if (typeof b.defaultPondEnabled === 'boolean') rec.defaultPondEnabled = b.defaultPondEnabled
+      if (b.channels && typeof b.channels === 'object') {
+        const tg = b.channels.telegram
+        if (tg && typeof tg === 'object') {
+          if (typeof tg.enabled === 'boolean') rec.channels.telegram.enabled = tg.enabled
+          if (tg.levels && typeof tg.levels.critical === 'boolean') rec.channels.telegram.levels.critical = tg.levels.critical
+        }
+        const em = b.channels.email
+        if (em && typeof em === 'object') {
+          if (typeof em.enabled === 'boolean') rec.channels.email.enabled = em.enabled
+          if (em.levels && typeof em.levels === 'object') {
+            for (const k of ['critical', 'warning', 'info']) {
+              if (typeof em.levels[k] === 'boolean') rec.channels.email.levels[k] = em.levels[k]
+            }
+          }
+        }
+        const wp = b.channels.webPush
+        if (wp && typeof wp === 'object' && wp.levels && typeof wp.levels === 'object') {
+          for (const k of ['critical', 'warning', 'info']) {
+            if (typeof wp.levels[k] === 'boolean') rec.channels.webPush.levels[k] = wp.levels[k]
+          }
+        }
       }
       if (b.quiet && typeof b.quiet === 'object') {
         if (typeof b.quiet.on === 'boolean') rec.quiet.on = b.quiet.on
         if (typeof b.quiet.from === 'string') rec.quiet.from = b.quiet.from
         if (typeof b.quiet.to === 'string') rec.quiet.to = b.quiet.to
+        if (typeof b.quiet.includeCritical === 'boolean') rec.quiet.includeCritical = b.quiet.includeCritical
       }
-      return send(res, 200, { telegram: { ...rec.telegram }, email: user.email, levels: { ...rec.levels }, quiet: { ...rec.quiet } })
+      if (b.ruleOwners && typeof b.ruleOwners === 'object') {
+        for (const k of ['system', 'shop', 'range', 'customer']) {
+          if (typeof b.ruleOwners[k] === 'boolean') rec.ruleOwners[k] = b.ruleOwners[k]
+        }
+      }
+      return send(res, 200, notifySnapshot(user, rec))
+    }
+    if (m === 'GET' && p === '/me/ponds/notify') {
+      if (user.authority !== 'TENANT_ADMIN') return send(res, 403, { error: 'forbidden' })
+      const list = [...rec.pondPrefs.values()].sort((a, b) => a.deviceId.localeCompare(b.deviceId))
+      return send(res, 200, list)
+    }
+    const pondPrefMatch = /^\/me\/ponds\/([^/]+)\/notify$/.exec(p)
+    if (pondPrefMatch && (m === 'PUT' || m === 'DELETE')) {
+      if (user.authority !== 'TENANT_ADMIN') return send(res, 403, { error: 'forbidden' })
+      const deviceId = decodeURIComponent(pondPrefMatch[1])
+      const dev = state.devices.get(deviceId)
+      if (!dev) return send(res, 404, { error: 'device_not_found' })
+      if (!canSee(user, dev)) return send(res, 403, { error: 'forbidden' })
+      if (m === 'PUT') {
+        const b = await readJson(req)
+        if (
+          !b || typeof b !== 'object'
+          || typeof b.enabled !== 'boolean'
+          || !b.levels || typeof b.levels !== 'object'
+          || !b.ruleOwners || typeof b.ruleOwners !== 'object'
+        ) {
+          return send(res, 400, { error: 'invalid_pond_prefs' })
+        }
+        const saved = {
+          deviceId,
+          enabled: b.enabled,
+          levels: {
+            critical: Boolean(b.levels.critical),
+            warning: Boolean(b.levels.warning),
+            info: Boolean(b.levels.info),
+          },
+          ruleOwners: {
+            system: Boolean(b.ruleOwners.system),
+            shop: Boolean(b.ruleOwners.shop),
+            range: Boolean(b.ruleOwners.range),
+            customer: Boolean(b.ruleOwners.customer),
+          },
+          updatedAt: now(),
+        }
+        rec.pondPrefs.set(deviceId, saved)
+        return send(res, 200, saved)
+      }
+      rec.pondPrefs.delete(deviceId)
+      return send(res, 204)
     }
     if (m === 'POST' && p === '/me/telegram/link') {
       const tok = randomBytes(6).toString('hex')
@@ -1802,7 +1928,14 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
     if (m === 'POST' && p === '/me/telegram/test') {
       if (rec.telegram.state !== 'linked') return send(res, 200, { ok: false, error: rec.telegram.state === 'none' ? 'not_linked' : (rec.testError ?? 'blocked') })
       if (rec.testError) return send(res, 200, { ok: false, error: rec.testError })
-      return send(res, 200, { ok: true })
+      const pauseReason = !rec.onlineEnabled
+        ? 'online_off'
+        : !rec.channels.telegram.enabled
+          ? 'channel_off'
+          : !rec.channels.telegram.levels.critical
+            ? 'critical_off'
+            : undefined
+      return send(res, 200, pauseReason ? { ok: true, deliveryPaused: true, pauseReason } : { ok: true })
     }
     if (m === 'DELETE' && p === '/me/telegram') {
       rec.telegram = { state: 'none', username: null }
@@ -1823,7 +1956,6 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
       if (!dev) return send(res, 404, { error: 'device_not_found' })
       if (!canSee(user, dev)) return send(res, 403, { error: 'forbidden' })
       if (m === 'PUT') {
-        if (isRuleCriticalOrRange(dev, ruleId)) return send(res, 400, { error: 'cannot_mute_critical_or_range' })
         if (!rec.mutes.has(deviceId)) rec.mutes.set(deviceId, new Set())
         rec.mutes.get(deviceId).add(ruleId)
       } else {

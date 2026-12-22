@@ -35,6 +35,7 @@ export const qk = {
   addSnap: (deviceId: string | null) => ['add-snap', deviceId] as const,
   userSettings: () => ['user-settings'] as const,
   notify: () => ['notify', 'me'] as const,
+  notifyPondPrefs: () => ['notify', 'pond-prefs'] as const,
   notifyTelegram: () => ['notify', 'telegram'] as const,
   notifyMutes: () => ['notify', 'mutes'] as const,
   pondPeople: (deviceId: string) => ['notify', 'pond-people', deviceId] as const,

@@ -750,19 +750,50 @@ describe('phase 3: /notify endpoints and /__mock/notify', () => {
     const me = await meRes.json()
     assert.equal(me.email, 'customer@e2e.test')
     assert.equal(me.telegram.state, 'none')
-    assert.equal(me.levels.warning, true)
+    assert.equal(me.onlineEnabled, true)
+    assert.equal(me.defaultPondEnabled, true)
+    assert.equal(me.channels.email.levels.warning, false)
+    assert.deepEqual(me.channelStatus, { email: 'dryrun', webPush: 'pending_https' })
+
+    // Validation rejections
+    const badTg = await ncall('/me/notify', {
+      method: 'PUT',
+      jwt: custJwt,
+      body: { channels: { telegram: { levels: { warning: true } } } },
+    })
+    assert.equal(badTg.status, 400)
+    assert.deepEqual(await badTg.json(), { error: 'telegram_critical_only' })
+
+    const badWp = await ncall('/me/notify', {
+      method: 'PUT',
+      jwt: custJwt,
+      body: { channels: { webPush: { enabled: true } } },
+    })
+    assert.equal(badWp.status, 400)
+    assert.deepEqual(await badWp.json(), { error: 'webpush_unavailable' })
+
+    const badQ = await ncall('/me/notify', {
+      method: 'PUT',
+      jwt: custJwt,
+      body: { quiet: { from: '07:00' } },
+    })
+    assert.equal(badQ.status, 400)
+    assert.deepEqual(await badQ.json(), { error: 'invalid_quiet_hours' })
 
     const saved = await (await ncall('/me/notify', {
       method: 'PUT',
       jwt: custJwt,
-      body: { levels: { warning: false, info: true }, quiet: { on: true, from: '23:00', to: '05:00' } },
+      body: {
+        channels: { email: { levels: { warning: false, info: true } } },
+        quiet: { on: true, from: '23:00', to: '05:00', includeCritical: true },
+      },
     })).json()
-    assert.deepEqual(saved.levels, { warning: false, info: true })
-    assert.deepEqual(saved.quiet, { on: true, from: '23:00', to: '05:00' })
+    assert.deepEqual(saved.channels.email.levels, { critical: true, warning: false, info: true })
+    assert.deepEqual(saved.quiet, { on: true, from: '23:00', to: '05:00', includeCritical: true })
     // other user keeps independent state
-    assert.equal((await (await ncall('/me/notify', { jwt: ownJwt })).json()).levels.warning, true)
+    assert.equal((await (await ncall('/me/notify', { jwt: ownJwt })).json()).channels.email.levels.info, false)
 
-    // Telegram linking flow: start link -> test fails not_linked -> __mock/notify sets linked -> test ok -> delete unlinks
+    // Telegram linking flow: start link -> test fails not_linked -> __mock/notify sets linked -> test ok (and pause metadata) -> delete unlinks
     const link = await (await ncall('/me/telegram/link', { method: 'POST', jwt: custJwt })).json()
     assert.match(link.url, /^https:\/\/t\.me\//)
     assert.deepEqual(await (await ncall('/me/telegram/test', { method: 'POST', jwt: custJwt })).json(), { ok: false, error: 'not_linked' })
@@ -771,13 +802,21 @@ describe('phase 3: /notify endpoints and /__mock/notify', () => {
     assert.deepEqual(await (await ncall('/me/telegram', { jwt: custJwt })).json(), { state: 'linked', username: 'somchai_koi' })
     assert.deepEqual(await (await ncall('/me/telegram/test', { method: 'POST', jwt: custJwt })).json(), { ok: true })
 
+    await ncall('/me/notify', { method: 'PUT', jwt: custJwt, body: { onlineEnabled: false } })
+    assert.deepEqual(await (await ncall('/me/telegram/test', { method: 'POST', jwt: custJwt })).json(), {
+      ok: true,
+      deliveryPaused: true,
+      pauseReason: 'online_off',
+    })
+    await ncall('/me/notify', { method: 'PUT', jwt: custJwt, body: { onlineEnabled: true } })
+
     await ctl('notify', { state: 'broken', testError: 'blocked' })
     assert.deepEqual(await (await ncall('/me/telegram/test', { method: 'POST', jwt: custJwt })).json(), { ok: false, error: 'blocked' })
 
     assert.equal((await ncall('/me/telegram', { method: 'DELETE', jwt: custJwt })).status, 200)
     assert.equal((await (await ncall('/me/telegram', { jwt: custJwt })).json()).state, 'none')
 
-    // Mutes reject critical/range rules and allow warning shop rule
+    // Mutes are unlocked for all rule IDs including critical/range
     await ctl('device', {
       id: 'pond-a',
       attributes: {
@@ -788,12 +827,29 @@ describe('phase 3: /notify endpoints and /__mock/notify', () => {
         ],
       },
     })
-    assert.equal((await ncall('/me/mutes/pond-a/1', { method: 'PUT', jwt: custJwt })).status, 400)
-    assert.equal((await ncall('/me/mutes/pond-a/1000', { method: 'PUT', jwt: custJwt })).status, 400)
+    assert.equal((await ncall('/me/mutes/pond-a/1000', { method: 'PUT', jwt: custJwt })).status, 204)
+    assert.equal((await ncall('/me/mutes/pond-a/1000', { method: 'DELETE', jwt: custJwt })).status, 204)
     assert.equal((await ncall('/me/mutes/pond-a/1001', { method: 'PUT', jwt: custJwt })).status, 204)
     assert.deepEqual(await (await ncall('/me/mutes', { jwt: custJwt })).json(), [{ deviceId: 'pond-a', ruleId: 1001 }])
     assert.equal((await ncall('/me/mutes/pond-a/1001', { method: 'DELETE', jwt: custJwt })).status, 204)
     assert.deepEqual(await (await ncall('/me/mutes', { jwt: custJwt })).json(), [])
+
+    // Shop-only per-pond notification overrides
+    const overrideBody = {
+      enabled: true,
+      levels: { critical: true, warning: true, info: false },
+      ruleOwners: { system: true, shop: true, range: true, customer: false },
+    }
+    assert.equal((await ncall('/me/ponds/notify', { jwt: custJwt })).status, 403)
+    assert.equal((await ncall('/me/ponds/pond-a/notify', { method: 'PUT', jwt: custJwt, body: overrideBody })).status, 403)
+    assert.equal((await ncall('/me/ponds/pond-a/notify', { method: 'DELETE', jwt: custJwt })).status, 403)
+    assert.deepEqual(await (await ncall('/me/ponds/notify', { jwt: ownJwt })).json(), [])
+    const savedPond = await (await ncall('/me/ponds/pond-a/notify', { method: 'PUT', jwt: ownJwt, body: overrideBody })).json()
+    assert.equal(savedPond.deviceId, 'pond-a')
+    assert.equal(savedPond.enabled, true)
+    assert.deepEqual(await (await ncall('/me/ponds/notify', { jwt: ownJwt })).json(), [savedPond])
+    assert.equal((await ncall('/me/ponds/pond-a/notify', { method: 'DELETE', jwt: ownJwt })).status, 204)
+    assert.deepEqual(await (await ncall('/me/ponds/notify', { jwt: ownJwt })).json(), [])
 
     const people = await (await ncall('/ponds/pond-a/people', { jwt: custJwt })).json()
     assert.equal(people.length >= 1, true)
@@ -924,6 +980,73 @@ describe('phase 5: shop contracts on mock-tb', () => {
     assert.equal(delCust.status, 200)
     const custs = (await get(owner, '/api/customers?pageSize=100&page=0')).data
     assert.equal(custs.some((c) => c.id.id === cid), false)
+  })
+})
+
+describe('simulate mode history freshness', () => {
+  const realNow = Date.now
+
+  async function withSimMock(fn) {
+    const sim = await startMock({ port: 0, simulate: true })
+    const simBase = `http://127.0.0.1:${sim.port}`
+    const simCall = (path, { method = 'GET', body, jwt } = {}) =>
+      fetch(simBase + path, {
+        method,
+        headers: { 'content-type': 'application/json', ...(jwt ? { 'x-authorization': `Bearer ${jwt}` } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    try {
+      await fn(simCall)
+    } finally {
+      Date.now = realNow
+      await sim.close()
+    }
+  }
+
+  it('refreshes stale simulated 24h history after the clock advances 30 hours', async () => {
+    await withSimMock(async (simCall) => {
+      const futureNow = realNow() + 30 * 3_600_000
+      Date.now = () => futureNow
+      const jwt = (await (await simCall('/api/auth/login', {
+        method: 'POST',
+        body: { username: 'customer@e2e.test', password: 'e2e-customer-pass' },
+      })).json()).token
+      const startTs = futureNow - 24 * 3_600_000
+      const agg = await (await simCall(
+        `/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=pt100_temp_c&startTs=${startTs}&endTs=${futureNow}&interval=300000&agg=AVG&limit=500`,
+        { jwt },
+      )).json()
+      assert.ok(Array.isArray(agg.pt100_temp_c) && agg.pt100_temp_c.length > 200, `expected >200 5m buckets, got ${agg.pt100_temp_c?.length ?? 0}`)
+      assert.ok(agg.pt100_temp_c.at(-1).ts >= futureNow - 10 * 60_000)
+
+      const runs = await (await simCall(
+        `/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=relay1_on&startTs=${startTs}&endTs=${futureNow}&limit=500`,
+        { jwt },
+      )).json()
+      assert.ok(Array.isArray(runs.relay1_on) && runs.relay1_on.length > 200, `expected >200 run rows, got ${runs.relay1_on?.length ?? 0}`)
+    })
+  })
+
+  it('preserves explicit /__mock/history overrides when simulated history refreshes', async () => {
+    await withSimMock(async (simCall) => {
+      assert.equal((await simCall('/__mock/history', {
+        method: 'POST',
+        body: { id: 'pond-a', key: 'water_ph', points: null },
+      })).status, 200)
+      const futureNow = realNow() + 30 * 3_600_000
+      Date.now = () => futureNow
+      const jwt = (await (await simCall('/api/auth/login', {
+        method: 'POST',
+        body: { username: 'customer@e2e.test', password: 'e2e-customer-pass' },
+      })).json()).token
+      const startTs = futureNow - 24 * 3_600_000
+      const res = await (await simCall(
+        `/api/plugins/telemetry/DEVICE/pond-a/values/timeseries?keys=pt100_temp_c,water_ph&startTs=${startTs}&endTs=${futureNow}&interval=300000&agg=AVG&limit=500`,
+        { jwt },
+      )).json()
+      assert.ok((res.pt100_temp_c?.length ?? 0) > 200)
+      assert.equal(res.water_ph, undefined)
+    })
   })
 })
 

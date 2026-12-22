@@ -4,18 +4,42 @@ import {
   type NotifyMute,
   type NotifyPerson,
   type NotifyPrefsPatch,
+  type PondNotifyOverride,
+  type PondNotifyOverrideInput,
+  type TelegramPauseReason,
   type TelegramTestResult,
   NotifyUnavailableError,
 } from '@/notify/client'
 
+export function defaultNotifyMe(over?: Partial<NotifyMe>): NotifyMe {
+  return {
+    telegram: { state: 'none', username: null },
+    email: 'somchai@gmail.com',
+    onlineEnabled: true,
+    defaultPondEnabled: true,
+    channels: {
+      telegram: { enabled: true, levels: { critical: true, warning: false, info: false } },
+      email: { enabled: true, levels: { critical: true, warning: false, info: false } },
+      webPush: { enabled: false, levels: { critical: true, warning: false, info: false }, available: false },
+    },
+    quiet: { on: false, from: '22:00', to: '07:00', includeCritical: false },
+    ruleOwners: { system: true, shop: true, range: false, customer: false },
+    channelStatus: { email: 'dryrun', webPush: 'pending_https' },
+    ...over,
+  }
+}
+
 export interface FakeNotify extends NotifyClient {
   state: NotifyMe
+  pondPrefsList: PondNotifyOverride[]
   mutesList: NotifyMute[]
   peopleByDevice: Record<string, NotifyPerson[]>
   linkUrl: string
   unavailable: boolean
   testResult: TelegramTestResult
   savedPrefs: NotifyPrefsPatch[]
+  savePondPrefCalls: Array<{ deviceId: string; body: PondNotifyOverrideInput }>
+  resetPondPrefCalls: string[]
   muteCalls: Array<{ deviceId: string; ruleId: number; muted: boolean }>
   linkCalls: number
   unlinkCalls: number
@@ -24,20 +48,20 @@ export interface FakeNotify extends NotifyClient {
   onLink?: () => void
 }
 
-export function createFakeNotify(init?: Partial<Pick<FakeNotify, 'state' | 'mutesList' | 'peopleByDevice' | 'unavailable' | 'linkUrl' | 'testResult'>>): FakeNotify {
+export function createFakeNotify(
+  init?: Partial<Pick<FakeNotify, 'state' | 'pondPrefsList' | 'mutesList' | 'peopleByDevice' | 'unavailable' | 'linkUrl' | 'testResult'>>,
+): FakeNotify {
   const fake: FakeNotify = {
-    state: init?.state ?? {
-      telegram: { state: 'none', username: null },
-      email: 'somchai@gmail.com',
-      levels: { warning: true, info: false },
-      quiet: { on: false, from: '22:00', to: '06:00' },
-    },
+    state: init?.state ? structuredClone(init.state) : defaultNotifyMe(),
+    pondPrefsList: init?.pondPrefsList ? structuredClone(init.pondPrefsList) : [],
     mutesList: init?.mutesList ? [...init.mutesList] : [],
     peopleByDevice: init?.peopleByDevice ? { ...init.peopleByDevice } : {},
     linkUrl: init?.linkUrl ?? 'https://t.me/fishpump_bot?start=mock-token',
     unavailable: init?.unavailable ?? false,
     testResult: init?.testResult ?? { ok: true },
     savedPrefs: [],
+    savePondPrefCalls: [],
+    resetPondPrefCalls: [],
     muteCalls: [],
     linkCalls: 0,
     unlinkCalls: 0,
@@ -52,10 +76,55 @@ export function createFakeNotify(init?: Partial<Pick<FakeNotify, 'state' | 'mute
       fake.savedPrefs.push(patch)
       fake.state = {
         ...fake.state,
-        levels: { ...fake.state.levels, ...patch.levels },
+        onlineEnabled: patch.onlineEnabled ?? fake.state.onlineEnabled,
+        defaultPondEnabled: patch.defaultPondEnabled ?? fake.state.defaultPondEnabled,
+        channels: {
+          telegram: {
+            enabled: patch.channels?.telegram?.enabled ?? fake.state.channels.telegram.enabled,
+            levels: {
+              critical: patch.channels?.telegram?.levels?.critical ?? fake.state.channels.telegram.levels.critical,
+              warning: false,
+              info: false,
+            },
+          },
+          email: {
+            enabled: patch.channels?.email?.enabled ?? fake.state.channels.email.enabled,
+            levels: {
+              ...fake.state.channels.email.levels,
+              ...patch.channels?.email?.levels,
+            },
+          },
+          webPush: {
+            enabled: false,
+            levels: {
+              ...fake.state.channels.webPush.levels,
+              ...patch.channels?.webPush?.levels,
+            },
+            available: false,
+          },
+        },
         quiet: { ...fake.state.quiet, ...patch.quiet },
+        ruleOwners: { ...fake.state.ruleOwners, ...patch.ruleOwners },
       }
       return structuredClone(fake.state)
+    },
+    async pondPrefs() {
+      if (fake.unavailable) throw new NotifyUnavailableError()
+      return structuredClone(fake.pondPrefsList)
+    },
+    async savePondPref(deviceId, body) {
+      if (fake.unavailable) throw new NotifyUnavailableError()
+      fake.savePondPrefCalls.push({ deviceId, body: structuredClone(body) })
+      const saved: PondNotifyOverride = { deviceId, ...structuredClone(body), updatedAt: Date.now() }
+      const idx = fake.pondPrefsList.findIndex((p) => p.deviceId === deviceId)
+      if (idx >= 0) fake.pondPrefsList[idx] = saved
+      else fake.pondPrefsList.push(saved)
+      return structuredClone(saved)
+    },
+    async resetPondPref(deviceId) {
+      if (fake.unavailable) throw new NotifyUnavailableError()
+      fake.resetPondPrefCalls.push(deviceId)
+      fake.pondPrefsList = fake.pondPrefsList.filter((p) => p.deviceId !== deviceId)
     },
     async linkTelegram() {
       if (fake.unavailable) throw new NotifyUnavailableError()
@@ -71,7 +140,15 @@ export function createFakeNotify(init?: Partial<Pick<FakeNotify, 'state' | 'mute
       if (fake.unavailable) throw new NotifyUnavailableError()
       fake.testCalls++
       if (fake.state.telegram.state !== 'linked') return { ok: false, error: 'not_linked' }
-      return fake.testResult
+      if (!fake.testResult.ok) return fake.testResult
+      const pauseReason: TelegramPauseReason | undefined = !fake.state.onlineEnabled
+        ? 'online_off'
+        : !fake.state.channels.telegram.enabled
+          ? 'channel_off'
+          : !fake.state.channels.telegram.levels.critical
+            ? 'critical_off'
+            : undefined
+      return pauseReason ? { ok: true, deliveryPaused: true, pauseReason } : fake.testResult
     },
     async unlinkTelegram() {
       if (fake.unavailable) throw new NotifyUnavailableError()

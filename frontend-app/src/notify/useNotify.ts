@@ -22,6 +22,24 @@ export function useNotifyPrefs() {
   }
 }
 
+export function usePondNotifyPrefs(enabled = true) {
+  const notify = useNotifyClient()
+  const q = useQuery({
+    queryKey: qk.notifyPondPrefs(),
+    queryFn: () => notify.pondPrefs(),
+    enabled,
+    staleTime: STALE_MS,
+    retry: false,
+  })
+  const overrides = q.data ?? []
+  return {
+    ...q,
+    overrides,
+    overrideOf: (deviceId: string) => overrides.find((o) => o.deviceId === deviceId) ?? null,
+    unavailable: isNotifyUnavailable(q.error),
+  }
+}
+
 export function useTelegramStatus() {
   const notify = useNotifyClient()
   const q = useQuery({

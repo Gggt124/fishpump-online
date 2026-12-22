@@ -1,22 +1,73 @@
 import type { TbClient } from '@/tb/client'
 
 export type TelegramState = 'none' | 'linked' | 'broken'
+export type SeverityKey = 'critical' | 'warning' | 'info'
+export type RuleOwnerKey = 'system' | 'shop' | 'range' | 'customer'
+export type TelegramPauseReason = 'online_off' | 'channel_off' | 'critical_off'
 
 export interface TelegramStatus {
   state: TelegramState
   username: string | null
 }
 
+export interface SeverityLevels {
+  critical: boolean
+  warning: boolean
+  info: boolean
+}
+
+export interface TelegramLevels {
+  critical: boolean
+  warning: false
+  info: false
+}
+
+export interface RuleOwners {
+  system: boolean
+  shop: boolean
+  range: boolean
+  customer: boolean
+}
+
+export interface NotifyChannels {
+  telegram: { enabled: boolean; levels: TelegramLevels }
+  email: { enabled: boolean; levels: SeverityLevels }
+  webPush: { enabled: boolean; levels: SeverityLevels; available: false }
+}
+
+export interface NotifyQuiet {
+  on: boolean
+  from: string
+  to: string
+  includeCritical: boolean
+}
+
+export interface NotifyChannelStatus {
+  email: 'smtp' | 'dryrun'
+  webPush: 'pending_https'
+}
+
 export interface NotifyMe {
   telegram: TelegramStatus
   email: string
-  levels: { warning: boolean; info: boolean }
-  quiet: { on: boolean; from: string; to: string }
+  onlineEnabled: boolean
+  defaultPondEnabled: boolean
+  channels: NotifyChannels
+  quiet: NotifyQuiet
+  ruleOwners: RuleOwners
+  channelStatus: NotifyChannelStatus
 }
 
 export interface NotifyPrefsPatch {
-  levels?: { warning?: boolean; info?: boolean }
-  quiet?: { on?: boolean; from?: string; to?: string }
+  onlineEnabled?: boolean
+  defaultPondEnabled?: boolean
+  channels?: {
+    telegram?: { enabled?: boolean; levels?: { critical?: boolean; warning?: boolean; info?: boolean } }
+    email?: { enabled?: boolean; levels?: Partial<SeverityLevels> }
+    webPush?: { enabled?: boolean; levels?: Partial<SeverityLevels> }
+  }
+  quiet?: Partial<NotifyQuiet>
+  ruleOwners?: Partial<RuleOwners>
 }
 
 export interface TelegramLinkResult {
@@ -24,7 +75,20 @@ export interface TelegramLinkResult {
   expiresAt?: number
 }
 
-export type TelegramTestResult = { ok: true } | { ok: false; error: string }
+export type TelegramTestResult =
+  | { ok: true; deliveryPaused?: boolean; pauseReason?: TelegramPauseReason }
+  | { ok: false; error: string }
+
+export interface PondNotifyOverrideInput {
+  enabled: boolean
+  levels: SeverityLevels
+  ruleOwners: RuleOwners
+}
+
+export interface PondNotifyOverride extends PondNotifyOverrideInput {
+  deviceId: string
+  updatedAt: number
+}
 
 export interface NotifyMute {
   deviceId: string
@@ -41,6 +105,9 @@ export interface NotifyPerson {
 export interface NotifyClient {
   me(): Promise<NotifyMe>
   savePrefs(patch: NotifyPrefsPatch): Promise<NotifyMe>
+  pondPrefs(): Promise<PondNotifyOverride[]>
+  savePondPref(deviceId: string, body: PondNotifyOverrideInput): Promise<PondNotifyOverride>
+  resetPondPref(deviceId: string): Promise<void>
   linkTelegram(): Promise<TelegramLinkResult>
   telegram(): Promise<TelegramStatus>
   testTelegram(): Promise<TelegramTestResult>
@@ -98,6 +165,36 @@ function normalizeMutes(raw: unknown): NotifyMute[] {
     const deviceId = typeof r.deviceId === 'string' ? r.deviceId : typeof r.device_id === 'string' ? r.device_id : ''
     const ruleId = typeof r.ruleId === 'number' ? r.ruleId : typeof r.rule_id === 'number' ? r.rule_id : Number.NaN
     if (deviceId && Number.isInteger(ruleId)) out.push({ deviceId, ruleId })
+  }
+  return out
+}
+
+function normalizePondPrefs(raw: unknown): PondNotifyOverride[] {
+  if (!Array.isArray(raw)) return []
+  const out: PondNotifyOverride[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const r = item as Record<string, unknown>
+    const deviceId = typeof r.deviceId === 'string' ? r.deviceId : ''
+    if (!deviceId) continue
+    const lvl = (r.levels && typeof r.levels === 'object' ? r.levels : {}) as Record<string, unknown>
+    const ro = (r.ruleOwners && typeof r.ruleOwners === 'object' ? r.ruleOwners : {}) as Record<string, unknown>
+    out.push({
+      deviceId,
+      enabled: Boolean(r.enabled),
+      levels: {
+        critical: typeof lvl.critical === 'boolean' ? lvl.critical : true,
+        warning: Boolean(lvl.warning),
+        info: Boolean(lvl.info),
+      },
+      ruleOwners: {
+        system: typeof ro.system === 'boolean' ? ro.system : true,
+        shop: typeof ro.shop === 'boolean' ? ro.shop : true,
+        range: Boolean(ro.range),
+        customer: Boolean(ro.customer),
+      },
+      updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : 0,
+    })
   }
   return out
 }
@@ -175,6 +272,14 @@ export function createNotifyClient(deps: NotifyClientDeps): NotifyClient {
   return {
     me: () => request<NotifyMe>('/me/notify'),
     savePrefs: (patch) => request<NotifyMe>('/me/notify', { method: 'PUT', body: JSON.stringify(patch) }),
+    pondPrefs: async () => normalizePondPrefs(await request<unknown>('/me/ponds/notify')),
+    savePondPref: (deviceId, body) =>
+      request<PondNotifyOverride>(`/me/ponds/${encodeURIComponent(deviceId)}/notify`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      }),
+    resetPondPref: (deviceId) =>
+      request<void>(`/me/ponds/${encodeURIComponent(deviceId)}/notify`, { method: 'DELETE' }),
     linkTelegram: () => request<TelegramLinkResult>('/me/telegram/link', { method: 'POST' }),
     telegram: () => request<TelegramStatus>('/me/telegram'),
     testTelegram: () => request<TelegramTestResult>('/me/telegram/test', { method: 'POST' }),
