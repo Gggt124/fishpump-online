@@ -10,7 +10,14 @@ import {
 } from './format.js'
 import type { ThingsBoardClient } from './tb.js'
 import type { NotificationTransport } from './transport.js'
-import type { AlarmEventPayload, OutboxRecord } from './types.js'
+import type {
+  AlarmEventPayload,
+  NotifyPrefs,
+  OutboxRecord,
+  PondNotifyOverride,
+  RuleOwnerKey,
+  SeverityKey,
+} from './types.js'
 
 export const RETRY_BACKOFF_MS = [30_000, 120_000, 600_000] as const
 
@@ -19,9 +26,6 @@ interface TelegramOutboxPayload {
   text: string
   disableNotification?: boolean
   replyMarkup?: TelegramReplyMarkup
-  fallbackEmail?: string
-  fallbackSubject?: string
-  fallbackText?: string
 }
 
 interface TelegramEditPayload {
@@ -34,6 +38,39 @@ interface EmailOutboxPayload {
   to: string
   subject: string
   text: string
+}
+
+function sevToKey(sev: 'CRITICAL' | 'WARNING' | 'INFO'): SeverityKey {
+  if (sev === 'CRITICAL') return 'critical'
+  if (sev === 'WARNING') return 'warning'
+  return 'info'
+}
+
+function isStaffRole(role: string): boolean {
+  return role === 'owner' || role === 'technician'
+}
+
+function canDeliverToPerson(args: {
+  role: string
+  prefs: NotifyPrefs
+  override: PondNotifyOverride | null
+  muted: boolean
+  owner: RuleOwnerKey
+  sevKey: SeverityKey
+}): boolean {
+  if (!args.prefs.onlineEnabled) return false
+  if (args.muted) return false
+  if (isStaffRole(args.role)) {
+    if (args.override) {
+      if (!args.override.enabled) return false
+      if (!args.override.ruleOwners[args.owner]) return false
+      if (!args.override.levels[args.sevKey]) return false
+    } else {
+      if (!args.prefs.defaultPondEnabled) return false
+      if (!args.prefs.ruleOwners[args.owner]) return false
+    }
+  }
+  return true
 }
 
 export interface OutboxEngineOptions {
@@ -71,37 +108,43 @@ export class OutboxEngine {
       return this.enqueueAcked(event, sev, ruleId, now)
     }
 
-    const recipients = await this.tb.listPondPeople(event.device)
+    const [recipients, owner] = await Promise.all([
+      this.tb.listPondPeople(event.device),
+      this.tb.getRuleOwner(event.device, ruleId),
+    ])
     const customerPhone =
       recipients.find((r) => r.role === 'customer' && r.phone)?.phone ??
       recipients.find((r) => r.phone)?.phone ??
       null
 
+    const sevKey = sevToKey(sev)
     const isCritical = sev === 'CRITICAL'
     const emailMsg = formatEmailContent(event, this.appPublicUrl)
     let enqueued = 0
 
     for (const person of recipients) {
       const prefs = this.db.getOrCreatePrefs(person.id, now)
-      if (!isCritical) {
-        if (sev === 'WARNING' && !prefs.levels.warning) continue
-        if (sev === 'INFO' && !prefs.levels.info) continue
-        if (ruleId !== null && this.db.isMuted(person.id, event.device, ruleId)) continue
+      const muted = ruleId !== null && this.db.isMuted(person.id, event.device, ruleId)
+      const override = isStaffRole(person.role) ? this.db.getPondPref(person.id, event.device) : null
+      if (!canDeliverToPerson({ role: person.role, prefs, override, muted, owner, sevKey })) {
+        continue
       }
 
-      const silent = !isCritical && inQuietHours(now, prefs.quiet)
+      const silent = inQuietHours(now, prefs.quiet) && (!isCritical || prefs.quiet.includeCritical)
       const tgLink = this.db.getTelegramLink(person.id)
       const tgLinked = tgLink !== null && tgLink.state === 'linked'
 
-      if (tgLinked) {
+      if (
+        tgLinked &&
+        prefs.channels.telegram.enabled &&
+        isCritical &&
+        prefs.channels.telegram.levels.critical
+      ) {
         const tgPayload: TelegramOutboxPayload = {
           chatId: tgLink.chatId,
           text: formatTelegramText(event, person.role, customerPhone),
           disableNotification: silent,
           replyMarkup: formatTelegramReplyMarkup(event, this.appPublicUrl, person.role, customerPhone),
-          fallbackEmail: person.email || undefined,
-          fallbackSubject: emailMsg.subject,
-          fallbackText: emailMsg.text,
         }
         if (
           this.db.enqueueOutbox({
@@ -120,8 +163,7 @@ export class OutboxEngine {
         }
       }
 
-      const shouldSendEmail = person.email && (isCritical || !tgLinked)
-      if (shouldSendEmail) {
+      if (Boolean(person.email) && prefs.channels.email.enabled && prefs.channels.email.levels[sevKey]) {
         const mailPayload: EmailOutboxPayload = {
           to: person.email,
           subject: emailMsg.subject,
@@ -150,19 +192,36 @@ export class OutboxEngine {
 
   private async enqueueCleared(
     event: AlarmEventPayload,
-    sev: string,
+    sev: 'CRITICAL' | 'WARNING' | 'INFO',
     ruleId: number | null,
     now: number,
   ): Promise<{ enqueued: number }> {
     const receipts = this.db.findCreatedTelegramReceipts(event.alarm_id)
     if (receipts.length === 0) return { enqueued: 0 }
 
+    const [people, owner] = await Promise.all([
+      this.tb.listPondPeople(event.device),
+      this.tb.getRuleOwner(event.device, ruleId),
+    ])
+    const roleById = new Map(people.map((p) => [p.id, p.role]))
+    const sevKey = sevToKey(sev)
+    const isCritical = sev === 'CRITICAL'
+
     let enqueued = 0
     for (const r of receipts) {
       const tgLink = this.db.getTelegramLink(r.userId)
       if (!tgLink || tgLink.state !== 'linked') continue
       const prefs = this.db.getOrCreatePrefs(r.userId, now)
-      const silent = sev !== 'CRITICAL' && inQuietHours(now, prefs.quiet)
+      if (!prefs.channels.telegram.enabled || !isCritical || !prefs.channels.telegram.levels.critical) {
+        continue
+      }
+      const role = roleById.get(r.userId) ?? 'customer'
+      const muted = ruleId !== null && this.db.isMuted(r.userId, event.device, ruleId)
+      const override = isStaffRole(role) ? this.db.getPondPref(r.userId, event.device) : null
+      if (!canDeliverToPerson({ role, prefs, override, muted, owner, sevKey })) {
+        continue
+      }
+      const silent = inQuietHours(now, prefs.quiet) && (!isCritical || prefs.quiet.includeCritical)
       const tgPayload: TelegramOutboxPayload = {
         chatId: tgLink.chatId,
         text: formatTelegramText(event),
@@ -305,23 +364,6 @@ export class OutboxEngine {
     if (res.blocked) {
       this.db.markTelegramBroken(row.userId, now)
       this.db.markOutboxFailed(row.id, -now, res.error, row.tries + 1)
-      if (parsed.fallbackEmail && parsed.fallbackSubject && parsed.fallbackText) {
-        return this.db.enqueueOutbox({
-          alarmId: row.alarmId,
-          deviceId: row.deviceId,
-          ruleId: row.ruleId,
-          userId: row.userId,
-          channel: 'email',
-          status: row.status,
-          severity: row.severity,
-          payload: JSON.stringify({
-            to: parsed.fallbackEmail,
-            subject: parsed.fallbackSubject,
-            text: parsed.fallbackText,
-          }),
-          nextAt: now,
-        })
-      }
       return false
     }
 

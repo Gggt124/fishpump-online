@@ -6,7 +6,14 @@ import type { OutboxEngine } from './outbox.js'
 import type { ThingsBoardClient } from './tb.js'
 import { handleTelegramUpdate, type TelegramUpdate } from './telegram.js'
 import type { NotificationTransport } from './transport.js'
-import type { AlarmEventPayload, NotifyMe, NotifyPrefsPatch } from './types.js'
+import type {
+  AlarmEventPayload,
+  NotifyMe,
+  NotifyPrefs,
+  NotifyPrefsPatch,
+  PondNotifyOverrideInput,
+  TelegramPauseReason,
+} from './types.js'
 
 const MAX_BODY_BYTES = 64 * 1024
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -83,29 +90,105 @@ async function readJsonBody<T = Record<string, unknown>>(req: IncomingMessage): 
   }
 }
 
-function validatePrefsPatch(raw: Record<string, unknown>): NotifyPrefsPatch {
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return Boolean(v && typeof v === 'object' && !Array.isArray(v))
+}
+
+function validatePrefsPatch(raw: Record<string, unknown>, current: NotifyPrefs): NotifyPrefsPatch {
   const patch: NotifyPrefsPatch = {}
-  if (raw.levels !== undefined) {
-    if (!raw.levels || typeof raw.levels !== 'object' || Array.isArray(raw.levels)) {
-      throw new HttpError(400, 'invalid_levels')
+
+  if (raw.onlineEnabled !== undefined) {
+    if (typeof raw.onlineEnabled !== 'boolean') throw new HttpError(400, 'invalid_prefs')
+    patch.onlineEnabled = raw.onlineEnabled
+  }
+
+  if (raw.defaultPondEnabled !== undefined) {
+    if (typeof raw.defaultPondEnabled !== 'boolean') throw new HttpError(400, 'invalid_prefs')
+    patch.defaultPondEnabled = raw.defaultPondEnabled
+  }
+
+  if (raw.channels !== undefined) {
+    if (!isPlainObject(raw.channels)) throw new HttpError(400, 'invalid_channels')
+    const ch = raw.channels
+    patch.channels = {}
+
+    if (ch.telegram !== undefined) {
+      if (!isPlainObject(ch.telegram)) throw new HttpError(400, 'invalid_channels')
+      const tg = ch.telegram
+      patch.channels.telegram = {}
+      if (tg.enabled !== undefined) {
+        if (typeof tg.enabled !== 'boolean') throw new HttpError(400, 'invalid_channels')
+        patch.channels.telegram.enabled = tg.enabled
+      }
+      if (tg.levels !== undefined) {
+        if (!isPlainObject(tg.levels)) throw new HttpError(400, 'invalid_levels')
+        const lvl = tg.levels
+        if (lvl.warning === true || lvl.info === true) {
+          throw new HttpError(400, 'telegram_critical_only')
+        }
+        if (lvl.warning !== undefined && typeof lvl.warning !== 'boolean') {
+          throw new HttpError(400, 'invalid_levels')
+        }
+        if (lvl.info !== undefined && typeof lvl.info !== 'boolean') {
+          throw new HttpError(400, 'invalid_levels')
+        }
+        patch.channels.telegram.levels = {}
+        if (lvl.critical !== undefined) {
+          if (typeof lvl.critical !== 'boolean') throw new HttpError(400, 'invalid_levels')
+          patch.channels.telegram.levels.critical = lvl.critical
+        }
+      }
     }
-    const lvl = raw.levels as Record<string, unknown>
-    patch.levels = {}
-    if (lvl.warning !== undefined) {
-      if (typeof lvl.warning !== 'boolean') throw new HttpError(400, 'invalid_levels')
-      patch.levels.warning = lvl.warning
+
+    if (ch.email !== undefined) {
+      if (!isPlainObject(ch.email)) throw new HttpError(400, 'invalid_channels')
+      const em = ch.email
+      patch.channels.email = {}
+      if (em.enabled !== undefined) {
+        if (typeof em.enabled !== 'boolean') throw new HttpError(400, 'invalid_channels')
+        patch.channels.email.enabled = em.enabled
+      }
+      if (em.levels !== undefined) {
+        if (!isPlainObject(em.levels)) throw new HttpError(400, 'invalid_levels')
+        const lvl = em.levels
+        patch.channels.email.levels = {}
+        for (const key of ['critical', 'warning', 'info'] as const) {
+          if (lvl[key] !== undefined) {
+            if (typeof lvl[key] !== 'boolean') throw new HttpError(400, 'invalid_levels')
+            patch.channels.email.levels[key] = lvl[key]
+          }
+        }
+      }
     }
-    if (lvl.info !== undefined) {
-      if (typeof lvl.info !== 'boolean') throw new HttpError(400, 'invalid_levels')
-      patch.levels.info = lvl.info
+
+    if (ch.webPush !== undefined) {
+      if (!isPlainObject(ch.webPush)) throw new HttpError(400, 'invalid_channels')
+      const wp = ch.webPush
+      if (wp.enabled === true) throw new HttpError(400, 'webpush_unavailable')
+      if (wp.enabled !== undefined && typeof wp.enabled !== 'boolean') {
+        throw new HttpError(400, 'invalid_channels')
+      }
+      patch.channels.webPush = {}
+      if (wp.enabled !== undefined) patch.channels.webPush.enabled = false
+      if (wp.levels !== undefined) {
+        if (!isPlainObject(wp.levels)) throw new HttpError(400, 'invalid_levels')
+        const lvl = wp.levels
+        patch.channels.webPush.levels = {}
+        for (const key of ['critical', 'warning', 'info'] as const) {
+          if (lvl[key] !== undefined) {
+            if (typeof lvl[key] !== 'boolean') throw new HttpError(400, 'invalid_levels')
+            patch.channels.webPush.levels[key] = lvl[key]
+          }
+        }
+      }
     }
   }
 
   if (raw.quiet !== undefined) {
-    if (!raw.quiet || typeof raw.quiet !== 'object' || Array.isArray(raw.quiet)) {
+    if (!isPlainObject(raw.quiet)) {
       throw new HttpError(400, 'invalid_quiet_hours')
     }
-    const q = raw.quiet as Record<string, unknown>
+    const q = raw.quiet
     patch.quiet = {}
     if (q.on !== undefined) {
       if (typeof q.on !== 'boolean') throw new HttpError(400, 'invalid_quiet_hours')
@@ -123,17 +206,64 @@ function validatePrefsPatch(raw: Record<string, unknown>): NotifyPrefsPatch {
       }
       patch.quiet.to = q.to
     }
+    if (q.includeCritical !== undefined) {
+      if (typeof q.includeCritical !== 'boolean') throw new HttpError(400, 'invalid_quiet_hours')
+      patch.quiet.includeCritical = q.includeCritical
+    }
+    const nextFrom = patch.quiet.from ?? current.quiet.from
+    const nextTo = patch.quiet.to ?? current.quiet.to
+    if (nextFrom === nextTo) {
+      throw new HttpError(400, 'invalid_quiet_hours')
+    }
   }
+
+  if (raw.ruleOwners !== undefined) {
+    if (!isPlainObject(raw.ruleOwners)) throw new HttpError(400, 'invalid_rule_owners')
+    const ro = raw.ruleOwners
+    patch.ruleOwners = {}
+    for (const key of ['system', 'shop', 'range', 'customer'] as const) {
+      if (ro[key] !== undefined) {
+        if (typeof ro[key] !== 'boolean') throw new HttpError(400, 'invalid_rule_owners')
+        patch.ruleOwners[key] = ro[key]
+      }
+    }
+  }
+
   return patch
 }
 
-function buildNotifyMe(db: NotifyDb, userId: string, email: string): NotifyMe {
+function validatePondPrefInput(raw: Record<string, unknown>): PondNotifyOverrideInput {
+  if (typeof raw.enabled !== 'boolean') throw new HttpError(400, 'invalid_pond_prefs')
+  if (!isPlainObject(raw.levels) || !isPlainObject(raw.ruleOwners)) {
+    throw new HttpError(400, 'invalid_pond_prefs')
+  }
+  const lvl = raw.levels
+  const ro = raw.ruleOwners
+  if (
+    typeof lvl.critical !== 'boolean' ||
+    typeof lvl.warning !== 'boolean' ||
+    typeof lvl.info !== 'boolean' ||
+    typeof ro.system !== 'boolean' ||
+    typeof ro.shop !== 'boolean' ||
+    typeof ro.range !== 'boolean' ||
+    typeof ro.customer !== 'boolean'
+  ) {
+    throw new HttpError(400, 'invalid_pond_prefs')
+  }
+  return {
+    enabled: raw.enabled,
+    levels: { critical: lvl.critical, warning: lvl.warning, info: lvl.info },
+    ruleOwners: { system: ro.system, shop: ro.shop, range: ro.range, customer: ro.customer },
+  }
+}
+
+function buildNotifyMe(db: NotifyDb, config: NotifyConfig, userId: string, email: string): NotifyMe {
   const prefs = db.getOrCreatePrefs(userId)
   return {
+    ...prefs,
     telegram: db.getTelegramStatus(userId),
     email,
-    levels: prefs.levels,
-    quiet: prefs.quiet,
+    channelStatus: { email: config.emailMode, webPush: 'pending_https' },
   }
 }
 
@@ -153,6 +283,12 @@ export function createNotifyServer(deps: NotifyServerDeps): http.Server {
   const requireDeviceAccess = async (jwt: string, deviceId: string) => {
     const ok = await tb.canAccessDevice(jwt, deviceId)
     if (!ok) throw new HttpError(403, 'forbidden')
+  }
+
+  const requireStaff = (role: string) => {
+    if (role !== 'owner' && role !== 'technician') {
+      throw new HttpError(403, 'forbidden')
+    }
   }
 
   const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
@@ -221,16 +357,42 @@ export function createNotifyServer(deps: NotifyServerDeps): http.Server {
 
     if (method === 'GET' && path === '/me/notify') {
       const { user } = await requireAuth(req)
-      sendJson(res, 200, buildNotifyMe(db, user.id, user.email))
+      sendJson(res, 200, buildNotifyMe(db, config, user.id, user.email))
       return
     }
 
     if (method === 'PUT' && path === '/me/notify') {
       const { user } = await requireAuth(req)
       const body = await readJsonBody<Record<string, unknown>>(req)
-      const patch = validatePrefsPatch(body)
+      const current = db.getOrCreatePrefs(user.id, nowFn())
+      const patch = validatePrefsPatch(body, current)
       db.savePrefs(user.id, patch, nowFn())
-      sendJson(res, 200, buildNotifyMe(db, user.id, user.email))
+      sendJson(res, 200, buildNotifyMe(db, config, user.id, user.email))
+      return
+    }
+
+    if (method === 'GET' && path === '/me/ponds/notify') {
+      const { user } = await requireAuth(req)
+      requireStaff(user.role)
+      sendJson(res, 200, db.listPondPrefs(user.id))
+      return
+    }
+
+    const pondPrefMatch = /^\/me\/ponds\/([^/]+)\/notify$/.exec(path)
+    if (pondPrefMatch && (method === 'PUT' || method === 'DELETE')) {
+      const { jwt, user } = await requireAuth(req)
+      requireStaff(user.role)
+      const deviceId = decodeURIComponent(pondPrefMatch[1])
+      if (!deviceId) throw new HttpError(400, 'invalid_device')
+      await requireDeviceAccess(jwt, deviceId)
+      if (method === 'PUT') {
+        const body = await readJsonBody<Record<string, unknown>>(req)
+        const input = validatePondPrefInput(body)
+        sendJson(res, 200, db.savePondPref(user.id, deviceId, input, nowFn()))
+      } else {
+        db.deletePondPref(user.id, deviceId)
+        sendNoContent(res)
+      }
       return
     }
 
@@ -267,7 +429,15 @@ export function createNotifyServer(deps: NotifyServerDeps): http.Server {
         disableNotification: false,
       })
       if (sent.ok) {
-        sendJson(res, 200, { ok: true })
+        const prefs = db.getOrCreatePrefs(user.id)
+        const pauseReason: TelegramPauseReason | undefined = !prefs.onlineEnabled
+          ? 'online_off'
+          : !prefs.channels.telegram.enabled
+            ? 'channel_off'
+            : !prefs.channels.telegram.levels.critical
+              ? 'critical_off'
+              : undefined
+        sendJson(res, 200, pauseReason ? { ok: true, deliveryPaused: true, pauseReason } : { ok: true })
         return
       }
       if (sent.blocked) {
@@ -302,9 +472,6 @@ export function createNotifyServer(deps: NotifyServerDeps): http.Server {
       }
       await requireDeviceAccess(jwt, deviceId)
       if (method === 'PUT') {
-        if (await tb.isRuleCriticalOrRange(deviceId, ruleId)) {
-          throw new HttpError(400, 'cannot_mute_critical_or_range')
-        }
         db.setMute(user.id, deviceId, ruleId)
       } else {
         db.removeMute(user.id, deviceId, ruleId)
@@ -321,15 +488,21 @@ export function createNotifyServer(deps: NotifyServerDeps): http.Server {
       await requireDeviceAccess(jwt, deviceId)
       const people = await tb.listPondPeople(deviceId)
       const tgStates = db.getTelegramStates(people.map((p) => p.id))
+      const roleFallback = (role: string) =>
+        role === 'owner' ? 'เจ้าของร้าน' : role === 'technician' ? 'ช่าง' : 'ลูกค้า'
       sendJson(
         res,
         200,
-        people.map((p) => ({
-          id: p.id,
-          name: p.name,
-          role: p.role,
-          telegram: tgStates.get(p.id) ?? 'none',
-        })),
+        people.map((p) => {
+          const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ').trim()
+          const safeName = fullName || (p.name && !p.name.includes('@') ? p.name : roleFallback(p.role))
+          return {
+            id: p.id,
+            name: safeName,
+            role: p.role,
+            telegram: tgStates.get(p.id) ?? 'none',
+          }
+        }),
       )
       return
     }

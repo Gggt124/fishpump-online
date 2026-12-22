@@ -1,7 +1,8 @@
-import type { AlarmEventPayload, NotifyPersonRole, TbUserProfile } from './types.js'
+import type { AlarmEventPayload, NotifyPersonRole, RuleOwnerKey, TbUserProfile } from './types.js'
 
 const NULL_UUID = '13814000-1dd2-11b2-8080-808080808080'
 const MAX_VERIFY_CACHE_MS = 5 * 60_000
+const RULE_CACHE_MS = 30_000
 const MAX_CACHE_ENTRIES = 1000
 
 interface RawTbUser {
@@ -22,6 +23,8 @@ interface RawPage<T> {
 
 interface RawAlarmRule {
   id?: unknown
+  signal?: unknown
+  enabled?: unknown
   severity?: unknown
   condition?: unknown
   op?: unknown
@@ -29,6 +32,63 @@ interface RawAlarmRule {
   range?: unknown
   min?: unknown
   max?: unknown
+}
+
+type RawRuleMeta = Record<string, { owner?: string; by?: string }>
+
+function parseAlarmRulesAttr(value: unknown): RawAlarmRule[] {
+  let raw: unknown = value
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw)
+    } catch {
+      return []
+    }
+  }
+  if (raw && !Array.isArray(raw) && typeof raw === 'object') {
+    raw = (raw as { alarm_rules?: unknown }).alarm_rules
+  }
+  return Array.isArray(raw) ? (raw as RawAlarmRule[]) : []
+}
+
+function parseRuleMetaAttr(value: unknown): RawRuleMeta {
+  let raw: unknown = value
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw)
+    } catch {
+      return {}
+    }
+  }
+  if (!raw || Array.isArray(raw) || typeof raw !== 'object') return {}
+  return raw as RawRuleMeta
+}
+
+function findRangeRuleId(rules: RawAlarmRule[], signals: string[]): number | null {
+  const candidates = rules.filter(
+    (r) =>
+      typeof r.id === 'number' &&
+      Number.isInteger(r.id) &&
+      typeof r.signal === 'string' &&
+      signals.includes(r.signal) &&
+      r.condition === 'outside',
+  )
+  const hit = candidates.find((r) => r.enabled !== false) ?? candidates[0]
+  return typeof hit?.id === 'number' ? hit.id : null
+}
+
+function classifyRuleOwner(ruleId: number | null, rules: RawAlarmRule[], meta: RawRuleMeta): RuleOwnerKey {
+  if (ruleId === null || !Number.isInteger(ruleId) || ruleId < 1 || ruleId >= 65_000) return 'system'
+  if (
+    findRangeRuleId(rules, ['pt100_temp_c', 'water_temp_c']) === ruleId ||
+    findRangeRuleId(rules, ['water_ph']) === ruleId
+  ) {
+    return 'range'
+  }
+  const tag = meta[String(ruleId)]?.owner ?? meta[String(ruleId)]?.by
+  if (tag === 'shop' || tag === 'customer') return tag
+  if (ruleId <= 12 || ruleId >= 1000) return 'shop'
+  return 'customer'
 }
 
 export interface ThingsBoardClientOptions {
@@ -100,6 +160,7 @@ export class ThingsBoardClient {
   private readonly fetchFn: typeof fetch
   private readonly nowFn: () => number
   private readonly userCache = new Map<string, { profile: TbUserProfile; expiresAt: number }>()
+  private readonly ruleCache = new Map<string, { rules: RawAlarmRule[]; meta: RawRuleMeta; expiresAt: number }>()
   private serviceToken: string | null = null
   private serviceTokenExp = 0
   private loginInFlight: Promise<string> | null = null
@@ -261,6 +322,42 @@ export class ThingsBoardClient {
     }
 
     return [...byId.values()]
+  }
+
+  async getRuleOwner(deviceId: string, ruleId: number | null): Promise<RuleOwnerKey> {
+    if (ruleId === null || !Number.isInteger(ruleId) || ruleId < 1 || ruleId >= 65_000) return 'system'
+    const now = this.nowFn()
+    const cached = this.ruleCache.get(deviceId)
+    if (cached && cached.expiresAt > now) {
+      return classifyRuleOwner(ruleId, cached.rules, cached.meta)
+    }
+    try {
+      const encoded = encodeURIComponent(deviceId)
+      const [rulesAttrs, serverMetaAttrs] = await Promise.all([
+        this.serviceGetJson<Array<{ key?: string; value?: unknown }>>(
+          `/api/plugins/telemetry/DEVICE/${encoded}/values/attributes/CLIENT_SCOPE?keys=alarm_rules`,
+        ),
+        this.serviceGetJson<Array<{ key?: string; value?: unknown }>>(
+          `/api/plugins/telemetry/DEVICE/${encoded}/values/attributes/SERVER_SCOPE?keys=rule_meta`,
+        ),
+      ])
+      const rules = parseAlarmRulesAttr(rulesAttrs.find((a) => a.key === 'alarm_rules')?.value)
+      let meta = parseRuleMetaAttr(serverMetaAttrs.find((a) => a.key === 'rule_meta')?.value)
+      if (Object.keys(meta).length === 0) {
+        const clientMetaAttrs = await this.serviceGetJson<Array<{ key?: string; value?: unknown }>>(
+          `/api/plugins/telemetry/DEVICE/${encoded}/values/attributes/CLIENT_SCOPE?keys=rule_meta`,
+        )
+        meta = parseRuleMetaAttr(clientMetaAttrs.find((a) => a.key === 'rule_meta')?.value)
+      }
+      if (this.ruleCache.size >= MAX_CACHE_ENTRIES) {
+        const oldestKey = this.ruleCache.keys().next().value
+        if (oldestKey !== undefined) this.ruleCache.delete(oldestKey)
+      }
+      this.ruleCache.set(deviceId, { rules, meta, expiresAt: now + RULE_CACHE_MS })
+      return classifyRuleOwner(ruleId, rules, meta)
+    } catch {
+      return classifyRuleOwner(ruleId, [], {})
+    }
   }
 
   async isRuleCriticalOrRange(deviceId: string, ruleId: number): Promise<boolean> {

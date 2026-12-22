@@ -271,4 +271,88 @@ describe('ThingsBoardClient', () => {
       ackBy: 'tech@shop.th',
     })
   })
+
+  it('classifies rule owners matching frontend domain/rules.ts with SERVER_SCOPE->CLIENT_SCOPE fallback and 30s cache', async () => {
+    let now = 1_700_000_000_000
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/api/auth/login')) return jsonRes({ token: fakeJwt(Math.floor((now + 3600_000) / 1000)) })
+      if (url.includes('/CLIENT_SCOPE?keys=alarm_rules')) {
+        return jsonRes([
+          {
+            key: 'alarm_rules',
+            value: [
+              { id: 1, signal: 'pt100_temp_c', condition: 'outside', enabled: true },
+              { id: 2, signal: 'water_ph', condition: 'outside', enabled: true },
+              { id: 5, signal: 'pump_voltage_v', condition: 'outside', enabled: true },
+              { id: 15, signal: 'water_ph', condition: 'above', enabled: true },
+              { id: 16, signal: 'pump_power_w', condition: 'above', enabled: true },
+              { id: 1001, signal: 'chiller_power_w', condition: 'above', enabled: true },
+            ],
+          },
+        ])
+      }
+      if (url.includes('/SERVER_SCOPE?keys=rule_meta')) {
+        return jsonRes([])
+      }
+      if (url.includes('/CLIENT_SCOPE?keys=rule_meta')) {
+        return jsonRes([{ key: 'rule_meta', value: { '16': { owner: 'shop' } } }])
+      }
+      return jsonRes({}, 404)
+    })
+
+    const client = new ThingsBoardClient({
+      tbUrl: 'http://tb-node:8080',
+      serviceUser: 'notify@shop.th',
+      servicePassword: 'pw',
+      fetchFn: fetchMock,
+      nowFn: () => now,
+    })
+
+    expect(await client.getRuleOwner('d1', null)).toBe('system')
+    expect(await client.getRuleOwner('d1', 65001)).toBe('system')
+    expect(await client.getRuleOwner('d1', 1)).toBe('range')
+    expect(await client.getRuleOwner('d1', 2)).toBe('range')
+    expect(await client.getRuleOwner('d1', 5)).toBe('shop')
+    expect(await client.getRuleOwner('d1', 15)).toBe('customer')
+    expect(await client.getRuleOwner('d1', 16)).toBe('shop')
+    expect(await client.getRuleOwner('d1', 1001)).toBe('shop')
+
+    const callsAfterFirst = fetchMock.mock.calls.length
+    now += 29_000
+    expect(await client.getRuleOwner('d1', 15)).toBe('customer')
+    expect(fetchMock).toHaveBeenCalledTimes(callsAfterFirst)
+
+    now += 2_000
+    expect(await client.getRuleOwner('d1', 15)).toBe('customer')
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(callsAfterFirst)
+  })
+
+  it('falls back to ID range when ThingsBoard attribute fetch fails without caching the error', async () => {
+    let fail = true
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/api/auth/login')) return jsonRes({ token: fakeJwt(Math.floor(Date.now() / 1000) + 3600) })
+      if (fail) return jsonRes({ message: 'boom' }, 500)
+      if (url.includes('/CLIENT_SCOPE?keys=alarm_rules')) {
+        return jsonRes([{ key: 'alarm_rules', value: [{ id: 1, signal: 'pt100_temp_c', condition: 'outside', enabled: true }] }])
+      }
+      return jsonRes([])
+    })
+
+    const client = new ThingsBoardClient({
+      tbUrl: 'http://tb-node:8080',
+      serviceUser: 'notify@shop.th',
+      servicePassword: 'pw',
+      fetchFn: fetchMock,
+    })
+
+    expect(await client.getRuleOwner('d1', 1)).toBe('shop')
+    expect(await client.getRuleOwner('d1', 13)).toBe('customer')
+    expect(await client.getRuleOwner('d1', 1001)).toBe('shop')
+    expect(await client.getRuleOwner('d1', 65001)).toBe('system')
+
+    fail = false
+    expect(await client.getRuleOwner('d1', 1)).toBe('range')
+  })
 })

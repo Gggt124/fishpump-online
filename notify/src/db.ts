@@ -5,11 +5,15 @@ import { DatabaseSync } from 'node:sqlite'
 import type {
   AlarmEventStatus,
   DeliveryChannel,
-  NotifyLevels,
   NotifyMute,
+  NotifyPrefs,
   NotifyPrefsPatch,
   NotifyQuiet,
   OutboxRecord,
+  PondNotifyOverride,
+  PondNotifyOverrideInput,
+  RuleOwners,
+  SeverityLevels,
   TelegramLinkRecord,
   TelegramState,
   TelegramStatus,
@@ -42,9 +46,109 @@ export type ConsumeLinkResult =
   | { ok: true; userId: string }
   | { ok: false; reason: 'not_found' | 'expired' | 'used' }
 
-export interface NotifyPrefs {
-  levels: NotifyLevels
-  quiet: NotifyQuiet
+export function defaultNotifyPrefs(quiet?: Partial<NotifyQuiet>): NotifyPrefs {
+  return {
+    onlineEnabled: true,
+    defaultPondEnabled: true,
+    channels: {
+      telegram: { enabled: true, levels: { critical: true, warning: false, info: false } },
+      email: { enabled: true, levels: { critical: true, warning: false, info: false } },
+      webPush: { enabled: false, levels: { critical: true, warning: false, info: false }, available: false },
+    },
+    quiet: {
+      on: quiet?.on ?? false,
+      from: quiet?.from ?? '22:00',
+      to: quiet?.to ?? '07:00',
+      includeCritical: quiet?.includeCritical ?? false,
+    },
+    ruleOwners: { system: true, shop: true, range: false, customer: false },
+  }
+}
+
+const boolOr = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback)
+const strOr = (v: unknown, fallback: string): string => (typeof v === 'string' && v ? v : fallback)
+
+function normalizePrefs(raw: unknown, legacyQuiet?: Partial<NotifyQuiet>): NotifyPrefs {
+  const base = defaultNotifyPrefs(legacyQuiet)
+  if (!raw || typeof raw !== 'object') return base
+  const r = raw as Record<string, unknown>
+  const ch = (r.channels && typeof r.channels === 'object' ? r.channels : {}) as Record<string, unknown>
+  const tg = (ch.telegram && typeof ch.telegram === 'object' ? ch.telegram : {}) as Record<string, unknown>
+  const tgLvl = (tg.levels && typeof tg.levels === 'object' ? tg.levels : {}) as Record<string, unknown>
+  const em = (ch.email && typeof ch.email === 'object' ? ch.email : {}) as Record<string, unknown>
+  const emLvl = (em.levels && typeof em.levels === 'object' ? em.levels : {}) as Record<string, unknown>
+  const wp = (ch.webPush && typeof ch.webPush === 'object' ? ch.webPush : {}) as Record<string, unknown>
+  const wpLvl = (wp.levels && typeof wp.levels === 'object' ? wp.levels : {}) as Record<string, unknown>
+  const q = (r.quiet && typeof r.quiet === 'object' ? r.quiet : {}) as Record<string, unknown>
+  const ro = (r.ruleOwners && typeof r.ruleOwners === 'object' ? r.ruleOwners : {}) as Record<string, unknown>
+
+  return {
+    onlineEnabled: boolOr(r.onlineEnabled, base.onlineEnabled),
+    defaultPondEnabled: boolOr(r.defaultPondEnabled, base.defaultPondEnabled),
+    channels: {
+      telegram: {
+        enabled: boolOr(tg.enabled, base.channels.telegram.enabled),
+        levels: { critical: boolOr(tgLvl.critical, base.channels.telegram.levels.critical), warning: false, info: false },
+      },
+      email: {
+        enabled: boolOr(em.enabled, base.channels.email.enabled),
+        levels: {
+          critical: boolOr(emLvl.critical, base.channels.email.levels.critical),
+          warning: boolOr(emLvl.warning, base.channels.email.levels.warning),
+          info: boolOr(emLvl.info, base.channels.email.levels.info),
+        },
+      },
+      webPush: {
+        enabled: false,
+        levels: {
+          critical: boolOr(wpLvl.critical, base.channels.webPush.levels.critical),
+          warning: boolOr(wpLvl.warning, base.channels.webPush.levels.warning),
+          info: boolOr(wpLvl.info, base.channels.webPush.levels.info),
+        },
+        available: false,
+      },
+    },
+    quiet: {
+      on: boolOr(q.on, base.quiet.on),
+      from: strOr(q.from, base.quiet.from),
+      to: strOr(q.to, base.quiet.to),
+      includeCritical: boolOr(q.includeCritical, base.quiet.includeCritical),
+    },
+    ruleOwners: {
+      system: boolOr(ro.system, base.ruleOwners.system),
+      shop: boolOr(ro.shop, base.ruleOwners.shop),
+      range: boolOr(ro.range, base.ruleOwners.range),
+      customer: boolOr(ro.customer, base.ruleOwners.customer),
+    },
+  }
+}
+
+function parseJsonObject(raw: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function parseLevels(raw: string): SeverityLevels {
+  const obj = parseJsonObject(raw)
+  return {
+    critical: boolOr(obj.critical, true),
+    warning: boolOr(obj.warning, false),
+    info: boolOr(obj.info, false),
+  }
+}
+
+function parseRuleOwners(raw: string): RuleOwners {
+  const obj = parseJsonObject(raw)
+  return {
+    system: boolOr(obj.system, true),
+    shop: boolOr(obj.shop, true),
+    range: boolOr(obj.range, false),
+    customer: boolOr(obj.customer, false),
+  }
 }
 
 function generateLinkCode(): string {
@@ -106,7 +210,18 @@ export class NotifyDb {
         quiet_on INTEGER NOT NULL,
         quiet_from TEXT NOT NULL,
         quiet_to TEXT NOT NULL,
+        config_json TEXT,
         updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS pond_prefs (
+        user_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        enabled INTEGER NOT NULL,
+        levels_json TEXT NOT NULL,
+        rule_owners_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, device_id)
       );
 
       CREATE TABLE IF NOT EXISTS mutes (
@@ -139,6 +254,11 @@ export class NotifyDb {
       CREATE INDEX IF NOT EXISTS idx_outbox_alarm_created ON outbox(alarm_id, status, channel)
         WHERE sent_at IS NOT NULL;
     `)
+
+    const prefsCols = this.db.prepare('PRAGMA table_info(prefs)').all() as Array<{ name: string }>
+    if (!prefsCols.some((c) => c.name === 'config_json')) {
+      this.db.exec('ALTER TABLE prefs ADD COLUMN config_json TEXT;')
+    }
   }
 
   close(): void {
@@ -159,7 +279,7 @@ export class NotifyDb {
 
   getOrCreatePrefs(userId: string, now = Date.now()): NotifyPrefs {
     const row = this.db
-      .prepare('SELECT warning, info, quiet_on, quiet_from, quiet_to FROM prefs WHERE user_id = ?')
+      .prepare('SELECT warning, info, quiet_on, quiet_from, quiet_to, config_json FROM prefs WHERE user_id = ?')
       .get(userId) as
       | {
           warning: number
@@ -167,64 +287,200 @@ export class NotifyDb {
           quiet_on: number
           quiet_from: string
           quiet_to: string
+          config_json: string | null
         }
       | undefined
 
     if (row) {
-      return {
-        levels: { warning: Boolean(row.warning), info: Boolean(row.info) },
-        quiet: { on: Boolean(row.quiet_on), from: row.quiet_from, to: row.quiet_to },
+      const legacyQuiet: Partial<NotifyQuiet> = {
+        on: Boolean(row.quiet_on),
+        from: row.quiet_from,
+        to: row.quiet_to,
       }
+      if (row.config_json) {
+        try {
+          return normalizePrefs(JSON.parse(row.config_json), legacyQuiet)
+        } catch {
+          return defaultNotifyPrefs(legacyQuiet)
+        }
+      }
+      return defaultNotifyPrefs(legacyQuiet)
     }
 
-    const defaults: NotifyPrefs = {
-      levels: { warning: true, info: false },
-      quiet: { on: false, from: '22:00', to: '07:00' },
-    }
+    const defaults = defaultNotifyPrefs()
     this.db
       .prepare(
-        `INSERT OR IGNORE INTO prefs (user_id, warning, info, quiet_on, quiet_from, quiet_to, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO prefs (user_id, warning, info, quiet_on, quiet_from, quiet_to, config_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(userId, 1, 0, 0, defaults.quiet.from, defaults.quiet.to, now)
+      .run(userId, 0, 0, 0, defaults.quiet.from, defaults.quiet.to, JSON.stringify(defaults), now)
     return defaults
   }
 
   savePrefs(userId: string, patch: NotifyPrefsPatch, now = Date.now()): NotifyPrefs {
     const current = this.getOrCreatePrefs(userId, now)
     const next: NotifyPrefs = {
-      levels: {
-        warning: patch.levels?.warning ?? current.levels.warning,
-        info: patch.levels?.info ?? current.levels.info,
+      onlineEnabled: patch.onlineEnabled ?? current.onlineEnabled,
+      defaultPondEnabled: patch.defaultPondEnabled ?? current.defaultPondEnabled,
+      channels: {
+        telegram: {
+          enabled: patch.channels?.telegram?.enabled ?? current.channels.telegram.enabled,
+          levels: {
+            critical: patch.channels?.telegram?.levels?.critical ?? current.channels.telegram.levels.critical,
+            warning: false,
+            info: false,
+          },
+        },
+        email: {
+          enabled: patch.channels?.email?.enabled ?? current.channels.email.enabled,
+          levels: {
+            critical: patch.channels?.email?.levels?.critical ?? current.channels.email.levels.critical,
+            warning: patch.channels?.email?.levels?.warning ?? current.channels.email.levels.warning,
+            info: patch.channels?.email?.levels?.info ?? current.channels.email.levels.info,
+          },
+        },
+        webPush: {
+          enabled: false,
+          levels: {
+            critical: patch.channels?.webPush?.levels?.critical ?? current.channels.webPush.levels.critical,
+            warning: patch.channels?.webPush?.levels?.warning ?? current.channels.webPush.levels.warning,
+            info: patch.channels?.webPush?.levels?.info ?? current.channels.webPush.levels.info,
+          },
+          available: false,
+        },
       },
       quiet: {
         on: patch.quiet?.on ?? current.quiet.on,
         from: patch.quiet?.from ?? current.quiet.from,
         to: patch.quiet?.to ?? current.quiet.to,
+        includeCritical: patch.quiet?.includeCritical ?? current.quiet.includeCritical,
+      },
+      ruleOwners: {
+        system: patch.ruleOwners?.system ?? current.ruleOwners.system,
+        shop: patch.ruleOwners?.shop ?? current.ruleOwners.shop,
+        range: patch.ruleOwners?.range ?? current.ruleOwners.range,
+        customer: patch.ruleOwners?.customer ?? current.ruleOwners.customer,
       },
     }
     this.db
       .prepare(
-        `INSERT INTO prefs (user_id, warning, info, quiet_on, quiet_from, quiet_to, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO prefs (user_id, warning, info, quiet_on, quiet_from, quiet_to, config_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET
            warning = excluded.warning,
            info = excluded.info,
            quiet_on = excluded.quiet_on,
            quiet_from = excluded.quiet_from,
            quiet_to = excluded.quiet_to,
+           config_json = excluded.config_json,
            updated_at = excluded.updated_at`,
       )
       .run(
         userId,
-        next.levels.warning ? 1 : 0,
-        next.levels.info ? 1 : 0,
+        next.channels.email.levels.warning ? 1 : 0,
+        next.channels.email.levels.info ? 1 : 0,
         next.quiet.on ? 1 : 0,
         next.quiet.from,
         next.quiet.to,
+        JSON.stringify(next),
         now,
       )
     return next
+  }
+
+  listPondPrefs(userId: string): PondNotifyOverride[] {
+    const rows = this.db
+      .prepare(
+        `SELECT device_id, enabled, levels_json, rule_owners_json, updated_at
+         FROM pond_prefs
+         WHERE user_id = ?
+         ORDER BY device_id`,
+      )
+      .all(userId) as Array<{
+      device_id: string
+      enabled: number
+      levels_json: string
+      rule_owners_json: string
+      updated_at: number
+    }>
+    return rows.map((r) => ({
+      deviceId: r.device_id,
+      enabled: Boolean(r.enabled),
+      levels: parseLevels(r.levels_json),
+      ruleOwners: parseRuleOwners(r.rule_owners_json),
+      updatedAt: r.updated_at,
+    }))
+  }
+
+  getPondPref(userId: string, deviceId: string): PondNotifyOverride | null {
+    const row = this.db
+      .prepare(
+        `SELECT device_id, enabled, levels_json, rule_owners_json, updated_at
+         FROM pond_prefs
+         WHERE user_id = ? AND device_id = ?`,
+      )
+      .get(userId, deviceId) as
+      | {
+          device_id: string
+          enabled: number
+          levels_json: string
+          rule_owners_json: string
+          updated_at: number
+        }
+      | undefined
+    if (!row) return null
+    return {
+      deviceId: row.device_id,
+      enabled: Boolean(row.enabled),
+      levels: parseLevels(row.levels_json),
+      ruleOwners: parseRuleOwners(row.rule_owners_json),
+      updatedAt: row.updated_at,
+    }
+  }
+
+  savePondPref(
+    userId: string,
+    deviceId: string,
+    input: PondNotifyOverrideInput,
+    now = Date.now(),
+  ): PondNotifyOverride {
+    const normalized: PondNotifyOverrideInput = {
+      enabled: Boolean(input.enabled),
+      levels: {
+        critical: Boolean(input.levels.critical),
+        warning: Boolean(input.levels.warning),
+        info: Boolean(input.levels.info),
+      },
+      ruleOwners: {
+        system: Boolean(input.ruleOwners.system),
+        shop: Boolean(input.ruleOwners.shop),
+        range: Boolean(input.ruleOwners.range),
+        customer: Boolean(input.ruleOwners.customer),
+      },
+    }
+    this.db
+      .prepare(
+        `INSERT INTO pond_prefs (user_id, device_id, enabled, levels_json, rule_owners_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, device_id) DO UPDATE SET
+           enabled = excluded.enabled,
+           levels_json = excluded.levels_json,
+           rule_owners_json = excluded.rule_owners_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        userId,
+        deviceId,
+        normalized.enabled ? 1 : 0,
+        JSON.stringify(normalized.levels),
+        JSON.stringify(normalized.ruleOwners),
+        now,
+      )
+    return { deviceId, ...normalized, updatedAt: now }
+  }
+
+  deletePondPref(userId: string, deviceId: string): void {
+    this.db.prepare('DELETE FROM pond_prefs WHERE user_id = ? AND device_id = ?').run(userId, deviceId)
   }
 
   createLinkCode(userId: string, now = Date.now()): { code: string; expiresAt: number } {

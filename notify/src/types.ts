@@ -5,28 +5,73 @@ export interface TelegramStatus {
   username: string | null
 }
 
-export interface NotifyLevels {
+export type SeverityKey = 'critical' | 'warning' | 'info'
+export type RuleOwnerKey = 'system' | 'shop' | 'range' | 'customer'
+
+export interface SeverityLevels {
+  critical: boolean
   warning: boolean
   info: boolean
+}
+
+export interface TelegramLevels {
+  critical: boolean
+  warning: false
+  info: false
+}
+
+export interface RuleOwners {
+  system: boolean
+  shop: boolean
+  range: boolean
+  customer: boolean
+}
+
+export interface NotifyChannels {
+  telegram: { enabled: boolean; levels: TelegramLevels }
+  email: { enabled: boolean; levels: SeverityLevels }
+  webPush: { enabled: boolean; levels: SeverityLevels; available: false }
 }
 
 export interface NotifyQuiet {
   on: boolean
   from: string
   to: string
+  includeCritical: boolean
 }
 
-export interface NotifyMe {
+export interface NotifyPrefs {
+  onlineEnabled: boolean
+  defaultPondEnabled: boolean
+  channels: NotifyChannels
+  quiet: NotifyQuiet
+  ruleOwners: RuleOwners
+}
+
+export interface NotifyChannelStatus {
+  email: 'smtp' | 'dryrun'
+  webPush: 'pending_https'
+}
+
+export interface NotifyMe extends NotifyPrefs {
   telegram: TelegramStatus
   email: string
-  levels: NotifyLevels
-  quiet: NotifyQuiet
+  channelStatus: NotifyChannelStatus
 }
 
 export interface NotifyPrefsPatch {
-  levels?: Partial<NotifyLevels>
+  onlineEnabled?: boolean
+  defaultPondEnabled?: boolean
+  channels?: {
+    telegram?: { enabled?: boolean; levels?: { critical?: boolean; warning?: boolean; info?: boolean } }
+    email?: { enabled?: boolean; levels?: Partial<SeverityLevels> }
+    webPush?: { enabled?: boolean; levels?: Partial<SeverityLevels> }
+  }
   quiet?: Partial<NotifyQuiet>
+  ruleOwners?: Partial<RuleOwners>
 }
+
+export type TelegramPauseReason = 'online_off' | 'channel_off' | 'critical_off'
 
 export interface TelegramLinkResult {
   url: string
@@ -36,6 +81,19 @@ export interface TelegramLinkResult {
 export interface TelegramTestResult {
   ok: boolean
   error?: string
+  deliveryPaused?: boolean
+  pauseReason?: TelegramPauseReason
+}
+
+export interface PondNotifyOverrideInput {
+  enabled: boolean
+  levels: SeverityLevels
+  ruleOwners: RuleOwners
+}
+
+export interface PondNotifyOverride extends PondNotifyOverrideInput {
+  deviceId: string
+  updatedAt: number
 }
 
 export interface NotifyMute {

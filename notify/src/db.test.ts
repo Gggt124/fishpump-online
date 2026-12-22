@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NotifyDb } from './db.js'
 
@@ -31,25 +32,117 @@ describe('NotifyDb', () => {
     }
   })
 
-  it('defaults prefs and persists partial updates', () => {
+  it('defaults prefs with email warning off and deep-merges partial updates', () => {
     const db = new NotifyDb(':memory:')
     try {
       const initial = db.getOrCreatePrefs('user-1')
       expect(initial).toEqual({
-        levels: { warning: true, info: false },
-        quiet: { on: false, from: '22:00', to: '07:00' },
+        onlineEnabled: true,
+        defaultPondEnabled: true,
+        channels: {
+          telegram: { enabled: true, levels: { critical: true, warning: false, info: false } },
+          email: { enabled: true, levels: { critical: true, warning: false, info: false } },
+          webPush: { enabled: false, levels: { critical: true, warning: false, info: false }, available: false },
+        },
+        quiet: { on: false, from: '22:00', to: '07:00', includeCritical: false },
+        ruleOwners: { system: true, shop: true, range: false, customer: false },
       })
 
       const updated = db.savePrefs('user-1', {
-        levels: { info: true },
-        quiet: { on: true, from: '23:30' },
+        onlineEnabled: false,
+        defaultPondEnabled: false,
+        channels: {
+          telegram: { enabled: false },
+          email: { levels: { info: true } },
+          webPush: { levels: { warning: true } },
+        },
+        quiet: { on: true, from: '23:30', includeCritical: true },
+        ruleOwners: { range: true },
       })
       expect(updated).toEqual({
-        levels: { warning: true, info: true },
-        quiet: { on: true, from: '23:30', to: '07:00' },
+        onlineEnabled: false,
+        defaultPondEnabled: false,
+        channels: {
+          telegram: { enabled: false, levels: { critical: true, warning: false, info: false } },
+          email: { enabled: true, levels: { critical: true, warning: false, info: true } },
+          webPush: { enabled: false, levels: { critical: true, warning: true, info: false }, available: false },
+        },
+        quiet: { on: true, from: '23:30', to: '07:00', includeCritical: true },
+        ruleOwners: { system: true, shop: true, range: true, customer: false },
       })
 
       expect(db.getOrCreatePrefs('user-1')).toEqual(updated)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('migrates legacy prefs table without config_json and keeps email warning false (Q1)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fp-notify-mig-'))
+    tempDirs.push(dir)
+    const dbPath = join(dir, 'notify.db')
+
+    const legacy = new DatabaseSync(dbPath)
+    legacy.exec(`
+      CREATE TABLE prefs (
+        user_id TEXT PRIMARY KEY,
+        warning INTEGER NOT NULL,
+        info INTEGER NOT NULL,
+        quiet_on INTEGER NOT NULL,
+        quiet_from TEXT NOT NULL,
+        quiet_to TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO prefs (user_id, warning, info, quiet_on, quiet_from, quiet_to, updated_at)
+      VALUES ('old-user', 1, 1, 1, '21:00', '06:30', 1000);
+    `)
+    legacy.close()
+
+    const db = new NotifyDb(dbPath)
+    try {
+      expect(db.listTableNames()).toContain('pond_prefs')
+      const migrated = db.getOrCreatePrefs('old-user')
+      expect(migrated.channels.email.levels).toEqual({ critical: true, warning: false, info: false })
+      expect(migrated.channels.telegram.levels).toEqual({ critical: true, warning: false, info: false })
+      expect(migrated.quiet).toEqual({ on: true, from: '21:00', to: '06:30', includeCritical: false })
+      expect(migrated.onlineEnabled).toBe(true)
+      expect(migrated.defaultPondEnabled).toBe(true)
+      expect(migrated.ruleOwners).toEqual({ system: true, shop: true, range: false, customer: false })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('manages pond_prefs CRUD per user and device', () => {
+    const db = new NotifyDb(':memory:')
+    try {
+      expect(db.listPondPrefs('u-shop')).toEqual([])
+      expect(db.getPondPref('u-shop', 'd1')).toBeNull()
+
+      const saved = db.savePondPref(
+        'u-shop',
+        'd1',
+        {
+          enabled: true,
+          levels: { critical: true, warning: true, info: false },
+          ruleOwners: { system: true, shop: true, range: true, customer: false },
+        },
+        5000,
+      )
+      expect(saved).toEqual({
+        deviceId: 'd1',
+        enabled: true,
+        levels: { critical: true, warning: true, info: false },
+        ruleOwners: { system: true, shop: true, range: true, customer: false },
+        updatedAt: 5000,
+      })
+      expect(db.getPondPref('u-shop', 'd1')).toEqual(saved)
+      expect(db.listPondPrefs('u-shop')).toEqual([saved])
+      expect(db.listPondPrefs('u-other')).toEqual([])
+
+      db.deletePondPref('u-shop', 'd1')
+      expect(db.getPondPref('u-shop', 'd1')).toBeNull()
+      expect(db.listPondPrefs('u-shop')).toEqual([])
     } finally {
       db.close()
     }

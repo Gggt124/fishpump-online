@@ -59,6 +59,11 @@ function setupTestServer(opts?: { canAccess?: boolean; criticalOrRangeRuleIds?: 
     }),
     canAccessDevice: vi.fn(async () => opts?.canAccess ?? true),
     listPondPeople: vi.fn(async () => [custUser, techUser]),
+    getRuleOwner: vi.fn(async (_dev: string, ruleId: number | null) => {
+      if (ruleId === null || ruleId < 1 || ruleId >= 65_000) return 'system'
+      if (ruleId <= 12 || ruleId >= 1000) return 'shop'
+      return 'customer'
+    }),
     isRuleCriticalOrRange: vi.fn(async (_dev: string, ruleId: number) => criticalSet.has(ruleId)),
     recentUnackedCriticalAlarms: vi.fn(async () => []),
   } as unknown as ThingsBoardClient
@@ -135,27 +140,78 @@ describe('fp-notify HTTP server', () => {
       'Content-Type': 'application/json',
     }
 
-    // 1. Prefs default & update (ignores critical)
+    // 1. Prefs default & update + validation
     const me0 = await (await fetch(`${base}/me/notify`, { headers: authHeaders })).json()
     expect(me0).toEqual({
       telegram: { state: 'none', username: null },
       email: 'cust@pond.th',
-      levels: { warning: true, info: false },
-      quiet: { on: false, from: '22:00', to: '07:00' },
+      onlineEnabled: true,
+      defaultPondEnabled: true,
+      channels: {
+        telegram: { enabled: true, levels: { critical: true, warning: false, info: false } },
+        email: { enabled: true, levels: { critical: true, warning: false, info: false } },
+        webPush: { enabled: false, levels: { critical: true, warning: false, info: false }, available: false },
+      },
+      quiet: { on: false, from: '22:00', to: '07:00', includeCritical: false },
+      ruleOwners: { system: true, shop: true, range: false, customer: false },
+      channelStatus: { email: 'dryrun', webPush: 'pending_https' },
     })
+
+    const badTgWarn = await fetch(`${base}/me/notify`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ channels: { telegram: { levels: { warning: true } } } }),
+    })
+    expect(badTgWarn.status).toBe(400)
+    expect(await badTgWarn.json()).toEqual({ error: 'telegram_critical_only' })
+
+    const badTgInfo = await fetch(`${base}/me/notify`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ channels: { telegram: { levels: { info: true } } } }),
+    })
+    expect(badTgInfo.status).toBe(400)
+    expect(await badTgInfo.json()).toEqual({ error: 'telegram_critical_only' })
+
+    const badWp = await fetch(`${base}/me/notify`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ channels: { webPush: { enabled: true } } }),
+    })
+    expect(badWp.status).toBe(400)
+    expect(await badWp.json()).toEqual({ error: 'webpush_unavailable' })
+
+    const badQuietSame = await fetch(`${base}/me/notify`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ quiet: { from: '08:00', to: '08:00' } }),
+    })
+    expect(badQuietSame.status).toBe(400)
+    expect(await badQuietSame.json()).toEqual({ error: 'invalid_quiet_hours' })
+
+    // Rejects when merged from equals existing to ('07:00')
+    const badQuietMerged = await fetch(`${base}/me/notify`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ quiet: { from: '07:00' } }),
+    })
+    expect(badQuietMerged.status).toBe(400)
+    expect(await badQuietMerged.json()).toEqual({ error: 'invalid_quiet_hours' })
 
     const me1 = await (
       await fetch(`${base}/me/notify`, {
         method: 'PUT',
         headers: authHeaders,
         body: JSON.stringify({
-          levels: { warning: false, info: true, critical: false },
-          quiet: { on: true, from: '23:00', to: '06:30' },
+          channels: {
+            email: { enabled: true, levels: { critical: true, warning: false, info: true } },
+          },
+          quiet: { on: true, from: '23:00', to: '06:30', includeCritical: true },
         }),
       })
     ).json()
-    expect(me1.levels).toEqual({ warning: false, info: true })
-    expect(me1.quiet).toEqual({ on: true, from: '23:00', to: '06:30' })
+    expect(me1.channels.email.levels).toEqual({ critical: true, warning: false, info: true })
+    expect(me1.quiet).toEqual({ on: true, from: '23:00', to: '06:30', includeCritical: true })
 
     // 2. Test Telegram before linking
     const testUnlinked = await (
@@ -196,6 +252,32 @@ describe('fp-notify HTTP server', () => {
     ).json()
     expect(testLinked).toEqual({ ok: true })
 
+    // Pause reasons on POST /me/telegram/test (Q5)
+    ctx.db.savePrefs('u-cust', { onlineEnabled: false })
+    expect(await (await fetch(`${base}/me/telegram/test`, { method: 'POST', headers: authHeaders })).json()).toEqual({
+      ok: true,
+      deliveryPaused: true,
+      pauseReason: 'online_off',
+    })
+    ctx.db.savePrefs('u-cust', { onlineEnabled: true, channels: { telegram: { enabled: false } } })
+    expect(await (await fetch(`${base}/me/telegram/test`, { method: 'POST', headers: authHeaders })).json()).toEqual({
+      ok: true,
+      deliveryPaused: true,
+      pauseReason: 'channel_off',
+    })
+    ctx.db.savePrefs('u-cust', {
+      channels: { telegram: { enabled: true, levels: { critical: false } } },
+    })
+    expect(await (await fetch(`${base}/me/telegram/test`, { method: 'POST', headers: authHeaders })).json()).toEqual({
+      ok: true,
+      deliveryPaused: true,
+      pauseReason: 'critical_off',
+    })
+    // Restore telegram critical ON for alarm event assertion below
+    ctx.db.savePrefs('u-cust', {
+      channels: { telegram: { enabled: true, levels: { critical: true } } },
+    })
+
     // 4. People omits email and phone
     const people = await (
       await fetch(`${base}/ponds/dev-1/people`, { headers: authHeaders })
@@ -207,13 +289,17 @@ describe('fp-notify HTTP server', () => {
     expect(JSON.stringify(people)).not.toContain('cust@pond.th')
     expect(JSON.stringify(people)).not.toContain('0811112222')
 
-    // 5. Mutes reject critical/range rules and allow warning rules
-    const badMute = await fetch(`${base}/me/mutes/dev-1/10`, {
+    // 5. Mutes are unlocked for all rule IDs including previously blocked critical/range ID 10
+    const critMute = await fetch(`${base}/me/mutes/dev-1/10`, {
       method: 'PUT',
       headers: authHeaders,
     })
-    expect(badMute.status).toBe(400)
-    expect(await badMute.json()).toEqual({ error: 'cannot_mute_critical_or_range' })
+    expect(critMute.status).toBe(204)
+    const delCritMute = await fetch(`${base}/me/mutes/dev-1/10`, {
+      method: 'DELETE',
+      headers: authHeaders,
+    })
+    expect(delCritMute.status).toBe(204)
 
     const okMute = await fetch(`${base}/me/mutes/dev-1/30`, {
       method: 'PUT',
@@ -280,5 +366,61 @@ describe('fp-notify HTTP server', () => {
 
     const mute = await fetch(`${base}/me/mutes/other-dev/30`, { method: 'PUT', headers })
     expect(mute.status).toBe(403)
+  })
+
+  it('never leaks raw email as display name in /ponds/:id/people when user has no name', async () => {
+    const ctx = setupTestServer({ canAccess: true })
+    const noNameOwner: TbUserProfile = {
+      id: 'u-owner',
+      email: 'secret-owner@shop.th',
+      firstName: '',
+      lastName: '',
+      name: 'secret-owner@shop.th',
+      phone: null,
+      authority: 'TENANT_ADMIN',
+      customerId: null,
+      role: 'owner',
+    }
+    ;(ctx.tb.listPondPeople as ReturnType<typeof vi.fn>).mockResolvedValueOnce([noNameOwner])
+    const base = await ctx.listen()
+    const res = await fetch(`${base}/ponds/dev-1/people`, {
+      headers: { Authorization: 'Bearer valid-cust-jwt' },
+    })
+    const body = await res.json()
+    expect(body).toEqual([{ id: 'u-owner', name: 'เจ้าของร้าน', role: 'owner', telegram: 'none' }])
+    expect(JSON.stringify(body)).not.toContain('secret-owner@shop.th')
+  })
+
+  it('enforces staff-only access and CRUD on /me/ponds/*/notify', async () => {
+    const ctx = setupTestServer({ canAccess: true })
+    const base = await ctx.listen()
+    const custHeaders = { Authorization: 'Bearer valid-cust-jwt', 'Content-Type': 'application/json' }
+    const techHeaders = { Authorization: 'Bearer valid-tech-jwt', 'Content-Type': 'application/json' }
+    const body = {
+      enabled: true,
+      levels: { critical: true, warning: true, info: false },
+      ruleOwners: { system: true, shop: true, range: true, customer: false },
+    }
+
+    expect((await fetch(`${base}/me/ponds/notify`, { headers: custHeaders })).status).toBe(403)
+    expect(
+      (await fetch(`${base}/me/ponds/d1/notify`, { method: 'PUT', headers: custHeaders, body: JSON.stringify(body) }))
+        .status,
+    ).toBe(403)
+    expect((await fetch(`${base}/me/ponds/d1/notify`, { method: 'DELETE', headers: custHeaders })).status).toBe(403)
+
+    expect(await (await fetch(`${base}/me/ponds/notify`, { headers: techHeaders })).json()).toEqual([])
+    const putRes = await fetch(`${base}/me/ponds/d1/notify`, {
+      method: 'PUT',
+      headers: techHeaders,
+      body: JSON.stringify(body),
+    })
+    expect(putRes.status).toBe(200)
+    const saved = await putRes.json()
+    expect(saved).toMatchObject({ deviceId: 'd1', ...body })
+
+    expect(await (await fetch(`${base}/me/ponds/notify`, { headers: techHeaders })).json()).toEqual([saved])
+    expect((await fetch(`${base}/me/ponds/d1/notify`, { method: 'DELETE', headers: techHeaders })).status).toBe(204)
+    expect(await (await fetch(`${base}/me/ponds/notify`, { headers: techHeaders })).json()).toEqual([])
   })
 })
