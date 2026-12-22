@@ -1,6 +1,7 @@
 // Overlays for editing an existing customer and assigning free ponds to them.
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { archived } from '@/app/features'
 import { qk, qkRoot } from '@/app/queryKeys'
 import { validateEmail } from '@/screens/login/validate'
 import { failText } from '@/shop/failText'
@@ -92,7 +93,11 @@ function EditCustomerForm({ customer, onClose }: { customer: Customer; onClose: 
           label="อีเมลติดต่อ"
           value={email}
           onChange={setEmail}
-          help="ใช้ติดต่อเท่านั้น — หากเปลี่ยนอีเมลล็อกอิน ให้เชิญบัญชีใหม่แล้วลบบัญชีเดิม"
+          help={
+            archived('pondPeople')
+              ? 'ใช้ติดต่อเท่านั้น หากต้องการเปลี่ยนอีเมลล็อกอินให้ติดต่อผู้ดูแลระบบ'
+              : 'ใช้ติดต่อเท่านั้น — หากเปลี่ยนอีเมลล็อกอิน ให้เชิญบัญชีใหม่แล้วลบบัญชีเดิม'
+          }
           error={errs.email}
           disabled={busy}
           inputMode="email"

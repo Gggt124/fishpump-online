@@ -152,26 +152,43 @@ export function InviteDrawer({ open = true, flow, free, onClose }: {
   )
 }
 
-export function MemberInviteDrawer({ customer, hasOwner, onClose }: {
+export function MemberInviteDrawer({ customer, hasOwner, initialName, initialEmail, singleAccount, onClose }: {
   customer: Customer | null
   hasOwner: boolean
+  initialName?: string
+  initialEmail?: string
+  singleAccount?: boolean
   onClose: () => void
 }) {
   if (!customer) return null
-  return <MemberInviteForm key={customer.id} customer={customer} defaultRole={hasOwner ? 'family' : 'owner'} onClose={onClose} />
+  return (
+    <MemberInviteForm
+      key={customer.id}
+      customer={customer}
+      defaultRole={hasOwner ? 'family' : 'owner'}
+      initialName={initialName}
+      initialEmail={initialEmail}
+      singleAccount={singleAccount}
+      onClose={onClose}
+    />
+  )
 }
 
-function MemberInviteForm({ customer, defaultRole, onClose }: {
+function MemberInviteForm({ customer, defaultRole, initialName, initialEmail, singleAccount, onClose }: {
   customer: Customer
   defaultRole: 'family' | 'owner'
+  initialName?: string
+  initialEmail?: string
+  singleAccount?: boolean
   onClose: () => void
 }) {
   const tb = useTb()
   const qc = useQueryClient()
   const toast = useToast()
-  const [role, setRole] = useState<'family' | 'owner'>(archived('familyRole') ? 'owner' : defaultRole)
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const hideRole = archived('familyRole') || !!singleAccount
+  const [role, setRole] = useState<'family' | 'owner'>(hideRole ? 'owner' : defaultRole)
+  const [name, setName] = useState(initialName ?? '')
+  const [email, setEmail] = useState(initialEmail ?? '')
   const [errs, setErrs] = useState<{ name?: string; email?: string }>({})
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -201,7 +218,7 @@ function MemberInviteForm({ customer, defaultRole, onClose }: {
             email: trimmedEmail,
             firstName: trimmedName,
             customerId: customer.id,
-            ...(archived('familyRole') ? {} : { family: role === 'family' }),
+            ...(hideRole ? {} : { family: role === 'family' }),
           })
           made.current = sent.user
           setCreated(true)
@@ -245,9 +262,9 @@ function MemberInviteForm({ customer, defaultRole, onClose }: {
     : `มีสิทธิ์เต็มสำหรับบ่อของ ${customer.title} · ตั้งกฎแจ้งเตือนและเชิญคนในบ้านได้`
 
   return (
-    <ShopOverlay open onClose={() => { if (!busy) onClose() }} title="เชิญคนเพิ่ม">
+    <ShopOverlay open onClose={() => { if (!busy) onClose() }} title={singleAccount ? 'เชิญบัญชีลูกค้า' : 'เชิญคนเพิ่ม'}>
       <div className="shop-inv-form">
-        {!archived('familyRole') && (
+        {!hideRole && (
           <>
             <div className="fld">
               <span className="flb">บทบาท</span>
@@ -287,7 +304,7 @@ function MemberInviteForm({ customer, defaultRole, onClose }: {
         {link ? (
           <div className="shop-stack">
             <Note level="warn">
-              {archived('familyRole')
+              {hideRole
                 ? 'สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ลูกค้าเปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน'
                 : `สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้${role === 'family' ? 'คนในบ้าน' : 'เจ้าของบ่อ'}เปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน`}
             </Note>

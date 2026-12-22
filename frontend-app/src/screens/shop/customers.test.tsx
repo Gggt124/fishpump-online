@@ -8,6 +8,18 @@ import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
+let pondPeopleArchived = true
+vi.mock('@/app/features', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/features')>()
+  return {
+    ...actual,
+    archived: (k: Parameters<typeof actual.archived>[0]) => (k === 'pondPeople' ? pondPeopleArchived : actual.archived(k)),
+  }
+})
+afterEach(() => {
+  pondPeopleArchived = true
+})
+
 const NOW = Date.now()
 
 const GOOD = { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, pump_phase: 'ON' }
@@ -86,12 +98,14 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(screen.getByText('4 ราย · 2 บ่อ')).toBeInTheDocument()
 
     const somchai = gridRowOf('คุณสมชาย')
-    expect(somchai).toHaveTextContent('2 บัญชี')
+    expect(somchai).toHaveTextContent('somchai@gmail.com')
+    expect(somchai).not.toHaveTextContent('2 บัญชี')
     expect(somchai).toHaveTextContent('1 บ่อ')
-    await waitFor(() => expect(somchai).toHaveTextContent('2 ชม. ที่แล้ว'))
+    await waitFor(() => expect(somchai).toHaveTextContent('3 ชม. ที่แล้ว'))
 
     const hotel = gridRowOf('โรงแรมริมน้ำ')
-    expect(hotel).toHaveTextContent('2 บัญชี')
+    expect(hotel).toHaveTextContent('a@hotel.example')
+    expect(hotel).not.toHaveTextContent('2 บัญชี')
     expect(hotel).toHaveTextContent('ปกติ')
     expect(hotel).toHaveTextContent('2 วันที่แล้ว')
 
@@ -100,7 +114,8 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     // Desk auto-opens Inspector pane for selected customer
     const inspector = screen.getByRole('complementary', { name: 'คุณสมชาย' })
     expect(within(inspector).getByText('บ่อของลูกค้า · 1')).toBeInTheDocument()
-    expect(within(inspector).getByText('คนที่ดูบ่อได้')).toBeInTheDocument()
+    expect(within(inspector).queryByText('คนที่ดูบ่อได้')).toBeNull()
+    expect(within(inspector).queryByRole('button', { name: 'เชิญคนเพิ่ม' })).toBeNull()
   })
 
   test('narrow renders DataTable and opens customer detail in a Drawer', async () => {
@@ -110,7 +125,8 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/shop/customers/c1'))
     const drawer = await screen.findByRole('dialog', { name: 'คุณสมชาย' })
     expect(within(drawer).getByText('บ่อของลูกค้า · 1')).toBeInTheDocument()
-    expect(within(drawer).getByText('คนที่ดูบ่อได้')).toBeInTheDocument()
+    expect(within(drawer).queryByText('คนที่ดูบ่อได้')).toBeNull()
+    expect(within(drawer).queryByRole('button', { name: 'เชิญคนเพิ่ม' })).toBeNull()
   })
 
   test('phone renders ListRow items and navigates to /shop/customers/:userId DetailFrame', async () => {
@@ -126,10 +142,45 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'คุณสมชาย' })).toBeInTheDocument()
     expect(screen.getByText('บ่อของลูกค้า · 1')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^บ่อหน้าบ้าน/ })).toBeInTheDocument()
-    expect(screen.getByText('คนที่ดูบ่อได้')).toBeInTheDocument()
-    expect(screen.getByText('สมหญิง')).toBeInTheDocument()
-    expect(screen.getByText('สมหญิง').closest('.rtx')).toHaveTextContent(/ลูกค้า ·/)
-    expect(screen.queryByText(/คนในบ้าน ·/)).toBeNull()
+    expect(screen.queryByText('คนที่ดูบ่อได้')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'เชิญคนเพิ่ม' })).toBeNull()
+  })
+
+  test('archived pondPeople hides คนที่ดูบ่อได้, uses primary account silently on >1 users, updates edit help copy, and offers เชิญบัญชีลูกค้า for 0-account customer', async () => {
+    const tb = setup()
+    tb.customers[3] = { id: 'c4', title: 'ร้านกาแฟ', phone: '082-222-3333', email: 'cafe@example.com' }
+    tb.users.c1 = [
+      user({ id: 'u1p', email: 'pending@gmail.com', firstName: 'รอเปิด', activated: false }),
+      user({ id: 'u1a', email: 'active@gmail.com', firstName: 'ตัวจริง', activated: true, lastLoginTs: NOW - 60_000 }),
+    ]
+
+    await open(tb, 'desk')
+    const somchaiRow = gridRowOf('คุณสมชาย')
+    await waitFor(() => expect(somchaiRow).toHaveTextContent('active@gmail.com'))
+    expect(somchaiRow).not.toHaveTextContent('2 บัญชี')
+    expect(somchaiRow).not.toHaveTextContent('รอเปิดลิงก์เชิญ')
+
+    const inspector = screen.getByRole('complementary', { name: 'คุณสมชาย' })
+    expect(within(inspector).getByText(/active@gmail\.com/)).toBeInTheDocument()
+    expect(within(inspector).queryByText('คนที่ดูบ่อได้')).toBeNull()
+    expect(within(inspector).queryByRole('button', { name: 'เชิญคนเพิ่ม' })).toBeNull()
+    expect(within(inspector).queryByRole('alert')).toBeNull()
+
+    await userEvent.click(within(inspector).getByRole('button', { name: 'แก้ไข' }))
+    const editDialog = await screen.findByRole('dialog', { name: 'แก้ไขข้อมูลลูกค้า' })
+    expect(within(editDialog).getByText(phrase('ใช้ติดต่อเท่านั้น หากต้องการเปลี่ยนอีเมลล็อกอินให้ติดต่อผู้ดูแลระบบ'))).toBeInTheDocument()
+    await userEvent.click(within(editDialog).getByRole('button', { name: 'ปิด' }))
+
+    // Zero-account customer offers enabled เชิญบัญชีลูกค้า with pre-filled name/email
+    await userEvent.click(gridRowOf('ร้านกาแฟ'))
+    const cafeInspector = await screen.findByRole('complementary', { name: 'ร้านกาแฟ' })
+    const inviteBtn = within(cafeInspector).getByRole('button', { name: 'เชิญบัญชีลูกค้า' })
+    expect(inviteBtn).toBeEnabled()
+    await userEvent.click(inviteBtn)
+    const invDialog = await screen.findByRole('dialog', { name: 'เชิญบัญชีลูกค้า' })
+    expect(within(invDialog).getByLabelText('ชื่อ')).toHaveValue('ร้านกาแฟ')
+    expect(within(invDialog).getByLabelText('อีเมล')).toHaveValue('cafe@example.com')
+    expect(within(invDialog).queryByRole('radio')).toBeNull()
   })
 
   test('a pond that cannot be read counts as offline', async () => {
@@ -510,6 +561,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
   })
 
   test('Customer Detail (/shop/customers/:userId) links assigned ponds to /shop/pond/:id, lists คนที่ดูบ่อได้, and invites family', async () => {
+    pondPeopleArchived = false
     const tb = setup()
     const { router } = renderApp(tb, '/shop/customers/c1', { layout: 'desk' })
 
@@ -549,6 +601,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
   })
 
   test('family invite with no mail server gives LAN copy-link button without displaying raw URL', async () => {
+    pondPeopleArchived = false
     const tb = setup()
     tb.mailServer = false
     const written: string[] = []
@@ -572,6 +625,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
   })
 
   test('active customer with pending family member keeps reset action in header and shows resend + recovery on family row', async () => {
+    pondPeopleArchived = false
     const tb = setup()
     tb.users.c1 = [
       user({ id: 'u1', email: 'somchai@gmail.com', firstName: 'สมชาย', lastLoginTs: NOW - 3 * 3_600_000 - 120_000 }),
@@ -702,6 +756,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
   })
 
   test('invites primary owner when customer has no users, and deletes family or owner with danger confirmation', async () => {
+    pondPeopleArchived = false
     const tb = setup()
     renderApp(tb, '/shop/customers/c4', { layout: 'desk' })
     const cafe = await screen.findByRole('complementary', { name: 'ร้านกาแฟ' })

@@ -67,9 +67,22 @@ function lastLogin(users: AppUser[] | null): number | null {
   return ts.length ? Math.max(...ts) : null
 }
 
-function accountStatusText(users: AppUser[] | null, now: number): { text: string; tone?: 'warn' | 'ok' | 'muted' } {
+/** Picks the single canonical account when pondPeople is archived (Q2 A). */
+export function primaryUserOf(users: AppUser[] | null): AppUser | null {
+  if (!users || users.length === 0) return null
+  return users.find((u) => u.activated) ?? users[0] ?? null
+}
+
+function accountStatusText(users: AppUser[] | null, now: number, peopleArchived: boolean): { text: string; tone?: 'warn' | 'ok' | 'muted' } {
   if (users === null) return { text: 'กำลังโหลดบัญชี…', tone: 'muted' }
   if (users.length === 0) return { text: 'ยังไม่มีบัญชี', tone: 'muted' }
+  if (peopleArchived) {
+    const primary = primaryUserOf(users)
+    if (!primary) return { text: 'ยังไม่มีบัญชี', tone: 'muted' }
+    if (!primary.activated) return { text: 'รอเปิดลิงก์เชิญ', tone: 'warn' }
+    if (primary.lastLoginTs === null) return { text: 'ยังไม่เคยเข้าแอป', tone: 'muted' }
+    return { text: `เข้าแอปล่าสุด ${lastSeenText(primary.lastLoginTs, now)}`, tone: 'ok' }
+  }
   if (users.every((u) => !u.activated)) return { text: 'รอเปิดลิงก์เชิญ', tone: 'warn' }
   const ts = lastLogin(users)
   if (ts === null) return { text: 'ยังไม่เคยเข้าแอป', tone: 'muted' }
@@ -160,18 +173,24 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
   )
 
   const { customer, users, ponds } = row
-  const primaryEmail = users?.[0]?.email ?? customer.email
-  const contactLine = [customer.phone, primaryEmail].filter(Boolean).join(' · ') || 'ยังไม่มีข้อมูลติดต่อ'
-  const status = accountStatusText(users, now)
+  const peopleArchived = archived('pondPeople')
   const familyArchived = archived('familyRole')
-  const activeUser = familyArchived
-    ? users?.find((u) => u.activated)
-    : (users?.find((u) => u.role !== 'family' && u.activated) ?? users?.find((u) => u.activated))
+  const primary = primaryUserOf(users)
+  const primaryEmail = (peopleArchived ? primary?.email : users?.[0]?.email) ?? customer.email
+  const contactLine = [customer.phone, primaryEmail].filter(Boolean).join(' · ') || 'ยังไม่มีข้อมูลติดต่อ'
+  const status = accountStatusText(users, now, peopleArchived)
+  const activeUser = peopleArchived
+    ? (primary?.activated ? primary : undefined)
+    : familyArchived
+      ? users?.find((u) => u.activated)
+      : (users?.find((u) => u.role !== 'family' && u.activated) ?? users?.find((u) => u.activated))
   const waitingOwner = activeUser
     ? undefined
-    : familyArchived
-      ? users?.find((u) => !u.activated)
-      : (users?.find((u) => u.role !== 'family' && !u.activated) ?? users?.find((u) => !u.activated))
+    : peopleArchived
+      ? (primary && !primary.activated ? primary : undefined)
+      : familyArchived
+        ? users?.find((u) => !u.activated)
+        : (users?.find((u) => u.role !== 'family' && !u.activated) ?? users?.find((u) => !u.activated))
 
   const handleReset = async (email: string) => {
     if (resetBusy) return
@@ -300,6 +319,10 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
           >
             ส่งลิงก์ตั้งรหัสใหม่
           </Button>
+        ) : peopleArchived && users !== null && users.length === 0 ? (
+          <Button variant="secondary" icon="userplus" onClick={() => onInviteMember(customer, false)}>
+            เชิญบัญชีลูกค้า
+          </Button>
         ) : (
           <Button variant="secondary" icon="mail" disabled>
             ส่งลิงก์อีกครั้ง
@@ -346,7 +369,7 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
                   <button
                     type="button"
                     className="shop-row-main"
-                    onClick={() => navigate(`/shop/pond/${p.id}`)}
+                    onClick={() => navigate(`/shop/pond/${p.id}`, { state: { backTo: `/shop/customers/${customer.id}` } })}
                   >
                     <span className={duo ? 'rico' : 'rico off'}>
                       <Icon name={icon} size={22} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />
@@ -377,69 +400,71 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
         )}
       </section>
 
-      <section aria-label={`คนที่ดูบ่อได้ ${customer.title}`}>
-        <SectionHeader
-          title="คนที่ดูบ่อได้"
-          action={{ label: 'เชิญคนเพิ่ม', icon: 'userplus', onClick: () => onInviteMember(customer, hasOwner) }}
-        />
-        {users === null ? (
-          <div className="shop-stack" aria-busy="true">
-            <Skeleton w="100%" h={56} r={14} />
-          </div>
-        ) : users.length === 0 ? (
-          <Note level="info">ยังไม่มีบัญชีผู้ใช้</Note>
-        ) : (
-          <div className="lst">
-            {users.map((u) => {
-              const displayName = u.firstName || u.email
-              const pending = !u.activated
-              return (
-                <div className="row" key={u.id}>
-                  <Avatar name={displayName} size={32} />
-                  <span className="rtx">
-                    <span className="rt">{displayName}</span>
-                    <span className="rd">{userRoleText(u, now)}</span>
-                  </span>
-                  <span className="rtail shop-row-acts">
-                    {pending && u.id !== waitingOwner?.id && (
+      {!peopleArchived && (
+        <section aria-label={`คนที่ดูบ่อได้ ${customer.title}`}>
+          <SectionHeader
+            title="คนที่ดูบ่อได้"
+            action={{ label: 'เชิญคนเพิ่ม', icon: 'userplus', onClick: () => onInviteMember(customer, hasOwner) }}
+          />
+          {users === null ? (
+            <div className="shop-stack" aria-busy="true">
+              <Skeleton w="100%" h={56} r={14} />
+            </div>
+          ) : users.length === 0 ? (
+            <Note level="info">ยังไม่มีบัญชีผู้ใช้</Note>
+          ) : (
+            <div className="lst">
+              {users.map((u) => {
+                const displayName = u.firstName || u.email
+                const pending = !u.activated
+                return (
+                  <div className="row" key={u.id}>
+                    <Avatar name={displayName} size={32} />
+                    <span className="rtx">
+                      <span className="rt">{displayName}</span>
+                      <span className="rd">{userRoleText(u, now)}</span>
+                    </span>
+                    <span className="rtail shop-row-acts">
+                      {pending && u.id !== waitingOwner?.id && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          busy={recovery.state?.id === u.id && recovery.state.busy}
+                          busyText="กำลังส่ง…"
+                          aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`}
+                          onClick={() => void recovery.resend(u.id, u.email)}
+                        >
+                          ส่งลิงก์อีกครั้ง
+                        </Button>
+                      )}
                       <Button
                         variant="secondary"
                         size="sm"
-                        busy={recovery.state?.id === u.id && recovery.state.busy}
-                        busyText="กำลังส่ง…"
-                        aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`}
-                        onClick={() => void recovery.resend(u.id, u.email)}
+                        aria-label={`ลบบัญชี ${displayName}`}
+                        onClick={() => setDeleteUserTarget(u)}
                       >
-                        ส่งลิงก์อีกครั้ง
+                        ลบ
                       </Button>
-                    )}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      aria-label={`ลบบัญชี ${displayName}`}
-                      onClick={() => setDeleteUserTarget(u)}
-                    >
-                      ลบ
-                    </Button>
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        )}
-        {users?.filter((u) => !u.activated && u.id !== waitingOwner?.id).map((u) => (
-          <div key={`rec-${u.id}`} className="shop-cust-rec">
-            <InviteRecoveryView
-              state={recovery.state}
-              id={u.id}
-              who="ลูกค้า"
-              label={u.firstName || u.email}
-              onCopy={() => void recovery.copy()}
-            />
-          </div>
-        ))}
-        {!familyArchived && <p className="shop-cap">คนในบ้านเห็นบ่อเดียวกับลูกค้า สั่งปั๊มได้ แต่ตั้งกฎและเชิญคนอื่นไม่ได้</p>}
-      </section>
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          {users?.filter((u) => !u.activated && u.id !== waitingOwner?.id).map((u) => (
+            <div key={`rec-${u.id}`} className="shop-cust-rec">
+              <InviteRecoveryView
+                state={recovery.state}
+                id={u.id}
+                who="ลูกค้า"
+                label={u.firstName || u.email}
+                onCopy={() => void recovery.copy()}
+              />
+            </div>
+          ))}
+          {!familyArchived && <p className="shop-cap">คนในบ้านเห็นบ่อเดียวกับลูกค้า สั่งปั๊มได้ แต่ตั้งกฎและเชิญคนอื่นไม่ได้</p>}
+        </section>
+      )}
 
       <EditCustomerOverlay customer={editing ? customer : null} onClose={() => setEditing(false)} />
       <CustomerPondsOverlay customer={addingPonds ? customer : null} allPonds={allPonds} onClose={() => setAddingPonds(false)} />

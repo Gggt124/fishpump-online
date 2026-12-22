@@ -3,6 +3,7 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { archived } from '@/app/features'
 import { PageFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { qk, qkRoot } from '@/app/queryKeys'
@@ -24,25 +25,33 @@ import { List, ListRow, SectionHeader } from '@/ui/List'
 import { StatusWord } from '@/ui/StatusWord'
 import { SearchField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
-import { CustomerDetailPanel, type CustomerRow } from './CustomerDetailPanel'
+import { CustomerDetailPanel, primaryUserOf, type CustomerRow } from './CustomerDetailPanel'
 import { InviteDrawer, MemberInviteDrawer } from './InviteDrawer'
 import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 import { useAddCustomer } from './useAddCustomer'
 
 const isLoadingPond = (p: ShopPond) => !p.view && !p.failed
 
-const waiting = (r: CustomerRow) => !!r.users && r.users.length > 0 && r.users.every((u) => !u.activated)
+function waiting(r: CustomerRow, peopleArchived: boolean): boolean {
+  if (peopleArchived) {
+    const p = primaryUserOf(r.users)
+    return !!p && !p.activated
+  }
+  return !!r.users && r.users.length > 0 && r.users.every((u) => !u.activated)
+}
 
-function secondLine(r: CustomerRow): string {
+function secondLine(r: CustomerRow, peopleArchived: boolean): string {
   const { customer: c, users } = r
   if (users === null) return 'กำลังโหลดบัญชี…'
-  if (waiting(r)) return 'รอเปิดลิงก์เชิญ'
-  if (users.length > 1) return `${users.length} บัญชี`
-  const email = users[0]?.email ?? c.email
+  if (waiting(r, peopleArchived)) return 'รอเปิดลิงก์เชิญ'
+  if (!peopleArchived && users.length > 1) return `${users.length} บัญชี`
+  const primary = peopleArchived ? primaryUserOf(users) : users[0]
+  const email = primary?.email ?? c.email
   return [email, c.phone].filter(Boolean).join(' · ') || 'ยังไม่มีบัญชี'
 }
 
-function lastLogin(r: CustomerRow): number | null {
+function lastLogin(r: CustomerRow, peopleArchived: boolean): number | null {
+  if (peopleArchived) return primaryUserOf(r.users)?.lastLoginTs ?? null
   const ts = (r.users ?? []).map((u) => u.lastLoginTs).filter((t): t is number => t !== null)
   return ts.length ? Math.max(...ts) : null
 }
@@ -67,8 +76,8 @@ function pondSummary(r: CustomerRow): { level: BadgeLevel | null; icon: IconName
   return { level: 'ok', icon: 'ok', tone: 'guard', text: 'ปกติ', loading: false }
 }
 
-function phoneRowLook(r: CustomerRow): { icon: IconName; tone: Tone; statusText: string } {
-  if (waiting(r)) return { icon: 'mail', tone: 'warn', statusText: 'รอเปิดลิงก์เชิญ' }
+function phoneRowLook(r: CustomerRow, peopleArchived: boolean): { icon: IconName; tone: Tone; statusText: string } {
+  if (waiting(r, peopleArchived)) return { icon: 'mail', tone: 'warn', statusText: 'รอเปิดลิงก์เชิญ' }
   const s = pondSummary(r)
   if (r.ponds.length === 0) return { icon: 'user', tone: 'blue', statusText: s.text }
   if (s.loading) return { icon: 'clock', tone: 'off', statusText: s.text }
@@ -94,6 +103,7 @@ export function CustomersScreen() {
   const layout = useLayout()
   const phone = layout === 'phone'
   const desk = layout === 'desk'
+  const peopleArchived = archived('pondPeople')
   const navigate = useNavigate()
   const { userId: paramId } = useParams()
   const online = useOnline()
@@ -161,6 +171,9 @@ export function CustomersScreen() {
         <MemberInviteDrawer
           customer={invitingMember?.customer ?? null}
           hasOwner={invitingMember?.hasOwner ?? true}
+          singleAccount={peopleArchived}
+          initialName={peopleArchived ? invitingMember?.customer.title : undefined}
+          initialEmail={peopleArchived ? (invitingMember?.customer.email ?? '') : undefined}
           onClose={() => setInvitingMember(null)}
         />
       </>
@@ -169,7 +182,13 @@ export function CustomersScreen() {
 
   const frameState: FrameState = hasError ? 'loadError' : isLoading ? 'loading' : !online ? 'phoneOffline' : 'ready'
 
-  const pendingUser = (r: CustomerRow) => r.users?.find((u) => !u.activated)
+  const pendingUser = (r: CustomerRow) => {
+    if (peopleArchived) {
+      const p = primaryUserOf(r.users)
+      return p && !p.activated ? p : undefined
+    }
+    return r.users?.find((u) => !u.activated)
+  }
   const recovering = rows.find((r) => r.users?.some((u) => u.id === recovery.state?.id))
 
   const searchBar = (
@@ -188,6 +207,9 @@ export function CustomersScreen() {
       <MemberInviteDrawer
         customer={invitingMember?.customer ?? null}
         hasOwner={invitingMember?.hasOwner ?? true}
+        singleAccount={peopleArchived}
+        initialName={peopleArchived ? invitingMember?.customer.title : undefined}
+        initialEmail={peopleArchived ? (invitingMember?.customer.email ?? '') : undefined}
         onClose={() => setInvitingMember(null)}
       />
       {popover}
@@ -222,7 +244,7 @@ export function CustomersScreen() {
               ) : (
                 <List>
                   {shown.map((r) => {
-                    const look = phoneRowLook(r)
+                    const look = phoneRowLook(r, peopleArchived)
                     const detail = `${r.ponds.length} บ่อ · ${look.statusText}`
                     return (
                       <ListRow
@@ -258,7 +280,7 @@ export function CustomersScreen() {
           <Avatar name={r.customer.title} size={32} />
           <div className="shop-cell-stack">
             <span className="shop-cell-title">{r.customer.title}</span>
-            <span className="shop-cell-sub">{secondLine(r)}</span>
+            <span className="shop-cell-sub">{secondLine(r, peopleArchived)}</span>
           </div>
         </div>
       ),
@@ -280,7 +302,7 @@ export function CustomersScreen() {
       header: 'เข้าแอปล่าสุด',
       width: '6.5rem',
       hideNarrow: true,
-      render: (r) => <SeenCell ts={lastLogin(r)} now={now} loaded={r.users !== null} />,
+      render: (r) => <SeenCell ts={lastLogin(r, peopleArchived)} now={now} loaded={r.users !== null} />,
     },
     {
       key: 'actions',
@@ -289,7 +311,7 @@ export function CustomersScreen() {
       align: 'end',
       render: (r) => {
         const target = pendingUser(r)
-        if (!waiting(r) || !target) return null
+        if (!waiting(r, peopleArchived) || !target) return null
         return (
           <Button
             variant="secondary"
