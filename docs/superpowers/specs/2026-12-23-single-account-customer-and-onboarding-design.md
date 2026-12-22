@@ -1,7 +1,7 @@
 # Single-Account Customer Model & Simplified Onboarding Design
 
 **Date:** 2026-12-23
-**Status:** Draft (awaiting user review)
+**Status:** Approved (after grilling Q1–Q6)
 **Approach:** Option 1 — add archive flag `pondPeople: true` in `frontend-app/src/app/features.ts`, keep `notify/` and ThingsBoard data untouched.
 
 ## 1. Goal & Decisions
@@ -12,6 +12,14 @@ Simplify the customer account model and first-run onboarding to match real usage
 2. **Archive multi-user "pond people" UI** via a dedicated archive flag `pondPeople: true` in `frontend-app/src/app/features.ts` (independent from `familyRole`, reversible without deleting code or touching `notify/` or ThingsBoard data).
 3. **Remove water safe-range setup from onboarding (`/start`)**: newly invited customers only link Telegram and optionally test Telegram, then go straight to `/pond`. Normal water ranges come from the board's local webdash setup and remain editable later under **ตั้งค่า → ช่วงปกติของน้ำ** (`/settings/:deviceId/safe`).
 4. **Clean `mock-tb` seed data** so `dev:mock` accurately demonstrates 1 customer = 1 account without three test users stacked under `คุณสมชาย`.
+
+- **Q1–Q6 Locked Decisions (2026-12-23):**
+  - `Q1 A`: `EditCustomerOverlay` keeps `อีเมลติดต่อ` and updates help text when `pondPeople` is archived.
+  - `Q2 A`: Legacy customers with `>1` users silently use `primaryUserOf(users)`.
+  - `Q3 A`: Skipping Telegram in `/start` Step 1 jumps straight to Ready (`step = 3`).
+  - `Q4 A`: Unlinked Telegram warning mentions other enabled channels (e.g., Email) instead of hardcoding email-only.
+  - `Q5 A`: Keep `/shop/add/safe/:deviceId` untouched.
+  - `Q6 A`: `mock-tb` shows 2 customers in `/shop/customers` (`คุณสมชาย` 2 ponds + `คุณลูกค้าใหม่` 0 ponds); `Locked` is excluded from `state.customers`.
 
 ### Out of Scope
 - No changes to `notify/` (`GET /ponds/:deviceId/people` remains intact).
@@ -43,27 +51,29 @@ Document the new flag in `docs/frontend/archived-features.md` following the exis
 
 ### 2.2 Shop Customers List (`frontend-app/src/screens/shop/CustomersScreen.tsx`)
 
-When `archived('pondPeople')` is `true`:
+Define one small shared helper (e.g., `primaryUserOf(users: AppUser[] | null): AppUser | null`, preferring the first `activated` user, else `users[0]`, else `null`) and reuse it in both `CustomersScreen` and `CustomerDetailPanel` when `archived('pondPeople')` is `true`:
 - In `secondLine(r)`: show the primary account's email and phone (`[email, c.phone].filter(Boolean).join(' · ') || 'ยังไม่มีบัญชี'`) directly instead of replacing the email with `${users.length} บัญชี` when legacy data happens to have multiple users.
-  - Waiting state (`waiting(r)`) still shows `'รอเปิดลิงก์เชิญ'`.
+  - Waiting state (`!primary.activated` when `primary` exists, or `waiting(r)` when unarchived) still shows `'รอเปิดลิงก์เชิญ'`.
   - Loading state (`users === null`) still shows `'กำลังโหลดบัญชี…'`.
 - Keep search, status, last seen, resend invite, and **เพิ่มลูกค้า** unchanged.
-- Do not render `<MemberInviteDrawer>` from `CustomersScreen` except for the zero-account recovery action in §2.3 (or reuse `MemberInviteDrawer` titled `"เชิญบัญชีลูกค้า"` when `users.length === 0`).
+- Do not render `<MemberInviteDrawer>` from `CustomersScreen` except for the zero-account recovery action in §2.3 (titled `"เชิญบัญชีลูกค้า"` when `users.length === 0`).
 
-### 2.3 Shop Customer Detail (`frontend-app/src/screens/shop/CustomerDetailPanel.tsx` & `InviteDrawer.tsx`)
+### 2.3 Shop Customer Detail (`CustomerDetailPanel.tsx`, `InviteDrawer.tsx`, `CustomerAccessOverlays.tsx`)
 
 When `archived('pondPeople')` is `true`:
 - Hide the entire `<section aria-label="คนที่ดูบ่อได้ ...">` block (member list, `"เชิญคนเพิ่ม"` button, delete-user actions, and household copy).
+- Use `primaryUserOf(users)` consistently for the profile card (`primaryEmail`, `accountStatusText`) and action buttons (`ส่งลิงก์อีกครั้ง` / `ส่งลิงก์ตั้งรหัสใหม่`). If legacy ThingsBoard data has `>1` accounts, handle it silently using that primary account (Q2 A — no extra warning banner).
 - Keep the profile card at top showing:
   - Customer name (`customer.title`)
   - Contact line (`phone · primaryEmail`)
   - Account status (`เข้าแอปล่าสุด ...` / `รอเปิดลิงก์เชิญ` / `ยังไม่เคยเข้าแอป` / `ยังไม่มีบัญชี`)
 - Keep action buttons: `โทร`, `ส่งลิงก์อีกครั้ง` / `ส่งลิงก์ตั้งรหัสใหม่`, `แก้ไข`, `ลบลูกค้า`.
+- **`EditCustomerOverlay` (`CustomerAccessOverlays.tsx`, Q1 A):** keep the `อีเมลติดต่อ` field editable, and change its help text when `archived('pondPeople')` is `true` to `"ใช้ติดต่อเท่านั้น หากต้องการเปลี่ยนอีเมลล็อกอินให้ติดต่อผู้ดูแลระบบ"` (do not instruct the shop to invite a new account and delete the old one while those buttons are hidden).
 - **Zero-account edge case** (e.g., partial failure during `useAddCustomer` left a ThingsBoard `Customer` with `users.length === 0`):
   - Replace the disabled `ส่งลิงก์อีกครั้ง` button with an enabled **`เชิญบัญชีลูกค้า`** button that opens `MemberInviteDrawer` (with overlay title `'เชิญบัญชีลูกค้า'` when `archived('pondPeople')` is `true`, and `role` forced to `'owner'`, no role segmented toggle).
   - Pass optional `initialName={customer.title}` and `initialEmail={customer.email ?? ''}` props to `MemberInviteDrawer` so fields are pre-filled and editable (allowing the shop to fix a bad or taken email directly).
 - Keep `บ่อของลูกค้า` (`เพิ่มบ่อ` / `ถอด` / link to `/shop/pond/:id`) unchanged.
-- When `archived('pondPeople')` is `false`, preserve existing `"คนที่ดูบ่อได้"` and `"เชิญคนเพิ่ม"` behavior intact.
+- When `archived('pondPeople')` is `false`, preserve existing `"คนที่ดูบ่อได้"`, `"เชิญคนเพิ่ม"`, and original `EditCustomerOverlay` help text intact.
 
 ### 2.4 Customer Settings & Route (`SettingsScreen.tsx`, `settingsMeta.ts`, `routes.tsx`)
 
@@ -78,12 +88,13 @@ Always (not behind `pondPeople` flag, per user decision A):
 - Remove Step 3 (`ดูช่วงปกติของน้ำ` / `RangeSummary` / `แก้ช่วง` button) and `ReadyRangeText`.
 - Renumber steps to **2 steps + Ready screen**:
   - `StepBar`: 2 progress bars (`ขั้นที่ 1 จาก 2`, `ขั้นที่ 2 จาก 2`, `'พร้อมแล้ว'`).
-  - **Step 1:** เชื่อม Telegram (`ต่อไป` / `ข้ามไปก่อน` → Step 2).
-  - **Step 2:** ลองส่งข้อความทดสอบ (`ได้รับแล้ว` / `ข้ามไปก่อน` → Step 3 `"พร้อมแล้ว"`).
-  - **Step 3 (`พร้อมแล้ว`):** Summary shows only **แจ้งเตือน Telegram** status, button **`ไปหน้าบ่อ`** calls `markOnboarded()` and navigates to `/pond`.
+  - **Step 1:** เชื่อม Telegram (`ต่อไป` → Step 2; **`ข้ามไปก่อน`** — both normal skip and `unavailable` fallback — jumps **straight to Step 3 `"พร้อมแล้ว"`**, Q3 A).
+  - **Step 2:** ลองส่งข้อความทดสอบ (`ได้รับแล้ว` / `ข้ามไปก่อน` → Step 3 `"พร้อมแล้ว"`). If a user visits `?step=2` directly without linking Telegram, keep the `"กลับไปเชื่อม"` → Step 1 / `"ข้ามไปก่อน"` → Step 3 view with the updated warning copy below.
+  - **Step 3 (`พร้อมแล้ว`):** Summary shows **แจ้งเตือน Telegram** status. If Telegram was not linked, show warning Note (Q4 A): `"ยังไม่ได้เชื่อม Telegram — เรื่องสำคัญจะส่งตามช่องทางอื่นที่เปิดไว้ (เช่น Email) เชื่อมภายหลังได้ในตั้งค่า"`. Button **`ไปหน้าบ่อ`** calls `markOnboarded()` and navigates to `/pond`.
 - `parseStep`: maps `'2'` → `2`, `'3'` → `3` (Ready); any legacy `?step=4` maps cleanly to `3` (Ready) so bookmarked URLs never break.
 - Remove unused `usePond`, `usePonds`, `pondName`, `RangeSummary`, `ReadyRangeText` imports from `StartScreen.tsx`.
 - Keep `/settings/:deviceId/safe` route and menu item **completely untouched**.
+- Keep `/shop/add/safe/:deviceId` shop add-pond flow **completely untouched** (Q5 A).
 
 ### 2.6 Mock Server Seed Data (`frontend-app/e2e/mock-tb/server.mjs`)
 
