@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, useBlocker } from 'react-router'
 import { App } from '@/app/App'
@@ -60,6 +60,20 @@ test('archived /settings/unit-price redirects to /settings', async () => {
     },
   })
   const { router } = renderApp(tb, '/settings/unit-price', { layout: 'desk' })
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+})
+
+test('archived /settings/:deviceId/people redirects to /settings', async () => {
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot(
+        { telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } },
+        Date.now(),
+      ),
+    },
+  })
+  const { router } = renderApp(tb, '/settings/d1/people', { layout: 'desk' })
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
 })
 
@@ -219,7 +233,7 @@ test('desktop /settings and /shop/settings render exactly one .shell', async () 
   expect(document.querySelectorAll('.sb')).toHaveLength(1)
 })
 
-test('sub-tab content uses .rm-fade wrapper on /alerts and desktop /settings', async () => {
+test('sub-tab content uses .rm-fade wrapper on /alerts and desktop /settings sub-routes', async () => {
   const tb = createFakeTb({
     user: CUSTOMER,
     snapshots: {
@@ -234,6 +248,101 @@ test('sub-tab content uses .rm-fade wrapper on /alerts and desktop /settings', a
   expect(document.querySelector('.al-stack .rm-fade')).not.toBeNull()
   alerts.unmount()
 
-  renderApp(tb, '/settings', { layout: 'desk' })
-  await waitFor(() => expect(document.querySelector('.setc .rm-fade')).not.toBeNull())
+  renderApp(tb, '/settings/d1/safe', { layout: 'desk' })
+  await waitFor(() => expect(document.querySelector('.rm-fade .set-body')).not.toBeNull())
+})
+
+test('logout clears last pond, add-pond draft, and graph prefs from storage', async () => {
+  localStorage.setItem('fp.pond', 'd1')
+  sessionStorage.setItem('fp.add', JSON.stringify({ step: 2, pond: 'secret' }))
+  sessionStorage.setItem('fp.graphKind', 'ph')
+  sessionStorage.setItem('fp.range', '30d')
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } }, Date.now()),
+    },
+  })
+  renderApp(tb, '/settings', { layout: 'phone' })
+  await userEvent.click(await screen.findByRole('button', { name: 'ออกจากระบบ' }))
+  await userEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'ออกจากระบบ' }))
+  await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })
+  expect(localStorage.getItem('fp.pond')).toBeNull()
+  expect(sessionStorage.getItem('fp.add')).toBeNull()
+  expect(sessionStorage.getItem('fp.graphKind')).toBeNull()
+  expect(sessionStorage.getItem('fp.range')).toBeNull()
+})
+
+test('customer logout from /settings followed by owner login lands on /shop without customer settings or 5 tabs', async () => {
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } }, Date.now()),
+    },
+  })
+  tb.loginAs = async () => OWNER
+  const { router } = renderApp(tb, '/settings', { layout: 'phone' })
+  await userEvent.click(await screen.findByRole('button', { name: 'ออกจากระบบ' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'ออกจากระบบ' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' }))
+  await userEvent.type(screen.getByLabelText('อีเมล'), OWNER.email)
+  await userEvent.type(screen.getByLabelText('รหัสผ่าน'), 'pw')
+  await userEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/shop'))
+  const nav = await screen.findByRole('navigation', { name: 'เมนู' })
+  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า'])
+})
+
+test('expired session on /settings followed by owner login lands on /shop, not /settings', async () => {
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } }, Date.now()),
+    },
+  })
+  tb.loginAs = async () => OWNER
+  const { router } = renderApp(tb, '/settings', { layout: 'phone' })
+  await screen.findByRole('button', { name: 'ออกจากระบบ' })
+  act(() => tb.loseSession())
+  await userEvent.click(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' }))
+  await userEvent.type(screen.getByLabelText('อีเมล'), OWNER.email)
+  await userEvent.type(screen.getByLabelText('รหัสผ่าน'), 'pw')
+  await userEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/shop'))
+})
+
+test.each(['/settings', '/settings/display', '/alerts', '/graph', '/start', '/pond'])(
+  'owner visiting customer route %s redirects to /shop',
+  async (path) => {
+    const tb = createFakeTb({
+      user: OWNER,
+      snapshots: {
+        d1: makeSnapshot({ telemetry: { relay1_on: true }, client: { alarm_rules: [] }, server: { active: true } }, Date.now()),
+      },
+    })
+    const { router } = renderApp(tb, path, { layout: 'phone' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop'))
+  },
+)
+
+test('owner visiting /pond/d1 without ?preview=1 redirects to /shop/pond/d1', async () => {
+  const tb = createFakeTb({
+    user: OWNER,
+    snapshots: {
+      d1: makeSnapshot({ telemetry: { relay1_on: true }, client: { alarm_rules: [] }, server: { active: true } }, Date.now()),
+    },
+  })
+  const { router } = renderApp(tb, '/pond/d1', { layout: 'phone' })
+  await waitFor(() => expect(router.state.location.pathname).toBe('/shop/pond/d1'))
+})
+
+test('customer visiting /shop/add/safe/d1 redirects to /pond', async () => {
+  const tb = createFakeTb({
+    user: CUSTOMER,
+    snapshots: {
+      d1: makeSnapshot({ telemetry: { pt100_temp_c: 26, water_ph: 7 }, client: { alarm_rules: [] }, server: { active: true } }, Date.now()),
+    },
+  })
+  const { router } = renderApp(tb, '/shop/add/safe/d1', { layout: 'phone' })
+  await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/pond/))
 })

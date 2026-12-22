@@ -8,6 +8,14 @@ import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { okSnapshot } from '@/test/snapshots'
 
+vi.mock('@/app/features', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/features')>()
+  return {
+    ...actual,
+    archived: (k: Parameters<typeof actual.archived>[0]) => (k === 'pondPeople' ? false : actual.archived(k)),
+  }
+})
+
 const NOW = Date.now()
 
 function baseTb(extraServer: Record<string, unknown> = { tech: { name: 'ช่างเอก', phone: 'tel:0891112222' } }) {
@@ -59,7 +67,7 @@ describe('PeopleScreen (/settings/:deviceId/people)', () => {
     expect(screen.getByText(/ช่าง · เชื่อม Telegram แล้ว/)).toBeInTheDocument()
     expect(screen.getByText(phrase('อยากเพิ่มหรือเอารายชื่อออก ให้ติดต่อร้านที่ดูแลจัดการให้ แต่ละคนตั้งการแจ้งเตือนของตัวเองได้'))).toBeInTheDocument()
     expect(screen.queryByText(/คนในบ้าน|เจ้าของบ่อ/)).toBeNull()
-    expect(screen.getByRole('link', { name: 'โทรหาร้านปลาสวย' })).toHaveAttribute('href', 'tel:021234567')
+    expect(screen.getByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
   })
 
   test('shows non-blocking fallback note when fp-notify is unavailable', async () => {
@@ -71,7 +79,7 @@ describe('PeopleScreen (/settings/:deviceId/people)', () => {
     renderApp(tb, '/settings/d1/people', { layout: 'phone', notify })
 
     expect(await screen.findByText(phrase('ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง'))).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'โทรหาร้านปลาสวย' })).toHaveAttribute('href', 'tel:021234567')
+    expect(screen.getByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
   })
 
   test('passes axe across phone, narrow, and desk', async () => {

@@ -8,11 +8,11 @@ import { PowerScreen } from '@/screens/pond/PowerScreen'
 import { PumpScreen } from '@/screens/pond/PumpScreen'
 import { WorkingScreen } from '@/screens/pond/WorkingScreen'
 import { needsOnboarding } from '@/domain/onboarding'
-import type { Role } from '@/domain/permissions'
+import { roleOf, type Role } from '@/domain/permissions'
 import { TEXT_SCALE, type ThemeChoice } from '@/settings/display'
 import { DisplayProvider, useDisplay } from '@/settings/useDisplay'
 import { SessionProvider, useSession } from '@/app/session'
-import { safeFrom } from '@/app/safeFrom'
+import { isPathAllowedForRole, safeFrom } from '@/app/safeFrom'
 import { CustomerF } from '@/app/shells/CustomerF'
 import { PersistentShellLayout } from '@/app/shells/ShellChromeContext'
 import { BlockedScreen, LoadError, Splash } from '@/app/AppStatus'
@@ -25,6 +25,7 @@ import {
   loadGraphFullScreen,
   loadGraphScreen,
   loadGuardScreen,
+  loadNotifySettingsScreen,
   loadPasswordScreen,
   loadPeopleScreen,
   loadPhoneScreen,
@@ -74,6 +75,7 @@ const SafeRangeScreen = lazyRoute(loadSafeRangeScreen)
 const PumpTimerScreen = lazyRoute(loadPumpTimerScreen)
 const WashTimerScreen = lazyRoute(loadWashTimerScreen)
 const GuardScreen = lazyRoute(loadGuardScreen)
+const NotifySettingsScreen = lazyRoute(loadNotifySettingsScreen)
 const WifiScreen = lazyRoute(loadWifiScreen)
 const PeopleScreen = lazyRoute(loadPeopleScreen)
 const ShopInfoScreen = lazyRoute(loadShopInfoScreen)
@@ -87,6 +89,11 @@ function UnitPriceRoute() {
   return <UnitPriceScreen />
 }
 
+function PeopleRoute() {
+  if (archived('pondPeople')) return <Navigate to="/settings" replace />
+  return <PeopleScreen />
+}
+
 const GraphFullScreen = lazy(loadGraphFullScreen)
 const LazyShopF = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopF })))
 const LazyRequireShop = lazy(() => loadShopRoutes().then((m) => ({ default: m.RequireShop })))
@@ -98,6 +105,7 @@ const LazyShopRules = lazy(() => loadShopRoutes().then((m) => ({ default: m.Shop
 const LazyShopRuleEdit = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopRuleEditRoute })))
 const LazyShopCustomers = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopCustomersRoute })))
 const LazyShopAdd = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopAddRoute })))
+const LazyShopAddSafe = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopAddSafeRoute })))
 const LazyShopFirmware = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopFirmwareRoute })))
 const LazyShopSettings = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopSettingsRoute })))
 const LazyShopSettingsIndex = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopSettingsIndexRoute })))
@@ -105,9 +113,11 @@ const LazyShopTechs = lazy(() => loadShopRoutes().then((m) => ({ default: m.Shop
 const LazyShopInfo = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopInfoRoute })))
 const LazyShopRoles = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopRolesRoute })))
 const LazyShopNotify = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopNotifyRoute })))
+const LazyShopNotifyTelegram = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopNotifyTelegramRoute })))
 const LazyShopDisplay = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopDisplayRoute })))
 const LazyShopPassword = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopPasswordRoute })))
 const LazyShopAlerts = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopAlertsRoute })))
+const LazyShopAlertsTelegram = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopAlertsTelegramRoute })))
 
 export type AppRouter = ReturnType<typeof createBrowserRouter>
 
@@ -121,12 +131,12 @@ export function RootLayout() {
 }
 
 function RequireSession({ theme }: { theme?: ThemeChoice }) {
-  const { status, retry, blocked, signOut } = useSession()
+  const { status, retry, blocked, signOut, signedOutByUser } = useSession()
   const location = useLocation()
   if (status === 'loading') return <Splash theme={theme} />
   if (status === 'error') return <LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={retry} theme={theme} />
   if (status === 'signedOut') {
-    const from = safeFrom(`${location.pathname}${location.search}${location.hash}`)
+    const from = signedOutByUser ? null : safeFrom(`${location.pathname}${location.search}${location.hash}`)
     return <Navigate to="/login" replace state={from ? { from } : undefined} />
   }
   if (blocked) return <BlockedScreen onSignOut={signOut} theme={theme} />
@@ -175,8 +185,16 @@ function LoginRoute() {
   const from = safeFrom((location.state as { from?: unknown } | null)?.from)
   if (s.status === 'loading') return <Splash theme="light" />
   if (s.status === 'error') return <LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} theme="light" />
-  if (s.status === 'signedIn' && !s.fresh) return <Navigate to={from ?? '/'} replace />
-  return <LoginScreen onSignedIn={s.setUser} redirectTo={from ?? '/'} />
+  if (s.status === 'signedIn' && !s.fresh) {
+    return <Navigate to={from && isPathAllowedForRole(from, s.role) ? from : '/'} replace />
+  }
+  return (
+    <LoginScreen
+      onSignedIn={s.setUser}
+      redirectTo={from ?? '/'}
+      resolveRedirect={(u) => (from && isPathAllowedForRole(from, roleOf(u)) ? from : '/')}
+    />
+  )
 }
 
 function ActivateRoute({ mode }: { mode: 'activate' | 'reset' }) {
@@ -253,8 +271,10 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
               <Route path=":deviceId/wash" element={<WashTimerScreen />} />
               <Route path=":deviceId/guard" element={<GuardScreen />} />
               <Route path=":deviceId/wifi" element={<WifiScreen />} />
-              <Route path=":deviceId/people" element={<PeopleScreen />} />
+              <Route path=":deviceId/people" element={<PeopleRoute />} />
               <Route path=":deviceId/shop" element={<Navigate to="/settings/contact" replace />} />
+              <Route path="notify" element={<NotifySettingsScreen />} />
+              <Route path="notify/telegram" element={<TelegramLinkScreen backTo="/settings/notify" />} />
               <Route path="contact" element={<ShopInfoScreen />} />
               <Route path="phone" element={<PhoneScreen />} />
               <Route path="display" element={<DisplayScreen />} />
@@ -284,14 +304,17 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
               <Route path="/shop/customers" element={<LazyShopCustomers />} />
               <Route path="/shop/customers/:userId" element={<LazyShopCustomers />} />
               <Route path="/shop/alerts" element={<LazyShopAlerts />} />
+              <Route path="/shop/alerts/telegram" element={<LazyShopAlertsTelegram />} />
               <Route path="/shop/alerts/:alarmId" element={<LazyShopAlerts />} />
               <Route path="/shop/add" element={<LazyShopAdd />} />
+              <Route path="/shop/add/safe/:deviceId" element={<LazyShopAddSafe />} />
               <Route path="/shop/firmware" element={<Navigate to="/shop/settings/firmware" replace />} />
               <Route path="/shop/settings" element={<LazyShopSettings />}>
                 <Route index element={<LazyShopSettingsIndex />} />
                 <Route path="firmware" element={<LazyShopFirmware />} />
                 <Route path="roles" element={<LazyShopRoles />} />
                 <Route path="notify" element={<LazyShopNotify />} />
+                <Route path="notify/telegram" element={<LazyShopNotifyTelegram />} />
                 <Route path="display" element={<LazyShopDisplay />} />
                 <Route path="password" element={<LazyShopPassword />} />
                 <Route element={<LazyRequireShop ownerOnly />}>

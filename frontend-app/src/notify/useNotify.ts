@@ -115,12 +115,12 @@ export function useMutes() {
   }
 }
 
-export function usePondPeople(deviceId: string | undefined) {
+export function usePondPeople(deviceId: string | undefined, enabled = true) {
   const notify = useNotifyClient()
   const q = useQuery({
     queryKey: qk.pondPeople(deviceId ?? ''),
     queryFn: () => notify.people(deviceId!),
-    enabled: !!deviceId,
+    enabled: !!deviceId && enabled,
     staleTime: STALE_MS,
     retry: false,
   })

@@ -1,3 +1,4 @@
+import { archived } from '@/app/features'
 import { durationText, signalWord } from '@/domain/settingsText'
 import { num, str } from '@/domain/values'
 import { washDuration } from '@/domain/wash'
@@ -8,6 +9,8 @@ import type { IconName, Tone } from '@/ui/Icon'
 export const SETTINGS_MISSING = 'ยังไม่ได้ค่าจากบอร์ด'
 
 export const NON_POND_SETTINGS: ReadonlySet<string> = new Set([
+  'notify',
+  'telegram',
   'contact',
   'phone',
   'display',
@@ -17,6 +20,7 @@ export const NON_POND_SETTINGS: ReadonlySet<string> = new Set([
 
 export const CUST_BACK_LABELS: Record<string, string> = {
   '/settings': 'กลับไปหน้าตั้งค่า',
+  '/settings/notify': 'กลับไปการแจ้งเตือน',
   '/start?step=3': 'กลับไปตั้งค่าเริ่มต้น',
   '/shop/add': 'กลับไปเพิ่มบ่อ',
   '/shop/add?step=4': 'กลับไปเพิ่มบ่อ',
@@ -73,6 +77,20 @@ export const CUST_SETTINGS_META: Record<string, SettingsCategoryMeta> = {
     title: 'คนที่ดูบ่อนี้ได้',
     description: 'รายชื่อคนที่มีสิทธิ์ดูสถานะและรับแจ้งเตือนของบ่อนี้',
   },
+  notify: {
+    key: 'notify',
+    icon: 'bell',
+    tone: 'blue',
+    title: 'การแจ้งเตือน',
+    description: 'Telegram, อีเมล, ช่วงเงียบ',
+  },
+  telegram: {
+    key: 'telegram',
+    icon: 'tg',
+    tone: 'blue',
+    title: 'เชื่อม Telegram',
+    description: 'รับข้อความเตือนบนมือถือทันที แม้ไม่ได้เปิดแอป',
+  },
   contact: {
     key: 'contact',
     icon: 'shop',
@@ -108,7 +126,8 @@ const obj = (v: unknown): Obj | undefined => (v && typeof v === 'object' && !Arr
 
 export function usePondSettingsSummary(deviceId: string) {
   const live = usePond(deviceId)
-  const { people, unavailable: peopleDown } = usePondPeople(deviceId)
+  const peopleEnabled = !archived('pondPeople')
+  const { people, unavailable: peopleDown } = usePondPeople(deviceId, peopleEnabled)
   const { client, telemetry: t } = live.snapshot
   const { temp, ph } = live.view
 
@@ -131,7 +150,13 @@ export function usePondSettingsSummary(deviceId: string) {
   const ssid = str({ ts: 0, value: obj(client.wifi?.value)?.ssid })
   const wifi = ssid ? `${ssid} · ${signalWord(num(t.wifi_rssi_dbm)).word}` : SETTINGS_MISSING
 
-  const peopleSub = peopleDown ? 'ติดต่อระบบไม่ได้ตอนนี้' : people.length > 0 ? `${people.length} คน` : 'ดูรายชื่อคนในบ่อ'
+  const peopleSub = !peopleEnabled
+    ? ''
+    : peopleDown
+      ? 'ติดต่อระบบไม่ได้ตอนนี้'
+      : people.length > 0
+        ? `${people.length} คน`
+        : 'ดูรายชื่อคนในบ่อ'
   const fw = str({ ts: 0, value: obj(client.tb_link?.value)?.fw_version })
 
   return { range, pump, wash, guard, wifi, people: peopleSub, fw }

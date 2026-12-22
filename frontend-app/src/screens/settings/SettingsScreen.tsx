@@ -49,7 +49,9 @@ function PhonePondGroup({ deviceId }: { deviceId: string }) {
         onClick={() => navigate(`/settings/${deviceId}/guard`)}
       />
       <ListRow icon="wifi" tone="blue" title="Wi‑Fi ของบอร์ด" detail={s.wifi} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/wifi`)} />
-      <ListRow icon="users" tone="blue" title="คนที่ดูบ่อนี้ได้" detail={s.people} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/people`)} />
+      {!archived('pondPeople') && (
+        <ListRow icon="users" tone="blue" title="คนที่ดูบ่อนี้ได้" detail={s.people} trailing="chevron" onClick={() => navigate(`/settings/${deviceId}/people`)} />
+      )}
     </List>
   )
 }
@@ -72,7 +74,9 @@ function DeskPondCards({ deviceId }: { deviceId: string }) {
         onClick={() => navigate(`/settings/${deviceId}/guard`)}
       />
       <SettingsHubCard icon="wifi" tone="blue" title="Wi‑Fi ของบอร์ด" detail={s.wifi} onClick={() => navigate(`/settings/${deviceId}/wifi`)} />
-      <SettingsHubCard icon="users" tone="blue" title="คนที่ดูบ่อนี้ได้" detail={s.people} onClick={() => navigate(`/settings/${deviceId}/people`)} />
+      {!archived('pondPeople') && (
+        <SettingsHubCard icon="users" tone="blue" title="คนที่ดูบ่อนี้ได้" detail={s.people} onClick={() => navigate(`/settings/${deviceId}/people`)} />
+      )}
     </>
   )
 }
@@ -166,7 +170,8 @@ export function SettingsScreen() {
               <Empty icon="pond" tone="idle" title="ยังไม่มีบ่อในบัญชีนี้" />
             ) : null}
 
-            <SettingsHubSection title="ทั่วไป" cols={3}>
+            <SettingsHubSection title="ทั่วไป" cols={2}>
+              <SettingsHubCard icon="bell" tone="blue" title="การแจ้งเตือน" detail="Telegram, อีเมล, ช่วงเงียบ" onClick={() => navigate('/settings/notify')} />
               <SettingsHubCard icon="shop" tone="power" title="ช่องทางติดต่อ" detail={shopSub} onClick={() => navigate('/settings/contact')} />
               <SettingsHubCard icon="phone" tone="blue" title="เบอร์โทร" detail={user?.phone || 'ยังไม่ได้ใส่เบอร์โทร'} onClick={() => navigate('/settings/phone')} />
               {!archived('powerCost') && (
@@ -253,7 +258,7 @@ export function SettingsScreen() {
           <SectionHeader title="แอป" />
           <List>
             <ListRow icon="shop" tone="power" title="ช่องทางติดต่อ" detail={shopSub} trailing="chevron" onClick={() => navigate('/settings/contact')} />
-            <ListRow icon="bell" tone="blue" title="การแจ้งเตือน" detail="Telegram, อีเมล, ช่วงเงียบ" trailing="chevron" onClick={() => navigate('/alerts/channels')} />
+            <ListRow icon="bell" tone="blue" title="การแจ้งเตือน" detail="Telegram, อีเมล, ช่วงเงียบ" trailing="chevron" onClick={() => navigate('/settings/notify')} />
             {!archived('powerCost') && (
               <ListRow
                 icon="power"

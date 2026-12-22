@@ -78,7 +78,8 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(screen.getByText(/ล้าง 3 นาที · เว้น 4 ชม\./)).toBeInTheDocument()
     expect(screen.getByText(/เปิดอยู่ · ร้านตั้งไว้/)).toBeInTheDocument()
     expect(screen.getByText(/Home-Net/)).toBeInTheDocument()
-    expect(screen.getByText(/2 คน/)).toBeInTheDocument()
+    expect(screen.queryByText(/คนที่ดูบ่อนี้ได้/)).toBeNull()
+    expect(screen.queryByText(/2 คน/)).toBeNull()
     expect(screen.getByText(/ร้านปลาคราฟ · 0812345678/)).toBeInTheDocument()
     const appSection = screen.getByRole('region', { name: 'แอป' })
     expect(within(appSection).getByRole('button', { name: /ช่องทางติดต่อ/ })).toBeInTheDocument()
@@ -89,6 +90,18 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(screen.getByText(/บอร์ด 0\.5\.0/)).toBeInTheDocument()
   })
 
+  test('archived pondPeople hides คนที่ดูบ่อนี้ได้ and skips /notify/ponds/:id/people fetch', async () => {
+    const notify = makeNotify()
+    const peopleSpy = vi.spyOn(notify, 'people')
+    for (const layout of ['phone', 'desk'] as const) {
+      const { unmount } = renderApp(makeTb(), '/settings', { layout, notify })
+      expect(await screen.findByText('ช่วงปกติของน้ำ')).toBeInTheDocument()
+      expect(screen.queryByText('คนที่ดูบ่อนี้ได้')).toBeNull()
+      unmount()
+    }
+    expect(peopleSpy).not.toHaveBeenCalled()
+  })
+
   test('phone hub opens the global contact page from the แอป section', async () => {
     const tb = makeTb()
     const { router } = renderApp(tb, '/settings', { layout: 'phone', notify: makeNotify() })
@@ -96,6 +109,30 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     await userEvent.click(within(appSection).getByRole('button', { name: /ช่องทางติดต่อ/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/contact'))
     expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ', level: 1 })).toBeInTheDocument()
+  })
+
+  test('phone hub opens /settings/notify with back arrow while keeping ตั้งค่า tab active', async () => {
+    const tb = makeTb()
+    const { router } = renderApp(tb, '/settings', { layout: 'phone', notify: makeNotify() })
+    const appSection = await screen.findByRole('region', { name: 'แอป' })
+    await userEvent.click(within(appSection).getByRole('button', { name: /การแจ้งเตือน/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notify'))
+    expect(await screen.findByRole('heading', { name: 'การแจ้งเตือน', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'กลับ' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'เมนู' }).querySelector('[aria-current="page"]')).toHaveTextContent('ตั้งค่า')
+    await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+  })
+
+  test('desktop hub opens /settings/notify from ทั่วไป and returns to /settings', async () => {
+    const tb = makeTb()
+    const { router } = renderApp(tb, '/settings', { layout: 'desk', notify: makeNotify() })
+    const gen = await screen.findByRole('region', { name: 'ทั่วไป' })
+    await userEvent.click(within(gen).getByRole('button', { name: /การแจ้งเตือน/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notify'))
+    expect(await screen.findByRole('heading', { name: 'การแจ้งเตือน', level: 1 })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
   })
 
   test('phone hub missing board values say ยังไม่ได้ค่าจากบอร์ด instead of inventing defaults', async () => {
@@ -237,9 +274,11 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
   test('desktop hub and split pages pass axe across phone, narrow, and desk', async () => {
     for (const [layout, route] of [
       ['phone', '/settings'],
+      ['phone', '/settings/notify'],
       ['narrow', '/settings'],
       ['narrow', '/settings/display'],
       ['desk', '/settings'],
+      ['desk', '/settings/notify'],
       ['desk', '/settings/d1/safe'],
       ['desk', '/settings/password'],
     ] as const) {
