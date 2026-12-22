@@ -127,7 +127,7 @@ test('N4 desktop split table + Inspector switches rows with zero horizontal over
   expect(errors).toEqual([])
 })
 
-test('N5/N6 rules CRUD, shop rule เด้งบนมือถือฉัน mute toggle, and family permission gating', async ({ page, request }) => {
+test('N5/N6 rules CRUD, shop rule ส่งแจ้งเตือนออนไลน์ให้ฉัน mute toggle, and family permission gating', async ({ page, request }) => {
   const errors = watchErrors(page)
   const shopRule = { id: 1001, name: 'น้ำร้อนร้านตั้ง', enabled: true, signal: 'pt100_temp_c', condition: 'above', threshold: 31, hysteresis: 0.5, delay_sec: 60, severity: 'warning', latch: false }
   await mock(request, 'device', {
@@ -159,15 +159,15 @@ test('N5/N6 rules CRUD, shop rule เด้งบนมือถือฉัน 
   expect(setCalls[0].params).toMatchObject({ name: 'น้ำอุ่นมาก', signal: 'pt100_temp_c', condition: 'above' })
   expect(setCalls[0].params).not.toHaveProperty('id')
 
-  // Mute shop rule ("เด้งบนมือถือฉัน") persists across reload
+  // Mute shop rule ("ส่งแจ้งเตือนออนไลน์ให้ฉัน") persists across reload
   await page.getByRole('button', { name: /น้ำร้อนร้านตั้ง/ }).click()
   await expect(page).toHaveURL(/\/alerts\/rules\/1001/)
-  const muteSw = page.getByRole('switch', { name: 'เด้งบนมือถือฉัน' })
+  const muteSw = page.getByRole('switch', { name: 'ส่งแจ้งเตือนออนไลน์ให้ฉัน' })
   await expect(muteSw).toHaveAttribute('aria-checked', 'true')
   await muteSw.click()
   await expect(muteSw).toHaveAttribute('aria-checked', 'false')
   await page.goto('/alerts/rules')
-  await expect(page.getByText('ไม่เด้ง')).toBeVisible()
+  await expect(page.getByText('ไม่ส่งให้ฉัน')).toBeVisible()
 
   // Delete customer rule
   await page.getByRole('button', { name: /น้ำอุ่นมาก/ }).click()
@@ -211,11 +211,12 @@ test('N7 channels preferences, Telegram 3s polling link flow, and non-blocking P
   await expect(page).toHaveURL(/\/alerts\/channels$/)
   await expect(page.getByText('เชื่อมแล้ว (@somchai_e2e)')).toBeVisible()
 
-  // Toggle warning pref & reload to confirm persistence
-  const warnSw = page.getByRole('switch', { name: 'แจ้งเตือนระดับเตือน' })
+  // Toggle independent Email warning pref & reload to confirm persistence
+  const warnSw = page.getByRole('switch', { name: 'รับเรื่องเตือนทาง Email' })
   await warnSw.click()
+  await expect(warnSw).toHaveAttribute('aria-checked', 'true')
   await page.reload()
-  await expect(page.getByRole('switch', { name: 'แจ้งเตือนระดับเตือน' })).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('switch', { name: 'รับเรื่องเตือนทาง Email' })).toHaveAttribute('aria-checked', 'true')
 
   // Broken fp-notify does not block PondScreen
   await mock(request, 'notify', { unavailable: true })

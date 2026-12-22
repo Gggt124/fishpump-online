@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DetailFrame } from '@/app/frames'
-import { useTelegramLinkPoll, useTelegramStatus } from '@/notify/useNotify'
+import { safeExternalUrl } from '@/app/safeFrom'
+import { useNotifyPrefs, useTelegramLinkPoll, useTelegramStatus } from '@/notify/useNotify'
 import { useNotifyWrite } from '@/notify/useNotifyWrite'
 import { Button } from '@/ui/Button'
 import { Spinner } from '@/ui/Feedback'
@@ -10,9 +11,16 @@ import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { StatusHero } from '@/ui/StatusHero'
 
-export function TelegramLinkScreen() {
+export function TelegramLinkScreen({
+  backTo = '/alerts/channels',
+  description = 'เรื่องอันตรายของบ่อจะเด้งถึงมือถือทันที แม้ไม่ได้เปิดแอป',
+}: {
+  backTo?: string
+  description?: string
+}) {
   const navigate = useNavigate()
   const tg = useTelegramStatus()
+  const prefs = useNotifyPrefs()
   const notifyWrite = useNotifyWrite()
   const [waiting, setWaiting] = useState(false)
   const [linkUrl, setLinkUrl] = useState<string | null>(null)
@@ -21,23 +29,28 @@ export function TelegramLinkScreen() {
   const unavailable = tg.unavailable || poll.unavailable
   const isLinked = (waiting && poll.linked) || (!waiting && tg.state === 'linked')
   const username = poll.username ?? tg.username
+  const paused =
+    !!prefs.data &&
+    (!prefs.data.onlineEnabled || !prefs.data.channels.telegram.enabled || !prefs.data.channels.telegram.levels.critical)
 
   const startLink = async () => {
     const res = await notifyWrite.linkTelegram()
     if (!res) return
-    setLinkUrl(res.url)
+    const safeUrl = safeExternalUrl(res.url)
+    if (!safeUrl) return
+    setLinkUrl(safeUrl)
     setWaiting(true)
-    window.open(res.url, '_blank', 'noopener,noreferrer')
+    window.open(safeUrl, '_blank', 'noopener,noreferrer')
   }
 
   return (
-    <DetailFrame title="เชื่อม Telegram" backTo="/alerts/channels">
+    <DetailFrame title="เชื่อม Telegram" backTo={backTo}>
       <div className="al-stack al-narrow">
         {unavailable ? (
           <>
             <Note level="info">ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง</Note>
             <div>
-              <Button variant="secondary" onClick={() => navigate('/alerts/channels')}>
+              <Button variant="secondary" onClick={() => navigate(backTo)}>
                 กลับ
               </Button>
             </div>
@@ -49,11 +62,14 @@ export function TelegramLinkScreen() {
               title="เชื่อมแล้ว"
               detail={username ? `@${username} · พร้อมรับแจ้งเตือน` : 'พร้อมรับแจ้งเตือนทาง Telegram'}
             />
+            {paused && (
+              <Note level="warn">เชื่อมติดแล้ว แต่ตอนนี้ปิดรับแจ้งเตือนทาง Telegram อยู่</Note>
+            )}
             <div className="al-acts">
               <Button variant="secondary" icon="tg" busy={notifyWrite.busy} onClick={() => void notifyWrite.testTelegram()}>
                 ส่งข้อความทดสอบ
               </Button>
-              <Button variant="primary" onClick={() => navigate('/alerts/channels')}>
+              <Button variant="primary" onClick={() => navigate(backTo)}>
                 เสร็จ
               </Button>
             </div>
@@ -84,7 +100,7 @@ export function TelegramLinkScreen() {
                 <Icon name="tg" size={34} style="duo" tone="blue" />
               </div>
               <h2>รับแจ้งเตือนทาง Telegram</h2>
-              <p><Phrases text="เรื่องของบ่อจะเด้งถึงมือถือทันที แม้ไม่ได้เปิดแอป" /></p>
+              <p><Phrases text={description} /></p>
             </div>
             <ol className="al-ol">
               <li>

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import type { RpcResult, TbAlarm } from '@/tb/client'
-import { createFakeNotify } from '@/test/fakeNotify'
+import { createFakeNotify, defaultNotifyMe } from '@/test/fakeNotify'
 import { createFakeTb, makeSnapshot, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
@@ -47,6 +47,8 @@ test('healthy: green hero ปลาปลอดภัย · ทุกค่า�
   expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
   expect(screen.getByText(phrase(/^อัปเดตเมื่อ \d+ วินาทีที่แล้ว$/))).toBeInTheDocument()
   expect(container.querySelector('.status.ok')).not.toBeNull()
+  // no duplicate status line under the pond title; the hero banner carries it
+  expect(within(screen.getByRole('banner')).queryByText('ปกติ')).toBeNull()
   expect(screen.getByRole('img', { name: /^อุณหภูมิน้ำ 26.4 °C ปกติ อยู่ในช่วงปกติ/ })).toBeInTheDocument()
   expect(screen.getByRole('img', { name: /^ค่า pH 7.6 pH ปกติ อยู่ในช่วงปกติ/ })).toBeInTheDocument()
   expect([...container.querySelectorAll('[data-open]')].map((b) => b.textContent)).toEqual(['อุณหภูมิน้ำ', 'ค่า pH', 'ปั๊มน้ำ', 'ชิลเลอร์', 'ล้างกรอง', 'ไฟฟ้าตอนนี้'])
@@ -462,7 +464,7 @@ test('pond shows Telegram invite when none, broken strip when broken, and stays 
   a.unmount()
 
   const broken = createFakeNotify({
-    state: { telegram: { state: 'broken', username: 'u' }, email: 'a@b', levels: { warning: true, info: false }, quiet: { on: false, from: '22:00', to: '06:00' } },
+    state: defaultNotifyMe({ telegram: { state: 'broken', username: 'u' }, email: 'a@b' }),
   })
   const b = renderApp(pond(), '/pond/p1', { notify: broken })
   expect(await screen.findByText(phrase('Telegram หลุด · ข้อความเตือนอาจส่งไม่ถึง'))).toBeInTheDocument()

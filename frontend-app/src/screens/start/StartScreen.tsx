@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { safeExternalUrl } from '@/app/safeFrom'
 import { useTelegramLinkPoll, useTelegramStatus } from '@/notify/useNotify'
 import { useNotifyWrite } from '@/notify/useNotifyWrite'
 import { usePond } from '@/pond/usePond'
@@ -92,9 +93,11 @@ export function StartScreen() {
   const startLink = async () => {
     const res = await notifyWrite.linkTelegram()
     if (!res) return
-    setLinkUrl(res.url)
+    const safeUrl = safeExternalUrl(res.url)
+    if (!safeUrl) return
+    setLinkUrl(safeUrl)
     setWaiting(true)
-    window.open(res.url, '_blank', 'noopener,noreferrer')
+    window.open(safeUrl, '_blank', 'noopener,noreferrer')
   }
 
   const sendTest = async () => {
@@ -137,11 +140,13 @@ export function StartScreen() {
           {step === 1 && (
             <section className="onb-card" aria-labelledby="onb-step-title">
               <div className="onb-hero">
-                <div className={`onb-ico${linked ? ' ok' : ''}`} aria-hidden="true">
-                  <Icon name={linked ? 'ok' : 'tg'} size={34} style="duo" tone={linked ? 'guard' : 'blue'} />
-                </div>
+                {!linked && (
+                  <div className="onb-ico" aria-hidden="true">
+                    <Icon name="tg" size={34} style="duo" tone="blue" />
+                  </div>
+                )}
                 <h2 id="onb-step-title">รับแจ้งเตือนทาง Telegram</h2>
-                <p>เรื่องสำคัญของบ่อจะเด้งถึงมือถือทันที แม้ไม่ได้เปิดแอป</p>
+                <p>เรื่องอันตรายของบ่อจะเด้งถึงมือถือทันที แม้ไม่ได้เปิดแอป</p>
               </div>
 
               {unavailable ? (
@@ -221,9 +226,11 @@ export function StartScreen() {
           {step === 2 && (
             <section className="onb-card" aria-labelledby="onb-step-title">
               <div className="onb-hero">
-                <div className="onb-ico" aria-hidden="true">
-                  <Icon name="tg" size={34} style="duo" tone={linked ? 'blue' : 'off'} />
-                </div>
+                {linked && (
+                  <div className="onb-ico" aria-hidden="true">
+                    <Icon name="tg" size={34} style="duo" tone="blue" />
+                  </div>
+                )}
                 <h2 id="onb-step-title">ลองส่งข้อความทดสอบ</h2>
                 <p>ตรวจดูให้แน่ใจว่า Telegram ส่งเข้ามือถือคุณได้จริง</p>
               </div>

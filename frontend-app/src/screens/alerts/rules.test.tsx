@@ -42,7 +42,7 @@ test('rules tab shows note, 3 groups (customer n/8, shop with meta/mute badges, 
   expect(screen.getByRole('button', { name: 'เพิ่มกฎ' })).toBeEnabled()
   expect(screen.getByText('เตือนของฉัน')).toBeInTheDocument()
   expect(screen.getByText(/ร้านปลาสวยตั้งไว้/)).toBeInTheDocument()
-  expect(screen.getByText('ไม่เด้ง')).toBeInTheDocument()
+  expect(screen.getByText('ไม่ส่งให้ฉัน')).toBeInTheDocument()
   expect(screen.getByText('กันปั๊มเดินแห้ง')).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('switch', { name: 'เปิดใช้กฎ เตือนของฉัน' }))
@@ -113,27 +113,31 @@ test('editing and deleting an existing customer rule sends alarms.rules.delete o
   await waitFor(() => expect(router.state.location.pathname).toBe('/alerts/rules'))
 })
 
-test('shop rule view shows attribution, shop contact, เด้งบนมือถือฉัน mute toggle, and locks critical rule', async () => {
+test('shop rule view shows attribution, shop contact, ส่งแจ้งเตือนออนไลน์ให้ฉัน mute toggle, and confirms muting critical rule', async () => {
   const notify = createFakeNotify()
   const { tb } = rulesTb([SHOP_WARN, SHOP_CRIT], { notify })
   const a = renderApp(tb, '/alerts/rules/1001', { notify })
 
   expect(await screen.findByText(/ร้านปลาสวย · /)).toBeInTheDocument()
   expect(screen.getByText(phrase('อยากเปลี่ยนค่าในกฎนี้ ให้ร้านที่ดูแลแก้ให้'))).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'โทรหาร้านปลาสวย' })).toHaveAttribute('href', 'tel:0812345678')
+  expect(screen.getByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
 
-  const sw = screen.getByRole('switch', { name: 'เด้งบนมือถือฉัน' })
+  const sw = screen.getByRole('switch', { name: 'ส่งแจ้งเตือนออนไลน์ให้ฉัน' })
   expect(sw).toHaveAttribute('aria-checked', 'true')
   await userEvent.click(sw)
   await waitFor(() => expect(notify.muteCalls).toEqual([{ deviceId: 'd1', ruleId: 1001, muted: true }]))
-  expect(screen.getByRole('switch', { name: 'เด้งบนมือถือฉัน' })).toHaveAttribute('aria-checked', 'false')
+  expect(screen.getByRole('switch', { name: 'ส่งแจ้งเตือนออนไลน์ให้ฉัน' })).toHaveAttribute('aria-checked', 'false')
   a.unmount()
 
-  // Critical rule cannot be un-rung
+  // Critical shop rule is unlocked and requires confirmation Dialog before muting
   const crit = renderApp(tb, '/alerts/rules/1002', { notify })
-  const lockedSw = await screen.findByRole('switch', { name: 'เด้งบนมือถือฉัน' })
-  expect(lockedSw).toHaveAttribute('aria-disabled', 'true')
-  expect(crit.container.textContent).toContain('เปิดเสมอ')
+  const critSw = await screen.findByRole('switch', { name: 'ส่งแจ้งเตือนออนไลน์ให้ฉัน' })
+  expect(critSw).not.toHaveAttribute('aria-disabled', 'true')
+  expect(crit.container.textContent).toContain('ไม่มีผลกับไฟ LED หรือเสียงหน้าเครื่อง')
+  await userEvent.click(critSw)
+  const dlg = await screen.findByRole('dialog', { name: 'หยุดส่งแจ้งเตือนกฎอันตรายนี้ไหม?' })
+  await userEvent.click(within(dlg).getByRole('button', { name: 'หยุดส่ง' }))
+  await waitFor(() => expect(notify.muteCalls).toContainEqual({ deviceId: 'd1', ruleId: 1002, muted: true }))
   crit.unmount()
 
   // Unavailable fp-notify degrades gracefully
@@ -157,7 +161,7 @@ test('desk opens rule editor in Drawer via DetailHost and passes axe across list
   list.unmount()
 
   const shopView = renderApp(tb, '/alerts/rules/1001', { layout: 'phone', notify })
-  await screen.findByRole('switch', { name: 'เด้งบนมือถือฉัน' })
+  await screen.findByRole('switch', { name: 'ส่งแจ้งเตือนออนไลน์ให้ฉัน' })
   expect(await axe(shopView.container)).toHaveNoViolations()
   shopView.unmount()
 })
@@ -174,7 +178,7 @@ test('handles shop rule with omitted severity and blocks direct /alerts/rules/ne
   list.unmount()
 
   const detail = renderApp(tb, '/alerts/rules/1003', { notify })
-  expect(await screen.findByRole('switch', { name: 'เด้งบนมือถือฉัน' })).toBeInTheDocument()
+  expect(await screen.findByRole('switch', { name: 'ส่งแจ้งเตือนออนไลน์ให้ฉัน' })).toBeInTheDocument()
   detail.unmount()
 
   renderApp(tb, '/alerts/rules/new', { notify })

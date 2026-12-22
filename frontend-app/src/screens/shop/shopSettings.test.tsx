@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import type { AppUser } from '@/tb/client'
 import { HttpError } from '@/tb/http'
+import { createFakeNotify, defaultNotifyMe } from '@/test/fakeNotify'
 import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
@@ -93,7 +94,7 @@ describe('Shop Settings Hub & archived staff routes', () => {
     const u = userEvent.setup()
     const r = renderApp(setup(), '/shop/settings', { layout: 'desk' })
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'ร้าน' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'หมวดตั้งค่า' })).toBeNull()
     const work = screen.getByRole('region', { name: 'งานของร้าน' })
     expect(within(work).getByRole('button', { name: /อัปเดตบอร์ด/ })).toBeInTheDocument()
@@ -107,15 +108,15 @@ describe('Shop Settings Hub & archived staff routes', () => {
     await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings/firmware'))
     expect(await screen.findByRole('heading', { level: 1, name: 'อัปเดตบอร์ด' })).toBeInTheDocument()
     expect(document.querySelector('.set-full')).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'กลับไปหน้าร้าน' })).toBeInTheDocument()
-    await u.click(screen.getByRole('button', { name: 'กลับไปหน้าร้าน' }))
+    expect(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' })).toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' }))
     await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings'))
 
     await u.click(screen.getByRole('button', { name: /ข้อมูลร้าน/ }))
     await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/settings/info'))
     expect(await screen.findByRole('heading', { level: 1, name: 'ข้อมูลร้าน' })).toBeInTheDocument()
     expect(document.querySelector('.set-split')).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'กลับไปหน้าร้าน' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' })).toBeInTheDocument()
   })
 
   test('archived technician routes redirect to /shop/settings', async () => {
@@ -312,7 +313,24 @@ describe('ShopNotifySettingsScreen (/shop/settings/notify)', () => {
   test('renders personal notification channels inside SettingsCard on desktop', async () => {
     renderApp(setup(), '/shop/settings/notify', { layout: 'desk' })
     expect(await screen.findByRole('heading', { name: 'การแจ้งเตือนของฉัน' })).toBeInTheDocument()
-    expect(await screen.findByText('Telegram · ช่องทางหลัก')).toBeInTheDocument()
+    expect(screen.getByText('Telegram, อีเมล, ช่วงเงียบ')).toBeInTheDocument()
+    expect(screen.queryByText('แต่ละคนตั้งช่องทางของตัวเอง')).toBeNull()
+    expect(await screen.findByText('ยังไม่ได้เชื่อม Telegram')).toBeInTheDocument()
+  })
+
+  test('phone Telegram link navigates to /shop/settings/notify/telegram and back returns to /shop/settings/notify', async () => {
+    const user = userEvent.setup()
+    const notify = createFakeNotify({
+      state: defaultNotifyMe({ email: 'owner@shop.test' }),
+    })
+    const { router } = renderApp(setup(), '/shop/settings/notify', { layout: 'phone', notify })
+
+    await user.click(await screen.findByRole('button', { name: 'เชื่อม Telegram' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop/settings/notify/telegram'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'เชื่อม Telegram' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'กลับ' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop/settings/notify'))
   })
 })
 

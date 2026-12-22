@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
-import { useLayout } from '@/app/layout'
 import { qkRoot } from '@/app/queryKeys'
 import { useSession } from '@/app/session'
 import { useFormDraft, useUnsavedGuard } from '@/app/unsaved'
@@ -21,6 +20,7 @@ import { useNotifyWrite } from '@/notify/useNotifyWrite'
 import { useCurrentPond } from '@/pond/useCurrentPond'
 import { usePond } from '@/pond/usePond'
 import { useShopContact } from '@/pond/useShopPhone'
+import { CallShop } from '@/screens/pond/CallShop'
 import { useBoardSave } from '@/settings/useBoardSave'
 import type { DeviceSnapshot } from '@/tb/live'
 import { Button } from '@/ui/Button'
@@ -54,10 +54,6 @@ const STALE_STEPS = [
   { value: 300, text: '5 นาที' },
   { value: 900, text: '15 นาที' },
 ]
-
-function telHref(phone: string) {
-  return `tel:${phone.replace(/[^0-9+*#]/g, '')}`
-}
 
 function snapClosest(value: number, steps: ReadonlyArray<{ value: number }>): number {
   let best = steps[0].value
@@ -226,10 +222,10 @@ function ShopOrReadOnlyRuleView({
   snapshot: DeviceSnapshot
   role: ReturnType<typeof useSession>['role']
 }) {
-  const layout = useLayout()
-  const { name: shopName, phone } = useShopContact()
+  const { name: shopName } = useShopContact()
   const mutes = useMutes()
   const notifyWrite = useNotifyWrite()
+  const [confirmMuteCrit, setConfirmMuteCrit] = useState(false)
 
   const critical = isCriticalSeverity(rule.severity)
   const ruleId = rule.id
@@ -272,35 +268,43 @@ function ShopOrReadOnlyRuleView({
               <div className="row al-rrow">
                 <div className="al-rmain" style={{ cursor: 'default' }}>
                   <span className="rtx">
-                    <span className="rt">เด้งบนมือถือฉัน</span>
-                    <span className="rd">{critical ? 'เปิดเสมอ · กฎระดับอันตรายปิดเสียงไม่ได้' : 'เฉพาะบัญชีของคุณ'}</span>
+                    <span className="rt">ส่งแจ้งเตือนออนไลน์ให้ฉัน</span>
+                    <span className="rd">เฉพาะบัญชีของคุณ · ไม่มีผลกับไฟ LED หรือเสียงหน้าเครื่อง</span>
                   </span>
                 </div>
-                {critical ? (
-                  <Switch label="เด้งบนมือถือฉัน" checked locked onChange={() => {}} />
-                ) : (
-                  <Switch
-                    label="เด้งบนมือถือฉัน"
-                    checked={!muted}
-                    busy={notifyWrite.busy}
-                    disabled={!canToggleMute}
-                    onChange={(ring) => void notifyWrite.setMute(pondId, ruleId, !ring)}
-                  />
-                )}
+                <Switch
+                  label="ส่งแจ้งเตือนออนไลน์ให้ฉัน"
+                  checked={!muted}
+                  busy={notifyWrite.busy}
+                  disabled={!canToggleMute}
+                  onChange={(send) => {
+                    if (!send && critical) setConfirmMuteCrit(true)
+                    else void notifyWrite.setMute(pondId, ruleId, !send)
+                  }}
+                />
               </div>
             </List>
+            <Dialog
+              open={confirmMuteCrit}
+              title="หยุดส่งแจ้งเตือนกฎอันตรายนี้ไหม?"
+              detail="จะไม่ส่งแจ้งเตือนออนไลน์สำหรับกฎนี้ในบัญชีของคุณ (ไม่มีผลกับไฟ LED หรือเสียงหน้าเครื่อง)"
+              confirm={{
+                label: 'หยุดส่ง',
+                variant: 'danger',
+                busy: notifyWrite.busy,
+                onClick: async () => {
+                  if (await notifyWrite.setMute(pondId, ruleId, true)) setConfirmMuteCrit(false)
+                },
+              }}
+              cancel={{ onClick: () => setConfirmMuteCrit(false), disabled: notifyWrite.busy }}
+            />
           </div>
         )}
 
         {owner === 'shop' && (
           <>
             <Note level="info">อยากเปลี่ยนค่าในกฎนี้ ให้ร้านที่ดูแลแก้ให้</Note>
-            {phone && (
-              <a className={layout === 'phone' ? 'btn btns full' : 'btn btns'} href={telHref(phone)}>
-                <Icon name="phone" size={20} style="line" />
-                {`โทรหา${shopDisplay}`}
-              </a>
-            )}
+            <CallShop />
           </>
         )}
       </div>

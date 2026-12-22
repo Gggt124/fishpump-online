@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { axe } from 'vitest-axe'
 import type { TbAlarm } from '@/tb/client'
-import { createFakeNotify } from '@/test/fakeNotify'
+import { createFakeNotify, defaultNotifyMe } from '@/test/fakeNotify'
 import { createFakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
@@ -57,7 +57,8 @@ test('desk: the four Kpi widgets, the chart, other devices, recent alerts and se
   expect(screen.getByRole('group', { name: 'อุณหภูมิน้ำ' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /เปิดแบบเต็ม/ })).toHaveAttribute('href', '/graph?k=temp&r=24h')
   const others = screen.getByRole('group', { name: 'อุปกรณ์อื่น' })
-  for (const t of ['ชิลเลอร์', 'ล้างกรอง', 'กันเดินแห้ง']) expect(within(others).getByText(t)).toBeInTheDocument()
+  for (const t of ['ชิลเลอร์', 'ล้างกรอง']) expect(within(others).getByText(t)).toBeInTheDocument()
+  expect(within(others).queryByText('กันเดินแห้ง')).toBeNull()
   expect(screen.getByText('บอร์ดคุมเอง', { exact: false })).toBeInTheDocument()
   expect(screen.getByRole('grid', { name: /แจ้งเตือนล่าสุด/ })).toBeInTheDocument()
   const used = screen.getByRole('group', { name: 'ค่าที่บ่อนี้ใช้อยู่' })
@@ -257,9 +258,11 @@ test('desk: a search that finds nothing says so', async () => {
   expect(await screen.findByText(/^ไม่พบ/)).toBeInTheDocument()
 })
 
-test('desk: the page header offers ช่วงปกติ and the menu calls the first tab ภาพรวม', async () => {
+test('desk: the page header offers ตั้งค่าเกณฑ์ and omits duplicate status under the title', async () => {
   const { router } = renderApp(pond(), '/pond/p1', desk)
-  await userEvent.click(await screen.findByRole('button', { name: 'ช่วงปกติ' }))
+  await screen.findByRole('heading', { level: 1, name: 'บ่อ ก' })
+  expect(document.querySelector('.pgt p')).toBeNull()
+  await userEvent.click(await screen.findByRole('button', { name: 'ตั้งค่าเกณฑ์' }))
   expect(router.state.location.pathname).toBe('/settings/p1/safe')
 })
 
@@ -282,7 +285,9 @@ describe('desk gauge Kpi in danger and healthy', () => {
     expect(w.querySelector('.kst')).toHaveTextContent('สูงเกิน')
     expect(w.querySelector('.kcap')).toHaveTextContent('ช่วงปกติ 24–28°')
     expect(w.querySelector<SVGPathElement>('.kdial .gf')?.style.stroke).toBe('var(--tone-bad)')
+    expect(w.querySelector('.kdial-e')).toHaveTextContent(/^20°32°$/)
     expect(widget('ค่า pH').querySelector('.kcap')).toHaveTextContent('ช่วงปกติ 7.0–8.2')
+    expect(widget('ค่า pH').querySelector('.kdial-e')).toHaveTextContent(/^69$/)
   })
 
   test('low temperature reads ต่ำเกิน with ช่วงปกติ 24–28° on its own line', async () => {
@@ -499,7 +504,7 @@ describe('desk overview chart pickers', () => {
 
   test('desk pond shows non-blocking Telegram broken banner and hides it when notify is unavailable', async () => {
     const broken = createFakeNotify({
-      state: { telegram: { state: 'broken', username: 'u' }, email: 'a@b', levels: { warning: true, info: false }, quiet: { on: false, from: '22:00', to: '06:00' } },
+      state: defaultNotifyMe({ telegram: { state: 'broken', username: 'u' }, email: 'a@b' }),
     })
     const a = renderApp(pond(), '/pond/p1', { ...desk, notify: broken })
     expect(await screen.findByText(phrase('Telegram หลุด · ข้อความเตือนอาจส่งไม่ถึง'))).toBeInTheDocument()

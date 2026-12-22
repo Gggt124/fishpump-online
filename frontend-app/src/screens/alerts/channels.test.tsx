@@ -163,8 +163,24 @@ test('channels and telegram link pass axe on phone', async () => {
 
   const tg = renderApp(tb(), '/alerts/telegram', { notify: createFakeNotify() })
   await screen.findByRole('button', { name: 'เปิด Telegram' })
+  expect(screen.getByText(phrase('เรื่องอันตรายของบ่อจะเด้งถึงมือถือทันที แม้ไม่ได้เปิดแอป'))).toBeInTheDocument()
   expect(await axe(tg.container)).toHaveNoViolations()
   tg.unmount()
+
+  const pausedNotify = createFakeNotify({
+    state: defaultNotifyMe({
+      telegram: { state: 'linked', username: 'somchai_koi' },
+      channels: {
+        telegram: { enabled: false, levels: { critical: true, warning: false, info: false } },
+        email: { enabled: true, levels: { critical: true, warning: false, info: false } },
+        webPush: { enabled: false, levels: { critical: true, warning: false, info: false }, available: false },
+      },
+    }),
+  })
+  const pausedView = renderApp(tb(), '/alerts/telegram', { notify: pausedNotify })
+  expect(await screen.findByText(phrase('เชื่อมติดแล้ว แต่ตอนนี้ปิดรับแจ้งเตือนทาง Telegram อยู่'))).toBeInTheDocument()
+  expect(pausedNotify.savedPrefs).toHaveLength(0)
+  pausedView.unmount()
 
   const backTest = renderApp(tb(), '/alerts/telegram', { notify: createFakeNotify() })
   await userEvent.click(await screen.findByRole('button', { name: 'กลับ' }))

@@ -18,7 +18,7 @@ function newCustomerTb(extra: Partial<Parameters<typeof createFakeTb>[0]> = {}) 
 }
 
 describe('Customer onboarding gate & /start wizard', () => {
-  test('new customer visiting / waits for userSettings then redirects to /start; onboarded customer & non-customers bypass /start', async () => {
+  test('new customer visiting / waits for userSettings then redirects to /start; onboarded customer & owner bypass /start; archived family follows onboarding & technician is blocked', async () => {
     const tb = newCustomerTb()
     let resolveSettings: ((v: Record<string, unknown>) => void) | undefined
     tb.userSettings = () => new Promise((r) => (resolveSettings = r))
@@ -37,7 +37,7 @@ describe('Customer onboarding gate & /start wizard', () => {
 
     const famTb = newCustomerTb({ user: { ...CUSTOMER, fishpumpRole: 'family' } })
     const r3 = renderApp(famTb, '/')
-    await waitFor(() => expect(r3.router.state.location.pathname).toBe('/pond/d1'))
+    await waitFor(() => expect(r3.router.state.location.pathname).toBe('/start'))
     r3.unmount()
 
     const ownerTb = newCustomerTb({ user: OWNER })
@@ -47,7 +47,8 @@ describe('Customer onboarding gate & /start wizard', () => {
 
     const techTb = newCustomerTb({ user: { ...OWNER, fishpumpRole: 'technician' } })
     const r5 = renderApp(techTb, '/')
-    await waitFor(() => expect(r5.router.state.location.pathname).toBe('/shop'))
+    expect(await screen.findByText('บัญชีช่างถูกปิดใช้งานชั่วคราว')).toBeInTheDocument()
+    expect(r5.router.state.location.pathname).toBe('/')
     r5.unmount()
   })
 
@@ -61,6 +62,7 @@ describe('Customer onboarding gate & /start wizard', () => {
       expect(await screen.findByRole('heading', { level: 1, name: 'เริ่มใช้งาน' })).toBeInTheDocument()
       expect(screen.queryByRole('navigation')).toBeNull()
       expect(await screen.findByRole('heading', { level: 2, name: 'รับแจ้งเตือนทาง Telegram' })).toBeInTheDocument()
+      expect(screen.getByText('เรื่องอันตรายของบ่อจะเด้งถึงมือถือทันที แม้ไม่ได้เปิดแอป')).toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'เชื่อม Telegram' }))
       expect(notify.linkCalls).toBe(1)

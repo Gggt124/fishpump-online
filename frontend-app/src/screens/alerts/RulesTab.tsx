@@ -253,14 +253,14 @@ function RulesForPond({ pondId, role, shopName }: { pondId: string; role: Return
             {shopRules.map((r) => {
               const enabled = r.enabled !== false
               const critical = isCriticalSeverity(r.severity)
-              const muted = r.id !== undefined && !critical && !mutes.unavailable && mutes.isMuted(pondId, r.id)
+              const muted = r.id !== undefined && !mutes.unavailable && mutes.isMuted(pondId, r.id)
               const spec = signalSpec(r.signal)
               const trailing = !enabled ? (
                 <Badge level="off">ร้านปิดไว้</Badge>
-              ) : critical ? (
-                <Badge level="lock" />
               ) : muted ? (
-                <Badge level="off">ไม่เด้ง</Badge>
+                <Badge level="off">ไม่ส่งให้ฉัน</Badge>
+              ) : critical ? (
+                <Badge level="bad">อันตราย</Badge>
               ) : (
                 <Badge level="ok">เปิดอยู่</Badge>
               )

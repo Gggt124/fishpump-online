@@ -11,7 +11,6 @@ import type {
 import { useNotifyPrefs, usePondNotifyPrefs } from '@/notify/useNotify'
 import { useNotifyWrite } from '@/notify/useNotifyWrite'
 import { useShopPonds } from '@/shop/useShopPonds'
-import { pondName } from '@/tb/queries'
 import { AlertStrip } from '@/ui/AlertStrip'
 import { Badge } from '@/ui/Badge'
 import { Button } from '@/ui/Button'
@@ -727,7 +726,7 @@ function ShopPondNotifySection({
         <SectionHeader title="ตั้งค่าแจ้งเตือนรายบ่อ" note={`${shop.ponds.length} บ่อ`} />
         <List>
           {shop.ponds.map((p) => {
-            const name = pondName(p)
+            const name = p.name
             const ov = overrideMap.get(p.id)
             const badge = ov
               ? ov.enabled

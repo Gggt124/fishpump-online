@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
 import { qkRoot } from '@/app/queryKeys'
+import { pondBackStateOf } from '@/app/safeFrom'
 import { useSession } from '@/app/session'
 import { useFormDraft, useUnsavedGuard } from '@/app/unsaved'
 import { useOnline } from '@/app/useOnline'
@@ -100,6 +101,7 @@ export function ShopRulesPanel() {
   const live = usePondLive()
   const deviceId = live.pondId
   const navigate = useNavigate()
+  const location = useLocation()
   const phoneOnline = useOnline()
   const toast = useToast()
   const { role } = useSession()
@@ -132,13 +134,15 @@ export function ShopRulesPanel() {
     toast.show(nextEnabled ? 'เปิดกฎแล้ว' : 'ปิดกฎแล้ว', { level: 'done' })
   }
 
-  const backTo = `/shop/pond/${deviceId}`
+  const backTo = `/shop/pond/${deviceId}?tab=tech`
+  const backState = pondBackStateOf(location.state)
+  const forwardState = backState ? { pondBackTo: backState.backTo } : undefined
   const frameState: FrameState = !phoneOnline ? 'phoneOffline' : 'ready'
 
   return (
-    <DetailFrame title="กฎจากร้าน" subtitle={live.name} backTo={backTo} state={frameState}>
+    <DetailFrame title="กฎจากร้าน" subtitle={live.name} backTo={backTo} backState={backState} state={frameState}>
       <div className="al-stack">
-        <Note level="info">บอร์ดตรวจกฎเหล่านี้เองตลอดเวลา ลูกค้าเห็นกฎ และเลือกไม่ให้เด้งบนมือถือได้ ยกเว้นระดับอันตราย</Note>
+        <Note level="info">บอร์ดตรวจกฎเหล่านี้เองตลอดเวลา ลูกค้าเห็นกฎ และปิดการส่งแจ้งเตือนออนไลน์ของบัญชีตัวเองได้ (ไม่มีผลกับไฟ LED หรือเสียงหน้าเครื่อง)</Note>
         {!live.view.online && <Note level="warn">ติดต่อบ่อไม่ได้ตอนนี้ แก้กฎบนบอร์ดไม่ได้</Note>}
 
         <div className="al-sech">
@@ -149,7 +153,7 @@ export function ShopRulesPanel() {
               size="sm"
               icon={canAdd ? 'add' : undefined}
               disabled={!canAdd || !online}
-              onClick={() => navigate(`/shop/pond/${deviceId}/rules/new`)}
+              onClick={() => navigate(`/shop/pond/${deviceId}/rules/new`, { state: forwardState })}
             >
               {canAdd ? 'เพิ่มกฎ' : 'เต็มแล้ว'}
             </Button>
@@ -171,7 +175,7 @@ export function ShopRulesPanel() {
                   <button
                     type="button"
                     className="al-rmain"
-                    onClick={() => r.id !== undefined && navigate(`/shop/pond/${deviceId}/rules/${r.id}`)}
+                    onClick={() => r.id !== undefined && navigate(`/shop/pond/${deviceId}/rules/${r.id}`, { state: forwardState })}
                   >
                     <span className={enabled ? 'rico' : 'rico idle'}>
                       <Icon name={icon} size={22} style={enabled ? 'duo' : 'line'} tone={enabled ? tone : undefined} />
@@ -209,6 +213,7 @@ export function ShopRuleEditPanel() {
   const live = usePondLive()
   const deviceId = live.pondId
   const navigate = useNavigate()
+  const location = useLocation()
   const phoneOnline = useOnline()
   const { role } = useSession()
 
@@ -216,11 +221,13 @@ export function ShopRuleEditPanel() {
   const meta = parseRuleMeta(live.snapshot.server.rule_meta?.value ?? live.snapshot.client.rule_meta?.value)
   const isNew = !ruleId || ruleId === 'new'
   const backTo = `/shop/pond/${deviceId}/rules`
+  const pondBack = pondBackStateOf(location.state)
+  const forwardState = pondBack ? { pondBackTo: pondBack.backTo } : undefined
 
   if (!role || !can(role, 'rules.editShop')) {
     return (
-      <DetailFrame title="แก้กฎไม่ได้" subtitle={live.name} backTo={backTo}>
-        <Empty icon="lock" tone="idle" title="บัญชีนี้แก้กฎของร้านไม่ได้" action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo) }} />
+      <DetailFrame title="แก้กฎไม่ได้" subtitle={live.name} backTo={backTo} backState={forwardState}>
+        <Empty icon="lock" tone="idle" title="บัญชีนี้แก้กฎของร้านไม่ได้" action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo, { state: forwardState }) }} />
       </DetailFrame>
     )
   }
@@ -229,33 +236,33 @@ export function ShopRuleEditPanel() {
     const newId = nextShopRuleId(rules)
     if (newId === null) {
       return (
-        <DetailFrame title="เพิ่มกฎไม่ได้" subtitle={live.name} backTo={backTo}>
-          <Empty icon="tune" tone="idle" title="กฎของร้านเต็มแล้ว" action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo) }} />
+        <DetailFrame title="เพิ่มกฎไม่ได้" subtitle={live.name} backTo={backTo} backState={forwardState}>
+          <Empty icon="tune" tone="idle" title="กฎของร้านเต็มแล้ว" action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo, { state: forwardState }) }} />
         </DetailFrame>
       )
     }
-    return <ShopRuleEditor key={`new:${deviceId}`} pondId={deviceId} pondName={live.name} existing={null} assignedId={newId} online={live.view.online} phoneOnline={phoneOnline} snapshot={live.snapshot} />
+    return <ShopRuleEditor key={`new:${deviceId}`} pondId={deviceId} pondName={live.name} existing={null} assignedId={newId} online={live.view.online} phoneOnline={phoneOnline} snapshot={live.snapshot} backState={forwardState} />
   }
 
   const numericId = Number(ruleId)
   const rule = Number.isInteger(numericId) ? rules.find((r) => r.id === numericId) ?? null : null
   if (!rule) {
     return (
-      <DetailFrame title="ไม่พบกฎนี้" subtitle={live.name} backTo={backTo}>
-        <Empty icon="tune" tone="idle" title="ไม่พบกฎนี้บนบ่อ" action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo) }} />
+      <DetailFrame title="ไม่พบกฎนี้" subtitle={live.name} backTo={backTo} backState={forwardState}>
+        <Empty icon="tune" tone="idle" title="ไม่พบกฎนี้บนบ่อ" action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo, { state: forwardState }) }} />
       </DetailFrame>
     )
   }
 
   if (ruleOwner(rule, rules, meta) !== 'shop') {
     return (
-      <DetailFrame title="แก้กฎนี้ไม่ได้" subtitle={live.name} backTo={backTo}>
+      <DetailFrame title="แก้กฎนี้ไม่ได้" subtitle={live.name} backTo={backTo} backState={forwardState}>
         <Empty
           icon="lock"
           tone="idle"
           title="กฎนี้เป็นของลูกค้าหรือระบบ"
           detail="ร้านดูได้อย่างเดียวในหน้าตั้งค่าจากร้าน"
-          action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo) }}
+          action={{ label: 'กลับไปกฎจากร้าน', onClick: () => navigate(backTo, { state: forwardState }) }}
         />
       </DetailFrame>
     )
@@ -271,6 +278,7 @@ export function ShopRuleEditPanel() {
       online={live.view.online}
       phoneOnline={phoneOnline}
       snapshot={live.snapshot}
+      backState={forwardState}
     />
   )
 }
@@ -283,6 +291,7 @@ function ShopRuleEditor({
   online,
   phoneOnline,
   snapshot,
+  backState,
 }: {
   pondId: string
   pondName: string
@@ -291,6 +300,7 @@ function ShopRuleEditor({
   online: boolean
   phoneOnline: boolean
   snapshot: DeviceSnapshot
+  backState?: { pondBackTo: string }
 }) {
   const qc = useQueryClient()
   const toast = useToast()
@@ -335,7 +345,7 @@ function ShopRuleEditor({
 
   const onSaveClick = async () => {
     const r = await performSave()
-    if (r.ok) leave(backTo)
+    if (r.ok) leave(backTo, backState ? { state: backState } : undefined)
   }
 
   const onDeleteConfirm = async () => {
@@ -351,7 +361,7 @@ function ShopRuleEditor({
     toast.show('ลบกฎแล้ว', { level: 'done' })
     void qc.invalidateQueries({ queryKey: qkRoot('ponds') })
     void qc.invalidateQueries({ queryKey: qkRoot('pond-summary') })
-    leave(backTo)
+    leave(backTo, backState ? { state: backState } : undefined)
   }
 
   const pickSignal = (key: string) => {
@@ -396,6 +406,7 @@ function ShopRuleEditor({
       title={isNew ? 'เพิ่มกฎจากร้าน' : existing.name}
       subtitle={pondName}
       backTo={backTo}
+      backState={backState}
       state={frameState}
       save={{
         label: 'บันทึกลงบอร์ด',
