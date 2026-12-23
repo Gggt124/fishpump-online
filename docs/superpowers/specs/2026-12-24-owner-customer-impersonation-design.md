@@ -21,6 +21,12 @@
 3. **ปุ่ม `ดูแบบที่ลูกค้าเห็น` เดิม (Q3 = A):** แทนที่ด้วยปุ่มเดียว **`เข้าใช้งานในนามลูกค้า`** — บ่อที่มีบัญชีลูกค้าเปิดใช้งานแล้วจะเข้าตั้งค่าแทนได้เต็มรูปแบบ ส่วนบ่อที่ยังไม่มีลูกค้าหรือบัญชีลูกค้ายังไม่เปิดใช้งานจะตกไปใช้โหมดดูอย่างเดียว (`?preview=1`) พร้อมคำอธิบายสั้นๆ
 4. **กรณีลูกค้าเปิดใช้งานแล้วแต่ลืมรหัสผ่าน (Q4 = A):** รอบนี้คงปุ่ม **`ส่งลิงก์ตั้งรหัสใหม่`** (`requestReset`) ทางอีเมลไว้ตามเดิม พร้อมหมายเหตุสั้นๆ ว่าต้องเปิดระบบอีเมล (SMTP) ก่อนส่ง (ThingsBoard CE ไม่มี API คืนลิงก์ตั้งรหัสผ่านใหม่โดยไม่ผ่านอีเมล และตอนนี้ `email=dryrun`)
 5. **สถาปัตยกรรม Session (แนวทางที่ 1):** ใช้ `sessionStorage` Overlay แยกระดับแท็บ — เก็บ token ของเจ้าของไว้ใน `localStorage` ตามเดิมเสมอ
+6. **แยก `localStorage` ของเครื่องเจ้าของ (Grilling 1A + 3A):** ขณะสวมสิทธิ์ `DisplayProvider` (`fp.display`) และ `lastPond` (`fp.pond`) ใช้ `sessionStorage` (`fp.imp.display`, `fp.imp.pond`) แทน `localStorage` — ไม่เขียนทับและไม่ลบค่าของเจ้าของใน `localStorage` และยังแก้หน้า `หน้าตาแอป` (`/settings/display`) บันทึกลงบัญชีลูกค้าได้เต็มที่
+7. **รับทราบแจ้งเตือน (Grilling 2A + 9A):** กด `รับทราบ` (`AlertDetailScreen`) และ `รับทราบทั้งหมด` (`AlertsFeedTab`) ได้ แต่ขึ้น `Dialog` ยืนยันก่อนส่งจริงทุกครั้ง (*"จะบันทึกชื่อผู้รับทราบเป็น {label}"* → `รับทราบในนามลูกค้า` / `ยกเลิก`)
+8. **การออกจากโหมด, ปุ่ม Back, และ Idle Timeout (Grilling 4A + 5A + 6B):** ออกได้ทางปุ่ม **`กลับหน้าร้าน`** เท่านั้น (คง `RequireShop` เดิม), ไม่มี auto-timeout, แถบเตือนมีปุ่มเดียว `กลับหน้าร้าน`, และเปลี่ยนปุ่ม `ออกจากระบบ` → `กลับหน้าร้าน` ครบทั้ง 3 จุดฝั่งลูกค้า (`SettingsScreen`, `PondIndex/NoPond`, `GraphScreen` empty state)
+9. **ฟอร์มที่ยังไม่บันทึกและกรณี token เจ้าของหมดอายุ (Grilling 7A + 8A):**
+   - กด `กลับหน้าร้าน` ขณะมีฟอร์ม dirty (ติดตามผ่าน dirty tracker ใน `unsaved.tsx` โดยไม่เพิ่ม `useBlocker` ซ้อน) → ขึ้น `Dialog` ยืนยันก่อนทิ้งที่แก้และกลับหน้าร้าน
+   - หาก token เจ้าของใน `localStorage` หมดอายุระหว่างสวมสิทธิ์ → ล้าง overlay แล้วพาไป `/login` พร้อมข้อความ `เซสชันเจ้าของหมดอายุ กรุณาเข้าสู่ระบบใหม่`
 
 ---
 
@@ -34,6 +40,8 @@
   - `fp.imp.jwt` — JWT ของลูกค้าขณะสวมสิทธิ์
   - `fp.imp.refresh` — Refresh token ของลูกค้าขณะสวมสิทธิ์
   - `fp.imp.meta` — JSON `{ userId, customerId, label, email, returnTo }` (`ImpersonationMeta`)
+  - `fp.imp.display` — แคชค่าหน้าตาแอป (`Display`) เฉพาะโหมดสวมสิทธิ์ (Grilling 1A)
+  - `fp.imp.pond` — บ่อล่าสุดเฉพาะโหมดสวมสิทธิ์ (Grilling 1A)
 - **พฤติกรรม:**
   - เมื่อมี `fp.imp.meta` ใน `sessionStorage` และเรียก `getItem` / `setItem` / `removeItem` ด้วย `JWT_KEY` หรือ `REFRESH_KEY` → อ่าน/เขียนที่ `fp.imp.jwt` / `fp.imp.refresh` ใน `sessionStorage` แทน `localStorage`
   - เมื่อ **ไม่ได้** สวมสิทธิ์ → ส่งต่อไปยัง `localStorage` ตามปกติ
@@ -77,19 +85,23 @@
 
 - ขยาย `Session`:
   - `impersonation: ImpersonationMeta | null`
+  - `loginNotice: string | null` และ `clearLoginNotice(): void` (Grilling 7A)
   - `startImpersonation(userId: string, meta: Omit<ImpersonationMeta, 'userId'>): Promise<{ ok: true; user: TbUser } | { ok: false; error: unknown }>`
-  - `stopImpersonation(): Promise<void>`
-- สกัดฟังก์ชัน `clearAppCaches()` (ใช้ร่วมกันทั้ง `onLogout`, `startImpersonation`, `stopImpersonation`): `qc.cancelQueries()`, `qc.clear()`, `resetJobs()`, `resetCommandWaits()`, `resetPondCache()`, `clearDisplayCache()`, `clearLastPond()`, `clearGraphPrefs()`, `clearAddPondDraft()`
+  - `stopImpersonation(opts?: { notice?: string }): Promise<{ ok: boolean; returnTo: string }>`
+- สกัดฟังก์ชัน `clearAppCaches({ preserveLocal }: { preserveLocal: boolean })`:
+  - เคลียร์เสมอ: `qc.cancelQueries()`, `qc.clear()`, `resetJobs()`, `resetCommandWaits()`, `resetPondCache()`, `clearGraphPrefs()`, `clearAddPondDraft()`, `clearImpCaches()` (ลบ `fp.imp.display` และ `fp.imp.pond` ใน `sessionStorage`)
+  - เคลียร์เฉพาะตอน real logout (`preserveLocal: false`): `clearDisplayCache()` และ `clearLastPond()` บน `localStorage` (Grilling 1A — ไม่ลบของเจ้าของระหว่างเข้า/ออกโหมดสวมสิทธิ์)
 - **การจัดการ `auth_lost` ขณะสวมสิทธิ์:**
   - ขยาย `Session` เพิ่ม `impersonationNotice: string | null` และ `clearImpersonationNotice(): void` (เพราะ `ToastHost` อยู่ใต้ `SessionProvider` ใน `ShellProvider` — ให้ `ShopF` อ่านแล้วแสดง toast และเคลียร์)
   - ใน `SessionProvider` เมื่อ `tb.onLogout(reason)` ได้รับ `reason === 'auth_lost'` และ `tb.impersonation() !== null` ห้ามส่งไป `/login` แต่ให้:
-    1. ล้าง overlay + reset caches + โหลดเจ้าของจาก `localStorage`
+    1. ล้าง overlay + reset caches (`preserveLocal: true`) + โหลดเจ้าของจาก `localStorage`
     2. ตั้ง `impersonationNotice = 'เซสชันลูกค้าหมดอายุ กลับหน้าร้านแล้ว'`
     3. พากลับ `returnTo` (ผ่าน `safeShopBack`)
-  - หากโหลดเจ้าของคืนไม่ได้ (`null`) จึงค่อยเปลี่ยน `status` เป็น `'signedOut'` เพื่อไป `/login`
+  - หากโหลดเจ้าของคืนไม่ได้ (`null`) ให้ตั้ง `loginNotice = 'เซสชันเจ้าของหมดอายุ กรุณาเข้าสู่ระบบใหม่'` แล้วเปลี่ยน `status` เป็น `'signedOut'` เพื่อไป `/login` (Grilling 7A)
 - **ป้องกัน `signOut()` ตอนสวมสิทธิ์:** หาก `impersonation !== null` เมื่อมีการเรียก `signOut()` ให้เรียก `stopImpersonation()` แทนการออกจากระบบเจ้าของ
 - **`HomeRedirect` (`/`) ใน `src/app/routes.tsx`:** หาก `impersonation !== null` ให้พาไป `/pond` แทน `/start` (เจ้าของยังเปิด `/start` เองได้เมื่อต้องการตั้งค่าเริ่มต้นให้ลูกค้า)
-- **ตรวจสอบ `isPathAllowedForRole` / `CustomerF`:** เมื่อสวมสิทธิ์อยู่ `role` คือ `'customer'` อยู่แล้ว จึงเข้าได้ทุกหน้าฝั่งลูกค้าและใช้ `CUSTOMER_TABS` ได้ตามปกติ
+- **`LoginRoute` & `LoginScreen.tsx`:** แสดง `loginNotice` เป็น `<Banner>` บนหน้า `welcome` และ `login` เมื่อถูกส่งกลับจากกรณี token เจ้าของหมดอายุระหว่างสวมสิทธิ์ (Grilling 7A)
+- **ตรวจสอบ `isPathAllowedForRole` / `CustomerF`:** เมื่อสวมสิทธิ์อยู่ `role` คือ `'customer'` อยู่แล้ว จึงเข้าได้ทุกหน้าฝั่งลูกค้าและใช้ `CUSTOMER_TABS` ได้ตามปกติ (Grilling 4A: ออกได้ทางปุ่ม `กลับหน้าร้าน` เท่านั้น)
 
 ---
 
@@ -107,7 +119,10 @@
 - **ข้อความ:**
   - คอม (`desk`/`narrow`): `กำลังเข้าใช้งานในนาม {label} ({email})`
   - มือถือ (`phone`): `ในนาม {label}`
-- **พฤติกรรมปุ่ม `กลับหน้าร้าน`:** เรียก `stopImpersonation()` แล้ว navigate ไปยัง `safeShopBack(meta.returnTo)`
+- **พฤติกรรมปุ่ม `กลับหน้าร้าน` (Grilling 8A):**
+  - เพิ่ม `hasUnsavedChanges()` ใน `src/app/unsaved.tsx` (อัปเดตโดย `useUnsavedGuard` ตามค่า `dirty` — ไม่เพิ่ม `useBlocker` ซ้อน)
+  - เมื่อกด `กลับหน้าร้าน` หาก `hasUnsavedChanges()` เป็น `true` ให้เปิด `Dialog` ยืนยัน: *"มีค่าที่ยังไม่ได้บันทึก ต้องการทิ้งที่แก้และกลับหน้าร้านไหม?"* (ปุ่ม `ทิ้งที่แก้และกลับหน้าร้าน` / `แก้ต่อ`)
+  - หากยืนยัน (หรือไม่มีฟอร์มค้าง) ให้เรียก `stopImpersonation()` แล้ว navigate ไปยัง `safeShopBack(res.returnTo)` (หาก `res.ok === false` ให้ `RequireSession` พาไป `/login` พร้อม `loginNotice`)
 
 ### 4.2 Helper ข้อความข้อผิดพลาด (`impersonateErrorText`)
 
@@ -143,7 +158,13 @@
 
 - **`src/screens/settings/SettingsScreen.tsx` (ทั้ง phone และ narrow/desk):**
   - ซ่อนรายการ/การ์ด `เปลี่ยนรหัสผ่าน` (เพราะ `POST /api/auth/changePassword` ต้องรู้รหัสผ่านเดิมของลูกค้า)
-  - เปลี่ยนรายการ/การ์ด `ออกจากระบบ` เป็น **`กลับหน้าร้าน`** (`icon="back"`, กดแล้วเรียก `stopImpersonation()` + `navigate(safeShopBack(impersonation.returnTo))` โดยไม่ขึ้น dialog ยืนยันออกจากระบบ)
+  - เปลี่ยนรายการ/การ์ด `ออกจากระบบ` เป็น **`กลับหน้าร้าน`** (`icon="back"`, ใช้ `useExitImpersonation()` โดยไม่ขึ้น dialog ยืนยันออกจากระบบ)
+- **`src/screens/pond/PondIndex.tsx` (`NoPond`) & `src/screens/graph/GraphScreen.tsx` (empty state 0 บ่อ):**
+  - เมื่อ `impersonation !== null` ให้เปลี่ยนปุ่ม `ออกจากระบบ` (ทั้งหัวหน้าและปุ่มใน `Empty` ของ `GraphScreen`) เป็น **`กลับหน้าร้าน`** (`icon="back"`, ใช้ `useExitImpersonation()`) (Grilling 6B)
+- **`src/screens/settings/DisplayScreen.tsx` / `src/settings/useDisplay.tsx`:**
+  - แก้ไขหน้าตาแอปและบันทึกลงบัญชีลูกค้าได้เต็มที่ (Grilling 3A) แต่เก็บแคชใน `sessionStorage` (`fp.imp.display`) โดยไม่แตะ `localStorage['fp.display']` ของเจ้าของ (Grilling 1A)
+- **`src/screens/alerts/AlertDetailScreen.tsx` & `src/screens/alerts/AlertsFeedTab.tsx`:**
+  - เมื่อ `impersonation !== null` การกด `รับทราบ` หรือ `รับทราบทั้งหมด` ต้องเปิด `Dialog` ยืนยันก่อนส่งจริงทุกครั้ง (*"จะบันทึกชื่อผู้รับทราบเป็น {impersonation.label}"* → ปุ่ม `รับทราบในนามลูกค้า` / `ยกเลิก`) (Grilling 2A + 9A)
 - **`src/screens/settings/PasswordPanel.tsx` (`PasswordScreen`):**
   - หากเปิด `/settings/password` ตรงๆ ขณะสวมสิทธิ์ ให้แสดง `<Note level="info">เปลี่ยนรหัสผ่านลูกค้าจากโหมดนี้ไม่ได้ ให้ลูกค้าเปลี่ยนเองหรือส่งลิงก์ตั้งรหัสใหม่จากหน้ารายละเอียดลูกค้า</Note>` และปุ่ม `กลับ` แทนฟอร์ม
 - **`src/screens/alerts/TelegramLinkScreen.tsx`:**
