@@ -120,7 +120,6 @@ const SHADOW = {
   'pump-off': '0 0 0 1px #E1E5EC',
   'pump-on': '0 1px 2px rgba(16,24,40,.08), 0 8px 18px -8px rgba(26,124,245,.6)',
   knob: '0 1px 3px rgba(16,24,40,.25)',
-  pill: '0 0 0 1px rgba(16,24,40,.07), 0 10px 26px -10px rgba(16,24,40,.28), 0 2px 6px rgba(16,24,40,.06)',
 }
 
 export const F_SCALE = {
@@ -140,7 +139,6 @@ export const F_SCALE = {
     'ring-card': '0 0 0 1px rgba(255,255,255,.07)',
     'pump-off': '0 0 0 1px rgba(255,255,255,.08)',
     'pump-on': '0 8px 18px -8px rgba(74,157,255,.55)',
-    pill: '0 0 0 1px rgba(255,255,255,.12), 0 14px 32px -10px rgba(0,0,0,.65)',
   } as Record<string, string>,
   // doc 1 10: full transition strings, every duration times --m
   motion: {

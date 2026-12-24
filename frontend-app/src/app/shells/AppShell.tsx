@@ -174,7 +174,7 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
             <TopTabs tabs={mobileTabs} current={current?.to ?? ''} onIntent={onTabIntent} onChange={onTabChange} />
           )}
           {main}
-          {!form && navStyle === 'floating' && (
+          {!form && navStyle === 'bottom' && (
             <BottomNav tabs={mobileTabs} current={current?.to ?? ''} onIntent={onTabIntent} onChange={onTabChange} />
           )}
           {useMenuBtn && (

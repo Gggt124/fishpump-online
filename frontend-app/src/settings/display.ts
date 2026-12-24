@@ -1,6 +1,6 @@
 export type ThemeChoice = 'light' | 'dark' | 'system'
 export type TextSize = 'normal' | 'large' | 'xlarge'
-export type NavStyle = 'floating' | 'top' | 'drawer'
+export type NavStyle = 'bottom' | 'top' | 'drawer'
 
 export interface Display {
   theme: ThemeChoice
@@ -15,7 +15,7 @@ export interface Display {
 export const DEFAULT_DISPLAY: Display = {
   theme: 'light',
   textSize: 'normal',
-  navStyle: 'floating',
+  navStyle: 'bottom',
   motion: true,
   vibrate: true,
   unitPrice: 5,
@@ -25,7 +25,7 @@ export const TEXT_SCALE: Record<TextSize, string> = { normal: '100%', large: '11
 
 const THEMES: ThemeChoice[] = ['light', 'dark', 'system']
 const SIZES: TextSize[] = ['normal', 'large', 'xlarge']
-const NAV_STYLES: NavStyle[] = ['floating', 'top', 'drawer']
+const NAV_STYLES: NavStyle[] = ['bottom', 'top', 'drawer']
 
 /** Read the stored value field by field: anything of the wrong type or out of range falls back to its default. */
 export function parseDisplay(raw: unknown): Display {

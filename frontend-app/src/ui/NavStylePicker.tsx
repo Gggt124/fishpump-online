@@ -1,15 +1,15 @@
 import { useRoving } from './useRoving'
 
-export type NavStyleChoice = 'floating' | 'top' | 'drawer'
+export type NavStyleChoice = 'bottom' | 'top' | 'drawer'
 
 export const NAV_STYLE_LABELS: Record<NavStyleChoice, string> = {
-  floating: 'แคปซูลลอย',
+  bottom: 'แถบด้านล่าง',
   top: 'แท็บด้านบน',
   drawer: 'ปุ่มเมนู ☰',
 }
 
 const ITEMS: Array<{ value: NavStyleChoice; title: string; detail: string }> = [
-  { value: 'floating', title: 'แคปซูลลอย', detail: 'กดมือเดียวง่าย · แยกชั้นจากแถบเบราว์เซอร์' },
+  { value: 'bottom', title: 'แถบด้านล่าง', detail: 'กดมือเดียวง่าย · ปุ่มใหญ่ชิดขอบล่าง' },
   { value: 'top', title: 'แท็บด้านบน', detail: 'ไม่มีแถบล่างซ้อน · เห็นครบ 4 แท็บ' },
   { value: 'drawer', title: 'ปุ่มเมนู ☰', detail: 'พื้นที่จอสูงสุด · กด ☰ เพื่อเปิดเมนู' },
 ]
@@ -30,8 +30,8 @@ function Preview({ kind }: { kind: NavStyleChoice }) {
         <span className="nsp-card" />
         <span className="nsp-card sm" />
       </span>
-      {kind === 'floating' && (
-        <span className="nsp-pill">
+      {kind === 'bottom' && (
+        <span className="nsp-bbar">
           <i className="on" /><i /><i /><i />
         </span>
       )}

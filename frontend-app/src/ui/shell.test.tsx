@@ -410,12 +410,11 @@ describe('shell.css', () => {
     expect(css).not.toMatch(/@media[^{]*(max-width|min-width)/)
   })
 
-  it('docked bars are opaque (only floating pill .f .nav blurs) and sit under the popover (z-index below 20)', () => {
+  it('bars are opaque and sit under the popover (z-index below 20)', () => {
     const zs = [...css.matchAll(/z-index:\s*(\d+)/g)].map((m) => Number(m[1]))
     expect(zs.length).toBeGreaterThan(0)
     for (const z of zs) expect(z).toBeLessThan(20)
-    const withoutFloatingNav = css.replace(/\.f \.nav\s*\{[^}]*\}/, '')
-    expect(withoutFloatingNav).not.toMatch(/backdrop-filter/)
+    expect(css).not.toMatch(/backdrop-filter/)
   })
 
   it('the SettingsCard footer has no line above it (board .setc)', () => {

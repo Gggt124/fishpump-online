@@ -351,18 +351,18 @@ test('while impersonating, DisplayProvider isolates cache in sessionStorage and 
   expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { ...DEFAULT_DISPLAY, theme: 'dark', textSize: 'xlarge' } })
 })
 
-test('navStyle defaults to floating, parses valid values, falls back on invalid values, and saves to account', async () => {
+test('navStyle defaults to bottom, parses valid values, falls back on invalid values, and saves to account', async () => {
   const { parseDisplay } = await import('./display')
-  expect(DEFAULT_DISPLAY.navStyle).toBe('floating')
+  expect(DEFAULT_DISPLAY.navStyle).toBe('bottom')
   expect(parseDisplay({ navStyle: 'top' }).navStyle).toBe('top')
   expect(parseDisplay({ navStyle: 'drawer' }).navStyle).toBe('drawer')
-  expect(parseDisplay({ navStyle: 'bottom' }).navStyle).toBe('floating')
-  expect(parseDisplay({}).navStyle).toBe('floating')
+  expect(parseDisplay({ navStyle: 'floating' }).navStyle).toBe('bottom')
+  expect(parseDisplay({}).navStyle).toBe('bottom')
 
   const tb = signedIn({ fishpump: { theme: 'dark' } })
   const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(result.current.display.navStyle).toBe('floating')
+  expect(result.current.display.navStyle).toBe('bottom')
 
   let status: string | undefined
   await act(async () => {

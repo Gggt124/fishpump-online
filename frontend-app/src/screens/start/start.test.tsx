@@ -63,7 +63,7 @@ describe('Customer onboarding gate & /start wizard', () => {
       expect(screen.queryByRole('navigation')).toBeNull()
       expect(await screen.findByRole('heading', { level: 2, name: 'เลือกหน้าตาแอป' })).toBeInTheDocument()
       expect(screen.getByText('ขั้นที่ 1 จาก 3')).toBeInTheDocument()
-      expect(screen.getByRole('radio', { name: /แคปซูลลอย/ })).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByRole('radio', { name: /แถบด้านล่าง/ })).toHaveAttribute('aria-checked', 'true')
 
       await userEvent.click(screen.getByRole('radio', { name: /แท็บด้านบน/ }))
       await userEvent.click(screen.getByRole('radio', { name: 'มืด' }))

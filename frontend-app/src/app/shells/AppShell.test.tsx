@@ -359,9 +359,9 @@ async function setupWithNavStyle(
 }
 
 describe('AppShell mobile navStyle modes', () => {
-  it('floating mode sets data-nav="floating" and renders floating BottomNav', async () => {
-    const { container } = await setupWithNavStyle('floating', { layout: 'phone' })
-    expect(container.querySelector('.shell')).toHaveAttribute('data-nav', 'floating')
+  it('bottom mode sets data-nav="bottom" and renders docked BottomNav', async () => {
+    const { container } = await setupWithNavStyle('bottom', { layout: 'phone' })
+    expect(container.querySelector('.shell')).toHaveAttribute('data-nav', 'bottom')
     expect(container.querySelector('.nav')).not.toBeNull()
     expect(container.querySelector('.ttabs')).toBeNull()
     expect(screen.queryByRole('button', { name: 'เปิดเมนู' })).toBeNull()
@@ -400,8 +400,8 @@ describe('AppShell mobile navStyle modes', () => {
     expect(screen.queryByRole('button', { name: 'เปิดเมนู' })).toBeNull()
   })
 
-  it('form hides floating pill, top tabs, and menu button on phone', async () => {
-    for (const style of ['floating', 'top', 'drawer'] as const) {
+  it('form hides bottom bar, top tabs, and menu button on phone', async () => {
+    for (const style of ['bottom', 'top', 'drawer'] as const) {
       const { container, unmount } = await setupWithNavStyle(style, { layout: 'phone', form: true })
       expect(container.querySelector('.nav, .ttabs')).toBeNull()
       expect(screen.queryByRole('button', { name: 'เปิดเมนู' })).toBeNull()

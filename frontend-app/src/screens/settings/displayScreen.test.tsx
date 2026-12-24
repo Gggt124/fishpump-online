@@ -14,7 +14,7 @@ describe('DisplayScreen mobile navStyle picker', () => {
     const { container } = renderApp(tb, '/settings/display', { layout: 'phone', notify: createFakeNotify() })
 
     await screen.findByRole('heading', { level: 1, name: 'หน้าตาแอป' })
-    expect(screen.getByRole('radio', { name: /แคปซูลลอย/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: /แถบด้านล่าง/ })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText(phrase('มีผลกับแอปหลังเข้าสู่ระบบ หน้าเข้าสู่ระบบสลับธีมแยกได้'))).toBeInTheDocument()
     expect(screen.getByText(phrase('มีผลเมื่อเปิดบนมือถือเท่านั้น · เปลี่ยนแล้วเห็นผลทันที'))).toBeInTheDocument()
 
