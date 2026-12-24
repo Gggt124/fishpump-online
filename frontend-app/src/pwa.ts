@@ -5,7 +5,7 @@ import type { VitePWAOptions } from 'vite-plugin-pwa'
 export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: 'autoUpdate',
   strategies: 'generateSW',
-  includeAssets: ['koi.jpg', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/brand-light.png', 'icons/brand-dark.png'],
+  includeAssets: ['icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/brand-light.png', 'icons/brand-dark.png'],
   manifest: {
     name: 'Drum filter',
     short_name: 'Drum filter',

@@ -1,17 +1,17 @@
-// Board ก1–ก7: welcome, sign in, forgot password and "link sent".
-// One fixed look (dark water, gold button, glass sheet), never themed (spec 4).
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { useGuestTheme } from '@/app/guestTheme'
 import { LoginError, type LoginErrorKind } from '@/tb/auth'
 import { useTb } from '@/tb/context'
 import type { TbUser } from '@/tb/types'
-import { LoginIcon as Icon } from './LoginIcon'
+import { Button } from '@/ui/Button'
+import { Icon } from '@/ui/Icon'
+import { Note } from '@/ui/Note'
 import { useReducedMotion } from '@/ui/useReducedMotion'
-import { Banner, Brand, LoginField } from './fields'
-import { PondWater } from './PondWater'
+import { AuthShell, EnteringOverlay, LoginField } from './fields'
 import { validateEmail, validateLogin } from './validate'
 
-type View = 'welcome' | 'login' | 'reset' | 'sent'
+type View = 'login' | 'reset' | 'sent'
 
 const LOGIN_TEXT: Record<LoginErrorKind, string> = {
   bad_credentials: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง ลองอีกครั้ง หรือกด "ลืมรหัสผ่าน?" เพื่อตั้งใหม่',
@@ -21,12 +21,24 @@ const LOGIN_TEXT: Record<LoginErrorKind, string> = {
 }
 
 const RESEND_S = 60
+const ENTER_MS = 300
 
-export function LoginScreen({ onSignedIn, redirectTo = '/' }: { onSignedIn: (u: TbUser) => void; redirectTo?: string }) {
+export function LoginScreen({
+  onSignedIn,
+  redirectTo = '/',
+  resolveRedirect,
+  notice,
+}: {
+  onSignedIn: (u: TbUser) => void
+  redirectTo?: string
+  resolveRedirect?: (u: TbUser) => string
+  notice?: string | null
+}) {
   const tb = useTb()
   const navigate = useNavigate()
   const reduced = useReducedMotion()
-  const [view, setView] = useState<View>('welcome')
+  const { theme, toggle } = useGuestTheme()
+  const [view, setView] = useState<View>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [reveal, setReveal] = useState(false)
@@ -38,11 +50,9 @@ export function LoginScreen({ onSignedIn, redirectTo = '/' }: { onSignedIn: (u: 
   const [sentTo, setSentTo] = useState('')
   const [resendAt, setResendAt] = useState(0)
   const [clock, setClock] = useState(() => Date.now())
-  const [bloom, setBloom] = useState<{ x: number; y: number } | null>(null)
-  const submitRef = useRef<HTMLButtonElement>(null)
-  const swipeFrom = useRef<number | null>(null)
+  const [entering, setEntering] = useState(false)
   const mounted = useRef(true)
-  // set true again on mount: StrictMode in dev mounts, cleans up and mounts again
+
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -50,42 +60,26 @@ export function LoginScreen({ onSignedIn, redirectTo = '/' }: { onSignedIn: (u: 
     }
   }, [])
 
-  const close = useCallback(() => {
-    if (busy) return
-    setView('welcome')
-    setErrors({})
-    setBanner(null)
-  }, [busy])
-
-  useEffect(() => {
-    if (view === 'welcome') return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [view, close])
-
   useEffect(() => {
     if (view !== 'sent') return
     const t = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(t)
   }, [view])
 
-  const goToPond = () => {
-    const r = submitRef.current?.getBoundingClientRect()
-    if (reduced || !r) {
-      navigate(redirectTo, { replace: true })
+  const goToApp = (target: string) => {
+    if (reduced) {
+      navigate(target, { replace: true })
       return
     }
-    setBloom({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
+    setEntering(true)
     setTimeout(() => {
-      if (mounted.current) navigate(redirectTo, { replace: true })
-    }, 900)
+      if (mounted.current) navigate(target, { replace: true })
+    }, ENTER_MS)
   }
 
   const onLogin = async (e: FormEvent) => {
     e.preventDefault()
+    if (busy) return
     const errs = validateLogin(email, password)
     setErrors(errs)
     setBanner(null)
@@ -99,7 +93,7 @@ export function LoginScreen({ onSignedIn, redirectTo = '/' }: { onSignedIn: (u: 
       if (!mounted.current) return
       setPassword('')
       onSignedIn(user)
-      goToPond()
+      goToApp(resolveRedirect ? resolveRedirect(user) : redirectTo)
     } catch (err) {
       if (!mounted.current) return
       setBanner(LOGIN_TEXT[err instanceof LoginError ? err.kind : 'server'])
@@ -112,12 +106,13 @@ export function LoginScreen({ onSignedIn, redirectTo = '/' }: { onSignedIn: (u: 
     try {
       await tb.requestReset(to)
     } catch {
-      // never say whether the account exists (board ก7)
+      // never say whether the account exists
     }
   }
 
   const onReset = async (e: FormEvent) => {
     e.preventDefault()
+    if (busy) return
     const err = validateEmail(resetEmail)
     setResetError(err)
     if (err) {
@@ -140,100 +135,134 @@ export function LoginScreen({ onSignedIn, redirectTo = '/' }: { onSignedIn: (u: 
     await sendReset(sentTo)
   }
 
-  // swipe the sheet down to close it
-  const onSheetPointerDown = (e: React.PointerEvent) => {
-    swipeFrom.current = e.clientY
-  }
-  const onSheetPointerUp = (e: React.PointerEvent) => {
-    if (swipeFrom.current !== null && e.clientY - swipeFrom.current > 80) close()
-    swipeFrom.current = null
-  }
-  const sheetProps = { onPointerDown: onSheetPointerDown, onPointerUp: onSheetPointerUp }
-
-  const closeButton = (
-    <button className="rnd" type="button" aria-label="ปิด" onClick={close} disabled={busy}>
-      <Icon name="x" size={22} />
-    </button>
-  )
   const resendIn = Math.max(0, Math.ceil((resendAt - clock) / 1000))
 
   return (
-    <main className="lg">
-      <PondWater still={reduced} onTap={view === 'welcome' ? undefined : close} />
-      <div className="shade" />
-      {view !== 'welcome' && <div className="dim" />}
-      <Brand small={view !== 'welcome'} animate={!reduced} />
-
-      {view === 'welcome' && (
-        <div className="welcome">
-          <button className="gbtn" type="button" onClick={() => setView('login')}>เข้าสู่ระบบ</button>
-          <p>บัญชีสร้างโดยผู้ติดตั้งบ่อของคุณ ถ้ายังไม่มีบัญชี ติดต่อผู้ติดตั้งได้เลย</p>
-          <p className="credit">ภาพ: Iván Martínez Díaz / Unsplash</p>
-        </div>
-      )}
-
+    <AuthShell
+      theme={theme}
+      onToggleTheme={toggle}
+      motion={!reduced}
+      screen="login"
+      overlay={entering ? <EnteringOverlay /> : undefined}
+    >
       {view === 'login' && (
-        <form className="glass" aria-label="เข้าสู่ระบบ" aria-busy={busy || undefined} noValidate onSubmit={onLogin} {...sheetProps}>
-          <span className="handle" />
-          <div className="shh"><h2>เข้าสู่ระบบ</h2>{closeButton}</div>
-          {banner && <Banner>{banner}</Banner>}
+        <form className="lg-card" aria-label="เข้าสู่ระบบ" aria-busy={busy || undefined} noValidate onSubmit={onLogin}>
+          <div className="lg-head">
+            <h1>เข้าสู่ระบบ</h1>
+            <p>กรอกอีเมลและรหัสผ่านของบัญชีบ่อปลาของคุณ</p>
+          </div>
+          {banner ? <Note level="bad">{banner}</Note> : notice ? <Note level="bad">{notice}</Note> : null}
           <LoginField
-            id="fp-email" label="อีเมล" type="email" inputMode="email" autoComplete="username" placeholder="name@example.com"
-            value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} disabled={busy}
+            id="fp-email"
+            label="อีเมล"
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            placeholder="name@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={errors.email}
+            disabled={busy}
           />
           <LoginField
-            id="fp-password" label="รหัสผ่าน" type={reveal ? 'text' : 'password'} autoComplete="current-password" placeholder="รหัสผ่านของคุณ"
-            value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} disabled={busy}
+            id="fp-password"
+            label="รหัสผ่าน"
+            labelAction={
+              <button
+                className="lg-forgot"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setResetEmail(email)
+                  setResetError(undefined)
+                  setView('reset')
+                }}
+              >
+                ลืมรหัสผ่าน?
+              </button>
+            }
+            type={reveal ? 'text' : 'password'}
+            autoComplete="current-password"
+            placeholder="รหัสผ่านของคุณ"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={errors.password}
+            disabled={busy}
             trailing={
-              <button className="reveal" type="button" disabled={busy} aria-pressed={reveal} aria-label={reveal ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'} onClick={() => setReveal(!reveal)}>
-                <Icon name="eye" size={20} />
-                {reveal ? 'ซ่อน' : 'แสดง'}
+              <button
+                className="lg-eye"
+                type="button"
+                disabled={busy}
+                aria-pressed={reveal}
+                aria-label={reveal ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setReveal((r) => !r)}
+              >
+                <Icon name="eye" size={18} style={reveal ? 'duo' : 'line'} tone={reveal ? 'blue' : undefined} />
               </button>
             }
           />
-          <button className="glink" type="button" disabled={busy} onClick={() => { setResetEmail(email); setResetError(undefined); setView('reset') }}>
-            ลืมรหัสผ่าน?
-          </button>
-          <button ref={submitRef} className={busy ? 'gbtn wait' : 'gbtn'} type="submit" disabled={busy}>
-            {busy ? <><Icon name="loader" size={22} />กำลังเข้าสู่ระบบ…</> : 'เข้าสู่ระบบ'}
-          </button>
+          <Button variant="primary" type="submit" full className="lg-submit" busy={busy} busyText="กำลังเข้าสู่ระบบ…">
+            เข้าสู่ระบบ
+          </Button>
         </form>
       )}
 
       {view === 'reset' && (
-        <form className="glass" aria-label="ตั้งรหัสผ่านใหม่" noValidate onSubmit={onReset} {...sheetProps}>
-          <span className="handle" />
-          <div className="shh">
-            <button className="rnd" type="button" aria-label="ย้อนกลับ" onClick={() => setView('login')}><Icon name="chevl" size={22} /></button>
-            <h2>ตั้งรหัสผ่านใหม่</h2>
-            {closeButton}
+        <form className="lg-card" aria-label="ตั้งรหัสผ่านใหม่" aria-busy={busy || undefined} noValidate onSubmit={onReset}>
+          <div className="lg-head">
+            <div className="lg-head-row">
+              <button className="lg-back" type="button" aria-label="ย้อนกลับ" disabled={busy} onClick={() => setView('login')}>
+                <Icon name="back" size={20} style="line" />
+              </button>
+              <h1>ตั้งรหัสผ่านใหม่</h1>
+            </div>
+            <p>กรอกอีเมลของบัญชี เราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ไปให้</p>
           </div>
-          <p className="mist">กรอกอีเมลของบัญชี เราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ไปให้</p>
           <LoginField
-            id="fp-remail" label="อีเมล" type="email" inputMode="email" autoComplete="username" placeholder="name@example.com"
-            value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} error={resetError} disabled={busy}
+            id="fp-remail"
+            label="อีเมล"
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            placeholder="name@example.com"
+            value={resetEmail}
+            onChange={(e) => setResetEmail(e.target.value)}
+            error={resetError}
+            disabled={busy}
           />
-          <button className="gbtn" type="submit" disabled={busy}>ส่งลิงก์ตั้งรหัสผ่าน</button>
-          <button className="glink c" type="button" onClick={() => setView('login')}>กลับไปเข้าสู่ระบบ</button>
+          <Button variant="primary" type="submit" full className="lg-submit" busy={busy} busyText="กำลังส่งลิงก์…">
+            ส่งลิงก์ตั้งรหัสผ่าน
+          </Button>
+          <button className="lg-link-center" type="button" disabled={busy} onClick={() => setView('login')}>
+            กลับไปเข้าสู่ระบบ
+          </button>
         </form>
       )}
 
       {view === 'sent' && (
-        <div className="glass" role="region" aria-label="ส่งลิงก์แล้ว" {...sheetProps}>
-          <span className="handle" />
-          <div className="shh"><h2>ส่งลิงก์แล้ว</h2>{closeButton}</div>
-          <span className="circ c72 mailc"><Icon name="mail" size={32} /></span>
-          <p>{`ถ้า ${sentTo} มีบัญชีอยู่ จะได้อีเมลภายในไม่กี่นาที ถ้าไม่เห็น ลองดูในกล่องจดหมายขยะ`}</p>
-          <button className="gbtn" type="button" onClick={() => setView('login')}>กลับไปเข้าสู่ระบบ</button>
+        <div className="lg-card" role="region" aria-label="ส่งลิงก์แล้ว">
+          <div className="lg-mail-circ">
+            <Icon name="mail" size={28} style="duo" tone="blue" />
+          </div>
+          <div className="lg-head lg-sent-head">
+            <h1>ส่งลิงก์แล้ว</h1>
+          </div>
+          <p className="lg-sent-text">
+            {`ถ้า ${sentTo} มีบัญชีอยู่ จะได้อีเมลภายในไม่กี่นาที ถ้าไม่เห็น ลองดูในกล่องจดหมายขยะ`}
+          </p>
+          <Button variant="primary" full className="lg-submit" onClick={() => setView('login')}>
+            กลับไปเข้าสู่ระบบ
+          </Button>
           {resendIn > 0 ? (
-            <span className="glink c mist" role="status">{`ส่งอีกครั้งได้ใน ${resendIn} วินาที`}</span>
+            <span className="lg-countdown" role="status">{`ส่งอีกครั้งได้ใน ${resendIn} วินาที`}</span>
           ) : (
-            <button className="glink c" type="button" onClick={resend}>ส่งอีกครั้ง</button>
+            <button className="lg-link-center" type="button" onClick={resend}>
+              ส่งอีกครั้ง
+            </button>
           )}
         </div>
       )}
-
-      {bloom && <span className="bloom" style={{ left: bloom.x, top: bloom.y }} />}
-    </main>
+    </AuthShell>
   )
 }

@@ -1,20 +1,20 @@
-// The pages the links in ThingsBoard's activation and reset emails open
-// (/login/createPassword, /login/resetPassword; spec 11). Same look as login.
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useGuestTheme } from '@/app/guestTheme'
 import { LoginError } from '@/tb/auth'
 import { useTb } from '@/tb/context'
 import type { TbUser } from '@/tb/types'
-import { LoginIcon as Icon } from './LoginIcon'
+import { Button } from '@/ui/Button'
+import { Note } from '@/ui/Note'
 import { useReducedMotion } from '@/ui/useReducedMotion'
-import { Banner, Brand, LoginField } from './fields'
-import { PondWater } from './PondWater'
+import { AuthShell, LoginField } from './fields'
 import { validateNewPassword } from './validate'
 
 export function SetPasswordScreen({ mode, onSignedIn }: { mode: 'activate' | 'reset'; onSignedIn: (u: TbUser) => void }) {
   const tb = useTb()
   const navigate = useNavigate()
   const reduced = useReducedMotion()
+  const { theme, toggle } = useGuestTheme()
   const [params] = useSearchParams()
   const token = params.get(mode === 'activate' ? 'activateToken' : 'resetToken')
   const [minLen, setMinLen] = useState(6)
@@ -24,7 +24,7 @@ export function SetPasswordScreen({ mode, onSignedIn }: { mode: 'activate' | 're
   const [banner, setBanner] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
-  // set true again on mount: StrictMode in dev mounts, cleans up and mounts again
+
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -46,7 +46,7 @@ export function SetPasswordScreen({ mode, onSignedIn }: { mode: 'activate' | 're
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!token) return
+    if (!token || busy) return
     const errs = validateNewPassword(password, confirm, minLen)
     setErrors(errs)
     setBanner(null)
@@ -73,33 +73,51 @@ export function SetPasswordScreen({ mode, onSignedIn }: { mode: 'activate' | 're
   }
 
   return (
-    <main className="lg">
-      <PondWater still={reduced} />
-      <div className="shade" />
-      <div className="dim" />
-      <Brand small animate={false} />
+    <AuthShell theme={theme} onToggleTheme={toggle} motion={!reduced} screen="set-password">
       {!token ? (
-        <div className="glass" role="region" aria-label={title}>
-          <span className="handle" />
-          <div className="shh"><h2>{title}</h2></div>
-          <Banner>ลิงก์นี้ใช้ไม่ได้ ขอลิงก์ใหม่จากผู้ติดตั้ง หรือกด "ลืมรหัสผ่าน?" ที่หน้าเข้าสู่ระบบ</Banner>
-          <Link className="gbtn" to="/login" style={{ textDecoration: 'none' }}>ไปหน้าเข้าสู่ระบบ</Link>
+        <div className="lg-card" role="region" aria-label={title}>
+          <div className="lg-head">
+            <h1>{title}</h1>
+          </div>
+          <Note level="bad">
+            {'ลิงก์นี้ใช้ไม่ได้ ขอลิงก์ใหม่จากผู้ติดตั้ง หรือกด "ลืมรหัสผ่าน?" ที่หน้าเข้าสู่ระบบ'}
+          </Note>
+          <Link className="btn btnp full lg-submit" to="/login">
+            ไปหน้าเข้าสู่ระบบ
+          </Link>
         </div>
       ) : (
-        <form className="glass" aria-label={title} noValidate onSubmit={onSubmit}>
-          <span className="handle" />
-          <div className="shh"><h2>{title}</h2></div>
-          <p className="mist">{`ตั้งรหัสผ่านอย่างน้อย ${minLen} ตัว แล้วใช้เข้าสู่ระบบครั้งต่อไป`}</p>
-          {banner && <Banner>{banner}</Banner>}
-          <LoginField id="fp-new" label="รหัสผ่านใหม่" type="password" autoComplete="new-password"
-            value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} disabled={busy} />
-          <LoginField id="fp-confirm" label="พิมพ์รหัสผ่านอีกครั้ง" type="password" autoComplete="new-password"
-            value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirm} disabled={busy} />
-          <button className={busy ? 'gbtn wait' : 'gbtn'} type="submit" disabled={busy}>
-            {busy ? <><Icon name="loader" size={22} />กำลังตั้งรหัสผ่าน…</> : 'ตั้งรหัสผ่านและเข้าสู่ระบบ'}
-          </button>
+        <form className="lg-card" aria-label={title} aria-busy={busy || undefined} noValidate onSubmit={onSubmit}>
+          <div className="lg-head">
+            <h1>{title}</h1>
+            <p>{`ตั้งรหัสผ่านอย่างน้อย ${minLen} ตัว แล้วใช้เข้าสู่ระบบครั้งต่อไป`}</p>
+          </div>
+          {banner && <Note level="bad">{banner}</Note>}
+          <LoginField
+            id="fp-new"
+            label="รหัสผ่านใหม่"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={errors.password}
+            disabled={busy}
+          />
+          <LoginField
+            id="fp-confirm"
+            label="พิมพ์รหัสผ่านอีกครั้ง"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            error={errors.confirm}
+            disabled={busy}
+          />
+          <Button variant="primary" type="submit" full className="lg-submit" busy={busy} busyText="กำลังตั้งรหัสผ่าน…">
+            ตั้งรหัสผ่านและเข้าสู่ระบบ
+          </Button>
         </form>
       )}
-    </main>
+    </AuthShell>
   )
 }

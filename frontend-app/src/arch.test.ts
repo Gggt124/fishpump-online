@@ -140,9 +140,8 @@ function hasInlineColourLiteral(code: string): boolean {
   return false
 }
 
-// Dynamic telemetry rings, curves, and standalone login wordmark icon are the only allowed <svg> elements in screens/.
+// Dynamic telemetry rings and curves are the only allowed <svg> elements in screens/.
 const ALLOWED_SCREEN_SVGS = new Set([
-  'screens/login/LoginIcon.tsx',
   'screens/pond/CoolingScreen.tsx',
   'screens/pond/PondScreen.parts.tsx',
   'screens/pond/PumpScreen.tsx',

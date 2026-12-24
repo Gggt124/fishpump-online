@@ -1,61 +1,106 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { LoginIcon as Icon } from './LoginIcon'
+import type { InputHTMLAttributes, ReactNode } from 'react'
+import { FRoot } from '@/app/FRoot'
+import { BrandLogo } from '@/ui/BrandLogo'
+import { Icon } from '@/ui/Icon'
 
-/** A field on the glass sheet (board ก2–ก3): the message shows under it after the button is pressed. */
-export function LoginField({ id, label, error, disabled, trailing, ...input }: {
+/** F-themed form field preserving exact id, focus, aria-invalid, aria-describedby, and disabled contracts. */
+export function LoginField({
+  id,
+  label,
+  labelAction,
+  error,
+  disabled,
+  trailing,
+  ...input
+}: {
   id: string
   label: string
+  labelAction?: ReactNode
   error?: string
   disabled?: boolean
   trailing?: ReactNode
-} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'id'>) {
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'id'>) {
   return (
-    <div className={disabled ? 'lf dis' : 'lf'}>
-      <label htmlFor={id}>{label}</label>
-      <div className={error ? 'lc err' : 'lc'}>
-        <input id={id} disabled={disabled} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-err` : undefined} {...input} />
+    <div className="fld lg-field-wrap">
+      {labelAction ? (
+        <div className="lg-flb-row">
+          <label className="flb" htmlFor={id}>{label}</label>
+          {labelAction}
+        </div>
+      ) : (
+        <label className="flb" htmlFor={id}>{label}</label>
+      )}
+      <div className={['inp', error ? 'bad' : '', disabled ? 'locked' : ''].filter(Boolean).join(' ')}>
+        <input
+          id={id}
+          disabled={disabled}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={error ? `${id}-err` : undefined}
+          {...input}
+        />
         {trailing}
       </div>
       {error && (
-        <p className="lerr" id={`${id}-err`}>
-          <Icon name="calert" size={18} />
-          {error}
+        <p className="fmsg err" id={`${id}-err`}>
+          <Icon name="bad" size={16} />
+          <span>{error}</span>
         </p>
       )}
     </div>
   )
 }
 
-export function Banner({ children }: { children: ReactNode }) {
+/** Concept B centered minimal shell shared by LoginScreen and SetPasswordScreen. */
+export function AuthShell({
+  theme,
+  onToggleTheme,
+  motion,
+  screen,
+  overlay,
+  children,
+}: {
+  theme: 'light' | 'dark'
+  onToggleTheme: () => void
+  motion: boolean
+  screen: 'login' | 'set-password'
+  overlay?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <div className="lbanner" role="alert">
-      <Icon name="calert" size={22} />
-      <p>{children}</p>
-    </div>
+    <FRoot theme={theme} motion={motion}>
+      <button
+        type="button"
+        className="lg-theme-btn"
+        aria-label={theme === 'dark' ? 'สลับเป็นธีมสว่าง' : 'สลับเป็นธีมมืด'}
+        onClick={onToggleTheme}
+      >
+        <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} style="line" />
+      </button>
+      <main className="lg-shell" data-screen={screen}>
+        <div className="lg-grid" aria-hidden="true" />
+        <div className="lg-stack">
+          <div className="lg-brand">
+            <BrandLogo alt="Magic drum Filter" />
+          </div>
+          {children}
+          <p className="lg-help">
+            <span className="nb">บัญชีสร้างโดยผู้ติดตั้งบ่อของคุณ</span>
+            <br />
+            <span className="nb">หากยังไม่มีบัญชี กรุณาติดต่อผู้ติดตั้ง</span>
+          </p>
+        </div>
+      </main>
+      {overlay}
+    </FRoot>
   )
 }
 
-/** The brand block; the logo rises once only the first time the app opens. */
-let brandShown = false
-export function Brand({ small, animate }: { small: boolean; animate: boolean }) {
-  // decided once per mount; the flag is set in an effect, because StrictMode renders twice
-  const [rise] = useState(() => animate && !brandShown)
-  useEffect(() => {
-    if (rise) brandShown = true
-  }, [rise])
+export function EnteringOverlay({ label = 'กำลังเข้าสู่ระบบ…' }: { label?: string }) {
   return (
-    <div className={small ? 'brand sm' : 'brand'}>
-      <h1 className="mark">
-        <img
-          src="/icons/brand-dark.png"
-          alt="Magic drum Filter"
-          width={256}
-          height={198}
-          className={rise ? 'logo-rise' : undefined}
-        />
-      </h1>
-      <p>ดูแลบ่อปลาคาร์ปของคุณ ได้จากทุกที่</p>
-      <span className="rule" />
+    <div className="lg-entering" role="status">
+      <BrandLogo className="f-splash-logo" alt="Magic drum Filter" />
+      <div className="f-splash-bar" aria-hidden="true"><span /></div>
+      <b className="f-splash-label">{label}</b>
     </div>
   )
 }
