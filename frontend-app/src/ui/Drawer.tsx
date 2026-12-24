@@ -7,10 +7,11 @@ import { usePresence } from './usePresence'
 
 /** Doc 2 8.4. Slides in from the right, 480 wide, over a scrim. Esc, the scrim and the × close it. The save button
  *  goes in `footer`, at the end of the content. `dirty` asks first (doc 3 3.3). */
-export function Drawer({ open, onClose, title, children, footer, dirty, save }: {
+export function Drawer({ open, onClose, title, side = 'right', children, footer, dirty, save }: {
   open: boolean
   onClose: () => void
   title: string
+  side?: 'right' | 'left'
   children: ReactNode
   footer?: ReactNode
   dirty?: boolean
@@ -22,17 +23,18 @@ export function Drawer({ open, onClose, title, children, footer, dirty, save }: 
   const { mounted, closing } = usePresence(open, 180, ref)
   if (!mounted) return null
   return (
-    <DrawerBody panelRef={ref} closing={closing} onClose={onClose} title={title} footer={footer} dirty={dirty} save={save}>
+    <DrawerBody panelRef={ref} closing={closing} onClose={onClose} title={title} side={side} footer={footer} dirty={dirty} save={save}>
       {children}
     </DrawerBody>
   )
 }
 
-function DrawerBody({ panelRef, closing, onClose, title, children, footer, dirty, save }: {
+function DrawerBody({ panelRef, closing, onClose, title, side, children, footer, dirty, save }: {
   panelRef: RefObject<HTMLDivElement | null>
   closing: boolean
   onClose: () => void
   title: string
+  side: 'right' | 'left'
   children: ReactNode
   footer?: ReactNode
   dirty?: boolean
@@ -70,6 +72,7 @@ function DrawerBody({ panelRef, closing, onClose, title, children, footer, dirty
         aria-modal={closing ? undefined : 'true'}
         aria-hidden={closing ? 'true' : undefined}
         aria-labelledby={id}
+        data-side={side === 'left' ? 'left' : undefined}
         data-closing={closing ? '' : undefined}
         tabIndex={-1}
       >

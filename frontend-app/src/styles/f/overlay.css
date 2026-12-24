@@ -7,11 +7,13 @@
 @keyframes f-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes f-up { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes f-drw { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes f-drw-l { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes f-dlg { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @keyframes f-pop { from { opacity: 0; transform: scale(.94) translateY(-.375rem); } to { opacity: 1; transform: none; } }
 @keyframes f-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes f-down { from { transform: none; } to { transform: translateY(100%); } }
 @keyframes f-drw-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes f-drw-l-out { from { transform: none; } to { transform: translateX(-100%); } }
 @keyframes f-dlg-out { from { opacity: 1; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(-50%, -48%) scale(.97); } }
 @keyframes f-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.94) translateY(-.25rem); } }
 
@@ -219,6 +221,13 @@
   animation: f-drw var(--t-panel) both;
 }
 .f .drw:focus { outline: none; }
+.f .drw[data-side="left"] {
+  left: 0;
+  right: auto;
+  width: min(17.5rem, 82vw);
+  box-shadow: var(--shadow-pop);
+  animation: f-drw-l var(--t-panel) both;
+}
 .f .drw .ih, .f .insp .ih {
   position: sticky;
   top: 0;
@@ -265,5 +274,6 @@
 .f .sheet[data-closing] { animation: f-down var(--t-panel-exit) both; pointer-events: none; }
 .f.fd .sheet[data-closing] { animation: f-dlg-out var(--t-exit) both; pointer-events: none; }
 .f .drw[data-closing] { animation: f-drw-out var(--t-panel-exit) both; pointer-events: none; }
+.f .drw[data-side="left"][data-closing] { animation: f-drw-l-out var(--t-panel-exit) both; pointer-events: none; }
 .f .modal[data-closing] { animation: f-pop-out var(--t-exit) both; pointer-events: none; }
 .f .pop[data-closing] { animation: f-pop-out var(--t-exit) both; pointer-events: none; }

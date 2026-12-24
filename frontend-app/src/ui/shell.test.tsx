@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { axe } from 'vitest-axe'
 import { describe, expect, it, vi } from 'vitest'
+import { FRoot } from '@/app/FRoot'
 import { AppBar } from './AppBar'
 import { BottomNav } from './BottomNav'
+import { Drawer } from './Drawer'
 import { PageHeader } from './PageHeader'
 import { SaveBar } from './SaveBar'
 import { SettingsCard, SettingsHubCard, SettingsHubSection, SettingsLayout, SettingsNav, SettingsBackBar, SettingsSplit } from './SettingsLayout'
@@ -76,6 +78,31 @@ describe('AppBar', () => {
     expect(svg).toHaveAttribute('width', '22')
     expect(svg).toHaveAttribute('height', '22')
     expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('left="menu" renders menu IconButton with aria-expanded and calls onMenu', async () => {
+    const onMenu = vi.fn()
+    const { container } = render(
+      <div className="f">
+        <AppBar title="บ่อ" left="menu" onMenu={onMenu} menuOpen={false} />
+      </div>,
+    )
+    const btn = screen.getByRole('button', { name: 'เปิดเมนู' })
+    expect(btn).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(btn)
+    expect(onMenu).toHaveBeenCalledTimes(1)
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('Drawer side="left" anchors left with data-side attribute', () => {
+    render(
+      <FRoot theme="light" motion forceLayout="phone">
+        <Drawer open onClose={() => {}} title="เมนู" side="left">
+          <p>รายการ</p>
+        </Drawer>
+      </FRoot>,
+    )
+    expect(screen.getByRole('dialog', { name: 'เมนู' })).toHaveAttribute('data-side', 'left')
   })
 })
 
