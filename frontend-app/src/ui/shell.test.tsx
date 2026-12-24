@@ -13,6 +13,7 @@ import { SaveBar } from './SaveBar'
 import { SettingsCard, SettingsHubCard, SettingsHubSection, SettingsLayout, SettingsNav, SettingsBackBar, SettingsSplit } from './SettingsLayout'
 import { NavItem, SideFooter, SideNav, SideRail } from './SideNav'
 import { TopBar } from './TopBar'
+import { TopTabs } from './TopTabs'
 
 const tabs = [
   { key: 'a', text: 'บ่อ', icon: 'pond' as const },
@@ -129,6 +130,33 @@ describe('BottomNav', () => {
     render(<div className="f"><BottomNav tabs={[{ ...tabs[0], locked: true }]} current="" onChange={onChange} /></div>)
     await userEvent.click(screen.getByRole('button', { name: /เฉพาะเจ้าของร้าน/ }))
     expect(onChange).toHaveBeenCalledWith('a')
+  })
+})
+
+describe('TopTabs', () => {
+  it('renders 4 horizontal tabs with aria-current, count badge, lock label, and passes axe', async () => {
+    const onChange = vi.fn()
+    const { container } = render(
+      <div className="f">
+        <TopTabs
+          tabs={[
+            tabs[0],
+            tabs[1],
+            { ...tabs[2], count: 3 },
+            { ...tabs[3], locked: true },
+          ]}
+          current="b"
+          onChange={onChange}
+        />
+      </div>,
+    )
+    const nav = screen.getByRole('navigation', { name: 'เมนู' })
+    expect(within(nav).getAllByRole('button')).toHaveLength(4)
+    expect(within(nav).getByRole('button', { name: 'กราฟ' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('button', { name: /แจ้งเตือน.*3/ })).toBeInTheDocument()
+    await userEvent.click(within(nav).getByRole('button', { name: /ตั้งค่า.*เฉพาะเจ้าของร้าน/ }))
+    expect(onChange).toHaveBeenCalledWith('d')
+    expect(await axe(container)).toHaveNoViolations()
   })
 })
 
@@ -382,11 +410,12 @@ describe('shell.css', () => {
     expect(css).not.toMatch(/@media[^{]*(max-width|min-width)/)
   })
 
-  it('bars are opaque and sit under the popover (z-index below 20)', () => {
+  it('docked bars are opaque (only floating pill .f .nav blurs) and sit under the popover (z-index below 20)', () => {
     const zs = [...css.matchAll(/z-index:\s*(\d+)/g)].map((m) => Number(m[1]))
     expect(zs.length).toBeGreaterThan(0)
     for (const z of zs) expect(z).toBeLessThan(20)
-    expect(css).not.toMatch(/backdrop-filter/)
+    const withoutFloatingNav = css.replace(/\.f \.nav\s*\{[^}]*\}/, '')
+    expect(withoutFloatingNav).not.toMatch(/backdrop-filter/)
   })
 
   it('the SettingsCard footer has no line above it (board .setc)', () => {
