@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
 import { FRoot } from '@/app/FRoot'
+import { readGuestThemeChoice } from '@/app/guestTheme'
 import { useResolvedTheme } from '@/app/resolvedTheme'
 import type { ThemeChoice } from '@/settings/display'
-import { Empty, Spinner } from '@/ui/Feedback'
+import { BrandLogo } from '@/ui/BrandLogo'
+import { Empty } from '@/ui/Feedback'
 
 /** Full-viewport centered F status wrapper (usable before DisplayProvider is mounted). */
-export function AppStatus({ theme = 'light', children }: { theme?: ThemeChoice; children: ReactNode }) {
-  const resolved = useResolvedTheme(theme)
+export function AppStatus({ theme, children }: { theme?: ThemeChoice; children: ReactNode }) {
+  const resolved = useResolvedTheme(theme ?? readGuestThemeChoice())
   return (
     <FRoot theme={resolved} motion>
       <div className="f-app-status">{children}</div>
@@ -14,14 +16,16 @@ export function AppStatus({ theme = 'light', children }: { theme?: ThemeChoice; 
   )
 }
 
-export function Splash({ theme }: { theme?: ThemeChoice }) {
+export function Splash({ theme, label = 'กำลังโหลด…' }: { theme?: ThemeChoice; label?: string }) {
+  const resolved = useResolvedTheme(theme ?? readGuestThemeChoice())
   return (
-    <AppStatus theme={theme}>
-      <div className="empty" role="status">
-        <Spinner size={22} />
-        <b>กำลังโหลด…</b>
+    <FRoot theme={resolved} motion>
+      <div className="f-splash" role="status">
+        <BrandLogo className="f-splash-logo" alt="Magic drum Filter" />
+        <div className="f-splash-bar" aria-hidden="true"><span /></div>
+        <b className="f-splash-label">{label}</b>
       </div>
-    </AppStatus>
+    </FRoot>
   )
 }
 

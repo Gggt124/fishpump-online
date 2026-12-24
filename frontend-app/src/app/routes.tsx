@@ -61,8 +61,8 @@ function lazyRoute<P extends object>(load: () => Promise<ComponentType<P>>, fall
   }
 }
 
-const LoginScreen = lazyRoute(() => import('@/screens/login/LoginScreen').then((m) => m.LoginScreen), <Splash theme="light" />)
-const SetPasswordScreen = lazyRoute(() => import('@/screens/login/SetPasswordScreen').then((m) => m.SetPasswordScreen), <Splash theme="light" />)
+const LoginScreen = lazyRoute(() => import('@/screens/login/LoginScreen').then((m) => m.LoginScreen), <Splash />)
+const SetPasswordScreen = lazyRoute(() => import('@/screens/login/SetPasswordScreen').then((m) => m.SetPasswordScreen), <Splash />)
 const AlertDetailScreen = lazyRoute(loadAlertDetailScreen)
 const AlertsScreen = lazyRoute(loadAlertsScreen)
 const RuleEditScreen = lazyRoute(loadRuleEditScreen)
@@ -131,7 +131,7 @@ export function RootLayout() {
 }
 
 function RequireSession({ theme }: { theme?: ThemeChoice }) {
-  const { status, retry, blocked, signOut, signedOutByUser } = useSession()
+  const { status, retry, blocked, signOut, signedOutByUser, impersonation, user } = useSession()
   const location = useLocation()
   if (status === 'loading') return <Splash theme={theme} />
   if (status === 'error') return <LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={retry} theme={theme} />
@@ -141,7 +141,7 @@ function RequireSession({ theme }: { theme?: ThemeChoice }) {
   }
   if (blocked) return <BlockedScreen onSignOut={signOut} theme={theme} />
   return (
-    <DisplayProvider>
+    <DisplayProvider key={impersonation ? `imp:${impersonation.userId}` : `own:${user?.id ?? ''}`}>
       <SignedInShell />
     </DisplayProvider>
   )
@@ -183,14 +183,18 @@ function LoginRoute() {
   const s = useSession()
   const location = useLocation()
   const from = safeFrom((location.state as { from?: unknown } | null)?.from)
-  if (s.status === 'loading') return <Splash theme="light" />
-  if (s.status === 'error') return <LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} theme="light" />
+  if (s.status === 'loading') return <Splash />
+  if (s.status === 'error') return <LoadError title="ติดต่อเซิร์ฟเวอร์ไม่ได้" onRetry={s.retry} />
   if (s.status === 'signedIn' && !s.fresh) {
     return <Navigate to={from && isPathAllowedForRole(from, s.role) ? from : '/'} replace />
   }
   return (
     <LoginScreen
-      onSignedIn={s.setUser}
+      notice={s.loginNotice}
+      onSignedIn={(u) => {
+        s.clearLoginNotice()
+        s.setUser(u)
+      }}
       redirectTo={from ?? '/'}
       resolveRedirect={(u) => (from && isPathAllowedForRole(from, roleOf(u)) ? from : '/')}
     />
@@ -203,9 +207,9 @@ function ActivateRoute({ mode }: { mode: 'activate' | 'reset' }) {
 }
 
 function HomeRedirect() {
-  const { role } = useSession()
+  const { role, impersonation } = useSession()
   const { display, ready, failed, onboardedAt } = useDisplay()
-  if (role === 'customer') {
+  if (role === 'customer' && !impersonation) {
     if (!ready && !failed) return <Splash theme={display.theme} />
     const settings = onboardedAt !== null ? { fishpump: { onboarded_at: onboardedAt } } : {}
     if (ready && needsOnboarding(role, settings)) {
