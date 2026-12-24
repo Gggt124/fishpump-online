@@ -1,16 +1,16 @@
 import { readFileSync } from 'node:fs'
 
-const loginCss = readFileSync('src/styles/login.css', 'utf8')
+const loginCss = readFileSync('src/styles/f/login.css', 'utf8')
 
 test('the login brand logo always fits the screen width', () => {
-  expect(loginCss).toMatch(/\.lg \.mark img\s*\{[^}]*width:\s*min\(12rem,\s*[\d.]+vw\)/)
-  expect(loginCss).toMatch(/\.lg \.brand\.sm \.mark img\s*\{[^}]*width:\s*min\(8\.5rem,\s*[\d.]+vw\)/)
+  expect(loginCss).toMatch(/\.f \.lg-brand \.brand-img\s*\{[^}]*width:\s*min\(6\.75rem,\s*[\d.]+vw\)/)
+  expect(loginCss).toMatch(/\.f \.f-splash-logo\s*\{[^}]*width:\s*min\(8rem,\s*[\d.]+vw\)/)
 })
 
 test('a login input fills its min-height box, so the whole box takes the tap', () => {
-  const lc = loginCss.match(/\.lg \.lc input\s*\{([^}]*)\}/)![1]
-  expect(lc).toMatch(/align-self:\s*stretch/)
-  expect(lc).not.toMatch(/height:\s*100%/)
+  const inp = loginCss.match(/\.f \.lg-field-wrap \.inp input\s*\{([^}]*)\}/)![1]
+  expect(inp).toMatch(/align-self:\s*stretch/)
+  expect(inp).not.toMatch(/height:\s*100%/)
 })
 
 test('only the account e-mail class uses anywhere wrapping', () => {

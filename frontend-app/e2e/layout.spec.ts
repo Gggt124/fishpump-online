@@ -182,44 +182,38 @@ test('L5 at 200% the tab labels stay on one line and the last section can be scr
   }
 })
 
-test('L6 at 200% the wordmark on the login page fits inside the screen', async ({ page }) => {
+test('L6 at 200% the brand logo on the login page fits inside the screen', async ({ page }) => {
   await page.goto('/login')
-  await expect(page.locator('.mark').first()).toBeVisible()
+  const logo = page.locator('.lg-brand .brand-light')
+  await expect(logo).toBeVisible()
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
-  const r = await page.locator('.mark').first().evaluate((e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: document.documentElement.clientWidth } })
+  const r = await logo.evaluate((e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: document.documentElement.clientWidth } })
   expect(r.l).toBeGreaterThanOrEqual(0)
   expect(r.r).toBeLessThanOrEqual(r.w)
 })
 
 test('L7 on the login page an input fills its field box, so the whole box takes the tap', async ({ page }) => {
   await page.goto('/')
-  await loginButton(page).click()
   for (const label of ['อีเมล', 'รหัสผ่าน']) {
     const input = page.getByLabel(label, { exact: true })
     await expect(input).toBeVisible()
-    const m = await input.evaluate((el) => ({ input: el.getBoundingClientRect().height, box: el.closest('.lc')!.getBoundingClientRect().height }))
+    const m = await input.evaluate((el) => ({ input: el.getBoundingClientRect().height, box: el.closest('.inp')!.getBoundingClientRect().height }))
     expect(m.input, `${label}: input ${m.input} vs box ${m.box}`).toBeGreaterThanOrEqual(m.box - 2)
   }
 })
 
-// bench 2026-12-03: in a short window (740×351, a phone turned sideways) the button sat on the wordmark,
-// because the wordmark hung 150 px from the top and the button 40 px from the bottom whatever the height
+// bench 2026-12-03: in a short window (740×351, a phone turned sideways) ensure the brand logo and card never overlap, and every field can be reached
 for (const [name, width, height, fontSize] of [['740×351 (phone sideways)', 740, 351, null], ['360×640', 360, 640, null], ['360×800 at 200% text', 360, 800, '200%']] as const) {
-  test(`L9 login at ${name}: the wordmark, the button and the sheet never overlap, and the whole sheet can be reached`, async ({ page }) => {
+  test(`L9 login at ${name}: the brand logo and the card never overlap, and the whole card can be reached`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await page.goto('/login')
     if (fontSize) await page.evaluate((s) => { document.documentElement.style.fontSize = s }, fontSize)
     const box = (sel: string) => page.locator(sel).first().evaluate((e) => { const b = e.getBoundingClientRect(); return { top: b.top + scrollY, bottom: b.bottom + scrollY } })
     await expect(loginButton(page)).toBeVisible()
-    const brand = await box('.brand')
-    const welcome = await box('.welcome')
-    expect(welcome.top, `welcome ${JSON.stringify(welcome)} vs wordmark ${JSON.stringify(brand)}`).toBeGreaterThanOrEqual(brand.bottom)
-
-    await loginButton(page).click()
     await expect(page.getByLabel('อีเมล')).toBeAttached()
-    const small = await box('.brand')
-    const sheet = await box('.glass')
-    expect(sheet.top, `sheet ${JSON.stringify(sheet)} vs wordmark ${JSON.stringify(small)}`).toBeGreaterThanOrEqual(small.bottom)
+    const brand = await box('.lg-brand')
+    const card = await box('.lg-card')
+    expect(card.top, `card ${JSON.stringify(card)} vs brand ${JSON.stringify(brand)}`).toBeGreaterThanOrEqual(brand.bottom)
     await page.getByLabel('อีเมล').scrollIntoViewIfNeeded()
     await expect(page.getByLabel('อีเมล')).toBeInViewport()
     await loginButton(page).scrollIntoViewIfNeeded()
@@ -246,7 +240,6 @@ for (const [name, width, fontSize] of [['360 px', 360, null], ['360 px at 200% t
     await seedShop(request)
     await page.setViewportSize({ width, height: width > 400 ? 900 : 800 })
     await page.goto('/')
-    await loginButton(page).click()
     await page.getByLabel('อีเมล').fill(accounts.owner.email)
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(accounts.owner.password)
     await loginButton(page).click()
@@ -284,7 +277,6 @@ test('L10 at 360 px the shop search boxes are one field high', async ({ page, re
   await seedShop(request)
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/')
-  await loginButton(page).click()
   await page.getByLabel('อีเมล').fill(accounts.owner.email)
   await page.getByLabel('รหัสผ่าน', { exact: true }).fill(accounts.owner.password)
   await loginButton(page).click()
@@ -302,7 +294,6 @@ test('L11 at 360 px and 200% the four ShopF tabs share one row and their labels 
   await seedShop(request)
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/')
-  await loginButton(page).click()
   await page.getByLabel('อีเมล').fill(accounts.owner.email)
   await page.getByLabel('รหัสผ่าน', { exact: true }).fill(accounts.owner.password)
   await loginButton(page).click()
@@ -313,7 +304,7 @@ test('L11 at 360 px and 200% the four ShopF tabs share one row and their labels 
       const label = e.querySelector('.btw') as HTMLElement
       return { text: label.textContent ?? '', h: label.getBoundingClientRect().height, top: e.getBoundingClientRect().top, lh: parseFloat(getComputedStyle(label).lineHeight) }
     }))
-    expect(labels.map((l) => l.text), `${route} has the shop F tabs`).toEqual(['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ร้าน'])
+    expect(labels.map((l) => l.text), `${route} has the shop F tabs`).toEqual(['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า'])
     for (const l of labels) expect(l.h, `${l.text} on ${route}`).toBeLessThan(l.lh * 1.5)
     for (const l of labels) expect(Math.abs(l.top - labels[0].top), `${l.text} on ${route} sits in the one row`).toBeLessThan(2)
     await expectNoSideScroll(page)

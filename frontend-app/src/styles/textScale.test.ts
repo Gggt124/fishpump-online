@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 const read = (p: string) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 const fSheets = readdirSync('src/styles/f').filter((f) => f.endsWith('.css')).map((f) => `src/styles/f/${f}`)
-const sheets = ['src/styles/login.css', 'src/index.css', ...fSheets].map((p) => ({ p, css: read(p) }))
+const sheets = ['src/index.css', ...fSheets].map((p) => ({ p, css: read(p) }))
 
 interface Rule { selector: string; body: string }
 function rules(css: string): Rule[] {
@@ -48,8 +48,8 @@ test('no fontSize number in a tsx file', () => {
 })
 
 test('login text holders use minimum height, not a fixed one', () => {
-  const loginCss = read('src/styles/login.css')
-  const holders = ['.lg .gbtn', '.lg .lc', '.lg .reveal', '.lg .glink']
+  const loginCss = read('src/styles/f/login.css')
+  const holders = ['.f .lg-submit', '.f .lg-field-wrap .inp', '.f .lg-forgot', '.f .lg-link-center', '.f .lg-eye', '.f .lg-back', '.f .lg-theme-btn']
   for (const sel of holders) {
     const rs = rules(loginCss).filter((r) => r.selector.split(',').map((s) => s.trim()).includes(sel))
     expect(rs.length, sel).toBeGreaterThan(0)

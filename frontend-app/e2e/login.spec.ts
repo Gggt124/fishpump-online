@@ -93,7 +93,7 @@ test('L7 a server that answers after 25 s gives the network banner at the 20 s t
   await mock(request, 'scenario', { name: 'slow', ms: 25_000 })
   await submitLogin(page, ACCOUNT.email, ACCOUNT.password)
   const t0 = Date.now()
-  await expect(page.getByRole('button', { name: 'กำลังเข้าสู่ระบบ…' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'กำลังเข้าสู่ระบบ…' })).toHaveAttribute('aria-disabled', 'true')
   await expect(banner(page)).toContainText('ติดต่อเซิร์ฟเวอร์ไม่ได้', { timeout: 24_000 })
   const took = Date.now() - t0
   expect(took).toBeGreaterThan(15_000)
@@ -104,7 +104,7 @@ test('L7 a server that answers after 25 s gives the network banner at the 20 s t
 test('L8 empty fields and a bad email give field errors, send nothing, focus the first bad field', async ({ page, request }) => {
   await openLogin(page)
   await loginButton(page).click()
-  await expect(page.locator('.lerr')).not.toHaveCount(0)
+  await expect(page.locator('.fmsg.err')).not.toHaveCount(0)
   await expect(page.getByLabel('อีเมล')).toBeFocused()
   await page.getByLabel('อีเมล').fill('not-an-email')
   await page.getByLabel('รหัสผ่าน', { exact: true }).fill('x')
@@ -131,7 +131,7 @@ test('L10 reload while signed in stays signed in without showing the login page'
   await page.exposeFunction('__sawLogin', (s: string) => sawLogin.push(s))
   await page.addInitScript(() => {
     new MutationObserver(() => {
-      if (document.querySelector('main.lg')) (window as unknown as { __sawLogin(s: string): void }).__sawLogin('login')
+      if (document.querySelector('[data-screen="login"]')) (window as unknown as { __sawLogin(s: string): void }).__sawLogin('login')
     }).observe(document, { childList: true, subtree: true })
   })
   await page.reload()
@@ -146,7 +146,7 @@ test('L11 sign out from settings shows the welcome page, and back does not retur
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'ออกจากระบบ' }).click()
   await expect(loginButton(page)).toBeVisible()
-  await expect(page.getByText('ดูแลบ่อปลาคาร์ปของคุณ')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'เข้าสู่ระบบ' })).toBeVisible()
   await page.goBack()
   await expect(loginButton(page)).toBeVisible()
   await expect(safeHero(page)).toHaveCount(0)

@@ -23,7 +23,7 @@ export async function mockGet<T>(request: APIRequestContext, path: string): Prom
 
 export const loginButton = (page: Page) => page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true })
 
-/** welcome -> sheet, fill and submit (does not wait for the result) */
+/** fill and submit the login form (does not wait for the result) */
 export async function submitLogin(page: Page, email: string, password: string) {
   await page.getByLabel('อีเมล').fill(email)
   await page.getByLabel('รหัสผ่าน', { exact: true }).fill(password)
@@ -32,7 +32,7 @@ export async function submitLogin(page: Page, email: string, password: string) {
 
 export async function openLogin(page: Page) {
   await page.goto('/')
-  await loginButton(page).click()
+  await expect(loginButton(page)).toBeVisible()
 }
 
 /** The page's main area: F pages are `main.shmain`, the pages not in F yet `main.body`. */

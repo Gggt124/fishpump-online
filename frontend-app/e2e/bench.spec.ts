@@ -341,10 +341,9 @@ test('B8 reduced motion: the login page and the locked pump page have nothing mo
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.reload()
   await expect(loginButton(page)).toBeVisible()
-  const names = await page.locator('main.lg *').evaluateAll((els) => els.map((el) => getComputedStyle(el).animationName).filter((n) => n !== 'none'))
+  const names = await page.locator('[data-screen="login"] *').evaluateAll((els) => els.map((el) => getComputedStyle(el).animationName).filter((n) => n !== 'none'))
   expect(names, 'login: computed animation-name of every element').toEqual([])
   expect(await running(page), 'login: running animations').toEqual([])
-  await expect(page.locator('.mark .ch')).toHaveCount(0)
 
   // the pond page in the dry-run locked state: the unlock button pulses unless motion is reduced
   await mock(request, 'device', { id: A, alarms: [{ type: 'rule_65001', severity: 'CRITICAL', name: 'ปั๊มเดินแห้ง' }] })
@@ -366,12 +365,11 @@ test('B8 reduced motion: the login page and the locked pump page have nothing mo
   //  when motion is allowed, so it could not fail. The pulse above is the control for the whole test.)
 })
 
-test('B8b the wordmark letters rise on the first open when motion is allowed (also in dev, where StrictMode renders twice)', async ({ page }) => {
+test('B8b the login card rises on first open when motion is allowed', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await expect(loginButton(page)).toBeVisible()
-  await expect(page.locator('.mark .ch')).toHaveCount(8)
-  expect(await page.locator('.mark .ch').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('rise')
+  expect(await page.locator('.lg-card').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('lg-rise')
 })
 
 test.describe('B9 links from the emails', () => {

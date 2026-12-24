@@ -232,7 +232,6 @@ test('N8 deep-link to alert detail redirects to login and returns straight back 
   await page.goto('/alerts/al-hot?tab=1')
   await expect(page).toHaveURL(/\/login$/)
 
-  await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
   await submitLogin(page, accounts.customer.email, accounts.customer.password)
 
   await expect(page).toHaveURL(/\/alerts\/al-hot\?tab=1$/, { timeout: 10_000 })
