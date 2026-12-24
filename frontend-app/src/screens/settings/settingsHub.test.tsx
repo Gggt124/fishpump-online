@@ -320,7 +320,7 @@ describe('SettingsScreen hub and desktop SettingsShell (F)', () => {
     expect(tb.savedSettings.at(-1)?.fishpump).toMatchObject({ theme: 'dark', textSize: 'large', motion: false, vibrate: false })
     expect(screen.getByRole('switch', { name: 'ให้ภาพขยับ' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByText(/ปิดได้ถ้าเวียนหัว หรืออยากประหยัดแบตเตอรี่/)).toBeInTheDocument()
-    expect(screen.getByText(phrase('มีผลเฉพาะในแอป หน้าเข้าสู่ระบบใช้หน้าตาเดียวเสมอ'))).toBeInTheDocument()
+    expect(screen.getByText(phrase('มีผลกับแอปหลังเข้าสู่ระบบ หน้าเข้าสู่ระบบสลับธีมแยกได้'))).toBeInTheDocument()
   })
 
   test('display preview shows live pond status and warns when save falls back to local_only', async () => {

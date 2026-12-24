@@ -7,6 +7,7 @@ import type { Display, TextSize, ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
 import { Card } from '@/ui/Card'
 import { List, ListRow } from '@/ui/List'
+import { NavStylePicker } from '@/ui/NavStylePicker'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
 import { Segmented } from '@/ui/Segmented'
@@ -45,7 +46,15 @@ export function DisplayScreen({ backTo = '/settings' }: { backTo?: string }) {
           <span className="st-flb">ธีม</span>
           <Segmented label="ธีม" value={display.theme} options={THEME_OPTIONS} onChange={(theme) => void change({ theme })} />
           <p className="st-hint">
-            <Phrases text="มีผลเฉพาะในแอป หน้าเข้าสู่ระบบใช้หน้าตาเดียวเสมอ" />
+            <Phrases text="มีผลกับแอปหลังเข้าสู่ระบบ หน้าเข้าสู่ระบบสลับธีมแยกได้" />
+          </p>
+        </div>
+
+        <div className="st-fld">
+          <span className="st-flb">รูปแบบเมนูมือถือ</span>
+          <NavStylePicker value={display.navStyle} onChange={(navStyle) => void change({ navStyle })} />
+          <p className="st-hint">
+            <Phrases text="มีผลเมื่อเปิดบนมือถือเท่านั้น · เปลี่ยนแล้วเห็นผลทันที" />
           </p>
         </div>
 

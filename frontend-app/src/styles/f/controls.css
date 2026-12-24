@@ -556,3 +556,106 @@
 }
 .f .pbtn .rip i:nth-child(2) { animation-delay: calc(var(--m) * .9s); }
 .f .pbtn .rip i:nth-child(3) { animation-delay: calc(var(--m) * 1.8s); }
+
+/* ---------- NavStylePicker: 3 mobile navigation wireframe options ---------- */
+.f .nsp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .625rem;
+}
+.f .nsp-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .5rem;
+  min-width: 0;
+  padding: .625rem;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-ring-well);
+  text-align: center;
+  color: var(--ink);
+  transition: background var(--t-fast), box-shadow var(--t-fast);
+}
+.f .nsp-opt[aria-checked="true"] {
+  background: var(--tile-selected);
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+.f .nsp-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) {
+  .f .nsp-opt:hover:not([aria-checked="true"]) { background: var(--hover); }
+}
+.f .nsp-prev {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 5.75rem;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--page);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.f .nsp-top {
+  flex: none;
+  height: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  padding: 0 .375rem;
+  background: var(--bar-bg);
+  border-bottom: 1px solid var(--hair);
+}
+.f .nsp-top .nsp-title { width: 1.5rem; height: .25rem; border-radius: var(--r-full); background: var(--primary); opacity: .75; }
+.f .nsp-ham {
+  position: absolute;
+  left: .375rem;
+  top: .3125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.f .nsp-ham i { width: .5rem; height: 1.5px; border-radius: var(--r-full); background: var(--ink2); }
+.f .nsp-tabs {
+  flex: none;
+  height: .75rem;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: center;
+  gap: .25rem;
+  padding: 0 .375rem;
+  background: var(--bar-bg);
+  border-bottom: 1px solid var(--hair);
+}
+.f .nsp-tabs i { height: .1875rem; border-radius: var(--r-full); background: var(--track); }
+.f .nsp-tabs i.on { background: var(--primary); }
+.f .nsp-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  padding: .375rem;
+}
+.f .nsp-card { height: 1.5rem; border-radius: var(--r-xs); background: var(--track); }
+.f .nsp-card.sm { height: .875rem; width: 72%; }
+.f .nsp-pill {
+  position: absolute;
+  left: .375rem;
+  right: .375rem;
+  bottom: .3125rem;
+  height: .875rem;
+  padding: 0 .375rem;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-pill);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: center;
+  gap: .25rem;
+}
+.f .nsp-pill i { height: .25rem; border-radius: var(--r-full); background: var(--track); }
+.f .nsp-pill i.on { background: var(--primary); }
+.f .nsp-tx { display: flex; flex-direction: column; gap: .125rem; }
+.f .nsp-tx b { font-size: var(--fs-small); font-weight: 600; color: var(--ink); line-height: 1.25; }
+.f .nsp-tx span { font-size: var(--fs-caption); color: var(--ink3); line-height: 1.3; }
+.f .nsp-opt[aria-checked="true"] .nsp-tx b { color: var(--primary-ink); }
