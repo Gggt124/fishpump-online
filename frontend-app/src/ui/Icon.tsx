@@ -4,7 +4,7 @@ import { ICONS } from './icons.gen'
 // Doc 2 3.1. The short names map to Solar icons through scripts/gen-icons.mjs (icons.gen.ts is generated).
 export type IconName = 'add' | 'bad' | 'bell' | 'cal' | 'chart' | 'chart2' | 'clock' | 'close' | 'cloudx' | 'cool' | 'cpu'
   | 'dl' | 'eye' | 'fw' | 'gear' | 'graph' | 'guard' | 'help' | 'hour' | 'info' | 'key' | 'link' | 'linkx' | 'list'
-  | 'lock' | 'login' | 'logout' | 'mail' | 'moon' | 'off' | 'ok' | 'palette' | 'pause' | 'pen' | 'people' | 'ph'
+  | 'lock' | 'login' | 'logout' | 'mail' | 'menu' | 'moon' | 'off' | 'ok' | 'palette' | 'pause' | 'pen' | 'people' | 'ph'
   | 'phone' | 'phone2' | 'play' | 'plug' | 'pond' | 'power' | 'powerbtn' | 'pump' | 'restart' | 'search' | 'shield'
   | 'shieldx' | 'shop' | 'sound' | 'sun' | 'temp' | 'text' | 'tg' | 'timer' | 'todo' | 'trash' | 'tune' | 'unlock'
   | 'user' | 'userplus' | 'users' | 'vibe' | 'wallet' | 'warn' | 'wash' | 'water' | 'wifi' | 'right' | 'back' | 'down' | 'up' | 'arrow'

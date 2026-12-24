@@ -6,7 +6,7 @@ import { ICONS } from './icons.gen'
 describe('Icon', () => {
   it('every IconName has a duo and a line body', () => {
     const names = Object.keys(ICONS) as IconName[]
-    expect(names).toHaveLength(73)
+    expect(names).toHaveLength(74)
     for (const n of names) {
       expect(ICONS[n].duo, n).toContain('<')
       expect(ICONS[n].line, n).toContain('<')

@@ -12,7 +12,7 @@ const canvas = join(root, 'design', 'canvas')
 const read = (p) => readFileSync(p, 'utf8').replace(/^﻿/, '')
 
 const names = [...read(join(here, '..', 'src', 'ui', 'Icon.tsx')).match(/export type IconName =([^]*?)\nexport type Tone/)[1].matchAll(/'([a-z0-9]+)'/g)].map((m) => m[1])
-if (names.length !== 73) throw new Error(`expected 73 IconNames, found ${names.length}`)
+if (names.length !== 74) throw new Error(`expected 74 IconNames, found ${names.length}`)
 
 const sol = {}
 const pairs = (text) => { for (const m of text.matchAll(/'([a-z0-9]+)'\s*:\s*'([a-z0-9-]+)'/g)) sol[m[1]] = m[2] }
@@ -35,9 +35,21 @@ for (const f of ['solar.json', 'solar2.json', 'solar3.json']) {
 const noHex = (b) => b.replace(/#fff\b/gi, 'white')
 // the duotone back layer takes its colour from --duo / --duo-o (styles/f/icon.css), as the board's f_theme.py does
 const duoLayer = (b) => b.replace(/ opacity="(\.[25])"/g, ' style="fill:var(--duo,currentColor);opacity:var(--duo-o,$1)"')
+// Icons not bundled in design/icons/solar*.json, written in Solar linear style (24x24, stroke-width 1.5).
+const EXTRA_ICONS = {
+  menu: {
+    line: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M20 7L4 7"/><path d="M20 12L4 12"/><path d="M20 17L4 17"/></g>',
+  },
+}
 const out = []
 const missing = []
 for (const n of names.slice().sort()) {
+  if (EXTRA_ICONS[n]) {
+    const line = EXTRA_ICONS[n].line
+    const duo = EXTRA_ICONS[n].duo ?? line
+    out.push(`  ${n}: { duo: ${JSON.stringify(duoLayer(noHex(duo)))}, line: ${JSON.stringify(noHex(line))} },`)
+    continue
+  }
   const mapped = sol[n]
   if (!mapped) { missing.push(`${n}: no SOL entry`); continue }
   const stem = mapped.replace(/-(bold-duotone|linear)$/, '')

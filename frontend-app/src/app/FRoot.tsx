@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { F_TOKENS } from '@/styles/tokens'
 import { OverlayLayerContext } from '@/ui/overlayLayer'
 import { LayoutContext, useLayout, type Layout } from './layout'
 
@@ -30,6 +31,10 @@ function Inner({ theme, motion, children }: { theme: 'light' | 'dark'; motion: b
       console.error('FRoot must not render inside the old .ph or .lg wrapper: its CSS would restyle the F parts.')
     }
   }, [])
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', F_TOKENS.page[theme])
+  }, [theme])
   // the overlay layer: the parts portal into it (ui/OverlayLayer). The content waits for it, so an overlay that is open
   // on the first render (a deep link to a Drawer) mounts once, in the layer, not inline and then moved.
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)

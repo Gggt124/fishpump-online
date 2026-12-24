@@ -299,3 +299,77 @@ test('markOnboarded saves fishpump.onboarded_at while keeping display choices in
   expect(result.current.onboardedAt).toBe(1_700_000_000_000)
   expect(tb.settings).toEqual({ fishpump: { theme: 'dark', unitPrice: 6, onboarded_at: 1_700_000_000_000 } })
 })
+
+test('a queued save does not fire after logout', async () => {
+  const tb = signedIn({ fishpump: { unitPrice: 6 } })
+  const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  const gate = deferred<void>()
+  const put = tb.saveUserSettings
+  let calls = 0
+  tb.saveUserSettings = async (p) => {
+    calls++
+    if (calls === 1) await gate.promise
+    return put(p)
+  }
+  let a: Promise<string> | undefined
+  let b: Promise<string> | undefined
+  await act(async () => {
+    a = result.current.save({ theme: 'dark' })
+    b = result.current.save({ theme: 'light' })
+  })
+  expect(calls).toBe(1)
+  act(() => tb.loseSession())
+  await act(async () => {
+    gate.resolve()
+    await Promise.all([a, b])
+  })
+  expect(calls).toBe(1)
+})
+
+test('while impersonating, DisplayProvider isolates cache in sessionStorage and leaves localStorage untouched', async () => {
+  localStorage.setItem('fp.display', JSON.stringify({ ...DEFAULT_DISPLAY, theme: 'light', textSize: 'normal' }))
+  const tb = signedIn({ fishpump: { ...DEFAULT_DISPLAY, theme: 'dark', textSize: 'large' } })
+  tb.impersonationMeta = {
+    userId: 'u1',
+    customerId: 'c1',
+    label: 'คุณสมชาย',
+    email: 'somchai@gmail.com',
+    returnTo: '/shop/customers/c1',
+  }
+  const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  await waitFor(() => expect(result.current.display).toMatchObject({ theme: 'dark', textSize: 'large' }))
+  expect(JSON.parse(localStorage.getItem('fp.display') ?? 'null')).toMatchObject({ theme: 'light', textSize: 'normal' })
+  expect(JSON.parse(sessionStorage.getItem('fp.imp.display') ?? 'null')).toMatchObject({ theme: 'dark', textSize: 'large' })
+
+  await act(async () => {
+    expect(await result.current.save({ textSize: 'xlarge' })).toBe('ok')
+  })
+  expect(JSON.parse(localStorage.getItem('fp.display') ?? 'null')).toMatchObject({ theme: 'light', textSize: 'normal' })
+  expect(JSON.parse(sessionStorage.getItem('fp.imp.display') ?? 'null')).toMatchObject({ theme: 'dark', textSize: 'xlarge' })
+  expect(tb.savedSettings.at(-1)).toEqual({ fishpump: { ...DEFAULT_DISPLAY, theme: 'dark', textSize: 'xlarge' } })
+})
+
+test('navStyle defaults to floating, parses valid values, falls back on invalid values, and saves to account', async () => {
+  const { parseDisplay } = await import('./display')
+  expect(DEFAULT_DISPLAY.navStyle).toBe('floating')
+  expect(parseDisplay({ navStyle: 'top' }).navStyle).toBe('top')
+  expect(parseDisplay({ navStyle: 'drawer' }).navStyle).toBe('drawer')
+  expect(parseDisplay({ navStyle: 'bottom' }).navStyle).toBe('floating')
+  expect(parseDisplay({}).navStyle).toBe('floating')
+
+  const tb = signedIn({ fishpump: { theme: 'dark' } })
+  const { result } = renderHook(() => useDisplay(), { wrapper: wrapper(tb) })
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  expect(result.current.display.navStyle).toBe('floating')
+
+  let status: string | undefined
+  await act(async () => {
+    status = await result.current.save({ navStyle: 'top' })
+  })
+  expect(status).toBe('ok')
+  expect(result.current.display.navStyle).toBe('top')
+  expect(cached().navStyle).toBe('top')
+  expect(tb.savedSettings.at(-1)?.fishpump).toMatchObject({ theme: 'dark', navStyle: 'top' })
+})
