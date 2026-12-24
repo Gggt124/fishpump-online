@@ -3,13 +3,17 @@ import { useLocation, useNavigate } from 'react-router'
 import type { Role } from '@/domain/permissions'
 import { useLayout } from '@/app/layout'
 import { preloadRouteForPath } from '@/app/routePreload'
+import { useDisplay } from '@/settings/useDisplay'
 import { AppBar } from '@/ui/AppBar'
+import { Avatar } from '@/ui/Avatar'
 import { BottomNav } from '@/ui/BottomNav'
+import { Drawer } from '@/ui/Drawer'
 import { IconButton } from '@/ui/IconButton'
-import { SideNav, SideRail, type NavItemProps, type RailPond } from '@/ui/SideNav'
+import { NavItem, SideNav, SideRail, type NavItemProps, type RailPond } from '@/ui/SideNav'
 import type { SearchField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 import { TopBar, type SearchResult } from '@/ui/TopBar'
+import { TopTabs } from '@/ui/TopTabs'
 import type { NavTab } from './nav'
 
 const MAIN_ID = 'main-content'
@@ -63,7 +67,13 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const toast = useToast()
+  const { display } = useDisplay()
+  const navStyle = display.navStyle
   const current = currentTab(tabs, pathname)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  useEffect(() => {
+    setDrawerOpen(false)
+  }, [pathname, layout, navStyle, form])
   const [isPending, startTransition] = useTransition()
   const [showProgress, setShowProgress] = useState(false)
   useEffect(() => {
@@ -106,8 +116,23 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
     </main>
   )
 
+  const mobileTabs = tabs.map((t) => ({ key: t.to, text: t.label, icon: t.icon, count: t.badge, locked: locked(t) }))
+  const onTabIntent = (key: string) => {
+    const t = tabs.find((x) => x.to === key)
+    if (t) intent(t)
+  }
+  const onTabChange = (key: string) => {
+    const t = tabs.find((x) => x.to === key)
+    if (t) {
+      setDrawerOpen(false)
+      go(t)
+    }
+  }
+  const useMenuBtn = !form && navStyle === 'drawer' && !onBack
+  const appBarLeft = onBack ? 'back' : useMenuBtn ? 'menu' : account ? 'account' : null
+
   return (
-    <div className="shell" data-kind={kind} data-form={form ? '' : undefined}>
+    <div className="shell" data-kind={kind} data-form={form ? '' : undefined} data-nav={layout === 'phone' ? navStyle : undefined}>
       {showProgress && <div className="nav-progress" aria-hidden="true" />}
       <a
         className="skip"
@@ -125,8 +150,10 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
           <AppBar
             title={title}
             subtitle={subtitle}
-            left={onBack ? 'back' : account ? 'account' : null}
+            left={appBarLeft}
             onBack={onBack}
+            onMenu={() => setDrawerOpen(true)}
+            menuOpen={drawerOpen}
             onAccount={account?.onClick}
             accountName={account?.name}
             onTitle={onTitle}
@@ -143,20 +170,51 @@ export function AppShell({ kind, tabs, form = false, title, role, subtitle, onBa
               )
             }
           />
+          {!form && navStyle === 'top' && (
+            <TopTabs tabs={mobileTabs} current={current?.to ?? ''} onIntent={onTabIntent} onChange={onTabChange} />
+          )}
           {main}
-          {!form && (
-            <BottomNav
-              tabs={tabs.map((t) => ({ key: t.to, text: t.label, icon: t.icon, count: t.badge, locked: locked(t) }))}
-              current={current?.to ?? ''}
-              onIntent={(key) => {
-                const t = tabs.find((x) => x.to === key)
-                if (t) intent(t)
-              }}
-              onChange={(key) => {
-                const t = tabs.find((x) => x.to === key)
-                if (t) go(t)
-              }}
-            />
+          {!form && navStyle === 'floating' && (
+            <BottomNav tabs={mobileTabs} current={current?.to ?? ''} onIntent={onTabIntent} onChange={onTabChange} />
+          )}
+          {useMenuBtn && (
+            <Drawer side="left" open={drawerOpen} onClose={() => setDrawerOpen(false)} title="Drum filter">
+              <nav className="dnav" aria-label="เมนู">
+                {tabs.map((t) => (
+                  <NavItem
+                    key={t.to}
+                    icon={t.icon}
+                    text={t.label}
+                    current={t === current}
+                    count={t.badge}
+                    locked={locked(t)}
+                    onIntent={() => intent(t)}
+                    onClick={() => {
+                      setDrawerOpen(false)
+                      go(t)
+                    }}
+                  />
+                ))}
+              </nav>
+              {account && (
+                <div className="dnav-foot">
+                  <button
+                    type="button"
+                    className="ub"
+                    onClick={() => {
+                      setDrawerOpen(false)
+                      account.onClick()
+                    }}
+                  >
+                    <Avatar name={account.name} size={32} />
+                    <span className="rtx">
+                      <b>{account.name}</b>
+                      <span>บัญชีและการตั้งค่า</span>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </Drawer>
           )}
         </>
       ) : (
