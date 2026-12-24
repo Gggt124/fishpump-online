@@ -1,24 +1,41 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { useLayout } from '@/app/layout'
 import { safeExternalUrl } from '@/app/safeFrom'
 import { useTelegramLinkPoll, useTelegramStatus } from '@/notify/useNotify'
 import { useNotifyWrite } from '@/notify/useNotifyWrite'
+import type { ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
 import { Button } from '@/ui/Button'
 import { Empty, Spinner } from '@/ui/Feedback'
 import { Icon } from '@/ui/Icon'
 import { KeyValueRow, List } from '@/ui/List'
+import { NAV_STYLE_LABELS, NavStylePicker } from '@/ui/NavStylePicker'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
+import { Segmented } from '@/ui/Segmented'
 import { StatusHero } from '@/ui/StatusHero'
 
-type Step = 1 | 2 | 3
+type Step = 1 | 2 | 3 | 4
 
 const UNLINKED_WARN = 'ยังไม่ได้เชื่อม Telegram — เรื่องสำคัญจะส่งตามช่องทางอื่นที่เปิดไว้ (เช่น Email) เชื่อมภายหลังได้ในตั้งค่า'
 
+const THEME_OPTIONS: Array<{ value: ThemeChoice; text: string }> = [
+  { value: 'light', text: 'สว่าง' },
+  { value: 'dark', text: 'มืด' },
+  { value: 'system', text: 'ตามมือถือ' },
+]
+
+const THEME_LABELS: Record<ThemeChoice, string> = {
+  light: 'สว่าง',
+  dark: 'มืด',
+  system: 'ตามมือถือ',
+}
+
 function parseStep(raw: string | null): Step {
   if (raw === '2') return 2
-  if (raw === '3' || raw === '4') return 3
+  if (raw === '3') return 3
+  if (raw === '4') return 4
   return 1
 }
 
@@ -26,20 +43,21 @@ function StepBar({ step }: { step: Step }) {
   return (
     <div className="onb-prog">
       <div className="onb-bars" aria-hidden="true">
-        {[1, 2].map((i) => (
+        {[1, 2, 3].map((i) => (
           <span key={i} className={`onb-bar${step > i ? ' done' : step === i ? ' on' : ''}`} />
         ))}
       </div>
-      <span className="onb-stepnum">{step <= 2 ? `ขั้นที่ ${step} จาก 2` : 'พร้อมแล้ว'}</span>
+      <span className="onb-stepnum">{step <= 3 ? `ขั้นที่ ${step} จาก 3` : 'พร้อมแล้ว'}</span>
     </div>
   )
 }
 
 export function StartScreen() {
+  const layout = useLayout()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const step = parseStep(params.get('step'))
-  const { markOnboarded } = useDisplay()
+  const { display, save, markOnboarded } = useDisplay()
 
   const tg = useTelegramStatus()
   const notifyWrite = useNotifyWrite()
@@ -110,6 +128,40 @@ export function StartScreen() {
           {step === 1 && (
             <section className="onb-card" aria-labelledby="onb-step-title">
               <div className="onb-hero">
+                <div className="onb-ico" aria-hidden="true">
+                  <Icon name="palette" size={34} style="duo" tone="blue" />
+                </div>
+                <h2 id="onb-step-title">เลือกหน้าตาแอป</h2>
+                <p>เลือกสไตล์เมนูมือถือและธีมที่เหมาะกับเครื่องของคุณ</p>
+              </div>
+
+              <div className="st-fld">
+                <span className="st-flb">รูปแบบเมนูมือถือ</span>
+                <NavStylePicker value={display.navStyle} onChange={(navStyle) => void save({ navStyle })} />
+              </div>
+
+              <div className="st-fld">
+                <span className="st-flb">ธีม</span>
+                <Segmented label="ธีม" value={display.theme} options={THEME_OPTIONS} onChange={(theme) => void save({ theme })} />
+              </div>
+
+              {layout !== 'phone' && <Note level="info">รูปแบบเมนูมีผลเมื่อเปิดบนมือถือเท่านั้น</Note>}
+              <p className="st-hint">เปลี่ยนทีหลังได้ตลอดที่ หน้าตาแอป</p>
+
+              <div className="onb-acts">
+                <Button variant="primary" onClick={() => goStep(2)}>
+                  ต่อไป
+                </Button>
+                <Button variant="link" onClick={() => goStep(2)}>
+                  ข้าม ใช้ค่าเริ่มต้น
+                </Button>
+              </div>
+            </section>
+          )}
+
+          {step === 2 && (
+            <section className="onb-card" aria-labelledby="onb-step-title">
+              <div className="onb-hero">
                 {!linked && (
                   <div className="onb-ico" aria-hidden="true">
                     <Icon name="tg" size={34} style="duo" tone="blue" />
@@ -123,7 +175,7 @@ export function StartScreen() {
                 <>
                   <Note level="warn">ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง</Note>
                   <div className="onb-acts">
-                    <Button variant="primary" onClick={() => goStep(3)}>
+                    <Button variant="primary" onClick={() => goStep(4)}>
                       ข้ามไปก่อน
                     </Button>
                   </div>
@@ -136,7 +188,7 @@ export function StartScreen() {
                     detail={username ? `เชื่อมแล้ว · ส่งเข้า @${username}` : 'เชื่อมแล้ว'}
                   />
                   <div className="onb-acts">
-                    <Button variant="primary" onClick={() => goStep(2)}>
+                    <Button variant="primary" onClick={() => goStep(3)}>
                       ต่อไป
                     </Button>
                   </div>
@@ -157,7 +209,7 @@ export function StartScreen() {
                     <Button variant="secondary" onClick={() => void poll.refetch()}>
                       ตรวจตอนนี้
                     </Button>
-                    <Button variant="link" onClick={() => goStep(3)}>
+                    <Button variant="link" onClick={() => goStep(4)}>
                       ข้ามไปก่อน
                     </Button>
                   </div>
@@ -184,7 +236,7 @@ export function StartScreen() {
                     <Button variant="primary" icon="tg" busy={notifyWrite.busy} onClick={() => void startLink()}>
                       เชื่อม Telegram
                     </Button>
-                    <Button variant="link" onClick={() => goStep(3)}>
+                    <Button variant="link" onClick={() => goStep(4)}>
                       ข้ามไปก่อน
                     </Button>
                   </div>
@@ -193,7 +245,7 @@ export function StartScreen() {
             </section>
           )}
 
-          {step === 2 && (
+          {step === 3 && (
             <section className="onb-card" aria-labelledby="onb-step-title">
               <div className="onb-hero">
                 {linked && (
@@ -215,10 +267,10 @@ export function StartScreen() {
                     detail="คุณสามารถกลับไปเชื่อมตอนนี้ หรือเชื่อมภายหลังที่ตั้งค่าแจ้งเตือน"
                   />
                   <div className="onb-acts">
-                    <Button variant="primary" onClick={() => goStep(1)}>
+                    <Button variant="primary" onClick={() => goStep(2)}>
                       กลับไปเชื่อม
                     </Button>
-                    <Button variant="link" onClick={() => goStep(3)}>
+                    <Button variant="link" onClick={() => goStep(4)}>
                       ข้ามไปก่อน
                     </Button>
                   </div>
@@ -237,7 +289,7 @@ export function StartScreen() {
                     <>
                       <p className="onb-ask">ได้รับข้อความแล้วไหม?</p>
                       <div className="onb-acts">
-                        <Button variant="primary" onClick={() => goStep(3)}>
+                        <Button variant="primary" onClick={() => goStep(4)}>
                           ได้รับแล้ว
                         </Button>
                         <Button variant="secondary" onClick={() => setTroubleshoot(true)}>
@@ -253,7 +305,7 @@ export function StartScreen() {
                       <Button variant="primary" icon="tg" busy={notifyWrite.busy} onClick={() => void sendTest()}>
                         ส่งข้อความทดสอบ
                       </Button>
-                      <Button variant="link" onClick={() => goStep(3)}>
+                      <Button variant="link" onClick={() => goStep(4)}>
                         ข้ามไปก่อน
                       </Button>
                     </div>
@@ -263,7 +315,7 @@ export function StartScreen() {
             </section>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <section className="onb-card" aria-labelledby="onb-step-title">
               <div className="onb-hero">
                 <div className="onb-ico ok" aria-hidden="true">
@@ -276,6 +328,8 @@ export function StartScreen() {
               {!linked && <Note level="warn">{UNLINKED_WARN}</Note>}
 
               <List>
+                <KeyValueRow label="รูปแบบเมนูมือถือ" value={NAV_STYLE_LABELS[display.navStyle]} />
+                <KeyValueRow label="ธีม" value={THEME_LABELS[display.theme]} />
                 <KeyValueRow
                   label="แจ้งเตือน Telegram"
                   value={linked ? (username ? `เชื่อมแล้ว · @${username}` : 'เชื่อมแล้ว') : 'ยังไม่เชื่อม'}

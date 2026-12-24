@@ -52,7 +52,7 @@ describe('Customer onboarding gate & /start wizard', () => {
     r5.unmount()
   })
 
-  test('step 1 links Telegram with 3s polling, step 2 tests message & shows troubleshooting hint, step 3 (พร้อมแล้ว) saves onboarded_at without safe range step', async () => {
+  test('step 1 picks navStyle and theme, step 2 links Telegram with 3s polling, step 3 tests message & shows troubleshooting hint, step 4 (พร้อมแล้ว) summarizes and saves onboarded_at', async () => {
     const tb = newCustomerTb()
     const notify = createFakeNotify({ testResult: { ok: true } })
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
@@ -61,8 +61,20 @@ describe('Customer onboarding gate & /start wizard', () => {
 
       expect(await screen.findByRole('heading', { level: 1, name: 'เริ่มใช้งาน' })).toBeInTheDocument()
       expect(screen.queryByRole('navigation')).toBeNull()
+      expect(await screen.findByRole('heading', { level: 2, name: 'เลือกหน้าตาแอป' })).toBeInTheDocument()
+      expect(screen.getByText('ขั้นที่ 1 จาก 3')).toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: /แคปซูลลอย/ })).toHaveAttribute('aria-checked', 'true')
+
+      await userEvent.click(screen.getByRole('radio', { name: /แท็บด้านบน/ }))
+      await userEvent.click(screen.getByRole('radio', { name: 'มืด' }))
+      await waitFor(() => expect(document.querySelector('.f')).toHaveAttribute('data-theme', 'dark'))
+      await waitFor(() =>
+        expect(tb.savedSettings.at(-1)?.fishpump).toMatchObject({ navStyle: 'top', theme: 'dark' }),
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: 'ต่อไป' }))
       expect(await screen.findByRole('heading', { level: 2, name: 'รับแจ้งเตือนทาง Telegram' })).toBeInTheDocument()
-      expect(screen.getByText('ขั้นที่ 1 จาก 2')).toBeInTheDocument()
+      expect(screen.getByText('ขั้นที่ 2 จาก 3')).toBeInTheDocument()
       expect(screen.getByText('เรื่องอันตรายของบ่อจะเด้งถึงมือถือทันที แม้ไม่ได้เปิดแอป')).toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'เชื่อม Telegram' }))
@@ -76,7 +88,7 @@ describe('Customer onboarding gate & /start wizard', () => {
       await userEvent.click(screen.getByRole('button', { name: 'ต่อไป' }))
 
       expect(await screen.findByRole('heading', { level: 2, name: 'ลองส่งข้อความทดสอบ' })).toBeInTheDocument()
-      expect(screen.getByText('ขั้นที่ 2 จาก 2')).toBeInTheDocument()
+      expect(screen.getByText('ขั้นที่ 3 จาก 3')).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'ส่งข้อความทดสอบ' }))
       expect(notify.testCalls).toBe(1)
       expect(await screen.findByText('ได้รับข้อความแล้วไหม?')).toBeInTheDocument()
@@ -86,6 +98,9 @@ describe('Customer onboarding gate & /start wizard', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'ได้รับแล้ว' }))
       expect(await screen.findByRole('heading', { level: 2, name: 'พร้อมแล้ว' })).toBeInTheDocument()
+      expect(screen.getByText('แท็บด้านบน')).toBeInTheDocument()
+      expect(screen.getByText('มืด')).toBeInTheDocument()
+      expect(screen.getByText('เชื่อมแล้ว · @somchai_koi')).toBeInTheDocument()
       expect(screen.queryByRole('heading', { name: 'ดูช่วงปกติของน้ำ' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'แก้ช่วง' })).toBeNull()
       expect(screen.queryByText(/ช่วงปกติของน้ำ/)).toBeNull()
@@ -98,10 +113,19 @@ describe('Customer onboarding gate & /start wizard', () => {
     }
   })
 
-  test('skipping Telegram in step 1 jumps straight to พร้อมแล้ว with updated warning copy', async () => {
+  test('skipping step 1 uses defaults without saving and goes to step 2 (Telegram)', async () => {
+    const tb = newCustomerTb()
+    renderApp(tb, '/start', { layout: 'phone', notify: createFakeNotify() })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'ข้าม ใช้ค่าเริ่มต้น' }))
+    expect(await screen.findByRole('heading', { level: 2, name: 'รับแจ้งเตือนทาง Telegram' })).toBeInTheDocument()
+    expect(tb.savedSettings).toHaveLength(0)
+  })
+
+  test('skipping Telegram in step 2 jumps straight to พร้อมแล้ว with updated warning copy', async () => {
     const tb = newCustomerTb()
     const notify = createFakeNotify()
-    renderApp(tb, '/start', { layout: 'phone', notify })
+    renderApp(tb, '/start?step=2', { layout: 'phone', notify })
 
     await userEvent.click(await screen.findByRole('button', { name: 'ข้ามไปก่อน' }))
     expect(await screen.findByRole('heading', { level: 2, name: 'พร้อมแล้ว' })).toBeInTheDocument()
@@ -114,27 +138,27 @@ describe('Customer onboarding gate & /start wizard', () => {
     notify.telegram = async () => {
       throw new (await import('@/notify/client')).NotifyUnavailableError(503)
     }
-    renderApp(tb, '/start', { layout: 'phone', notify })
+    renderApp(tb, '/start?step=2', { layout: 'phone', notify })
 
     expect(await screen.findByText(phrase('ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง'))).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'ข้ามไปก่อน' }))
     expect(await screen.findByRole('heading', { level: 2, name: 'พร้อมแล้ว' })).toBeInTheDocument()
   })
 
-  test('visiting /start?step=4 renders พร้อมแล้ว and direct /start?step=2 unlinked lets user go back or skip to พร้อมแล้ว', async () => {
+  test('visiting /start?step=4 renders พร้อมแล้ว and direct /start?step=3 unlinked lets user go back to step 2 or skip to พร้อมแล้ว', async () => {
     const tb = newCustomerTb()
     const notify = createFakeNotify()
     const r1 = renderApp(tb, '/start?step=4', { layout: 'phone', notify })
     expect(await screen.findByRole('heading', { level: 2, name: 'พร้อมแล้ว' })).toBeInTheDocument()
     r1.unmount()
 
-    renderApp(tb, '/start?step=2', { layout: 'phone', notify })
+    renderApp(tb, '/start?step=3', { layout: 'phone', notify })
     expect(await screen.findByText(phrase('ยังไม่ได้เชื่อม Telegram'))).toBeInTheDocument()
     expect(screen.getByText(phrase('ยังไม่ได้เชื่อม Telegram — เรื่องสำคัญจะส่งตามช่องทางอื่นที่เปิดไว้ (เช่น Email) เชื่อมภายหลังได้ในตั้งค่า'))).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'กลับไปเชื่อม' }))
     expect(await screen.findByRole('heading', { level: 2, name: 'รับแจ้งเตือนทาง Telegram' })).toBeInTheDocument()
 
-    const r3 = renderApp(tb, '/start?step=2', { layout: 'phone', notify })
+    const r3 = renderApp(tb, '/start?step=3', { layout: 'phone', notify })
     await userEvent.click(await screen.findByRole('button', { name: 'ข้ามไปก่อน' }))
     expect(await screen.findByRole('heading', { level: 2, name: 'พร้อมแล้ว' })).toBeInTheDocument()
     r3.unmount()
@@ -147,8 +171,11 @@ describe('Customer onboarding gate & /start wizard', () => {
         layout,
         notify: createFakeNotify(),
       })
-      await screen.findByRole('heading', { level: 2, name: 'รับแจ้งเตือนทาง Telegram' })
+      await screen.findByRole('heading', { level: 2, name: 'เลือกหน้าตาแอป' })
       expect(screen.queryByRole('navigation')).toBeNull()
+      if (layout === 'desk') {
+        expect(screen.getByText('รูปแบบเมนูมีผลเมื่อเปิดบนมือถือเท่านั้น')).toBeInTheDocument()
+      }
       expect((await axe(container)).violations).toEqual([])
       unmount()
     }
