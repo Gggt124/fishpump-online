@@ -1,7 +1,9 @@
 import { Navigate } from 'react-router'
 import { archived } from '@/app/features'
+import { TelegramLinkScreen } from '@/screens/alerts/TelegramLinkScreen'
 import { DisplayScreen } from '@/screens/settings/DisplayScreen'
 import { PasswordScreen } from '@/screens/settings/PasswordPanel'
+import { SafeRangeScreen } from '@/screens/settings/SafeRangeScreen'
 import { AddPondScreen } from '@/screens/shop/AddPondScreen'
 import { CoolingPanel } from '@/screens/shop/CoolingPanel'
 import { CustomersScreen } from '@/screens/shop/CustomersScreen'
@@ -43,12 +45,23 @@ export function ShopRuleEditRoute() {
   return <ShopRuleEditPanel />
 }
 
+export {
+  ShopPumpTimerRoute,
+  ShopSafeRangeRoute,
+  ShopWashTimerRoute,
+  ShopWifiRoute,
+} from '@/screens/shop/ShopPondCustomerSettings'
+
 export function ShopCustomersRoute() {
   return <CustomersScreen />
 }
 
 export function ShopAddRoute() {
   return <AddPondScreen />
+}
+
+export function ShopAddSafeRoute() {
+  return <SafeRangeScreen shopAdd />
 }
 
 export function ShopFirmwareRoute() {
@@ -79,6 +92,16 @@ export function ShopRolesRoute() {
 
 export function ShopNotifyRoute() {
   return <ShopNotifySettingsScreen />
+}
+
+const SHOP_TG_DESC = 'เรื่องของทุกบ่อในร้านจะส่งเข้า Telegram ของคุณทันที แม้ไม่ได้เปิดแอป'
+
+export function ShopNotifyTelegramRoute() {
+  return <TelegramLinkScreen backTo="/shop/settings/notify" description={SHOP_TG_DESC} />
+}
+
+export function ShopAlertsTelegramRoute() {
+  return <TelegramLinkScreen backTo="/shop/alerts?tab=channels" description={SHOP_TG_DESC} />
 }
 
 export function ShopDisplayRoute() {

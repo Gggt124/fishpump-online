@@ -103,6 +103,10 @@ const LazyShopGuard = lazy(() => loadShopRoutes().then((m) => ({ default: m.Shop
 const LazyShopCooling = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopCoolingRoute })))
 const LazyShopRules = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopRulesRoute })))
 const LazyShopRuleEdit = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopRuleEditRoute })))
+const LazyShopSafeRange = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopSafeRangeRoute })))
+const LazyShopPumpTimer = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopPumpTimerRoute })))
+const LazyShopWashTimer = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopWashTimerRoute })))
+const LazyShopWifi = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopWifiRoute })))
 const LazyShopCustomers = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopCustomersRoute })))
 const LazyShopAdd = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopAddRoute })))
 const LazyShopAddSafe = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopAddSafeRoute })))
@@ -304,6 +308,10 @@ function appRoutes(theme?: ThemeChoice): RouteObject[] {
                 <Route path="rules" element={<LazyShopRules />} />
                 <Route path="rules/new" element={<LazyShopRuleEdit />} />
                 <Route path="rules/:ruleId" element={<LazyShopRuleEdit />} />
+                <Route path="safe" element={<LazyShopSafeRange />} />
+                <Route path="pump" element={<LazyShopPumpTimer />} />
+                <Route path="wash" element={<LazyShopWashTimer />} />
+                <Route path="wifi" element={<LazyShopWifi />} />
               </Route>
               <Route path="/shop/customers" element={<LazyShopCustomers />} />
               <Route path="/shop/customers/:userId" element={<LazyShopCustomers />} />

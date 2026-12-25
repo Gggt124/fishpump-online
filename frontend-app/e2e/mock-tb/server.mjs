@@ -72,6 +72,7 @@ const CFG_PROTECTION = {
 const CFG_PUMP_SIM = {
   water_set1_on: 1800, water_set1_off: 1800, water_set2_on: 1800, water_set2_off: 900,
   water_set1_start_phase: 'on', water_set2_start_phase: 'on', water_auto_start: true,
+  relay1_polarity: 'active_low',
   wash_on: 180, wash_off: 14400, wash_start_phase: 'on', wash_auto_start: true,
 }
 const CFG_COOLING_SIM = {
@@ -353,7 +354,8 @@ function freshState(simulate = false) {
 const b64url = (x) => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url')
 const fmt = (v) => (typeof v === 'string' ? v : v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v))
 
-export async function startMock({ port = 18080, host = '127.0.0.1', simulate = process.env.MOCK_TB_SIMULATE === '1' } = {}) {
+export async function startMock({ port = 18080, host = '127.0.0.1', simulate = process.env.MOCK_TB_SIMULATE === '1', appUrl = BASE_URL } = {}) {
+  const inviteBase = appUrl.replace(/\/+$/, '')
   let state = freshState(simulate)
   const sockets = new Set() // { ws, user, subs: Map<cmdId, sub> }
   const hung = new Set() // responses that never answer (rpc hang)
@@ -1266,7 +1268,7 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
     Object.entries(obj).filter(([k]) => !keys || keys.includes(k)).map(([key, value]) => ({ key, value, lastUpdateTs: 1_760_000_000_000 }))
   // CE 4.3.1 with no mail server (bench 2026-12-02): 500, errorCode 2, and the new user is not kept
   const mailError = (res) => tbError(res, 500, "Couldn't send user activation email", 2)
-  const inviteLink = (token) => `${BASE_URL}/login/createPassword?activateToken=${token}`
+  const inviteLink = (token) => `${inviteBase}/login/createPassword?activateToken=${token}`
   const sorted = (list, q, pick) => [...list].sort((a, b) => (q.get('sortOrder') === 'DESC' ? -1 : 1) * (pick(a) < pick(b) ? -1 : pick(a) > pick(b) ? 1 : 0))
 
   /** the routes only the shop's own accounts may call (a customer gets 403); true when this request was one of them */
@@ -1367,6 +1369,12 @@ export async function startMock({ port = 18080, host = '127.0.0.1', simulate = p
         if (!state.mailServer) return mailError(res)
         state.mails.push({ to: email, link: inviteLink(token) })
         return send(res, 200)
+      }],
+      ['GET', /^\/api\/user\/([^/]+)\/token$/, ([, id]) => {
+        const target = allUsers().find((x) => x.id === id)
+        if (!target) return tbError(res, 404, "User with requested id wasn't found!", 31)
+        if (target.activated === false) return tbError(res, 400, 'User is not activated!', 31)
+        return send(res, 200, issue(target))
       }],
       ['GET', /^\/api\/user\/([^/]+)$/, ([, id]) => {
         const u = allUsers().find((x) => x.id === id)

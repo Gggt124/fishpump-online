@@ -1,7 +1,9 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { vi } from 'vitest'
 import { axe } from 'vitest-axe'
 import type { TbAlarm } from '@/tb/client'
+import { HttpError } from '@/tb/http'
 import { createFakeTb, makeSnapshot, OWNER, type FakeTb } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
@@ -125,7 +127,7 @@ test('shop pond overview renders F shell, customer call & preview links, 4 tabs,
   expect(screen.getByRole('heading', { level: 1, name: 'บ่อหน้าบ้าน' })).toBeInTheDocument()
   expect(screen.getByText(/คุณสมชาย · บอร์ด fishpump-aa/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'โทรหาลูกค้า' })).toHaveAttribute('href', 'tel:0812345678')
-  expect(screen.getByRole('link', { name: 'ดูแบบที่ลูกค้าเห็น' })).toHaveAttribute('href', '/pond/d1?preview=1')
+  expect(await screen.findByRole('link', { name: 'ดูแบบที่ลูกค้าเห็น' })).toHaveAttribute('href', '/pond/d1?preview=1')
 
   for (const label of ['ภาพรวม', 'ตั้งค่าจากร้าน', 'บอร์ด', 'ประวัติ']) {
     expect(within(tabs).getByRole('tab', { name: label })).toBeInTheDocument()
@@ -176,7 +178,7 @@ test('locked pond shows bad hero and unlock button sending pump.start, disabled 
   expect(await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toBeDisabled()
 })
 
-test('ตั้งค่าจากร้าน tab shows shop settings and customer settings without the archived pond technician editor', async () => {
+test('ตั้งค่าจากร้าน tab shows shop settings and editable customer settings without the archived pond technician editor', async () => {
   const user = userEvent.setup()
   const tb = setup()
   renderApp(tb, '/shop/pond/d1', { layout: 'desk' })
@@ -188,14 +190,36 @@ test('ตั้งค่าจากร้าน tab shows shop settings and cus
   expect(screen.getByRole('button', { name: /กราฟความเย็น/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /กฎจากร้าน/ })).toBeInTheDocument()
 
-  expect(screen.getByText('ลูกค้าตั้งเอง')).toBeInTheDocument()
-  expect(screen.getByText('ดูอย่างเดียว')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'ค่าฝั่งลูกค้า' })).toBeInTheDocument()
+  expect(screen.getByText('ร้านแก้ได้ · ลูกค้าแก้เองได้ด้วย')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /ช่วงปกติของน้ำ/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /ตั้งเวลาปั๊ม/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /ล้างกรอง/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Wi‑Fi ของบอร์ด.*ต่ออยู่ · HomeWiFi/ })).toBeInTheDocument()
   expect(screen.getByText('1 กฎ')).toBeInTheDocument()
 
   expect(screen.queryByLabelText('ชื่อช่างประจำบ่อ')).toBeNull()
   expect(screen.queryByLabelText('เบอร์ช่างประจำบ่อ')).toBeNull()
   expect(screen.queryByRole('button', { name: 'บันทึกช่างประจำบ่อ' })).toBeNull()
   expect(tb.techWrites).toEqual([])
+})
+
+test('TechTab navigates to customer setting drawers and handles missing wifi snapshot', async () => {
+  const user = userEvent.setup()
+  const tb = setup({ client: { wifi: undefined } })
+  const r = renderApp(tb, '/shop/pond/d1?tab=tech', { layout: 'desk' })
+
+  expect(await screen.findByRole('button', { name: /Wi‑Fi ของบอร์ด.*ยังไม่ได้ค่าจากบอร์ด/ })).toBeInTheDocument()
+  expect(await axe(r.container)).toHaveNoViolations()
+
+  await user.click(screen.getByRole('button', { name: /ช่วงปกติของน้ำ/ }))
+  await waitFor(() => expect(`${r.router.state.location.pathname}${r.router.state.location.search}`).toBe('/shop/pond/d1/safe?tab=tech'))
+  const dlg = await screen.findByRole('dialog', { name: 'ช่วงปกติของน้ำ' })
+  expect(dlg).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'ตั้งค่าจากร้าน' })).toHaveAttribute('aria-selected', 'true')
+  await user.click(within(dlg).getByRole('button', { name: 'ปิด' }))
+  await waitFor(() => expect(`${r.router.state.location.pathname}${r.router.state.location.search}`).toBe('/shop/pond/d1?tab=tech'))
+  expect(screen.getByRole('tab', { name: 'ตั้งค่าจากร้าน' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('desktop overview hides ช่างประจำบ่อ and uses ตั้งค่าจากร้าน wording', async () => {
@@ -667,4 +691,186 @@ test('shop pond overview manages customer access: assign free pond, move to anot
   await userEvent.click(confirmUnassignBtn)
   await waitFor(() => expect(tbAssigned.unassignedDevices).toContain('d1'))
   r2.unmount()
+})
+
+test('mobile back button on /shop/pond/:id returns to /shop or state.backTo, and child pages return to ?tab=tech keeping origin state', async () => {
+  const user = userEvent.setup()
+  const tb = setup()
+  const r = renderApp(tb, '/shop/pond/d1', { layout: 'phone' })
+
+  await screen.findByRole('heading', { level: 1, name: 'บ่อหน้าบ้าน' })
+  await user.click(screen.getByRole('button', { name: 'กลับ' }))
+  await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop'))
+  r.unmount()
+
+  // Navigate from customer detail -> pond -> guard -> back (to ?tab=tech) -> back (to customer detail)
+  const r2 = renderApp(tb, '/shop/customers/c1', { layout: 'phone' })
+  await user.click(await screen.findByRole('button', { name: /^บ่อหน้าบ้าน/ }))
+  await waitFor(() => expect(r2.router.state.location.pathname).toBe('/shop/pond/d1'))
+  await user.click(await screen.findByRole('tab', { name: 'ตั้งค่าจากร้าน' }))
+  await waitFor(() => expect(r2.router.state.location.search).toBe('?tab=tech'))
+  await user.click(await screen.findByRole('button', { name: /กันปั๊มเดินแห้ง/ }))
+  await waitFor(() => expect(r2.router.state.location.pathname).toBe('/shop/pond/d1/guard'))
+
+  await user.click(screen.getByRole('button', { name: 'กลับ' }))
+  await waitFor(() => expect(`${r2.router.state.location.pathname}${r2.router.state.location.search}`).toBe('/shop/pond/d1?tab=tech'))
+  expect(await screen.findByRole('tab', { name: 'ตั้งค่าจากร้าน' })).toHaveAttribute('aria-selected', 'true')
+
+  await user.click(screen.getByRole('button', { name: 'กลับ' }))
+  await waitFor(() => expect(r2.router.state.location.pathname).toBe('/shop/customers/c1'))
+  r2.unmount()
+})
+
+test('mobile back button on unknown shop pond returns to /shop', async () => {
+  const user = userEvent.setup()
+  const r = renderApp(setup(), '/shop/pond/zzz', { layout: 'phone' })
+  await screen.findByText('ไม่พบบ่อนี้ในบัญชี')
+  await user.click(screen.getByRole('button', { name: 'กลับ' }))
+  await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop'))
+})
+
+test('shop pond replaces preview link with impersonation button on desk and phone when customer is activated', async () => {
+  const tbDesk = setup()
+  tbDesk.users.c1 = [{ id: 'u1', email: 'somchai@gmail.com', firstName: 'สมชาย', authority: 'CUSTOMER_USER', role: null, lastLoginTs: NOW, activated: true }]
+  const d = renderApp(tbDesk, '/shop/pond/d1', { layout: 'desk' })
+  await userEvent.click(await screen.findByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' }))
+  await waitFor(() => expect(d.router.state.location.pathname).toBe('/pond/d1'))
+  expect(tbDesk.impersonatedCalls).toEqual([
+    { userId: 'u1', meta: { customerId: 'c1', label: 'คุณสมชาย', email: 'somchai@gmail.com', returnTo: '/shop/pond/d1' } },
+  ])
+  d.unmount()
+
+  const tbPhone = setup()
+  tbPhone.users.c1 = [{ id: 'u1', email: 'somchai@gmail.com', firstName: 'สมชาย', authority: 'CUSTOMER_USER', role: null, lastLoginTs: NOW, activated: true }]
+  renderApp(tbPhone, '/shop/pond/d1', { layout: 'phone' })
+  expect(await screen.findByRole('button', { name: /เข้าใช้งานในนามลูกค้า/ })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /ดูแบบที่ลูกค้าเห็น/ })).toBeNull()
+})
+
+test('shop pond shows actionable access states for unassigned, pending invite, no-account customer, and loading users', async () => {
+  const user = userEvent.setup()
+
+  // 1. Unassigned pond on desk: primary มอบบ่อให้ลูกค้า opens PondAccessOverlay + secondary ดูแบบที่ลูกค้าเห็น
+  const tbFreeDesk = setup()
+  tbFreeDesk.devices = [{ id: 'd1', name: 'fishpump-aa', label: 'บ่อหน้าบ้าน', customerId: null, customerTitle: null, firmwareId: null, createdTime: 1 }]
+  const rFreeDesk = renderApp(tbFreeDesk, '/shop/pond/d1', { layout: 'desk' })
+  await user.click(await screen.findByRole('button', { name: 'มอบบ่อให้ลูกค้า' }))
+  expect(await screen.findByRole('dialog', { name: 'สิทธิ์เข้าถึงบ่อ · บ่อหน้าบ้าน' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'ดูแบบที่ลูกค้าเห็น' })).toHaveAttribute('href', '/pond/d1?preview=1')
+  expect(await axe(rFreeDesk.container)).toHaveNoViolations()
+  rFreeDesk.unmount()
+
+  // 2. Unassigned pond on phone: uses existing สิทธิ์เข้าถึงบ่อ row (no duplicate มอบบ่อให้ลูกค้า row) + preview link
+  const tbFreePhone = setup()
+  tbFreePhone.devices = [{ id: 'd1', name: 'fishpump-aa', label: 'บ่อหน้าบ้าน', customerId: null, customerTitle: null, firmwareId: null, createdTime: 1 }]
+  const rFreePhone = renderApp(tbFreePhone, '/shop/pond/d1', { layout: 'phone' })
+  expect(await screen.findByRole('button', { name: /สิทธิ์เข้าถึงบ่อ.*ยังไม่มีลูกค้า/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /มอบบ่อให้ลูกค้า/ })).toBeNull()
+  expect(screen.getByRole('link', { name: /ดูแบบที่ลูกค้าเห็น/ })).toHaveAttribute('href', '/pond/d1?preview=1')
+  expect(screen.getByText(phrase('ยังไม่ได้มอบให้ลูกค้า — ตั้งค่าบ่อในหน้าร้านได้ หรือมอบบ่อเพื่อให้ลูกค้าเข้าใช้'))).toBeInTheDocument()
+  expect(await axe(rFreePhone.container)).toHaveNoViolations()
+  rFreePhone.unmount()
+
+  // 3. Assigned customer with pending activation: คัดลอกลิงก์เชิญ + ดูแบบที่ลูกค้าเห็น + clipboard-blocked recovery
+  const origClipboard = navigator.clipboard
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValueOnce(undefined)
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  try {
+    const tbPending = setup()
+    tbPending.users.c1 = [{ id: 'u1', email: 'somchai@gmail.com', firstName: 'สมชาย', authority: 'CUSTOMER_USER', role: null, lastLoginTs: null, activated: false }]
+    tbPending.activationLinkInfo = async () => ({ url: 'https://tb.local/activate?t=abc', ttlMs: 86_400_000 })
+    const rPending = renderApp(tbPending, '/shop/pond/d1', { layout: 'phone' })
+    await user.click(await screen.findByRole('button', { name: /คัดลอกลิงก์เชิญ/ }))
+    expect(await screen.findByText(phrase('เบราว์เซอร์ไม่อนุญาตให้คัดลอกอัตโนมัติ กดปุ่มด้านล่างเพื่อคัดลอกอีกครั้ง'))).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'กดคัดลอกอีกครั้ง คุณสมชาย' }))
+    expect(await screen.findByText(phrase('คัดลอกลิงก์เชิญแล้ว · ใช้ได้ 24 ชั่วโมง'))).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /ดูแบบที่ลูกค้าเห็น/ })).toHaveAttribute('href', '/pond/d1?preview=1')
+    expect(screen.getByText(phrase('รอลูกค้าเปิดลิงก์เชิญตั้งรหัสผ่านก่อนจึงจะเข้าใช้งานในนามลูกค้าได้'))).toBeInTheDocument()
+    rPending.unmount()
+  } finally {
+    Object.defineProperty(navigator, 'clipboard', { value: origClipboard, configurable: true })
+  }
+
+  // 4. Assigned customer with pending user that turns out already active: refetches customer users -> impersonation button appears
+  const tbNowActive = setup()
+  let active = false
+  tbNowActive.customerUsers = async () => [
+    { id: 'u1', email: 'somchai@gmail.com', firstName: 'สมชาย', authority: 'CUSTOMER_USER', role: null, lastLoginTs: active ? NOW : null, activated: active },
+  ]
+  tbNowActive.activationLinkInfo = async () => {
+    active = true
+    throw new HttpError(400, { message: 'User is already active' })
+  }
+  const rActive = renderApp(tbNowActive, '/shop/pond/d1', { layout: 'desk' })
+  await user.click(await screen.findByRole('button', { name: 'คัดลอกลิงก์เชิญ' }))
+  expect(await screen.findByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' })).toBeInTheDocument()
+  rActive.unmount()
+
+  // 5. Assigned customer with 0 accounts: เปิดหน้าลูกค้า -> /shop/customers/c1 + ดูแบบที่ลูกค้าเห็น
+  const tbNoUser = setup()
+  tbNoUser.users.c1 = []
+  const rNoUser = renderApp(tbNoUser, '/shop/pond/d1', { layout: 'desk' })
+  expect(await screen.findByRole('link', { name: 'เปิดหน้าลูกค้า' })).toHaveAttribute('href', '/shop/customers/c1')
+  expect(screen.getByRole('link', { name: 'ดูแบบที่ลูกค้าเห็น' })).toHaveAttribute('href', '/pond/d1?preview=1')
+  rNoUser.unmount()
+
+  // 6. Loading users keeps disabled เข้าใช้งานในนามลูกค้า and hides preview link
+  const tbLoading = setup()
+  tbLoading.customerUsers = () => new Promise(() => {})
+  renderApp(tbLoading, '/shop/pond/d1', { layout: 'desk' })
+  const loadingBtn = await screen.findByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' })
+  expect(loadingBtn).toBeDisabled()
+  expect(screen.queryByRole('link', { name: /ดูแบบที่ลูกค้าเห็น/ })).toBeNull()
+})
+
+test('shop pond shows toast and stays on page when impersonation fails', async () => {
+  const tb = setup()
+  tb.users.c1 = [{ id: 'u1', email: 'somchai@gmail.com', firstName: 'สมชาย', authority: 'CUSTOMER_USER', role: null, lastLoginTs: NOW, activated: true }]
+  tb.impersonateError = new HttpError(403, { message: 'denied' })
+  const { router } = renderApp(tb, '/shop/pond/d1', { layout: 'desk' })
+  await userEvent.click(await screen.findByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' }))
+  expect(await screen.findByText(/security\.user_token_access_enabled/)).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/shop/pond/d1')
+})
+
+test('shop pond customer setting routes open safe, pump, wash, and wifi as Drawer on desk and full page returning to ?tab=tech on phone', async () => {
+  const user = userEvent.setup()
+  const cases = [
+    { sub: 'safe', title: 'ช่วงปกติของน้ำ', body: 'อุณหภูมิน้ำ' },
+    { sub: 'pump', title: 'ตั้งเวลาปั๊ม', body: 'บอร์ดสลับชุดเวลาเองตามลูกลอยในบ่อ' },
+    { sub: 'wash', title: 'ตั้งเวลาล้างกรอง', body: 'บอร์ดเปิดรีเลย์ล้างกรองตามเวลานี้' },
+    { sub: 'wifi', title: 'Wi‑Fi ของบอร์ด', body: 'HomeWiFi' },
+  ] as const
+
+  for (const { sub, title, body } of cases) {
+    const desk = renderApp(setup(), `/shop/pond/d1/${sub}`, { layout: 'desk' })
+    const dlg = await screen.findByRole('dialog', { name: title })
+    expect(within(dlg).getByText(body)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'บ่อหน้าบ้าน' })).toBeInTheDocument()
+    desk.unmount()
+
+    const phone = renderApp(setup(), `/shop/pond/d1/${sub}`, { layout: 'phone' })
+    await screen.findByRole('heading', { level: 1, name: title })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'กลับ' }))
+    await waitFor(() =>
+      expect(`${phone.router.state.location.pathname}${phone.router.state.location.search}`).toBe('/shop/pond/d1?tab=tech'),
+    )
+    phone.unmount()
+  }
+})
+
+test('shop pond customer setting routes preserve pondBackTo state when returning to ?tab=tech', async () => {
+  const user = userEvent.setup()
+  const r = renderApp(setup(), '/shop/customers/c1', { layout: 'phone' })
+  await user.click(await screen.findByRole('button', { name: /^บ่อหน้าบ้าน/ }))
+  await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/pond/d1'))
+  await r.router.navigate('/shop/pond/d1/pump', { state: { pondBackTo: '/shop/customers/c1' } })
+  await screen.findByRole('heading', { level: 1, name: 'ตั้งเวลาปั๊ม' })
+  await user.click(screen.getByRole('button', { name: 'กลับ' }))
+  await waitFor(() =>
+    expect(`${r.router.state.location.pathname}${r.router.state.location.search}`).toBe('/shop/pond/d1?tab=tech'),
+  )
+  await user.click(screen.getByRole('button', { name: 'กลับ' }))
+  await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop/customers/c1'))
 })

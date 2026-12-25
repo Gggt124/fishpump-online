@@ -22,7 +22,7 @@ import { useShell } from './shells/ShellContext'
 export type FrameState = 'loading' | 'loadError' | 'phoneOffline' | 'boardOffline' | 'ready'
 
 /** The AppBar/TopBar slots a frame passes on to AppShell (doc 2 7.1, 7.6). */
-type Chrome = Pick<ShellProps, 'subtitle' | 'onTitle' | 'bell' | 'account' | 'crumbs'>
+type Chrome = Pick<ShellProps, 'subtitle' | 'onBack' | 'onTitle' | 'bell' | 'account' | 'crumbs'>
 
 /** Set by DetailHost around the child route in its Drawer: a frame there drops its own AppBar and BottomNav
  *  and gives its title to the Drawer header. */
@@ -218,10 +218,11 @@ export function PageFrame({ title, description, actions, state = 'ready', onRetr
 }
 
 /** A read-only detail page. Phone: a page of its own with a back arrow to the parent. Inside DetailHost's Drawer: bare content. */
-export function DetailFrame({ title, subtitle, backTo, state = 'ready', onRetry, children }: StateProps & {
+export function DetailFrame({ title, subtitle, backTo, backState, state = 'ready', onRetry, children }: StateProps & {
   title: string
   subtitle?: string
   backTo?: string
+  backState?: unknown
   children: ReactNode
 }) {
   const navigate = useNavigate()
@@ -252,8 +253,13 @@ export function DetailFrame({ title, subtitle, backTo, state = 'ready', onRetry,
       </Area>
     )
   }
+  const onBack = () => {
+    const target = backTo ?? (readOnly ? { pathname: '..', search: '?preview=1' } : '..')
+    if (backState !== undefined) navigate(target, { state: backState })
+    else navigate(target)
+  }
   return (
-    <ShellFrame title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
+    <ShellFrame title={title} subtitle={subtitle} onBack={onBack}>
       <Area>{body}</Area>
     </ShellFrame>
   )
@@ -308,10 +314,11 @@ function BusyFields({ busy, style, children }: { busy: boolean; style: CSSProper
 
 /** A page that ends in a save button. Phone: no BottomNav and a pinned SaveBar. In a Drawer: the button ends the Drawer.
  *  Otherwise on a computer: a SettingsCard with the button at its end. The values cannot be edited while `busy` (doc 3 3.2). */
-export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, save, children }: StateProps & {
+export function FormFrame({ title, subtitle, backTo, backState, state = 'ready', onRetry, save, children }: StateProps & {
   title: string
   subtitle?: string
   backTo?: string
+  backState?: unknown
   save: { onSave(): void; busy: boolean; error: string | null; label?: string; busyText?: string; disabled?: boolean }
   children: ReactNode
 }) {
@@ -348,8 +355,12 @@ export function FormFrame({ title, subtitle, backTo, state = 'ready', onRetry, s
     )
   }
   if (layout === 'phone') {
+    const onBack = () => {
+      if (backState !== undefined) navigate(backTo ?? '..', { state: backState })
+      else navigate(backTo ?? '..')
+    }
     return (
-      <ShellFrame form title={title} subtitle={subtitle} onBack={() => navigate(backTo ?? '..')}>
+      <ShellFrame form title={title} subtitle={subtitle} onBack={onBack}>
         <Area>
           <StateBody state={state} onRetry={onRetry}>{fields}</StateBody>
           {hasForm && <SaveBar>{error}{button}</SaveBar>}
@@ -432,6 +443,8 @@ export function DetailHost({ children }: { children: ReactNode }) {
   const outlet = useOutlet()
   const navigate = useNavigate()
   const here = useResolvedPath('.').pathname
+  const { search } = useLocation()
+  const { readOnly } = usePondReadOnly()
   const inspectorOpen = useInspectorDrawerOpen()
   const [title, setTitle] = useState('')
   const desktopDrawer = layout !== 'phone' && !inspectorOpen
@@ -449,7 +462,7 @@ export function DetailHost({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      <Drawer open={Boolean(outlet)} onClose={() => navigate(here)} title={title}>
+      <Drawer open={Boolean(outlet)} onClose={() => navigate(readOnly ? `${here}?preview=1` : `${here}${search}`)} title={title}>
         <InDrawerContext.Provider value={{ setTitle }}>{shown}</InDrawerContext.Provider>
       </Drawer>
     </>

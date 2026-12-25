@@ -1,14 +1,14 @@
 // Phase 5 Shop App (<ShopF>) E2E specs against mock-tb across phone (390x844), narrow (768x1024), and desk (1440x900).
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import {
-  accounts, allCalls, mainOf, mock, mockGet, openLogin, requestsOf, resetMock, seedShop, signInAny, signInShop, submitLogin, tabOf, watchErrors,
+  accounts, allCalls, mainOf, MOCK, mock, mockGet, openLogin, requestsOf, resetMock, seedShop, signInAny, signInShop, submitLogin, tabOf, watchErrors,
 } from './helpers'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
 const SAVED = 'บอร์ดใช้ค่าใหม่แล้ว'
 const A = 'pond-a'
-const SEND = 'ส่งลิงก์เชิญทางอีเมล'
+const SEND = 'สร้างบัญชีและรับลิงก์'
 const SAVE_BOARD = 'บันทึกลงบอร์ด'
 
 const stepper = (scope: Page | ReturnType<Page['getByRole']>, label: string) =>
@@ -31,12 +31,30 @@ async function signOutShop(page: Page) {
   await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true })).toBeVisible()
 }
 
-/** the activation link the mock "mailed" to this address, as a path on the app */
-async function mailedLink(request: APIRequestContext, to: string): Promise<string> {
-  const mails = await mockGet<Array<{ to: string; link: string }>>(request, 'mails')
-  const mail = mails.filter((m) => m.to === to).at(-1)
-  expect(mail, `a mail to ${to}`).toBeTruthy()
-  const u = new URL(mail!.link)
+/** the activation link ThingsBoard issues for this pending account, as a path on the app */
+async function inviteLink(request: APIRequestContext, email: string): Promise<string> {
+  const users = await mockGet<Array<{ email: string; customerId: string | null }>>(request, 'users')
+  const meta = users.find((u) => u.email === email)
+  expect(meta, `user ${email}`).toBeTruthy()
+  const loginRes = await request.post(`${MOCK}/api/auth/login`, {
+    data: { username: accounts.owner.email, password: accounts.owner.password },
+  })
+  expect(loginRes.status()).toBe(200)
+  const { token } = (await loginRes.json()) as { token: string }
+  const headers = { 'X-Authorization': `Bearer ${token}` }
+  const listPath = meta!.customerId
+    ? `/api/customer/${meta!.customerId}/users?pageSize=100&page=0`
+    : '/api/users?pageSize=100&page=0'
+  const listRes = await request.get(`${MOCK}${listPath}`, { headers })
+  expect(listRes.status()).toBe(200)
+  const page = (await listRes.json()) as { data: Array<{ id: string | { id: string }; email: string }> }
+  const user = page.data.find((u) => u.email === email)
+  expect(user, `api user ${email}`).toBeTruthy()
+  const userId = typeof user!.id === 'string' ? user!.id : user!.id.id
+  const infoRes = await request.get(`${MOCK}/api/user/${userId}/activationLinkInfo`, { headers })
+  expect(infoRes.status()).toBe(200)
+  const { value } = (await infoRes.json()) as { value: string }
+  const u = new URL(value)
   return u.pathname + u.search
 }
 
@@ -100,7 +118,7 @@ test('O1 owner lands on /shop, locked pond first, filter tiles & customer search
   await expect(tabOf(page, 'บ่อ')).toBeVisible()
   await expect(tabOf(page, 'ลูกค้า')).toBeVisible()
   await expect(tabOf(page, 'แจ้งเตือน')).toBeVisible()
-  await expect(tabOf(page, 'ร้าน')).toBeVisible()
+  await expect(tabOf(page, 'ตั้งค่า')).toBeVisible()
   await expect(page.locator('.sb')).toHaveCount(0)
 
   const phoneRows = page.locator('section[aria-label="ต้องดูก่อน"] .lst .row')
@@ -121,11 +139,13 @@ test('O1 owner lands on /shop, locked pond first, filter tiles & customer search
 test('O2 guard is saved through the shop path only, and the screen shows the board\'s new value', async ({ page, request }) => {
   await signInShop(page)
   await page.goto(`/shop/pond/${A}`)
-  await page.getByRole('tab', { name: 'ตั้งค่าช่าง' }).click()
+  await page.getByRole('tab', { name: 'ตั้งค่าจากร้าน' }).click()
   await page.getByRole('button', { name: /กันปั๊มเดินแห้ง/ }).click()
 
   const drawer = page.getByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
   await expect(drawer).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/shop/pond/${A}/guard\\?tab=tech$`))
+  await expect(page.getByRole('tab', { name: 'ตั้งค่าจากร้าน' })).toHaveAttribute('aria-selected', 'true')
   const prime = stepper(drawer, 'รอน้ำขึ้นหลังเปิดปั๊ม')
   await expect(prime).toContainText('15 วินาที')
   await prime.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
@@ -150,6 +170,10 @@ test('O2 guard is saved through the shop path only, and the screen shows the boa
     },
   })
   await expect(prime).toContainText('25 วินาที')
+
+  await drawer.getByRole('button', { name: 'ปิด', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/shop/pond/${A}\\?tab=tech$`))
+  await expect(page.getByRole('tab', { name: 'ตั้งค่าจากร้าน' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('O2b measure the water time, then use the suggested value', async ({ page, request }) => {
@@ -240,9 +264,11 @@ test('O3 cooling curve add point preserves active_low polarity, shop rules CRUD 
   expect(delCalls).toHaveLength(1)
   expect((delCalls[0].params as { id?: number }).id).toBe(createdId)
 
-  // Read-only customer preview (/pond/:id?preview=1)
+  // Activated customer pond shows impersonation button; direct ?preview=1 stays read-only
   await page.goto(`/shop/pond/${A}`)
-  await page.getByRole('link', { name: 'ดูแบบที่ลูกค้าเห็น' }).click()
+  await expect(page.getByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'ดูแบบที่ลูกค้าเห็น' })).toHaveCount(0)
+  await page.goto(`/pond/${A}?preview=1`)
   await expect(page).toHaveURL(new RegExp(`/pond/${A}\\?preview=1$`))
   await expect(page.getByText(/กำลังดูหน้าบ่อแบบที่ลูกค้าเห็น/)).toBeVisible()
   const pumpBtn = page.getByRole('button', { name: /^ปั๊มน้ำ (ทำงานอยู่|หยุดอยู่|สั่งไม่ได้|ถูกล็อก)|กำลังส่งคำสั่งปั๊มน้ำ/ })
@@ -251,7 +277,7 @@ test('O3 cooling curve add point preserves active_low polarity, shop rules CRUD 
   await expect(page).toHaveURL(new RegExp(`/shop/pond/${A}$`))
 })
 
-test('O4 customer added with pond, family invited, customer activates and sees pond & shop info', async ({ page, request }) => {
+test('O4 customer added with pond activates and sees pond & shop info (pondPeople archived)', async ({ page, request }) => {
   test.setTimeout(75_000)
   await mock(request, 'register', { name: 'fp-free1' })
   await signInShop(page)
@@ -264,33 +290,21 @@ test('O4 customer added with pond, family invited, customer activates and sees p
   await drawer.getByLabel('เบอร์โทร').fill('0855555555')
   await drawer.getByRole('checkbox', { name: /fp-free1/ }).check()
   await drawer.getByRole('button', { name: SEND }).click()
-  await expect(page.getByText('ส่งลิงก์เชิญไปที่ mani@e2e.test แล้ว')).toBeVisible({ timeout: 10_000 })
+  await expect(drawer.getByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeVisible({ timeout: 10_000 })
+  await drawer.getByRole('button', { name: 'เสร็จแล้ว' }).click()
 
-  // Select คุณมานี -> inspect detail & invite family
+  // Select คุณมานี -> inspect detail (pondPeople is archived, so no เชิญคนเพิ่ม button)
   await page.getByRole('grid', { name: 'รายชื่อลูกค้า' }).getByText('คุณมานี').click()
   const insp = page.getByRole('complementary', { name: 'คุณมานี' })
   await expect(insp.getByText('รอเปิดลิงก์เชิญ', { exact: true })).toBeVisible()
-  await insp.getByRole('button', { name: 'เชิญคนเพิ่ม' }).click()
+  await expect(insp.getByRole('button', { name: 'เชิญคนเพิ่ม' })).toHaveCount(0)
 
-  const famDrawer = page.getByRole('dialog', { name: 'เชิญคนเพิ่ม' })
-  await famDrawer.getByLabel('ชื่อ').fill('สมหญิง')
-  await famDrawer.getByLabel('อีเมล').fill('somying@e2e.test')
-  await famDrawer.getByRole('button', { name: SEND }).click()
-  await expect(page.getByText('ส่งลิงก์เชิญไปที่ somying@e2e.test แล้ว')).toBeVisible({ timeout: 10_000 })
-  await expect(insp.getByText('สมหญิง')).toBeVisible()
-  await expect(insp.getByText(/คนในบ้าน · รอเปิดลิงก์เชิญ/)).toBeVisible()
-
-  const users = await mockGet<Array<{ email: string; role?: string | null; additionalInfo?: { fishpump_role?: string } }>>(request, 'users')
-  const famUser = users.find((u) => u.email === 'somying@e2e.test')
-  expect(famUser?.additionalInfo?.fishpump_role ?? famUser?.role).toBe('family')
-
-  const link = await mailedLink(request, 'mani@e2e.test')
+  const link = await inviteLink(request, 'mani@e2e.test')
   await signOutShop(page)
   await activate(page, link, 'e2e-mani-pass')
   await expect(page).toHaveURL(/\/start$/, { timeout: 15_000 })
+  await page.getByRole('button', { name: 'ข้าม ใช้ค่าเริ่มต้น' }).click()
   await page.getByRole('button', { name: 'ข้ามไปก่อน' }).click()
-  await page.getByRole('button', { name: 'ข้ามไปก่อน' }).click()
-  await page.getByRole('button', { name: 'ใช้ช่วงนี้' }).click()
   await page.getByRole('button', { name: 'ไปหน้าบ่อ' }).click()
   await expect(page).toHaveURL(/\/pond\/fp-free1/, { timeout: 15_000 })
   await page.goto('/settings')
@@ -300,7 +314,7 @@ test('O4 customer added with pond, family invited, customer activates and sees p
   await expect(page.getByText('0812345678')).toBeVisible()
 })
 
-test('O4b with mail server off the invite gives a LAN-safe copy button without displaying raw URL', async ({ page, request }) => {
+test('O4b invite gives a LAN-safe copy button with real TTL without sending email or displaying raw URL', async ({ page, request }) => {
   await mock(request, 'mailServer', { mode: 'off' })
   await signInShop(page)
   await page.goto('/shop/customers')
@@ -309,15 +323,15 @@ test('O4b with mail server off the invite gives a LAN-safe copy button without d
   await drawer.getByLabel('ชื่อลูกค้าหรือร้าน').fill('คุณไม่มีเมล')
   await drawer.getByLabel('อีเมล').fill('nomail@e2e.test')
   await drawer.getByRole('button', { name: SEND }).click()
-  await expect(drawer.getByText(/ระบบยังส่งอีเมลไม่ได้/)).toBeVisible({ timeout: 10_000 })
-  await expect(drawer.getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' })).toBeVisible()
+  await expect(drawer.getByText(/สร้างบัญชีแล้ว.*24 ชั่วโมง/)).toBeVisible({ timeout: 10_000 })
+  await expect(drawer.getByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeVisible()
   await expect(drawer).not.toContainText(/createPassword|http:\/\/|https:\/\//)
 
   const users = await mockGet<Array<{ email: string; activated: boolean }>>(request, 'users')
   expect(users.find((u) => u.email === 'nomail@e2e.test')?.activated).toBe(false)
   expect(await mockGet<unknown[]>(request, 'mails')).toEqual([])
 
-  await drawer.getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' }).click()
+  await drawer.getByRole('button', { name: 'คัดลอกลิงก์เชิญ' }).click()
   await expect(drawer.getByText('คัดลอกลิงก์แล้ว').or(drawer.getByText(/คัดลอกไม่สำเร็จ/))).toBeVisible()
 })
 
@@ -367,7 +381,8 @@ test('O6 batch OTA updater: one reaches new version, the other rolls back cleanl
   test.setTimeout(90_000)
   await mock(request, 'otaOutcome', { id: 'pond-b', mode: 'rollback' })
   await signInShop(page)
-  await page.goto('/shop/settings/firmware')
+  await page.getByRole('button', { name: /อัปเดตบอร์ด/ }).click()
+  await expect(page).toHaveURL(/\/shop\/settings\/firmware$/)
 
   await page.getByRole('checkbox', { name: 'บ่อหน้าบ้าน' }).check()
   await page.getByRole('checkbox', { name: 'บ่อหลังบ้าน' }).check()
@@ -384,14 +399,15 @@ test('O6 batch OTA updater: one reaches new version, the other rolls back cleanl
   await expect(row('บ่อหลังบ้าน')).toContainText('กลับไปรุ่นเดิม', { timeout: 40_000 })
 })
 
-test('O7 shop info (hours, afterHours, phone) syncs to customers, and added technician sees owner-only locks', async ({ page, request }) => {
+test('O7 shop info (phone, contact) syncs to customers, and archived staff routes redirect', async ({ page, request }) => {
   test.setTimeout(90_000)
   await signInShop(page)
   await page.goto('/shop/settings/info')
 
   await page.getByLabel('เบอร์ร้าน').fill('0899998888')
-  await page.getByLabel('เวลาเปิดร้าน').fill('08:00–19:00')
-  await page.getByLabel('เรื่องอันตรายนอกเวลา').fill('โทรด่วน 24 ชม.')
+  await page.getByLabel('ข้อความถึงลูกค้า').fill('เปิดทุกวัน 08:00–19:00')
+  await expect(page.getByLabel('เวลาเปิดร้าน')).toHaveCount(0)
+  await expect(page.getByLabel('เรื่องอันตรายนอกเวลา')).toHaveCount(0)
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(page.getByText('บันทึกแล้ว ลูกค้าทุกรายเห็นข้อมูลร้านใหม่')).toBeVisible({ timeout: 15_000 })
 
@@ -399,59 +415,27 @@ test('O7 shop info (hours, afterHours, phone) syncs to customers, and added tech
   expect(customers.length).toBeGreaterThan(0)
   for (const c of customers) {
     expect(c.attrs.shop_phone).toBe('tel:0899998888')
-    expect(c.attrs.shop_info).toMatchObject({ hours: '08:00–19:00', after_hours: 'โทรด่วน 24 ชม.' })
+    expect(c.attrs.shop_info).toMatchObject({ contact: 'เปิดทุกวัน 08:00–19:00' })
   }
   expect((await mockGet<Record<string, string>>(request, 'tenant')).shop_phone).toBe('tel:0899998888')
 
   await page.reload()
   await expect(page.getByLabel('เบอร์ร้าน')).toHaveValue('0899998888')
-  await expect(page.getByLabel('เวลาเปิดร้าน')).toHaveValue('08:00–19:00')
-  await expect(page.getByLabel('เรื่องอันตรายนอกเวลา')).toHaveValue('โทรด่วน 24 ชม.')
+  await expect(page.getByLabel('ข้อความถึงลูกค้า')).toHaveValue('เปิดทุกวัน 08:00–19:00')
 
-  await page.goto('/shop/settings/techs')
-  await page.getByRole('button', { name: 'เพิ่มช่าง' }).click()
-  const dlg = page.getByRole('dialog', { name: 'เพิ่มช่าง' })
-  await dlg.getByLabel('ชื่อช่าง').fill('ช่างใหม่')
-  await dlg.getByLabel('อีเมล').fill('tech2@e2e.test')
-  await dlg.getByRole('button', { name: SEND }).click()
-  await expect(page.getByText('ส่งลิงก์เชิญไปที่ tech2@e2e.test แล้ว')).toBeVisible({ timeout: 10_000 })
-
-  const link = await mailedLink(request, 'tech2@e2e.test')
-  await signOutShop(page)
-  await activate(page, link, 'e2e-tech2-pass')
-  await expect(page).toHaveURL(/\/shop$/, { timeout: 15_000 })
-
-  // Technician sees lock on owner-only settings items and toast on tap
-  await page.goto('/shop/settings')
-  const techsItem = page.getByRole('button', { name: /ช่างในร้าน.*เฉพาะเจ้าของร้าน/ })
-  const infoItem = page.getByRole('button', { name: /ข้อมูลร้าน.*เฉพาะเจ้าของร้าน/ })
-  await expect(techsItem).toBeVisible()
-  await expect(infoItem).toBeVisible()
-  await techsItem.click()
-  await expect(page.getByText('เฉพาะเจ้าของร้าน').first()).toBeVisible()
-  await expect(page).toHaveURL(/\/shop\/settings$/)
-
-  // Direct deep-link redirects to /shop
-  for (const r of ['/shop/settings/techs', '/shop/settings/info']) {
+  // Archived shopStaff routes redirect cleanly to /shop/settings
+  for (const r of ['/shop/settings/techs', '/shop/settings/roles']) {
     await page.goto(r)
-    await expect(page).toHaveURL(/\/shop$/)
+    await expect(page).toHaveURL(/\/shop\/settings$/)
   }
 })
 
-test('O7b technician is redirected from owner-only routes and can still change the guard', async ({ page, request }) => {
-  await signInShop(page, accounts.technician)
-  await page.goto('/shop/settings/techs')
-  await expect(page).toHaveURL(/\/shop$/)
-  await page.goto('/shop/settings/info')
-  await expect(page).toHaveURL(/\/shop$/)
-
-  await page.goto(`/shop/pond/${A}/guard`)
-  const drawer = page.getByRole('dialog', { name: 'กันปั๊มเดินแห้ง' })
-  const prime = stepper(drawer, 'รอน้ำขึ้นหลังเปิดปั๊ม')
-  await prime.getByRole('button', { name: 'เพิ่มรอน้ำขึ้นหลังเปิดปั๊ม' }).click()
-  await drawer.getByRole('button', { name: SAVE_BOARD }).click()
-  await expect(page.getByText(SAVED)).toBeVisible({ timeout: 10_000 })
-  expect((await allCalls(request)).filter((c) => c.method === 'protection.set').map((c) => c.via)).toEqual(['shop'])
+test('O7b archived technician account sees blocked screen and can sign out', async ({ page }) => {
+  await openLogin(page)
+  await submitLogin(page, accounts.technician.email, accounts.technician.password)
+  await expect(page.getByText('บัญชีช่างถูกปิดใช้งานชั่วคราว')).toBeVisible({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true })).toBeVisible({ timeout: 10_000 })
 })
 
 test('O8 customer cannot open /shop* screens and the server sees zero shop API calls', async ({ page, request }) => {
@@ -512,7 +496,8 @@ test('O4c shop edits/deletes customer, adds/unassigns ponds, and changes pond ac
   await addDrawer.getByLabel('ชื่อลูกค้าหรือร้าน').fill('คุณเอก')
   await addDrawer.getByLabel('อีเมล').fill('ek@e2e.test')
   await addDrawer.getByRole('button', { name: SEND }).click()
-  await expect(page.getByText('ส่งลิงก์เชิญไปที่ ek@e2e.test แล้ว')).toBeVisible({ timeout: 10_000 })
+  await expect(addDrawer.getByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeVisible({ timeout: 10_000 })
+  await addDrawer.getByRole('button', { name: 'เสร็จแล้ว' }).click()
 
   await page.getByRole('grid', { name: 'รายชื่อลูกค้า' }).getByText('คุณเอก').click()
   const insp = page.getByRole('complementary', { name: 'คุณเอก' })

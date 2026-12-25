@@ -44,7 +44,17 @@ const RESULT: Record<SwitchState['phase'], { level: 'warn' | 'bad' | 'info'; ico
   unknown: { level: 'warn', icon: 'warn', title: () => 'ยังไม่รู้ผล บอร์ดยังไม่กลับมา', detail: 'ถ้าเกิน 10 นาที ตรวจไฟและ Wi‑Fi ที่บ้าน' },
 }
 
-function WifiBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string }) {
+export function WifiBody({
+  deviceId,
+  pondTitle,
+  backTo = '/settings',
+  backState,
+}: {
+  deviceId: string
+  pondTitle: string
+  backTo?: string
+  backState?: unknown
+}) {
   const live = usePond(deviceId)
   const phoneOnline = useOnline()
   const toast = useToast()
@@ -104,7 +114,7 @@ function WifiBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string
   }
 
   return (
-    <DetailFrame title="Wi‑Fi ของบอร์ด" subtitle={pondTitle} backTo="/settings" state={frameState} onRetry={live.reload}>
+    <DetailFrame title="Wi‑Fi ของบอร์ด" subtitle={pondTitle} backTo={backTo} backState={backState} state={frameState} onRetry={live.reload}>
       <div className="st-stack">
         {!wifi ? (
           <Note level="warn">{MISSING}</Note>
@@ -134,9 +144,6 @@ function WifiBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string
                 {profiles.map((p) => (
                   <ListRow
                     key={p.ssid}
-                    icon="wifi"
-                    tone={p.connected ? 'guard' : 'blue'}
-                    lit={p.connected}
                     title={p.ssid}
                     detail={p.connected ? 'ใช้อยู่ · ลบไม่ได้ระหว่างใช้' : 'บันทึกไว้'}
                     trailing={
@@ -158,7 +165,7 @@ function WifiBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string
         <section className="st-sec" aria-label="เปลี่ยนไปใช้ Wi‑Fi อื่น">
           <SectionHeader title="เปลี่ยนไปใช้ Wi‑Fi อื่น" />
           <div className="st-box st-stack">
-            <Button variant="secondary" icon="wifi" busy={scan.busy} busyText="กำลังค้นหา…" disabled={locked} onClick={scan.scan}>
+            <Button variant="secondary" icon="search" busy={scan.busy} busyText="กำลังค้นหา…" disabled={locked} onClick={scan.scan}>
               ค้นหา Wi‑Fi
             </Button>
             {scan.error && <Note level="bad">{scan.error}</Note>}
@@ -169,8 +176,6 @@ function WifiBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string
                   {networks.map((n) => (
                     <OptionRow
                       key={n.ssid}
-                      icon="wifi"
-                      tone="blue"
                       title={n.ssid}
                       detail={signalWord(n.rssi).word}
                       selected={chosen === n.ssid}
@@ -185,7 +190,7 @@ function WifiBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string
               label={chosen ? `รหัส Wi‑Fi ของ ${chosen}` : 'รหัส Wi‑Fi'}
               value={password}
               onChange={(v) => !locked && setPassword(v)}
-              autoComplete="current-password"
+              autoComplete="new-password"
             />
             <p className="st-hint">เว้นว่างได้ ถ้าบันทึกรหัสไว้แล้ว</p>
 

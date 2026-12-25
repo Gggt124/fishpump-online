@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { archived } from '@/app/features'
 import { DetailHost, PageFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
 import { qk, qkRoot, STALE_TIME } from '@/app/queryKeys'
+import { safeShopBack } from '@/app/safeFrom'
+import { useSession } from '@/app/session'
 import { useShopBellPopover } from '@/app/shells/shopChrome'
 import { useOnline } from '@/app/useOnline'
 import { explainError } from '@/domain/errors'
@@ -15,13 +17,14 @@ import { powerTotal } from '@/domain/power'
 import { pumpFormFrom } from '@/domain/pumpForm'
 import { findRangeRule, parseRuleMeta, rangeOfRule, ruleOwner, rulesFrom } from '@/domain/rules'
 import { coolingFrom, protectionFrom } from '@/domain/shopForms'
+import { wifiFrom } from '@/domain/wifi'
 import { PondLiveProvider } from '@/pond/PondLive'
 import { usePondLive } from '@/pond/usePondLive'
 import { rememberPond } from '@/pond/usePonds'
 import { TempChart } from '@/screens/pond/PondScreen.parts'
 import { usePondTech } from '@/shop/usePondTech'
 import { useShopPonds, type ShopPond } from '@/shop/useShopPonds'
-import type { Customer } from '@/tb/client'
+import type { AppUser, Customer } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { pondTech, type PondTech } from '@/tb/queries'
 import { Badge } from '@/ui/Badge'
@@ -37,9 +40,18 @@ import { Tabs } from '@/ui/Tabs'
 import { TextField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 import { BoardPanel } from './BoardPanel'
+import { primaryUserOf } from './CustomerDetailPanel'
+import { impersonateErrorText } from './impersonateError'
+import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 import { PondAccessOverlay } from './PondAccessOverlay'
 
 type PondTab = 'overview' | 'tech' | 'board' | 'history'
+
+const POND_TABS: ReadonlySet<string> = new Set(['overview', 'tech', 'board', 'history'])
+
+function resolvePondTab(value: string | null): PondTab {
+  return value && POND_TABS.has(value) ? (value as PondTab) : 'overview'
+}
 
 const DAY_MS = 86_400_000
 
@@ -218,6 +230,8 @@ function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string)
   const washText = pumpCfg?.washOn != null && pumpCfg.washOff != null
     ? `ล้าง ${durationText(pumpCfg.washOn)} · พัก ${durationText(pumpCfg.washOff)}`
     : 'ยังไม่ได้ค่าจากบอร์ด'
+  const wifi = wifiFrom(live.snapshot.client.wifi?.value)
+  const wifiText = !wifi ? 'ยังไม่ได้ค่าจากบอร์ด' : wifi.ssid ? `ต่ออยู่ · ${wifi.ssid}` : 'ไม่ได้ต่อ Wi‑Fi'
 
   return (
     <div className="shop-stack shop-tab-narrow">
@@ -255,12 +269,42 @@ function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string)
 
       {!archived('shopStaff') && <PondTechEditor deviceId={deviceId} />}
 
-      <section aria-label="ลูกค้าตั้งเอง">
-        <SectionHeader title="ลูกค้าตั้งเอง" note="ดูอย่างเดียว" />
+      <section aria-label="ค่าฝั่งลูกค้า">
+        <SectionHeader title="ค่าฝั่งลูกค้า" note="ร้านแก้ได้ · ลูกค้าแก้เองได้ด้วย" />
         <List>
-          <KeyValueRow label="ช่วงปกติของน้ำ" value={safeRangeText} numeric />
-          <KeyValueRow label="ตั้งเวลาปั๊ม" value={pumpText} />
-          <KeyValueRow label="ล้างกรอง" value={washText} />
+          <ListRow
+            icon="temp"
+            tone="temp"
+            title="ช่วงปกติของน้ำ"
+            detail={safeRangeText}
+            trailing="chevron"
+            onClick={() => onOpen('safe')}
+          />
+          <ListRow
+            icon="pump"
+            tone="pump"
+            title="ตั้งเวลาปั๊ม"
+            detail={pumpText}
+            trailing="chevron"
+            onClick={() => onOpen('pump')}
+          />
+          <ListRow
+            icon="wash"
+            tone="wash"
+            title="ล้างกรอง"
+            detail={washText}
+            trailing="chevron"
+            onClick={() => onOpen('wash')}
+          />
+          <ListRow
+            icon="wifi"
+            tone={wifi?.ssid ? 'guard' : 'off'}
+            lit={!!wifi?.ssid}
+            title="Wi‑Fi ของบอร์ด"
+            detail={wifiText}
+            trailing="chevron"
+            onClick={() => onOpen('wifi')}
+          />
           <KeyValueRow label="กฎของลูกค้า" value={`${customerRules.length} กฎ`} numeric />
         </List>
       </section>
@@ -268,10 +312,23 @@ function TechTab({ deviceId, onOpen }: { deviceId: string; onOpen: (sub: string)
   )
 }
 
+function previewDetail(customerId: string | null, waitingUser: AppUser | null): string {
+  if (!customerId) return 'ยังไม่ได้มอบให้ลูกค้า — ตั้งค่าบ่อในหน้าร้านได้ หรือมอบบ่อเพื่อให้ลูกค้าเข้าใช้'
+  if (waitingUser) return 'รอลูกค้าเปิดลิงก์เชิญตั้งรหัสผ่านก่อนจึงจะเข้าใช้งานในนามลูกค้าได้'
+  return 'ลูกค้ายังไม่มีบัญชีเข้าใช้งาน — เปิดหน้าลูกค้าเพื่อเชิญบัญชี'
+}
+
 function OverviewTab({
   deviceId,
   pond,
   phone,
+  targetUser,
+  waitingUser,
+  usersLoading,
+  impBusy,
+  recoveryBusy,
+  onImpersonate,
+  onCopyInvite,
   onTab,
   onOpen,
   onManageAccess,
@@ -279,6 +336,13 @@ function OverviewTab({
   deviceId: string
   pond: ShopPond
   phone: string | null
+  targetUser: AppUser | null
+  waitingUser: AppUser | null
+  usersLoading: boolean
+  impBusy: boolean
+  recoveryBusy: boolean
+  onImpersonate: () => void
+  onCopyInvite: () => void
   onTab: (tab: PondTab) => void
   onOpen: (sub: string) => void
   onManageAccess: () => void
@@ -477,14 +541,65 @@ function OverviewTab({
                 <span className="chev"><Icon name="right" size={16} /></span>
               </a>
             )}
-            <Link className="row act" to={`/pond/${deviceId}?preview=1`}>
-              <span className="rico t-blue"><Icon name="eye" size={22} style="duo" tone="blue" /></span>
-              <span className="rtx">
-                <span className="rt">ดูแบบที่ลูกค้าเห็น</span>
-                <span className="rd">เปิดหน้าบ่อลูกค้าแบบดูอย่างเดียว</span>
-              </span>
-              <span className="chev"><Icon name="right" size={16} /></span>
-            </Link>
+            {targetUser ? (
+              <button
+                type="button"
+                className="row act"
+                disabled={impBusy}
+                onClick={onImpersonate}
+              >
+                <span className="rico t-blue"><Icon name="user" size={22} style="duo" tone="blue" /></span>
+                <span className="rtx">
+                  <span className="rt">{impBusy ? 'กำลังเข้าสู่บัญชีลูกค้า…' : 'เข้าใช้งานในนามลูกค้า'}</span>
+                  <span className="rd">{`${pond.customerTitle ?? targetUser.email} · ${targetUser.email}`}</span>
+                </span>
+                <span className="chev"><Icon name="right" size={16} /></span>
+              </button>
+            ) : usersLoading ? (
+              <button type="button" className="row act" disabled>
+                <span className="rico off"><Icon name="user" size={22} style="line" /></span>
+                <span className="rtx">
+                  <span className="rt">เข้าใช้งานในนามลูกค้า</span>
+                  <span className="rd">กำลังตรวจสอบบัญชีลูกค้า…</span>
+                </span>
+              </button>
+            ) : (
+              <>
+                {pond.customerId && waitingUser && (
+                  <button
+                    type="button"
+                    className="row act"
+                    disabled={recoveryBusy}
+                    onClick={onCopyInvite}
+                  >
+                    <span className="rico t-warn"><Icon name="link" size={22} style="duo" tone="warn" /></span>
+                    <span className="rtx">
+                      <span className="rt">{recoveryBusy ? 'กำลังดึงลิงก์…' : 'คัดลอกลิงก์เชิญ'}</span>
+                      <span className="rd">{waitingUser.email}</span>
+                    </span>
+                    <span className="chev"><Icon name="right" size={16} /></span>
+                  </button>
+                )}
+                {pond.customerId && !waitingUser && (
+                  <Link className="row act" to={`/shop/customers/${pond.customerId}`}>
+                    <span className="rico t-blue"><Icon name="userplus" size={22} style="duo" tone="blue" /></span>
+                    <span className="rtx">
+                      <span className="rt">เปิดหน้าลูกค้า</span>
+                      <span className="rd">เชิญบัญชีเข้าใช้งานให้ลูกค้า</span>
+                    </span>
+                    <span className="chev"><Icon name="right" size={16} /></span>
+                  </Link>
+                )}
+                <Link className="row act" to={`/pond/${deviceId}?preview=1`}>
+                  <span className="rico t-blue"><Icon name="eye" size={22} style="duo" tone="blue" /></span>
+                  <span className="rtx">
+                    <span className="rt">ดูแบบที่ลูกค้าเห็น</span>
+                    <span className="rd">{previewDetail(pond.customerId, waitingUser)}</span>
+                  </span>
+                  <span className="chev"><Icon name="right" size={16} /></span>
+                </Link>
+              </>
+            )}
           </List>
         </>
       ) : (
@@ -551,26 +666,67 @@ function OverviewTab({
   )
 }
 
-function ShopPondBody({ pond, phone, customers, pondCounts }: {
+function ShopPondBody({ pond, phone, targetUser, waitingUser, usersLoading, customers, pondCounts, backTo }: {
   pond: ShopPond
   phone: string | null
+  targetUser: AppUser | null
+  waitingUser: AppUser | null
+  usersLoading: boolean
   customers: Customer[]
   pondCounts: Map<string, number>
+  backTo: string
 }) {
   const live = usePondLive()
   const layout = useLayout()
   const navigate = useNavigate()
+  const location = useLocation()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const { startImpersonation } = useSession()
+  const [impBusy, setImpBusy] = useState(false)
+  const recovery = useInviteRecovery(
+    (message) => toast.show(message, { level: 'done' }),
+    () => {
+      if (pond.customerId) void qc.invalidateQueries({ queryKey: qk.customerUsers(pond.customerId) })
+      void qc.invalidateQueries({ queryKey: qkRoot('customer-users') })
+    },
+  )
+  const [searchParams, setSearchParams] = useSearchParams()
   const phoneOnline = useOnline()
   const { bell, popover } = useShopBellPopover()
-  const [tab, setTab] = useState<PondTab>('overview')
+  const tab = resolvePondTab(searchParams.get('tab'))
   const [accessOpen, setAccessOpen] = useState(false)
+
+  const handleImpersonate = async () => {
+    if (!targetUser || !pond.customerId || impBusy) return
+    setImpBusy(true)
+    try {
+      const res = await startImpersonation(targetUser.id, {
+        customerId: pond.customerId,
+        label: pond.customerTitle ?? targetUser.email,
+        email: targetUser.email,
+        returnTo: `/shop/pond/${pond.id}`,
+      })
+      if (res.ok) {
+        navigate(`/pond/${pond.id}`)
+      } else {
+        toast.show(impersonateErrorText(res.error), { level: 'bad' })
+      }
+    } finally {
+      setImpBusy(false)
+    }
+  }
+
+  const setTab = (next: PondTab) => {
+    setSearchParams(next === 'overview' ? {} : { tab: next }, { replace: true, state: location.state })
+  }
 
   const frameState: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   const sub = `${pond.customerTitle ?? 'ยังไม่มีลูกค้า'} · บอร์ด ${pond.deviceName}`
 
   const openChild = (subRoute: string) => {
-    setTab('tech')
-    navigate(`/shop/pond/${pond.id}/${subRoute}`)
+    const search = tab === 'overview' ? '' : `?tab=${tab}`
+    navigate(`/shop/pond/${pond.id}/${subRoute}${search}`, { state: { pondBackTo: backTo } })
   }
 
   return (
@@ -579,6 +735,7 @@ function ShopPondBody({ pond, phone, customers, pondCounts }: {
       subtitle={sub}
       description={sub}
       bell={bell}
+      onBack={layout === 'phone' ? () => navigate(backTo) : undefined}
       crumbs={[{ text: 'บ่อทั้งหมด', onClick: () => navigate('/shop') }, { text: pond.name }]}
       actions={
         layout === 'phone' ? undefined : (
@@ -589,10 +746,54 @@ function ShopPondBody({ pond, phone, customers, pondCounts }: {
                 โทรหาลูกค้า
               </a>
             )}
-            <Link className="btn btns btnsm" to={`/pond/${pond.id}?preview=1`}>
-              <Icon name="eye" size={18} style="duo" tone="blue" />
-              ดูแบบที่ลูกค้าเห็น
-            </Link>
+            {targetUser ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon="user"
+                busy={impBusy}
+                busyText="กำลังเข้าสู่บัญชีลูกค้า…"
+                onClick={() => void handleImpersonate()}
+              >
+                เข้าใช้งานในนามลูกค้า
+              </Button>
+            ) : usersLoading ? (
+              <Button variant="secondary" size="sm" icon="user" disabled>
+                เข้าใช้งานในนามลูกค้า
+              </Button>
+            ) : (
+              <>
+                {!pond.customerId ? (
+                  <Button variant="primary" size="sm" icon="userplus" onClick={() => setAccessOpen(true)}>
+                    มอบบ่อให้ลูกค้า
+                  </Button>
+                ) : waitingUser ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon="link"
+                    busy={recovery.state?.id === waitingUser.id && recovery.state.busy}
+                    busyText="กำลังดึงลิงก์…"
+                    onClick={() => void recovery.copyInvite(waitingUser.id)}
+                  >
+                    คัดลอกลิงก์เชิญ
+                  </Button>
+                ) : (
+                  <Link className="btn btnp btnsm" to={`/shop/customers/${pond.customerId}`}>
+                    <Icon name="userplus" size={18} />
+                    เปิดหน้าลูกค้า
+                  </Link>
+                )}
+                <Link
+                  className="btn btns btnsm"
+                  to={`/pond/${pond.id}?preview=1`}
+                  title={previewDetail(pond.customerId, waitingUser)}
+                >
+                  <Icon name="eye" size={18} style="duo" tone="blue" />
+                  ดูแบบที่ลูกค้าเห็น
+                </Link>
+              </>
+            )}
           </>
         )
       }
@@ -600,6 +801,14 @@ function ShopPondBody({ pond, phone, customers, pondCounts }: {
       onRetry={live.reload}
     >
       <div className="shop-stack">
+        {waitingUser && (
+          <InviteRecoveryView
+            state={recovery.state}
+            id={waitingUser.id}
+            label={pond.customerTitle ?? waitingUser.email}
+            onCopy={() => void recovery.retryCopy()}
+          />
+        )}
         <Tabs
           label="ส่วนของบ่อ"
           value={tab}
@@ -616,6 +825,13 @@ function ShopPondBody({ pond, phone, customers, pondCounts }: {
             deviceId={pond.id}
             pond={pond}
             phone={phone}
+            targetUser={targetUser}
+            waitingUser={waitingUser}
+            usersLoading={usersLoading}
+            impBusy={impBusy}
+            recoveryBusy={!!waitingUser && recovery.state?.id === waitingUser.id && recovery.state.busy}
+            onImpersonate={() => void handleImpersonate()}
+            onCopyInvite={() => waitingUser && void recovery.copyInvite(waitingUser.id)}
             onTab={setTab}
             onOpen={openChild}
             onManageAccess={() => setAccessOpen(true)}
@@ -637,13 +853,18 @@ function ShopPondBody({ pond, phone, customers, pondCounts }: {
   )
 }
 
-function PondLoadedGate({ pond, phone, customers, pondCounts }: {
+function PondLoadedGate({ pond, phone, targetUser, waitingUser, usersLoading, customers, pondCounts, backTo }: {
   pond: ShopPond
   phone: string | null
+  targetUser: AppUser | null
+  waitingUser: AppUser | null
+  usersLoading: boolean
   customers: Customer[]
   pondCounts: Map<string, number>
+  backTo: string
 }) {
   const live = usePondLive()
+  const layout = useLayout()
   const navigate = useNavigate()
   const { bell, popover } = useShopBellPopover()
   const sub = `${pond.customerTitle ?? 'ยังไม่มีลูกค้า'} · บอร์ด ${pond.deviceName}`
@@ -655,6 +876,7 @@ function PondLoadedGate({ pond, phone, customers, pondCounts }: {
         subtitle={sub}
         description={sub}
         bell={bell}
+        onBack={layout === 'phone' ? () => navigate(backTo) : undefined}
         crumbs={[{ text: 'บ่อทั้งหมด', onClick: () => navigate('/shop') }, { text: pond.name }]}
         state={live.loadFailed ? 'loadError' : 'loading'}
         onRetry={live.reload}
@@ -666,7 +888,16 @@ function PondLoadedGate({ pond, phone, customers, pondCounts }: {
 
   return (
     <DetailHost>
-      <ShopPondBody pond={pond} phone={phone} customers={customers} pondCounts={pondCounts} />
+      <ShopPondBody
+        pond={pond}
+        phone={phone}
+        targetUser={targetUser}
+        waitingUser={waitingUser}
+        usersLoading={usersLoading}
+        customers={customers}
+        pondCounts={pondCounts}
+        backTo={backTo}
+      />
     </DetailHost>
   )
 }
@@ -675,7 +906,11 @@ function PondLoadedGate({ pond, phone, customers, pondCounts }: {
 export function ShopPondScreen() {
   const { deviceId = '' } = useParams()
   const tb = useTb()
+  const layout = useLayout()
   const navigate = useNavigate()
+  const location = useLocation()
+  const backTo = safeShopBack(location.state)
+  const onBack = layout === 'phone' ? () => navigate(backTo) : undefined
   const shop = useShopPonds()
   const customers = useQuery({
     queryKey: qk.customers(),
@@ -689,24 +924,34 @@ export function ShopPondScreen() {
   }, [deviceId])
 
   const pond = shop.ponds.find((p) => p.id === deviceId)
+  const usersQ = useQuery({
+    queryKey: qk.customerUsers(pond?.customerId ?? ''),
+    queryFn: () => tb.customerUsers(pond!.customerId!),
+    enabled: !!pond?.customerId,
+    staleTime: STALE_TIME.static,
+  })
+  const picked = pond?.customerId ? primaryUserOf(usersQ.data ?? null) : null
+  const targetUser = picked?.activated ? picked : null
+  const waitingUser = !targetUser && picked && !picked.activated ? picked : null
+  const usersLoading = !!pond?.customerId && usersQ.isPending
 
   if (shop.error) {
     return (
-      <PageFrame title="บ่อ" bell={bell} state="loadError" onRetry={shop.retry}>
+      <PageFrame title="บ่อ" bell={bell} onBack={onBack} state="loadError" onRetry={shop.retry}>
         {popover}
       </PageFrame>
     )
   }
   if (shop.loading) {
     return (
-      <PageFrame title="บ่อ" bell={bell} state="loading">
+      <PageFrame title="บ่อ" bell={bell} onBack={onBack} state="loading">
         {popover}
       </PageFrame>
     )
   }
   if (!pond) {
     return (
-      <PageFrame title="ไม่พบบ่อ" bell={bell} crumbs={[{ text: 'บ่อทั้งหมด', onClick: () => navigate('/shop') }]}>
+      <PageFrame title="ไม่พบบ่อ" bell={bell} onBack={onBack} crumbs={[{ text: 'บ่อทั้งหมด', onClick: () => navigate('/shop') }]}>
         <Empty
           icon="pond"
           tone="idle"
@@ -727,7 +972,16 @@ export function ShopPondScreen() {
 
   return (
     <PondLiveProvider key={pond.id} pondId={pond.id} name={pond.name}>
-      <PondLoadedGate pond={pond} phone={phone} customers={customers.data ?? []} pondCounts={pondCounts} />
+      <PondLoadedGate
+        pond={pond}
+        phone={phone}
+        targetUser={targetUser}
+        waitingUser={waitingUser}
+        usersLoading={usersLoading}
+        customers={customers.data ?? []}
+        pondCounts={pondCounts}
+        backTo={backTo}
+      />
     </PondLiveProvider>
   )
 }

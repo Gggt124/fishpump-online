@@ -33,7 +33,17 @@ const START_OPTIONS: Array<{ value: StartPhase; text: string }> = [
 type Cfg = Record<string, unknown>
 type DurationKey = 'set1On' | 'set1Off' | 'set2On' | 'set2Off'
 
-function PumpTimerBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string }) {
+export function PumpTimerBody({
+  deviceId,
+  pondTitle,
+  backTo = '/settings',
+  backState,
+}: {
+  deviceId: string
+  pondTitle: string
+  backTo?: string
+  backState?: unknown
+}) {
   const Heading = useLayout() === 'phone' ? 'h2' : 'h3'
   const live = usePond(deviceId)
   const phoneOnline = useOnline()
@@ -128,7 +138,8 @@ function PumpTimerBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: s
     <FormFrame
       title="ตั้งเวลาปั๊ม"
       subtitle={pondTitle}
-      backTo="/settings"
+      backTo={backTo}
+      backState={backState}
       state={frameState}
       onRetry={live.reload}
       save={{

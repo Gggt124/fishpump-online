@@ -106,11 +106,13 @@ export function SafeRangeBody({
   deviceId,
   pondTitle,
   backTo,
+  backState,
   returnTo,
 }: {
   deviceId: string
   pondTitle?: string
   backTo?: string
+  backState?: unknown
   returnTo?: string
 }) {
   const Heading = 'h2'
@@ -124,7 +126,7 @@ export function SafeRangeBody({
   const [stored, setStored] = useState<{ ts: number | undefined; rules: AlarmRule[] } | null>(null)
   const [partial, setPartial] = useState<string | null>(null)
 
-  const canEdit = role === null || can(role, 'rules.editRange')
+  const canEdit = role !== null && can(role, 'rules.editRange')
   const attr = live.snapshot.client.alarm_rules
   const attrRules = rulesFrom(attr?.value)
   const rules = stored && stored.ts === attr?.ts ? stored.rules : attrRules
@@ -256,7 +258,7 @@ export function SafeRangeBody({
 
   if (!canEdit) {
     return (
-      <DetailFrame title="ช่วงปกติของน้ำ" subtitle={pondTitle} backTo={backTo ?? '/settings'} state={frameState} onRetry={live.reload}>
+      <DetailFrame title="ช่วงปกติของน้ำ" subtitle={pondTitle} backTo={backTo ?? '/settings'} backState={backState} state={frameState} onRetry={live.reload}>
         {body}
       </DetailFrame>
     )
@@ -267,6 +269,7 @@ export function SafeRangeBody({
       title="ช่วงปกติของน้ำ"
       subtitle={pondTitle}
       backTo={backTo ?? '/settings'}
+      backState={backState}
       state={frameState}
       onRetry={live.reload}
       save={{
@@ -282,14 +285,14 @@ export function SafeRangeBody({
   )
 }
 
-export function SafeRangeScreen() {
+export function SafeRangeScreen({ shopAdd = false }: { shopAdd?: boolean }) {
   const { deviceId = '' } = useParams()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { ponds, loading, error, retry } = usePonds()
   const from = params.get('from')
-  const returnTo = from === '/start' ? '/start?step=3' : from === '/shop/add' ? '/shop/add?step=4' : undefined
-  const backTo = from === '/shop/add' ? '/shop/add' : returnTo ?? '/settings'
+  const returnTo = shopAdd ? '/shop/add?step=4' : from === '/start' ? '/start?step=3' : undefined
+  const backTo = shopAdd ? '/shop/add' : returnTo ?? '/settings'
 
   if (loading || error) {
     return (
@@ -307,8 +310,8 @@ export function SafeRangeScreen() {
           icon="pond"
           tone="idle"
           title="ไม่พบบ่อนี้ในบัญชี"
-          detail="เปิดตั้งค่าจากหน้าตั้งค่า แล้วเลือกบ่อที่ต้องการ"
-          action={{ label: 'กลับไปตั้งค่า', onClick: () => navigate('/settings') }}
+          detail={shopAdd ? 'กลับไปหน้าเพิ่มบ่อเพื่อเลือกบอร์ดที่ต้องการ' : 'เปิดตั้งค่าจากหน้าตั้งค่า แล้วเลือกบ่อที่ต้องการ'}
+          action={{ label: shopAdd ? 'กลับไปเพิ่มบ่อ' : 'กลับไปตั้งค่า', onClick: () => navigate(backTo) }}
         />
       </DetailFrame>
     )
