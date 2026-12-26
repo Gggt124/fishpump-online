@@ -1,6 +1,7 @@
 # งานที่รอทำต่อ (หลัง frontend)
 
 อัปเดต: 2026-11-21 · เฟิร์มแวร์ 0.4.0 บน `main`
+> **อัปเดตอ้างอิง (2026-12-26):** เวอร์ชันเฟิร์มแวร์ปัจจุบันใน [`firmware/version.txt`](../../firmware/version.txt) คือ **`0.5.0`** (commit `49f1dcf`, เช็กลิสต์ [`docs/bench-test-firmware-0.5.md`](../bench-test-firmware-0.5.md)) และสถานะงานค้างล่าสุด / Delete-Zone / LAN+Cloud handoff อยู่ที่ [`docs/backlog/remaining-work.md`](remaining-work.md) (ไฟล์นี้คงรายละเอียดเชิงลึกและข้อ minor เดิม)
 ไฟล์นี้รวมทุกอย่างที่ยังไม่ได้ทำ: ข้อทดสอบบนบอร์ด งานที่ต้องมีฮาร์ดแวร์ งานที่เลื่อนไว้ และข้อเล็กที่ตั้งใจไม่แก้
 ภาพรวมของงานที่ทำเสร็จแล้วอยู่ใน [`docs/summary.md`](../summary.md) และโครงสร้างเฟิร์มแวร์อยู่ใน [`docs/firmware/reference.md`](../firmware/reference.md)
 ประวัติละเอียด (spec, แผน, ผล bench ทุกรอบ) อยู่ใน branch เก็บถาวร `archive/fw-v0.4.0-history`

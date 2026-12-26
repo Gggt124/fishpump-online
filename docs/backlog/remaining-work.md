@@ -1,21 +1,22 @@
-# งานที่เหลือทั้งหมด (หลัง Deploy บน LAN `192.168.1.51`)
+# งานที่เหลือทั้งหมด & Cloud Handoff (`Status & Delete-Zone`)
 
-อัปเดต: 2026-12-26 · Branch ปัจจุบัน: `feature/frontend-app-3a` (พร้อมปิด branch — เหลือเลือกวิธี integrate)
+อัปเดต: 2026-12-26 · Branch: `feature/frontend-app-3a` (commit `84568f2`, พร้อม squash-merge เข้า `main` และย้ายทำงานต่อบน **cloud environment**)
 
-เอกสารนี้รวบรวม **เฉพาะงานที่ยังค้างอยู่** ณ วันที่ระบบหลังบ้าน ThingsBoard + `fp-notify` + Frontend พร้อมใช้งานบน LAN `192.168.1.51` แล้ว เพื่อใช้อ้างอิงควบคู่กับรายการ bug/ข้อแก้ไขที่คุณจะจดเพิ่มหลังทดลองใช้งานจริง
+เอกสารนี้เป็น **Canonical Status Owner** สำหรับงานที่ยังค้างอยู่ ณ ปัจจุบัน (ควบคู่กับ `docs/backlog/after-frontend.md` สำหรับรายละเอียดเฟิร์มแวร์/ข้อ minor เดิม)
 
-> **สถานะปัจจุบันบน `192.168.1.51` (`copter`):**
-> - Web App (`fishpump-app` + `nginx`): เปิดใช้งานได้ที่ `http://192.168.1.51`
-> - Notification Service (`fp-notify`): เปิดโหมด `telegram=poll` (`@Notify_FP01_bot`) · `email=dryrun` (ยังไม่มี `SMTP_*`)
-> - บอร์ดทดสอบจริง (`fishpump-f261d4` / `192.168.1.43`): ออนไลน์ส่ง telemetry เข้า ThingsBoard แล้ว (ยังไม่ assign ลูกค้า และยังไม่ต่อเซนเซอร์)
-> - Branch Policy: ยัง **ไม่ merge/PR เข้า `main`** จนกว่าจะทดลองใช้งาน ปรับดีไซน์ และผ่าน bench จริงครบตามต้องการ
+> **สถานะสภาพแวดล้อม (2026-12-26):**
+> - **เปลี่ยนวง LAN แล้ว — `192.168.1.51` และบอร์ดทดสอบ `192.168.1.43` ใช้งานไม่ได้ชั่วคราว:** งาน re-deploy และทดสอบบน LAN ทั้งหมด (§1 และ §3) **เลื่อนไว้ทำเมื่อกลับไปวง LAN เดิม**
+> - **สิ่งที่ต้องจำเมื่อกลับไป `192.168.1.51`:** ต้อง re-deploy ทั้ง `frontend-app` + `nginx.conf` (security headers) + **`fp-notify`** (มีการเปลี่ยน API ใน `c6f46a4` — flexible channel prefs / rule owners / pond overrides) เพราะของบน `192.168.1.51` ยังเป็นรอบ `2026-12-16` (`ba78242`)
+> - **Cloud Environment Handoff:** หลัง squash-merge `feature/frontend-app-3a` → `main` และ push ขึ้น GitHub ให้ทำงานต่อจาก `main` (ดู `.github/workflows/ci.yml` สำหรับ CI ที่รันอัตโนมัติ: `checks` firmware/scripts/thingsboard/QEMU และ `frontend` typecheck/vitest/build — *หมายเหตุ: `notify/` ยังไม่ได้ผูกเข้า `ci.yml`*)
+> - **ไฟล์ Local-only ที่ไม่ถูก push ขึ้น cloud (ตั้งใจไม่ stage):** `firmware/.vscode/settings.json`, `frontend-app/e2e/zz-shots.spec.ts`, `repomix-output.xml`, `design/canvas/`, `design/look-check-*/`, และไฟล์ draft/ref ที่ไม่ track ใน `design/`
+> - **Firmware ปัจจุบันบน repo:** `firmware/version.txt` = **`0.5.0`** (commit `49f1dcf` — safety limits & timed pump stop; เช็กลิสต์ทดสอบอยู่ที่ [`docs/bench-test-firmware-0.5.md`](../bench-test-firmware-0.5.md))
 
 ---
 
 ## 0. สถานะฝั่ง Frontend & Delete-Zone (บทบาท `Status` ใน Living Docs)
 
 - **โครงสร้างเอกสาร Frontend:** [แผนที่โค้ด (`map.md`)](../frontend/map.md) · [ประวัติการตัดสินใจ (`history.md`)](../frontend/history.md) · [คู่มือ Agent (`frontend-app/AGENTS.md`)](../../frontend-app/AGENTS.md)
-- **สถานะตรวจอัตโนมัติล่าสุด (`frontend-app`, 2026-12-26):** `tsc`, `oxlint` (0 errors), `guard` (`33/33`), `vite build` (+ PWA `sw.js`), `npm run size` (`245.66 KB` gzip / งบ `250 KB`), full `vitest` (`118/118` ไฟล์, `2,048/2,048` tests), `e2e/mock-tb/server.test.mjs` (`63/63`), Playwright E2E เฉพาะชุด `graph`/`settings`/`shop`/`login` (`54/54` หลังปรับ assertion ตาม archive flags `powerCost`/`pondPeople`), `notify/` (`34/34`), `thingsboard/` (`40/40`) — **คงค้าง deploy ขึ้น LAN รอบใหม่และตรวจบนมือถือจริง (`§1`)**
+- **สถานะตรวจอัตโนมัติล่าสุด (`frontend-app`, 2026-12-26):** `tsc`, `oxlint` (0 errors, 59 warnings), `guard` (`33/33`), `vite build` (+ PWA `sw.js`), `npm run size` (`245.66 KB` gzip / งบ `250 KB`), full `vitest` (`118/118` ไฟล์, `2,048/2,048` tests), `e2e/mock-tb/server.test.mjs` (`63/63`), Playwright E2E เฉพาะชุด `graph`/`settings`/`shop`/`login` (`54/54` หลังปรับ assertion ตาม archive flags `powerCost`/`pondPeople`), `notify/` (`34/34`), `thingsboard/` (`40/40`) — **คงค้าง: E2E อีก 8 ไฟล์ที่ยังไม่รันรอบนี้ (`alerts`, `bench`, `layout`, `pond`, `pump`, `start`, `stepper`, `ui-gallery`), re-deploy LAN และตรวจบนมือถือจริงเมื่อกลับวง LAN เดิม (`§1`)**
 
 ### Archive-Zone (ฟีเจอร์ที่พักไว้ชั่วคราวด้วย Flag)
 
@@ -27,15 +28,19 @@
 
 | ไฟล์ / แนวทางที่ถูกถอด | เหตุผลที่ถอด | ของใหม่ที่ใช้แทน | เงื่อนไขทบทวน |
 |---|---|---|---|
-| `src/ui/legacy/`, `src/screens/legacy/`, `src/styles/legacy/` | จบ Phase 6 ย้ายหน้าจอทั้งหมดมาใช้ระบบ F | `src/ui/`, `src/screens/*`, `src/styles/f/*`, `src/styles/login.css` | ห้ามสร้างกลับ (บังคับตรวจใน `src/arch.test.ts`) |
-| `src/app/theme.tsx` และ `<OldLook>` wrapper | เดิมใช้หุ้มหน้า legacy และ Login/Splash เก่า | `CustomerF` / `ShopF`, `AppStatus.tsx`, `resolvedTheme.ts`, `.lg` ใน `login.css` | ห้ามสร้างกลับ |
+| `src/ui/legacy/`, `src/screens/legacy/`, `src/styles/legacy/` | จบ Phase 6 ย้ายหน้าจอทั้งหมดมาใช้ระบบ F | `src/ui/`, `src/screens/*`, `src/styles/f/*`, `src/styles/f/login.css` | ห้ามสร้างกลับ (บังคับตรวจใน `src/arch.test.ts`) |
+| `src/app/theme.tsx`, `<OldLook>` wrapper และสไตล์ Login Koi/Gold แยกเดิม (`.lg` / `src/styles/login.css`) | เลิกใช้ wrapper legacy และย้าย Login/Splash เข้า F Design System (Concept B, `354a4a7`) | `CustomerF` / `ShopF`, `AppStatus.tsx`, `resolvedTheme.ts`, `guestTheme.ts`, `src/styles/f/login.css` | ห้ามสร้างกลับ |
 | การใช้ `motion` package ใน `src/ui/Ticker.tsx` | กินขนาด bundle เกินงบ `250 KB` gzip | `requestAnimationFrame` cubic tween ใน `Ticker.tsx` | เพิ่ม library ได้ต่อเมื่อยังต่ำกว่างบและมี ADR |
 | กราฟไฟฟ้าแบบแท่งซ้อน (stacked bars) ใน `/graph` | ผู้ใช้ทดสอบแล้วดูเวลาและเทียบ 2 เครื่องยากสำหรับลูกค้าทั่วไป | `LineChart` 2 เส้นมีแกน X/Y ใน `GraphViews.tsx` | เปลี่ยนกลับเฉพาะเมื่อเจ้าของยืนยัน |
 | ยิง `alarms.rules.set` / `.delete` (`1000..64999`) ด้วย `useBoardSave` | ถูก `Direct RPC allowed?` ใน rule chain บล็อก | `useShopSave` (`applyViaShop`) ใน `ShopRulesPanel.tsx` | เปลี่ยนเฉพาะเมื่อเปลี่ยน `rpc_policy.json` |
 
 ---
 
-## 1. ทดสอบจากการใช้งานจริงบน LAN (`192.168.1.51`)
+## 1. ทดสอบจากการใช้งานจริงบน LAN (`192.168.1.51`) *(เลื่อนชั่วคราว — เปลี่ยนวง LAN เมื่อ 2026-12-26)*
+
+> ทำข้อนี้เมื่อกลับไปวง LAN เดิม โดย **ต้อง re-deploy `frontend-app` + `nginx.conf` + `fp-notify` ชุดล่าสุดก่อนทดสอบ**
+
+- [ ] **Re-deploy ชุดล่าสุดขึ้น `192.168.1.51`** (ปัจจุบันยังเป็นรอบ `ba78242` เมื่อ `2026-12-16` ยังไม่มีงาน FE `2026-12-17`–`26`, `nginx.conf` security headers, และ `notify/` `c6f46a4`)
 
 - **ทดสอบแจ้งเตือน Telegram จริงกับ `@Notify_FP01_bot`:**
   - [x] เชื่อม Telegram (`@Notify_FP01_bot`) และส่งข้อความทดสอบผ่านแล้ว (2026-12-16)
@@ -65,7 +70,7 @@
 
 ---
 
-## 3. ทดสอบบนบอร์ดจริง ([`docs/bench-test-pending.md`](../bench-test-pending.md))
+## 3. ทดสอบบนบอร์ดจริง ([`docs/bench-test-pending.md`](../bench-test-pending.md) & [`docs/bench-test-firmware-0.5.md`](../bench-test-firmware-0.5.md)) *(ข้อที่ต้องต่อ `192.168.1.51` เลื่อนจนกว่าจะกลับวง LAN เดิม)*
 
 ### ส่วน A — ทำได้โดยไม่ต้องต่อเซนเซอร์ (บอร์ด `192.168.1.43`)
 - [ ] **A1:** LED staging (อำพันกระพริบ) ทับสีแจ้งเตือน และ LED ภายนอก GPIO 39 ตาม AP
@@ -108,21 +113,23 @@
 - [ ] **Security & Release Pipeline (สำคัญมากก่อนส่งมอบหลายลูกค้า):**
   - เปิดใช้งาน Secure Boot + OTA signed image (แยกคีย์ไม่ฝัง plain text ใน flash)
   - เปิด **NVS encryption** (`nvs_keys`) และ **Flash encryption** (วางแผน `FLASH.bat` ให้พร้อม เพราะ eFuse ย้อนกลับไม่ได้)
-  - ยืนยันการรัน GitHub Actions CI (`ci.yml`, `release.yml`, `run_selftest.sh` QEMU) บน Linux/GitHub จริง ([`docs/release/handover.md`](../release/handover.md))
+  - ยืนยันการรัน GitHub Actions CI (`ci.yml`, `release.yml`, `run_selftest.sh` QEMU) บน Linux/GitHub จริง ([`docs/release/handover.md`](../release/handover.md)) และพิจารณาเพิ่ม job `notify/` (`npm test`) ใน `.github/workflows/ci.yml`
+  - ข้อค้าง legacy web UI ในตัวบอร์ด (`firmware/`): โฟกัสปุ่ม "ยกเลิก" + กันกดซ้ำในกล่องยืนยัน "รับทราบทั้งหมด" บน overlay และตรวจซ้ำคำเตือนก่อนรับทราบ (ดู [`after-frontend.md`](after-frontend.md) หมวด d)
 
 ---
 
 ## 6. งานเก็บกวาดขั้นสุดท้าย & Merge
 
-- [ ] ตรวจและแก้ไขรายการ bug / ข้อปรับปรุงดีไซน์ทั้งหมดที่คุณจดเพิ่มจากการทดลองใช้งานระบบ
-- [ ] เคลียร์ไฟล์ชั่วคราวเฉพาะที่เจ้าของสั่ง (เช่น `frontend-app/e2e/zz-shots.spec.ts`, โฟลเดอร์ว่างที่มีแค่ `.gitkeep`, หรือ artifacts ตรวจภาพใน `design/`)
-- [ ] รันชุดตรวจเต็ม (`vitest`, `tsc`, `oxlint`, `build`, `npm run size`, Playwright E2E, `notify/`, `thingsboard/`) หลังแก้ขั้นสุดท้าย
-- [ ] Merge / เปิด PR จาก `feature/frontend-app-3a` → `main` เมื่อยืนยันพร้อมทุกส่วน
+- [x] เคลียร์ working tree ฝั่ง `frontend-app/` และ `docs/` แล้ว commit บน `feature/frontend-app-3a` (`84568f2`) พร้อมแก้ bug `snapshotSeq` / `axe heading-order` / `LineChart` `textScale` และอัปเดต test assertions (`2026-12-26`)
+- [x] อัปเดตเอกสาร Living Docs (`AGENTS.md`, `map.md`, `history.md`, `archived-features.md`, `remaining-work.md`) และ note วันที่ของเอกสาร firmware `0.4.0` → `0.5.0`
+- [ ] Squash-merge `feature/frontend-app-3a` → `main` และ push ขึ้น GitHub (รอเจ้าของสั่ง/ทำเอง) แล้วเช็กผล GitHub Actions CI (`.github/workflows/ci.yml`)
+- [ ] *(ทางเลือก)* รัน Playwright E2E อีก 8 ไฟล์ที่เหลือ (`alerts`, `bench`, `layout`, `pond`, `pump`, `start`, `stepper`, `ui-gallery`) และปรับ FE เพิ่มเติมหลังแก้ firmware / ทดสอบบน LAN
+- [ ] เคลียร์ไฟล์ชั่วคราว local-only เฉพาะที่เจ้าของสั่ง (`frontend-app/e2e/zz-shots.spec.ts`, `repomix-output.xml`, โฟลเดอร์ว่าง `.gitkeep`, หรือ artifacts ใน `design/`)
 
 ---
 
 ## 7. บันทึก Bug / ข้อที่ต้องแก้จากการทดลองใช้งาน (สำหรับกรอกเพิ่ม)
 
-> จดรายการที่พบระหว่างทดลองใช้ `http://192.168.1.51` / บอร์ด `192.168.1.43` / `@Notify_FP01_bot` ด้านล่างนี้ แล้วส่งกลับมาให้ไล่แก้ต่อได้ทันทีครับ:
+> *(พักไว้จนกว่าจะกลับวง LAN `192.168.1.51` และ re-deploy ชุดล่าสุดแล้ว)* จดรายการที่พบระหว่างทดลองใช้ `http://192.168.1.51` / บอร์ด `192.168.1.43` / `@Notify_FP01_bot` ด้านล่างนี้ แล้วส่งกลับมาให้ไล่แก้ต่อได้ทันทีครับ:
 >
 > - [ ] *(ตัวอย่าง) หน้าจอ ... อาการ ... ขั้นตอนที่ทำให้เกิด ...*

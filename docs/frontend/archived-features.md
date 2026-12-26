@@ -43,4 +43,4 @@
 - **ต่างจาก Delete-Zone ใน [`docs/backlog/remaining-work.md`](../backlog/remaining-work.md):** Archive-Zone คือ "พักไว้ชั่วคราว" — **ห้ามลบไฟล์หรือลบโค้ด** ที่ระบุไว้ในตารางนี้เพราะยังต้องใช้เมื่อเปิดคืน
 - ข้อมูล ThingsBoard เดิม **ไม่ถูก migrate**: บัญชี `family` เดิมยังเป็น `family` ใน ThingsBoard และจะกลับมามีผลเป็นบทบาทคนในบ้านเมื่อ `familyRole: false`; บัญชี `technician` เดิมจะเข้าใช้งานได้อีกครั้งเมื่อ `shopStaff: false`
 - อย่า import `@/app/features` ใน `src/tb/` หรือ `src/ui/` (ผิดกฎ layering ใน `src/arch.test.ts`) — จุดเช็ก flag ต้องอยู่ใน `screens/`, `app/`, `domain/`
-- วันที่/ผู้ตัดสินใจ: 2026-12-17 ตาม [`2026-12-17-archive-shop-staff-design.md`](../superpowers/specs/2026-12-17-archive-shop-staff-design.md)
+- วันที่/ผู้ตัดสินใจ: `2026-12-17` ([`2026-12-17-archive-shop-staff-design.md`](../superpowers/specs/2026-12-17-archive-shop-staff-design.md)), `2026-12-19` ([`2026-12-19-archive-power-cost-design.md`](../superpowers/specs/2026-12-19-archive-power-cost-design.md)), `2026-12-23` ([`2026-12-23-single-account-customer-and-onboarding-design.md`](../superpowers/specs/2026-12-23-single-account-customer-and-onboarding-design.md))

@@ -1,5 +1,7 @@
 # เอกสารอ้างอิงเฟิร์มแวร์ fishpump (เวอร์ชัน 0.4.0)
 
+> **อัปเดตอ้างอิง (2026-12-26):** เวอร์ชันเฟิร์มแวร์ใน [`firmware/version.txt`](../../firmware/version.txt) ขยับเป็น **`0.5.0`** แล้ว (commit `49f1dcf` — safety limits & timed pump stop; ดู [`docs/bench-test-firmware-0.5.md`](../bench-test-firmware-0.5.md) และ [`docs/firmware/device-api.md`](device-api.md)) — ส่วนโครงสร้างฮาร์ดแวร์/ขา/โมดูลด้านล่างยังใช้เป็นฐานอ้างอิงได้จนกว่าจะปรับปรุงรอบ firmware
+
 เอกสารนี้อธิบายว่าเฟิร์มแวร์ปัจจุบันทำอะไร แบ่งเป็นส่วนไหน และส่วนต่างๆ คุยกันอย่างไร
 รายละเอียดของ API ทุก method, attribute และ telemetry ของ ThingsBoard อยู่ใน [`device-api.md`](device-api.md)
 ขั้นตอน build, flash และการตั้งเวอร์ชันอยู่ใน [`../firmware-workflow.md`](../firmware-workflow.md)

@@ -64,3 +64,18 @@ At the end of **every F frontend phase**, BEFORE final completion/handoff:
 ## 📱 Frontend App (`frontend-app/`)
 
 When working on any file under `frontend-app/` (bugfixes, UI adjustments, features, or previews), also read and follow [frontend-app/AGENTS.md](frontend-app/AGENTS.md) before acting.
+
+---
+
+## 🧭 Living Docs Governance (Repo-Wide Entry Sequence)
+
+Each fact has one canonical owner. After loading these instructions, read the role relevant to your task and verify claims against current code, tests, and Git before acting:
+
+| Role | Canonical Source(s) | Purpose |
+| :--- | :--- | :--- |
+| **Constitution** | `AGENTS.md` (this file) · [`frontend-app/AGENTS.md`](frontend-app/AGENTS.md) | Mandatory rules, branch scope, and verification gates |
+| **Map** | [`docs/frontend/map.md`](docs/frontend/map.md) · [`docs/firmware/reference.md`](docs/firmware/reference.md) · [`docs/firmware/device-api.md`](docs/firmware/device-api.md) · [`thingsboard/README.md`](thingsboard/README.md) · [`docs/release/README.md`](docs/release/README.md) | Current module structure, APIs, pinouts, and "find X" jump tables |
+| **Status & Delete-Zone** | [`docs/backlog/remaining-work.md`](docs/backlog/remaining-work.md) · [`docs/frontend/archived-features.md`](docs/frontend/archived-features.md) · [`docs/bench-test-pending.md`](docs/bench-test-pending.md) · [`docs/bench-test-firmware-0.5.md`](docs/bench-test-firmware-0.5.md) | Current blockers, deferred LAN/bench tests, Archive Flags, and permanent Delete-Zone |
+| **History (ADRs)** | [`docs/frontend/history.md`](docs/frontend/history.md) · [`docs/summary.md`](docs/summary.md) | Durable decisions, approved exceptions, removals, and historical milestones (`archive/fw-v0.4.0-history` for pre-0.4.0 detail) |
+
+Update only the affected role when structure, blockers/removals, or durable decisions change. Never commit secrets, raw tokens, or private logs into docs.
