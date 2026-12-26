@@ -101,10 +101,11 @@ test('G1 metric and range pickers switch temp/pH/power across 24h/7d/30d and kee
   await expect(page.getByText('ปกติตลอด 30 วัน')).toBeVisible()
   await expect(page.getByText('30 วัน นี้ไม่มีช่วงไหนออกนอกช่วงปกติ')).toBeVisible()
 
-  // Switch metric to ไฟฟ้า -> dual-line Watt LineChart + cost summary
+  // Switch metric to ไฟฟ้า -> dual-line Watt LineChart (powerCost is archived: no baht text)
   await page.getByRole('radio', { name: 'ไฟฟ้า' }).click()
   await expect(page).toHaveURL(/\/graph\?k=power&r=30d$/)
-  await expect(page.getByText('ค่าไฟช่วงนี้ประมาณ')).toBeVisible()
+  await expect(page.getByText('ใช้ไฟรวม')).toBeVisible()
+  await expect(page.getByText('ค่าไฟช่วงนี้ประมาณ')).toHaveCount(0)
   const powerCard = page.getByRole('group', { name: 'ไฟฟ้า' })
   await expect(powerCard.locator('svg polyline.lc-line')).toHaveCount(2)
   await expect(powerCard.locator('.lc-keys')).toContainText('ปั๊มน้ำ')
@@ -197,8 +198,8 @@ test('G3 power graph renders dual-line Watt LineChart, adds both meters, prices 
   expect(total, `kWh ${total}`).toBeGreaterThan(3)
   expect(total).toBeLessThan(4.2)
 
-  await expect(page.getByText('ค่าไฟช่วงนี้ประมาณ')).toBeVisible()
-  await expect(page.getByText(/ค่าไฟคิดจาก 5\.00 บาทต่อหน่วย/)).toBeVisible()
+  await expect(page.getByText('ค่าไฟช่วงนี้ประมาณ')).toHaveCount(0)
+  await expect(page.getByText(/บาทต่อหน่วย/)).toHaveCount(0)
   await expect(page.getByText('เท่าเดิม').or(page.getByText(/มากขึ้น|น้อยลง/))).toBeVisible()
   await expect(page.getByText('ข้อมูลไม่ครบบางช่วง')).toHaveCount(0)
 
@@ -242,7 +243,7 @@ test('G4 /graph/full opens full-screen for temp and power without table, switche
   await page.getByRole('radio', { name: '7 วัน' }).click()
   await expect(page).toHaveURL(/\/graph\/full\?k=temp&r=7d$/)
 
-  await page.getByRole('button', { name: 'ปิด' }).click()
+  await page.getByRole('button', { name: 'กลับ' }).click()
   await expect(page).toHaveURL(/\/graph\?k=temp&r=7d$/)
 
   // Power full-screen shows dual-line Watt chart + energy header without table
@@ -257,7 +258,7 @@ test('G4 /graph/full opens full-screen for temp and power without table, switche
   await expect(page.locator('.gfull .gpwr')).toContainText('kWh')
   await expect(page.locator('details.lc-tbl')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'ปิด' }).click()
+  await page.getByRole('button', { name: 'กลับ' }).click()
   await expect(page).toHaveURL(/\/graph\?k=power&r=24h$/)
 })
 
@@ -322,7 +323,8 @@ test('G5 desktop overview chart pickers and desktop /graph bento layout work at 
   // Desktop /graph layout (7d)
   await expect(page).toHaveURL(/\/graph\?k=power&r=7d$/)
   await expect(page.getByRole('heading', { name: 'กราฟ · บ่อหน้าบ้าน' })).toBeVisible()
-  await expect(page.locator('.kpi')).toHaveCount(4)
+  // powerCost is archived: 3 power KPIs (kWh total, pump, chiller — no estimated baht KPI)
+  await expect(page.locator('.kpi')).toHaveCount(3)
   const mainChart = page.locator('.wg.c8')
   await expect(mainChart).toBeVisible()
   await expect(mainChart.locator('svg polyline.lc-line')).toHaveCount(2)
@@ -341,7 +343,7 @@ test('G5 desktop overview chart pickers and desktop /graph bento layout work at 
   // Switch to 30 วัน -> 30d intensity cells (.lc-rb.hcc.sm)
   await page.getByRole('radio', { name: '30 วัน' }).click()
   await expect(page).toHaveURL(/\/graph\?k=power&r=30d$/)
-  await expect(page.locator('.kpi')).toHaveCount(4)
+  await expect(page.locator('.kpi')).toHaveCount(3)
   await expect(mainChart.locator('.lc-rb.hcc.sm').first()).toBeVisible()
   await expect(mainChart.locator('.lc-rb.hcc.sm').first().locator('i')).toHaveCount(30)
 })

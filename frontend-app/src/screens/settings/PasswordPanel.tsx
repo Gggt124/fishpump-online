@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { DetailFrame } from '@/app/frames'
+import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
 import { Note } from '@/ui/Note'
@@ -94,6 +96,24 @@ export function PasswordSheet({ open, onClose }: { open: boolean; onClose: () =>
 }
 
 export function PasswordScreen({ backTo = '/settings' }: { backTo?: string }) {
+  const { impersonation } = useSession()
+  const navigate = useNavigate()
+  if (impersonation) {
+    return (
+      <DetailFrame title="เปลี่ยนรหัสผ่าน" backTo={backTo}>
+        <div className="st-stack">
+          <Note level="info">
+            เปลี่ยนรหัสผ่านลูกค้าจากโหมดนี้ไม่ได้ ให้ลูกค้าเปลี่ยนเองหรือส่งลิงก์ตั้งรหัสใหม่จากหน้ารายละเอียดลูกค้า
+          </Note>
+          <div className="st-acts">
+            <Button variant="secondary" onClick={() => navigate(backTo)}>
+              กลับ
+            </Button>
+          </div>
+        </div>
+      </DetailFrame>
+    )
+  }
   return (
     <DetailFrame title="เปลี่ยนรหัสผ่าน" subtitle="ใช้รหัสผ่านใหม่อย่างน้อย 8 ตัว เพื่อความปลอดภัยของบัญชี" backTo={backTo}>
       <PasswordPanel />

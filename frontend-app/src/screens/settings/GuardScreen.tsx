@@ -4,17 +4,15 @@ import { useNavigate, useParams } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { qk } from '@/app/queryKeys'
 import { useOnline } from '@/app/useOnline'
-import { useLayout } from '@/app/layout'
 import { DRY_RUN_ALARM_TYPE } from '@/domain/pond'
 import { durationText } from '@/domain/settingsText'
 import { usePond } from '@/pond/usePond'
 import { usePonds } from '@/pond/usePonds'
-import { useShop } from '@/settings/useShop'
+import { CallShop } from '@/screens/pond/CallShop'
 import { useTb } from '@/tb/context'
 import { pondName } from '@/tb/queries'
 import { Card } from '@/ui/Card'
 import { Empty } from '@/ui/Feedback'
-import { Icon } from '@/ui/Icon'
 import { KeyValueRow, List, SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { Phrases } from '@/ui/Phrases'
@@ -30,9 +28,7 @@ const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v :
 function GuardBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string }) {
   const live = usePond(deviceId)
   const phoneOnline = useOnline()
-  const isPhone = useLayout() === 'phone'
   const tb = useTb()
-  const { name: shopName, phone } = useShop()
   const [since] = useState(() => Date.now() - 30 * DAY_MS)
   const locks = useQuery({
     queryKey: qk.alarmCount(deviceId, DRY_RUN_ALARM_TYPE, since),
@@ -54,14 +50,9 @@ function GuardBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: strin
     <DetailFrame title="กันปั๊มเดินแห้ง" subtitle={pondTitle} backTo="/settings" state={frameState} onRetry={live.reload}>
       <div className="st-stack">
         <Card>
-          <div className="st-acts">
-            <span className="rico">
-              <Icon name="guard" size={26} style="duo" tone={tile.level === 'bad' ? 'bad' : tile.level === 'warn' ? 'warn' : 'guard'} />
-            </span>
-            <div>
-              <StatusWord level={tile.level === 'idle' ? 'off' : tile.level}>{tile.state}</StatusWord>
-              <p className="st-hint">{tile.sub}</p>
-            </div>
+          <div>
+            <StatusWord level={tile.level === 'idle' ? 'off' : tile.level}>{tile.state}</StatusWord>
+            <p className="st-hint">{tile.sub}</p>
           </div>
           <p className="st-hint" style={{ marginTop: 'var(--sp-8)' }}>
             <Phrases text="ถ้าน้ำไม่ไหลผ่านปั๊ม ระบบตัดปั๊มทันที เพราะปั๊มที่หมุนโดยไม่มีน้ำจะร้อนจนไหม้ได้ภายในไม่กี่นาที" />
@@ -91,14 +82,9 @@ function GuardBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: strin
           </section>
         )}
 
-        {phone && (
-          <div>
-            <a className={isPhone ? 'btn btns full' : 'btn btns'} href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
-              <Icon name="phone" size={18} />
-              <span>{`โทรหา${shopName ?? 'ร้าน'}`}</span>
-            </a>
-          </div>
-        )}
+        <div>
+          <CallShop />
+        </div>
       </div>
     </DetailFrame>
   )

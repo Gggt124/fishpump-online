@@ -151,8 +151,8 @@ test('cached snapshot remains available after unsubscribe and skips fresh REST r
     expect(snapSpy).toHaveBeenCalledTimes(1)
     stop2()
 
-    // Past SNAPSHOT_STALE_MS: triggers background REST refetch
-    vi.setSystemTime(NOW + SNAPSHOT_STALE_MS + 1)
+    // Past SNAPSHOT_STALE_MS from stop2's live WS snapshot: triggers background REST refetch
+    vi.setSystemTime(NOW + WS_GRACE_MS + SNAPSHOT_STALE_MS + 1)
     const stop3 = subscribePond(tb, 'd1', () => {})
     await Promise.resolve()
     expect(snapSpy).toHaveBeenCalledTimes(2)

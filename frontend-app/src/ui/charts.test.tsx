@@ -4,6 +4,7 @@ import { axe } from 'vitest-axe'
 import { describe, expect, it } from 'vitest'
 import type { GaugeView } from '@/domain/pond'
 import { BarChart } from './BarChart'
+import { areAllMidnight, axisTickText, selectVisibleTickIndices, tickAnchorPct } from './chartMath'
 import { Gauge } from './Gauge'
 import { LineChart } from './LineChart'
 import { MiniChart } from './MiniChart'
@@ -354,15 +355,48 @@ describe('LineChart', () => {
     expect(container.querySelector('.lc-more')).toBeNull()
   })
 
-  it('formats dates cleanly on axis and table when spanning > 48h', () => {
+  it('formats dates cleanly on axis (date-only for midnight ticks) and full timestamp in table when spanning > 48h', () => {
     const HOUR = 3_600_000
     const pts72h = Array.from({ length: 10 }, (_, i) => ({ ts: T0 + i * 8 * HOUR, value: 26 + (i % 2) }))
     const { container } = render(<LineChart series={pts72h} unit="°C" label="อุณหภูมิ" />)
     const axisLabels = [...container.querySelectorAll('.lc-x span')].map((el) => el.textContent ?? '')
     expect(axisLabels.length).toBeGreaterThanOrEqual(2)
-    axisLabels.forEach((txt) => expect(txt).toMatch(/^\d+\/\d+ \d{2}:\d{2} น\.$/))
+    axisLabels.forEach((txt) => expect(txt).toMatch(/^\d+\/\d+$/))
     const firstCell = container.querySelector('details.lc-tbl tbody tr td')?.textContent ?? ''
     expect(firstCell).toMatch(/^\d+\/\d+ \d{2}:\d{2} น\.$/)
+    expect(container.querySelector('.lc-rt')?.textContent ?? '').toMatch(/ล่าสุด \d+\/\d+ \d{2}:\d{2} น\.$/)
+  })
+
+  it('uses compact HH:MM labels on the 24h axis while keeping น. in table and readout', () => {
+    const HOUR = 3_600_000
+    const day = Array.from({ length: 25 }, (_, i) => ({ ts: T0 + 30 * MIN + i * HOUR, value: 25 }))
+    const { container } = render(<LineChart series={day} unit="°C" label="อุณหภูมิ" />)
+    const axisLabels = [...container.querySelectorAll('.lc-x span')].map((el) => el.textContent ?? '')
+    expect(axisLabels.length).toBeGreaterThanOrEqual(3)
+    axisLabels.forEach((txt) => expect(txt).toMatch(/^\d{2}:\d{2}$/))
+    expect(container.querySelector('details.lc-tbl tbody tr td')?.textContent ?? '').toMatch(/^\d{2}:\d{2} น\.$/)
+  })
+
+  it('uses date-only labels on 7d and 30d axes for temp, pH, and dual-series power charts', () => {
+    const HOUR = 3_600_000
+    const DAY = 24 * HOUR
+    const start7 = new Date(2026, 11, 13, 0, 0).getTime()
+    const pts7 = Array.from({ length: 7 * 24 }, (_, i) => ({ ts: start7 + i * HOUR, value: 26 }))
+    const r7 = render(<LineChart series={pts7} unit="°C" label="อุณหภูมิ" />)
+    const l7 = [...r7.container.querySelectorAll('.lc-x span')].map((el) => el.textContent ?? '')
+    expect(l7.length).toBeGreaterThanOrEqual(3)
+    l7.forEach((txt) => expect(txt).toMatch(/^\d+\/\d+$/))
+    r7.unmount()
+
+    const start30 = new Date(2026, 10, 20, 0, 0).getTime()
+    const p1 = Array.from({ length: 30 }, (_, i) => ({ ts: start30 + i * DAY, value: 160 }))
+    const p2 = Array.from({ length: 30 }, (_, i) => ({ ts: start30 + i * DAY, value: 440 }))
+    const r30 = render(
+      <LineChart series={p1} primaryLabel="ปั๊มน้ำ" secondary={{ label: 'ชิลเลอร์', series: p2 }} unit="W" label="ไฟฟ้า" />,
+    )
+    const l30 = [...r30.container.querySelectorAll('.lc-x span')].map((el) => el.textContent ?? '')
+    expect(l30.length).toBeGreaterThanOrEqual(3)
+    l30.forEach((txt) => expect(txt).toMatch(/^\d+\/\d+$/))
   })
 
   it('renders dual-series mode with unified Y-axis, distinct lines, legend, and dual readout', () => {
@@ -475,6 +509,52 @@ describe('LineChart', () => {
     expect(cells0[0].style.getPropertyValue('--a')).toBe('0.2')
     expect(lanes[1].querySelector('.lc-rb.hcc.sm')).not.toBeNull()
     expect(lanes[1].querySelectorAll('.lc-rb.hcc.sm i')).toHaveLength(30)
+  })
+})
+
+describe('chartMath axis tick layout', () => {
+  const HOUR = 3_600_000
+  const DAY = 24 * HOUR
+
+  it('axisTickText omits น. on 24h and omits 00:00 น. when dateOnly is true', () => {
+    const mid = new Date(2026, 11, 13, 0, 0).getTime()
+    const noon = new Date(2026, 11, 13, 12, 30).getTime()
+    expect(axisTickText(mid, 24 * HOUR, false)).toBe('00:00')
+    expect(axisTickText(noon, 24 * HOUR, false)).toBe('12:30')
+    expect(axisTickText(mid, 7 * DAY, true)).toBe('13/12')
+    expect(axisTickText(noon, 48 * HOUR, false)).toBe('13/12 12:30')
+  })
+
+  it('areAllMidnight detects whether every tick lands at 00:00 local time', () => {
+    const m1 = new Date(2026, 11, 13, 0, 0).getTime()
+    const m2 = new Date(2026, 11, 15, 0, 0).getTime()
+    const m3 = new Date(2026, 11, 15, 12, 0).getTime()
+    expect(areAllMidnight([m1, m2])).toBe(true)
+    expect(areAllMidnight([m1, m3])).toBe(false)
+    expect(areAllMidnight([])).toBe(false)
+  })
+
+  it('tickAnchorPct pulls edge labels inwards when they would overflow either plot boundary', () => {
+    expect(tickAnchorPct(0.0, 40, 260)).toBe(0)
+    expect(tickAnchorPct(0.08, 60, 260)).toBe(0)
+    expect(tickAnchorPct(0.5, 40, 260)).toBe(-50)
+    expect(tickAnchorPct(0.92, 60, 260)).toBe(-100)
+    expect(tickAnchorPct(1.0, 40, 260)).toBe(-100)
+  })
+
+  it('selectVisibleTickIndices keeps all ticks when they fit and thins evenly when crowded', () => {
+    const ticks5 = [0, 0.24, 0.48, 0.72, 0.96].map((fx) => ({ fx, widthPx: 40 }))
+    expect(selectVisibleTickIndices(ticks5, 300, 8)).toEqual([0, 1, 2, 3, 4])
+    // Larger text (e.g. 130% on a narrow phone): 5 labels collide, so evenly spaced 3 stay
+    const crowded = [0, 0.24, 0.48, 0.72, 0.96].map((fx) => ({ fx, widthPx: 54 }))
+    expect(selectVisibleTickIndices(crowded, 250, 8)).toEqual([0, 2, 4])
+    // Extreme crowding: falls back to outer pair when they fit
+    const tight = [0, 0.24, 0.48, 0.72, 0.96].map((fx) => ({ fx, widthPx: 95 }))
+    expect(selectVisibleTickIndices(tight, 220, 8)).toEqual([0, 4])
+    // Narrower than two labels: keeps only the first tick
+    expect(selectVisibleTickIndices(tight, 150, 8)).toEqual([0])
+    // Zero width (jsdom initial render): keeps all ticks
+    expect(selectVisibleTickIndices(tight, 0, 8)).toEqual([0, 1, 2, 3, 4])
   })
 })
 

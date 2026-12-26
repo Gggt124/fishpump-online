@@ -56,7 +56,14 @@ const SHOP_META: Record<string, ShopMetaEntry> = {
     icon: 'bell',
     tone: 'blue',
     title: 'การแจ้งเตือนของฉัน',
-    description: 'แต่ละคนตั้งช่องทางของตัวเอง',
+    description: 'Telegram, อีเมล, ช่วงเงียบ',
+  },
+  telegram: {
+    mode: 'split',
+    icon: 'tg',
+    tone: 'blue',
+    title: 'เชื่อม Telegram',
+    description: 'เรื่องของทุกบ่อในร้านจะส่งเข้า Telegram ของคุณทันที แม้ไม่ได้เปิดแอป',
   },
   display: {
     mode: 'split',
@@ -128,7 +135,7 @@ export function ShopSettingsScreen() {
     mode: 'split',
     icon: 'gear',
     tone: 'blue',
-    title: 'ร้าน',
+    title: 'ตั้งค่า',
     description: '',
   }
 
@@ -141,24 +148,33 @@ export function ShopSettingsScreen() {
           ? `ธีม${THEME[display.theme]} · ตัวอักษร${SIZE[display.textSize]}`
           : undefined
 
+  const isTelegram = routeKey === 'telegram'
   const config: SettingsPaneConfig = {
     mode: meta.mode,
-    backTo: '/shop/settings',
-    backLabel: 'กลับไปหน้าร้าน',
+    backTo: isTelegram ? '/shop/settings/notify' : '/shop/settings',
+    backLabel: isTelegram ? 'กลับไปการแจ้งเตือน' : 'กลับไปหน้าตั้งค่า',
     icon: meta.icon,
     tone: meta.tone,
     description: meta.description,
     liveValue,
   }
 
+  const crumbs = isTelegram
+    ? [
+        { text: 'ตั้งค่า', onClick: () => navigate('/shop/settings') },
+        { text: 'การแจ้งเตือนของฉัน', onClick: () => navigate('/shop/settings/notify') },
+        { text: meta.title },
+      ]
+    : [
+        { text: 'ตั้งค่า', onClick: () => navigate('/shop/settings') },
+        { text: meta.title },
+      ]
+
   return (
     <ShellFrame
       title={meta.title}
       bell={bell}
-      crumbs={[
-        { text: 'ร้าน', onClick: () => navigate('/shop/settings') },
-        { text: meta.title },
-      ]}
+      crumbs={crumbs}
     >
       {popover}
       <SettingsPane config={config}>
@@ -221,7 +237,7 @@ export function ShopSettingsIndex() {
 
   if (layout !== 'phone') {
     return (
-      <PageFrame title="ร้าน" description={`${who} · ${accountDetail}`} bell={bell}>
+      <PageFrame title="ตั้งค่า" description={`${who} · ${accountDetail}`} bell={bell}>
         {popover}
         <div className="set-wrap">
           <div className="set-hub">
@@ -315,7 +331,7 @@ export function ShopSettingsIndex() {
   }
 
   return (
-    <PageFrame title="ร้าน" bell={bell}>
+    <PageFrame title="ตั้งค่า" bell={bell}>
       {popover}
       <div className="st-stack">
         <section className="st-sec" aria-label="บัญชี">
@@ -432,11 +448,11 @@ export function ShopNotifySettingsScreen() {
   return (
     <DetailFrame
       title="การแจ้งเตือนของฉัน"
-      subtitle="แต่ละคนตั้งช่องทางของตัวเอง"
+      subtitle="Telegram, อีเมล, ช่วงเงียบ"
       backTo="/shop/settings"
       state={online ? 'ready' : 'phoneOffline'}
     >
-      <ShopChannelsTab />
+      <ShopChannelsTab telegramTo="/shop/settings/notify/telegram" />
     </DetailFrame>
   )
 }

@@ -83,8 +83,6 @@ export function TopBar({ crumbs, search, bell, account }: {
         <IconButton
           icon="bell"
           label={bell.count > 0 ? `แจ้งเตือน ${bell.count} เรื่องใหม่` : 'แจ้งเตือน'}
-          tone="blue"
-          lit
           dot={bell.count > 0}
           expanded={bell.expanded}
           onClick={bell.onClick}

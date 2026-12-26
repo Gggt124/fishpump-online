@@ -14,11 +14,12 @@ import { baselineOf, flowLimitMs } from '@/pond/commands'
 import { runJob } from '@/pond/jobs'
 import { usePond } from '@/pond/usePond'
 import { rememberPond } from '@/pond/usePonds'
-import { useShopPhone } from '@/pond/useShopPhone'
+import { CallShop } from '@/screens/pond/CallShop'
 import { useDisplay, buzz } from '@/settings/useDisplay'
 import type { TbAlarm } from '@/tb/client'
 import { useTb } from '@/tb/context'
 import { Button } from '@/ui/Button'
+import { Dialog } from '@/ui/Dialog'
 import { useEmbedded } from '@/ui/embedded'
 import { Icon } from '@/ui/Icon'
 import { List, ListRow } from '@/ui/List'
@@ -31,10 +32,6 @@ const OFFLINE_NOTE = 'ติดต่อบ่อไม่ได้ตอนน�
 const UNLOCK = 'ปลดล็อกและเปิดปั๊ม'
 const UNLOCK_OFFLINE_NOTE = 'ติดต่อบ่อไม่ได้ตอนนี้ สั่งไม่ได้'
 const DRY_RUN_CHECKS = ['น้ำในบ่อท่วมปากท่อดูด', 'ตะกร้ากรองหน้าปั๊มไม่ตัน', 'วาล์วท่อดูดและท่อส่งเปิดอยู่']
-
-function telHref(phone: string) {
-  return `tel:${phone.replace(/[^0-9+*#]/g, '')}`
-}
 
 export function AlertDetailScreen({ alarmId: propAlarmId }: { alarmId?: string }) {
   const params = useParams()
@@ -102,19 +99,25 @@ function DetailBody({
   const navigate = useNavigate()
   const ack = useAckAlert()
   const toast = useToast()
-  const phone = useShopPhone()
   const layout = useLayout()
-  const { role } = useSession()
-  const canAckRole = role === null || can(role, 'alerts.ackCustomer')
+  const { role, impersonation } = useSession()
+  const canAckRole = role !== null && can(role, 'alerts.ackCustomer')
   const [now] = useState(() => Date.now())
+  const [confirmAck, setConfirmAck] = useState(false)
 
   const sections = alertDetailSections(alarm, view, meta)
   const heroLevel = view.acked ? 'off' : view.level === 'bad' ? 'bad' : view.level === 'warn' ? 'warn' : 'off'
   const val = valueText(alarm)
   const detailLine = [view.pondName, val, `ตั้งแต่ ${clockText(view.since)} (${agoText(now - view.since)})`].filter(Boolean).join(' · ')
 
-  const onAck = async () => {
+  const doAck = async () => {
+    setConfirmAck(false)
     if (await ack.ack(alarm)) toast.show('รับทราบแล้ว', { level: 'done' })
+  }
+
+  const onAck = () => {
+    if (impersonation) setConfirmAck(true)
+    else void doAck()
   }
 
   const links = (
@@ -161,7 +164,7 @@ function DetailBody({
         ? { name: 'warn', tone: 'warn', cls: 'warn' }
         : { name: 'info', tone: 'blue', cls: 'info' }
   const stateClass = view.acked ? 'ok' : view.level === 'bad' ? 'bad' : view.level === 'warn' ? 'warn' : 'off'
-  const dualActions = (view.canAck && canAckRole) && !!phone
+  const dualActions = view.canAck && canAckRole
 
   return (
     <DetailFrame title={view.title} subtitle={view.pondName}>
@@ -208,14 +211,14 @@ function DetailBody({
         {links}
 
         {view.isDryRun ? (
-          <DryRunUnlock view={view} phone={phone} />
+          <DryRunUnlock view={view} />
         ) : (
           <div className="al-stack">
             {view.canAck && canAckRole && offline && <Note level="info">{OFFLINE_NOTE}</Note>}
             {ack.errors[view.id] && <Note level="bad">{ack.errors[view.id]}</Note>}
             <div className={dualActions ? 'al-acts pair' : 'al-acts'}>
               {view.canAck && canAckRole ? (
-                <Button variant="primary" full={false} busy={ack.busy === view.id} disabled={offline} onClick={() => void onAck()}>
+                <Button variant="primary" full={false} busy={ack.busy === view.id} disabled={offline} onClick={onAck}>
                   รับทราบ
                 </Button>
               ) : view.acked ? (
@@ -223,24 +226,26 @@ function DetailBody({
                   รับทราบแล้ว
                 </Button>
               ) : null}
-              {phone && (
-                <a className={layout === 'phone' && !dualActions ? 'btn btns full' : 'btn btns'} href={telHref(phone)}>
-                  <Icon name="phone" size={20} style="line" />
-                  โทรหาร้าน
-                </a>
-              )}
+              <CallShop full={layout === 'phone' && !dualActions} />
             </div>
           </div>
         )}
       </div>
+      <Dialog
+        open={confirmAck}
+        title="รับทราบในนามลูกค้า?"
+        detail={`จะบันทึกชื่อผู้รับทราบเป็น ${impersonation?.label ?? ''}`}
+        tone="info"
+        confirm={{ label: 'รับทราบในนามลูกค้า', variant: 'primary', busy: ack.busy === view.id, onClick: () => void doAck() }}
+        cancel={{ label: 'ยกเลิก', onClick: () => setConfirmAck(false) }}
+      />
     </DetailFrame>
   )
 }
 
-function DryRunUnlock({ view, phone }: { view: AlertView; phone: string | null }) {
+function DryRunUnlock({ view }: { view: AlertView }) {
   const tb = useTb()
   const navigate = useNavigate()
-  const layout = useLayout()
   const { display } = useDisplay()
   const live = usePond(view.deviceId)
   const trips = num(live.snapshot.telemetry.dry_run_trips) ?? 0
@@ -288,12 +293,7 @@ function DryRunUnlock({ view, phone }: { view: AlertView; phone: string | null }
       ) : (
         waiting && <Note level="warn">{explainError('dry_run_waiting').text}</Note>
       )}
-      {phone && (
-        <a className={layout === 'phone' ? 'btn btns full' : 'btn btns'} href={telHref(phone)}>
-          <Icon name="phone" size={20} style="line" />
-          โทรหาร้าน
-        </a>
-      )}
+      <CallShop />
     </div>
   )
 }

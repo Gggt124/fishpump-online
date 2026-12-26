@@ -4,6 +4,7 @@ import { parseRuleMeta, type RuleMetaMap } from '@/domain/rules'
 import { parseValue } from '@/tb/live'
 import { useSession } from '@/app/session'
 import { useTb } from '@/tb/context'
+import { clearImpersonationPond, isImpersonatingSession, readImpersonationPond, writeImpersonationPond } from '@/tb/impersonateStorage'
 import { pondName, type Pond } from '@/tb/queries'
 import { qk, STALE_TIME } from '@/app/queryKeys'
 import { seedPondSnapshot } from './pondStore'
@@ -96,6 +97,10 @@ export function choosePond(ponds: PondItem[], last: string | null): PondItem | n
 }
 
 export function rememberPond(id: string) {
+  if (isImpersonatingSession()) {
+    writeImpersonationPond(id)
+    return
+  }
   try {
     localStorage.setItem(LAST_POND_KEY, id)
   } catch {
@@ -104,9 +109,22 @@ export function rememberPond(id: string) {
 }
 
 export function lastPond(): string | null {
+  if (isImpersonatingSession()) return readImpersonationPond()
   try {
     return localStorage.getItem(LAST_POND_KEY)
   } catch {
     return null
+  }
+}
+
+export function clearLastPond(): void {
+  if (isImpersonatingSession()) {
+    clearImpersonationPond()
+    return
+  }
+  try {
+    localStorage.removeItem(LAST_POND_KEY)
+  } catch {
+    // nothing stored we could reach
   }
 }

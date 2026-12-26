@@ -7,10 +7,10 @@ import { StatusWord, type StatusLevel } from './StatusWord'
 import { useNoNestedControl } from './useNoNestedControl'
 
 /** Doc 2 6.5: a card of the computer bento. Put it in a `.bento` grid: 12 columns, 6 at 768-1023px (c4, c8 and c12 become 6 there; c3 and c6 keep their span). */
-export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, span, rows, children }: {
+export function Widget({ title, icon, tone = 'blue', note, link, alarm, onOpen, loading, span, rows, children }: {
   title: string
-  icon: IconName
-  tone: Tone
+  icon?: IconName
+  tone?: Tone
   note?: string
   link?: { label: string; onClick: () => void }
   alarm?: boolean
@@ -24,7 +24,7 @@ export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, 
   const cls = ['wg', `c${span}`, rows === 2 ? 'r2' : '', onOpen ? 'open' : '', alarm ? 'alarm' : ''].filter(Boolean).join(' ')
   const head = (
     <span className="wh">
-      <Icon name={icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />
+      {icon && <Icon name={icon} size={20} style={tone === 'off' ? 'line' : 'duo'} tone={tone === 'off' ? undefined : tone} />}
       {onOpen ? (
         <button type="button" data-open className="wt ocover" onClick={onOpen}>
           <span className="ctext">{title}</span>
@@ -58,7 +58,7 @@ export function Widget({ title, icon, tone, note, link, alarm, onOpen, loading, 
 }
 
 /** Doc 2 6.5: a big number, its unit, and below it a StatusWord. Out of range, the number turns bad.
- *  `dial` draws the board's small half ring beside it, lit to `frac` (0..1) in the Kpi's own tone. */
+ *  `dial` draws the board's small half ring beside it, lit to `frac` (0..1) in the Kpi's own tone, with optional scale ends under it. */
 export function Kpi({ value, unit, level, status, statusIcon, caption, dial }: {
   value: string
   unit?: string
@@ -67,7 +67,7 @@ export function Kpi({ value, unit, level, status, statusIcon, caption, dial }: {
   statusIcon?: IconName
   /** a quiet line under the word, e.g. the normal range */
   caption?: string
-  dial?: { frac: number | null; tone: 'temp' | 'ph' }
+  dial?: { frac: number | null; tone: 'temp' | 'ph'; min?: string; max?: string }
 }) {
   const f = dial?.frac ?? null
   const lit = dial && f !== null && f > 0.004 ? (level === 'bad' ? 'var(--tone-bad)' : level === 'off' ? 'var(--tone-off)' : `var(--tone-${dial.tone})`) : null
@@ -87,10 +87,18 @@ export function Kpi({ value, unit, level, status, statusIcon, caption, dial }: {
   return (
     <div className={`kpi kd ${level}`}>
       <div className="kl">{text}</div>
-      <svg className="kdial" viewBox="0 -4 140 86" aria-hidden="true" focusable="false">
-        <path className="gt" d={arc(1)} />
-        {f !== null && lit && <path className="gf" d={arc(f)} style={{ stroke: lit }} />}
-      </svg>
+      <div className="kdial-w" aria-hidden="true">
+        <svg className="kdial" viewBox="0 -4 140 86" focusable="false">
+          <path className="gt" d={arc(1)} />
+          {f !== null && lit && <path className="gf" d={arc(f)} style={{ stroke: lit }} />}
+        </svg>
+        {dial.min !== undefined && dial.max !== undefined && (
+          <div className="kdial-e">
+            <span className="num">{dial.min}</span>
+            <span className="num">{dial.max}</span>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

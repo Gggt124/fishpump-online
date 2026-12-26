@@ -1,5 +1,7 @@
+import { useLocation } from 'react-router'
 import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
+import { pondBackStateOf } from '@/app/safeFrom'
 import { useUnsavedGuard } from '@/app/unsaved'
 import { useOnline } from '@/app/useOnline'
 import { durationText } from '@/domain/format'
@@ -24,6 +26,7 @@ export function CoolingPanel() {
   const live = usePondLive()
   const deviceId = live.pondId
   const layout = useLayout()
+  const location = useLocation()
   const phoneOnline = useOnline()
   const toast = useToast()
   const save = useShopSave(deviceId)
@@ -34,7 +37,8 @@ export function CoolingPanel() {
   const draft = useDraft(base?.form ?? null)
 
   const offline = !live.view.online || !phoneOnline
-  const backTo = `/shop/pond/${deviceId}`
+  const backTo = `/shop/pond/${deviceId}?tab=tech`
+  const backState = pondBackStateOf(location.state)
   const frameState: FrameState = !phoneOnline ? 'phoneOffline' : 'ready'
 
   const form = draft.form ?? base?.form ?? null
@@ -57,14 +61,14 @@ export function CoolingPanel() {
 
   const onSaveClick = async () => {
     const r = await performSave()
-    if (r.ok && layout === 'phone') leave(backTo)
+    if (r.ok && layout === 'phone') leave(backTo, backState ? { state: backState } : undefined)
   }
 
   if (!base || !cfg || !form || !limits) {
     const stored = coolingStored(attr)
     if (!stored) {
       return (
-        <DetailFrame title="กราฟความเย็น" subtitle={live.name} backTo={backTo} state={frameState}>
+        <DetailFrame title="กราฟความเย็น" subtitle={live.name} backTo={backTo} backState={backState} state={frameState}>
           <Empty icon="cool" tone="off" title="ยังไม่ได้ค่าจากบอร์ด" />
           {unsavedDialog}
         </DetailFrame>
@@ -72,7 +76,7 @@ export function CoolingPanel() {
     }
     const maxV = Math.max(...stored.points.map((p) => p.volts), 10)
     return (
-      <DetailFrame title="กราฟความเย็น" subtitle={live.name} backTo={backTo} state={frameState}>
+      <DetailFrame title="กราฟความเย็น" subtitle={live.name} backTo={backTo} backState={backState} state={frameState}>
         <div className="shop-stack">
           <Note level="warn">บอร์ดรุ่นนี้ไม่บอกขีดปลอดภัย อัปเดตบอร์ดก่อนแก้ค่า</Note>
           <CoolingCurveChart
@@ -102,6 +106,7 @@ export function CoolingPanel() {
       title="กราฟความเย็น"
       subtitle={live.name}
       backTo={backTo}
+      backState={backState}
       state={frameState}
       save={{
         label: 'บันทึกลงบอร์ด',

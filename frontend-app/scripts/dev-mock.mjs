@@ -3,21 +3,33 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const DEFAULT_VITE_PORT = '5173'
+const DEFAULT_PREVIEW_PORT = '4173'
 const DEFAULT_MOCK_PORT = 18080
 const VITE_BIN = './node_modules/vite/bin/vite.js'
 
+function parseModeArgs(args) {
+  const preview = args.includes('--preview')
+  const rest = args.filter((arg) => arg !== '--preview')
+  return { preview, rest }
+}
+
 export function buildViteArgs(extraArgs) {
-  const hasPort = extraArgs.some((arg) => arg === '--port' || arg.startsWith('--port='))
-  return hasPort ? [VITE_BIN, ...extraArgs] : [VITE_BIN, ...extraArgs, '--port', DEFAULT_VITE_PORT]
+  const { preview, rest } = parseModeArgs(extraArgs)
+  const hasPort = rest.some((arg) => arg === '--port' || arg.startsWith('--port='))
+  const defaultPort = preview ? DEFAULT_PREVIEW_PORT : DEFAULT_VITE_PORT
+  const base = preview ? [VITE_BIN, 'preview', ...rest] : [VITE_BIN, ...rest]
+  return hasPort ? base : [...base, '--port', defaultPort]
 }
 
 export function readVitePort(args) {
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]
-    if (arg === '--port' && args[i + 1]) return args[i + 1]
-    if (arg.startsWith('--port=')) return arg.slice('--port='.length) || DEFAULT_VITE_PORT
+  const { preview, rest } = parseModeArgs(args)
+  const defaultPort = preview ? DEFAULT_PREVIEW_PORT : DEFAULT_VITE_PORT
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]
+    if (arg === '--port' && rest[i + 1]) return rest[i + 1]
+    if (arg.startsWith('--port=')) return arg.slice('--port='.length) || defaultPort
   }
-  return DEFAULT_VITE_PORT
+  return defaultPort
 }
 
 export function formatBanner({ viteUrl, mockPort, accounts }) {
@@ -37,11 +49,13 @@ export function formatBanner({ viteUrl, mockPort, accounts }) {
 async function main() {
   const { startMock } = await import('../e2e/mock-tb/server.mjs')
   const appDir = fileURLToPath(new URL('..', import.meta.url))
+  const extra = process.argv.slice(2)
+  const viteUrl = `http://localhost:${readVitePort(extra)}`
   const mockPort = Number(process.env.MOCK_TB_PORT) || DEFAULT_MOCK_PORT
 
   let mock
   try {
-    mock = await startMock({ port: mockPort, simulate: true })
+    mock = await startMock({ port: mockPort, simulate: true, appUrl: viteUrl })
   } catch (err) {
     const code = err && typeof err === 'object' && 'code' in err ? err.code : undefined
     if (code === 'EADDRINUSE') {
@@ -53,10 +67,8 @@ async function main() {
   }
 
   const accounts = JSON.parse(readFileSync(new URL('../e2e/mock-tb/accounts.json', import.meta.url), 'utf8'))
-  const extra = process.argv.slice(2)
   const hasClearScreen = extra.some((arg) => arg === '--clearScreen' || arg.startsWith('--clearScreen='))
   const viteArgs = hasClearScreen ? buildViteArgs(extra) : [...buildViteArgs(extra), '--clearScreen', 'false']
-  const viteUrl = `http://localhost:${readVitePort(extra)}`
 
   const vite = spawn(process.execPath, viteArgs, {
     cwd: appDir,

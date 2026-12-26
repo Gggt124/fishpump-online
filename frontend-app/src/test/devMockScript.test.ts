@@ -11,6 +11,16 @@ describe('dev-mock helpers', () => {
     expect(readVitePort(['--port=5180'])).toBe('5180')
   })
 
+  test('defaults Vite preview to port 4173 when --preview is passed', () => {
+    expect(buildViteArgs(['--preview'])).toEqual(['./node_modules/vite/bin/vite.js', 'preview', '--port', '4173'])
+    expect(buildViteArgs(['--preview', '--host'])).toEqual(['./node_modules/vite/bin/vite.js', 'preview', '--host', '--port', '4173'])
+    expect(buildViteArgs(['--preview', '--port', '4180'])).toEqual(['./node_modules/vite/bin/vite.js', 'preview', '--port', '4180'])
+    expect(buildViteArgs(['--preview', '--port=4181'])).toEqual(['./node_modules/vite/bin/vite.js', 'preview', '--port=4181'])
+    expect(readVitePort(['--preview'])).toBe('4173')
+    expect(readVitePort(['--preview', '--port', '4180'])).toBe('4180')
+    expect(readVitePort(['--preview', '--port=4181'])).toBe('4181')
+  })
+
   test('formatBanner displays local URL, mock port, and test accounts from accounts.json', () => {
     const text = formatBanner({
       viteUrl: 'http://localhost:5173',

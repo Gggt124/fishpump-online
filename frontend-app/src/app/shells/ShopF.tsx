@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Navigate, Outlet } from 'react-router'
 import { archived } from '@/app/features'
 import { DelayedFallback } from '@/app/DelayedFallback'
@@ -9,6 +9,7 @@ import type { Role } from '@/domain/permissions'
 import type { ThemeChoice } from '@/settings/display'
 import { useDisplay } from '@/settings/useDisplay'
 import { Empty, Skeleton } from '@/ui/Feedback'
+import { useToast } from '@/ui/Toast'
 import { SHOP_TABS } from './nav'
 import { ShellProvider } from './ShellContext'
 import { useShopChrome } from './shopChrome'
@@ -62,6 +63,20 @@ export function ShopF({ theme }: { theme?: ThemeChoice }) {
   return <ShopFReady theme={resolvedTheme} motion={display.motion} />
 }
 
+function ImpersonationNoticeToast() {
+  const { impersonationNotice, clearImpersonationNotice, pendingShopReturn, clearPendingShopReturn } = useSession()
+  const toast = useToast()
+  useEffect(() => {
+    if (pendingShopReturn) clearPendingShopReturn()
+  }, [pendingShopReturn, clearPendingShopReturn])
+  useEffect(() => {
+    if (!impersonationNotice) return
+    toast.show(impersonationNotice, { level: 'info' })
+    clearImpersonationNotice()
+  }, [impersonationNotice, clearImpersonationNotice, toast])
+  return null
+}
+
 function ShopFReady({ theme, motion }: { theme: 'light' | 'dark'; motion: boolean }) {
   const { role } = useSession()
   const { unackedShop, ...chrome } = useShopChrome()
@@ -69,6 +84,7 @@ function ShopFReady({ theme, motion }: { theme: 'light' | 'dark'; motion: boolea
   return (
     <FRoot theme={theme} motion={motion}>
       <ShellProvider kind="shop" tabs={tabs} role={role ?? undefined} {...chrome}>
+        <ImpersonationNoticeToast />
         <Suspense
           fallback={
             <DelayedFallback delayMs={180}>

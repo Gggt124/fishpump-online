@@ -43,8 +43,8 @@ test('S0 the settings home tells what the board has now and every row opens its 
     [/ตั้งเวลาล้างกรอง/, 'ตั้งเวลาล้างกรอง'],
     [/กันปั๊มเดินแห้ง/, 'กันปั๊มเดินแห้ง'],
     [/Wi‑Fi ของบอร์ด/, 'Wi‑Fi ของบอร์ด'],
-    [/คนที่ดูบ่อนี้ได้/, 'คนที่ดูบ่อนี้ได้'],
     [/ช่องทางติดต่อ/, 'ช่องทางติดต่อ'],
+    [/การแจ้งเตือน/, 'การแจ้งเตือน'],
     [/เบอร์โทร/, 'เบอร์โทร'],
     [/หน้าตาแอป/, 'หน้าตาแอป'],
   ] as const) {
@@ -304,16 +304,12 @@ test('S6 wash timer save sends pump.config.set preserving water keys under 511 b
   expect(JSON.stringify(sent[0].params).length).toBeLessThan(511)
 })
 
-test('S7 people screen lists household users and falls back gracefully when fp-notify is 503', async ({ page, request }) => {
+test('S7 archived people route redirects to /settings while pondPeople feature flag is active', async ({ page }) => {
   await signInAny(page, accounts.customer)
   await page.goto('/settings/pond-a/people')
-  await expect(page.getByText('สมชาย')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'โทรหาร้านปลาคราฟ' })).toHaveAttribute('href', 'tel:0812345678')
-
-  await mock(request, 'notify', { unavailable: true })
-  await page.reload()
-  await expect(page.getByText('ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'โทรหาร้านปลาคราฟ' })).toHaveAttribute('href', 'tel:0812345678')
+  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page.getByRole('heading', { name: 'ตั้งค่า', level: 1 })).toBeVisible()
+  await expect(page.getByRole('button', { name: /คนที่ดูบ่อนี้ได้/ })).toHaveCount(0)
 })
 
 test('S8 the old per-pond shop link opens the one global contact page with a working call link', async ({ page }) => {
@@ -340,18 +336,18 @@ test('S9 phone number edit saves via POST /api/user without touching board RPCs 
   await expect(page.getByLabel('เบอร์มือถือ')).toHaveValue('0898765432')
 })
 
-test('S10 desktop 1440x900 SettingsLayout switches categories and ponds cleanly', async ({ page }) => {
+test('S10 desktop 1440x900 Hub Grid opens split pages and switches ponds via SideNav', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await signInAny(page, accounts.customer)
   await page.goto('/settings')
-  await expect(page.getByRole('navigation', { name: 'หมวดตั้งค่า' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'ช่วงปกติของน้ำ' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'บ่อ · บ่อหน้าบ้าน' })).toBeVisible()
+  await expect(page.locator('.st-pondpick')).toHaveCount(0)
 
-  await page.getByRole('navigation', { name: 'หมวดตั้งค่า' }).getByRole('button', { name: 'ตั้งเวลาล้างกรอง' }).click()
+  await page.getByRole('button', { name: /ตั้งเวลาล้างกรอง/ }).click()
   await expect(page).toHaveURL(/\/settings\/pond-a\/wash$/)
+  await expect(page.getByRole('button', { name: 'กลับไปหน้าตั้งค่า' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'รอบล้างกรอง' })).toBeVisible()
 
-  await page.locator('.st-navpond-btn').click()
-  await page.getByRole('dialog').getByRole('radio', { name: /บ่อหลังบ้าน/ }).click()
+  await page.getByRole('navigation', { name: 'เมนู' }).getByRole('button', { name: /บ่อหลังบ้าน/ }).click()
   await expect(page).toHaveURL(/\/settings\/pond-b\/wash$/)
 })

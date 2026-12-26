@@ -226,7 +226,7 @@ test('detail screen shows 3 sections (happened, boardDid, whatNext), graph link 
   expect(screen.getByRole('heading', { name: 'บอร์ดทำอะไรไปแล้ว' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'ควรทำอะไรต่อ' })).toBeInTheDocument()
   expect(screen.getByText(phrase(`น้ำอุ่นกว่าปกติ · ค่าที่บอร์ดเห็น 29.3° · ตั้งแต่ ${clockText(NOW - 30 * 60_000)}`))).toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:0812345678')
+  expect(await screen.findByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
 
   await userEvent.click(screen.getByRole('button', { name: 'รับทราบ' }))
   await waitFor(() => expect(tb.acked).toEqual(['warm']))
@@ -362,7 +362,7 @@ test('failed ack suppresses done toast and retry success shows it; staff cannot 
   expect(await screen.findByText('รับทราบแล้ว')).toBeInTheDocument()
   first.unmount()
 
-  // Staff role cannot ack customer alerts on /alerts or /alerts/:alarmId
+  // Staff role is redirected away from customer /alerts and /alerts/:alarmId to /shop
   const staffTb = createFakeTb({
     user: OWNER,
     ponds: [{ id: 'd1', name: 'fp-1', label: 'บ่อหน้าบ้าน' }],
@@ -370,12 +370,12 @@ test('failed ack suppresses done toast and retry success shows it; staff cannot 
     alarms: { d1: [alarm({ id: 'a1' })] },
   })
   const staffFeed = renderApp(staffTb, '/alerts')
-  await screen.findByText('น้ำอุ่นกว่าปกติ')
+  await waitFor(() => expect(staffFeed.router.state.location.pathname).toBe('/shop'))
   expect(screen.queryByRole('button', { name: 'รับทราบทั้งหมด' })).toBeNull()
   staffFeed.unmount()
 
   const staffDetail = renderApp(staffTb, '/alerts/a1')
-  await screen.findByRole('heading', { name: 'เกิดอะไรขึ้น' })
+  await waitFor(() => expect(staffDetail.router.state.location.pathname).toBe('/shop'))
   expect(screen.queryByRole('button', { name: 'รับทราบ' })).toBeNull()
   staffDetail.unmount()
 
@@ -389,4 +389,58 @@ test('failed ack suppresses done toast and retry success shows it; staff cannot 
   renderApp(clearedOnly, '/alerts', { layout: 'desk' })
   await screen.findByRole('grid', { name: 'เรื่องแจ้ง' })
   expect(screen.queryByRole('complementary')).toBeNull()
+})
+
+describe('impersonation safety confirmations and telegram warning', () => {
+  const IMP_META = {
+    userId: 'u1',
+    customerId: 'c1',
+    label: 'คุณสมชาย',
+    email: 'somchai@gmail.com',
+    returnTo: '/shop/customers/c1',
+  }
+
+  test('AlertDetailScreen asks for confirmation before ack while impersonating', async () => {
+    const tb = pondTb([alarm({ id: 'a1' })])
+    tb.impersonationMeta = IMP_META
+    tb.ownerAfterExit = OWNER
+    renderApp(tb, '/alerts/a1', { layout: 'phone' })
+    await userEvent.click(await screen.findByRole('button', { name: 'รับทราบ' }))
+    const dialog = await screen.findByRole('dialog', { name: 'รับทราบในนามลูกค้า?' })
+    expect(dialog).toHaveTextContent('จะบันทึกชื่อผู้รับทราบเป็น คุณสมชาย')
+    expect(tb.acked).toEqual([])
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(tb.acked).toEqual([])
+
+    await userEvent.click(screen.getByRole('button', { name: 'รับทราบ' }))
+    const dialog2 = await screen.findByRole('dialog', { name: 'รับทราบในนามลูกค้า?' })
+    await userEvent.click(within(dialog2).getByRole('button', { name: 'รับทราบในนามลูกค้า' }))
+    await waitFor(() => expect(tb.acked).toEqual(['a1']))
+  })
+
+  test('AlertsFeedTab asks for confirmation before ackAll while impersonating', async () => {
+    const tb = pondTb([alarm({ id: 'a1' }), alarm({ id: 'a2', ruleId: 3, type: 'rule_3' })])
+    tb.impersonationMeta = IMP_META
+    tb.ownerAfterExit = OWNER
+    renderApp(tb, '/alerts', { layout: 'desk' })
+    await userEvent.click(await screen.findByRole('button', { name: 'รับทราบทั้งหมด' }))
+    const dialog = await screen.findByRole('dialog', { name: 'รับทราบในนามลูกค้า?' })
+    expect(dialog).toHaveTextContent('จะบันทึกชื่อผู้รับทราบเป็น คุณสมชาย')
+    expect(tb.acked).toEqual([])
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'รับทราบในนามลูกค้า' }))
+    await waitFor(() => expect(tb.acked).toHaveLength(2))
+  })
+
+  test('TelegramLinkScreen warns against linking owner personal Telegram while impersonating', async () => {
+    const tb = pondTb([])
+    tb.impersonationMeta = IMP_META
+    tb.ownerAfterExit = OWNER
+    renderApp(tb, '/alerts/telegram', { layout: 'phone' })
+    expect(
+      await screen.findByText(phrase('กำลังจัดการบัญชีของ คุณสมชาย — ระวังอย่าเชื่อม Telegram ส่วนตัวของคุณเข้าบัญชีลูกค้า')),
+    ).toBeInTheDocument()
+  })
 })

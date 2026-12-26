@@ -1,12 +1,13 @@
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useLayout } from '@/app/layout'
 import { RANGES, type RangeId } from '@/domain/history'
 import { askedPond, useCurrentPond } from '@/pond/useCurrentPond'
 import { useGraphData } from '@/pond/useGraphData'
 import { useDisplay } from '@/settings/useDisplay'
 import { pondName } from '@/tb/queries'
+import { AppBar } from '@/ui/AppBar'
 import { Button } from '@/ui/Button'
 import { Empty, Skeleton } from '@/ui/Feedback'
-import { Icon } from '@/ui/Icon'
 import { IconButton } from '@/ui/IconButton'
 import { Note } from '@/ui/Note'
 import { Segmented } from '@/ui/Segmented'
@@ -28,6 +29,7 @@ export function GraphFullScreen() {
   const { pond, loading: pondsLoading, error: pondsError, retry: pondsRetry } = useCurrentPond(askedPond(state))
   const { display } = useDisplay()
 
+  const phone = useLayout() === 'phone'
   const meta = GRAPH_META[kind]
   const backTo = `/graph?k=${kind}&r=${range}`
 
@@ -36,18 +38,25 @@ export function GraphFullScreen() {
     setSearchParams({ k: kind, r: next })
   }
 
-  const header = (subtitle?: string, onClose?: () => void) => (
-    <header className="gfull-hd">
-      <div className="gfull-title">
-        <Icon name={meta.icon} size={22} style="duo" tone={meta.tone} />
+  const header = (subtitle?: string, onClose?: () => void) => {
+    const close = onClose ?? (() => navigate(backTo))
+    if (phone) {
+      return (
+        <div className="gfull-abar">
+          <AppBar title={meta.title} subtitle={subtitle} left="back" onBack={close} />
+        </div>
+      )
+    }
+    return (
+      <header className="gfull-hd">
         <div className="gfull-txt">
           <h1>{meta.title}</h1>
           {subtitle && <span className="pcap">{subtitle}</span>}
         </div>
-      </div>
-      <IconButton icon="close" label="ปิด" onClick={onClose ?? (() => navigate(backTo))} />
-    </header>
-  )
+        <IconButton icon="close" label="ปิด" onClick={close} />
+      </header>
+    )
+  }
 
   if (pondsError) {
     return (
@@ -132,6 +141,7 @@ function GraphFullBody({ pondId, pondLabel, view, kind, range, unitPrice, onRang
             unitPrice={unitPrice}
             table={false}
             showPowerHeader
+            showValueIcon
           />
         </div>
       </main>

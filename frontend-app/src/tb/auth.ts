@@ -3,6 +3,7 @@ import { phoneFromAttr, phoneToAttr } from './phoneAttr'
 import { JWT_KEY, NULL_ID, REFRESH_KEY, type TbUser } from './types'
 
 export type LoginErrorKind = 'bad_credentials' | 'locked' | 'network' | 'server'
+export type LogoutReason = 'logout' | 'auth_lost'
 
 export class LoginError extends Error {
   kind: LoginErrorKind
@@ -24,7 +25,7 @@ export interface Auth {
   savePhone(phone: string | null): Promise<TbUser>
   passwordPolicy(): Promise<{ minimumLength: number }>
   /** called on logout and when the session is lost */
-  onLogout(cb: () => void): () => void
+  onLogout(cb: (reason?: LogoutReason) => void): () => void
 }
 
 interface RawUser {
@@ -56,8 +57,8 @@ export function toUser(raw: RawUser): TbUser {
 type TokenPair = { token?: string; refreshToken?: string }
 
 export function createAuth(http: Http, storage: Storage): Auth {
-  const listeners = new Set<() => void>()
-  http.subscribeAuthLost(() => listeners.forEach((cb) => cb()))
+  const listeners = new Set<(reason?: LogoutReason) => void>()
+  http.subscribeAuthLost(() => listeners.forEach((cb) => cb('auth_lost')))
 
   const loadUser = async () => toUser(await http.get<RawUser>('/api/auth/user'))
 
@@ -70,7 +71,8 @@ export function createAuth(http: Http, storage: Storage): Auth {
       try {
         return await loadUser()
       } catch (e) {
-        // signed in, but ThingsBoard did not answer the "who am I" call in time (or at all)
+        // never leave tokens behind when loading the signed-in user failed
+        http.clearTokens()
         if (e instanceof HttpError || e instanceof AuthLostError) throw new LoginError('server')
         throw new LoginError('network')
       }
@@ -94,7 +96,7 @@ export function createAuth(http: Http, storage: Storage): Auth {
         void http.post('/api/auth/logout', undefined, { noRefresh: true, timeoutMs: 5000 }).catch(() => {})
       }
       http.clearTokens()
-      listeners.forEach((cb) => cb())
+      listeners.forEach((cb) => cb('logout'))
     },
 
     async currentUser() {

@@ -163,6 +163,37 @@ describe('PersistentShellLayout', () => {
     expect(screen.getByRole('navigation', { name: 'เมนู' })).toBeInTheDocument()
   })
 
+  it('uses rm-push/rm-pop slide transitions between /shop and /shop/pond/:id on phone', async () => {
+    const user = userEvent.setup()
+    setViewportWidth(390)
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <FRoot theme="light" motion>
+              <ShellProvider kind="shop" tabs={CUSTOMER_TABS}>
+                <PersistentShellLayout />
+              </ShellProvider>
+            </FRoot>
+          ),
+          children: [
+            { path: '/shop', element: <DemoPage title="บ่อ" to="/shop/pond/d1" label="เปิดบ่อ" /> },
+            { path: '/shop/pond/:id', element: <DemoPage title="บ่อหน้าบ้าน" to="/shop" label="กลับรวมบ่อ" /> },
+          ],
+        },
+      ],
+      { initialEntries: ['/shop'] },
+    )
+    render(<RouterProvider router={router} />)
+    const main = document.getElementById('main-content')!
+
+    await user.click(screen.getByRole('button', { name: 'เปิดบ่อ' }))
+    expect(main.firstElementChild).toHaveClass('rm-push')
+
+    await user.click(screen.getByRole('button', { name: 'กลับรวมบ่อ' }))
+    expect(main.firstElementChild).toHaveClass('rm-pop')
+  })
+
   it('shell.css uses transform on BottomNav .pill, scrollbar-gutter: stable, and .rm-* keyframes', () => {
     const css = readFileSync('src/styles/f/shell.css', 'utf8')
     expect(css).toMatch(/\.f \.shmain\s*\{[^}]*scrollbar-gutter:\s*stable/)

@@ -20,7 +20,7 @@ function withLive(hist: Record<string, TsValue[]>, s: DeviceSnapshot): Record<st
 }
 
 function useSettle(kind: JobKind): void {
-  const { pondId, snapshot, view, loading, loadFailed } = usePondLive()
+  const { pondId, snapshot, view, linkUp, loading, snapshotSeq = 0, snapshotFailed = false, loadFailed } = usePondLive()
   const tb = useTb()
   const online = view.online
   const key = jobKey(pondId, kind)
@@ -30,13 +30,18 @@ function useSettle(kind: JobKind): void {
     snap.current = snapshot
   }, [snapshot])
   const prevOnline = useRef(online)
+  const checkGate = useRef<{ id: number; seq: number; hadLiveLink: boolean } | null>(null)
 
   // A job already waiting when this mounts went unwatched for a while (the pond was left): its gap is judged from the
   // board's history first, never from the newest values alone. Leaving marks a gap.
   useEffect(() => {
     const j = getJob(key)
-    if (j?.phase === 'waiting_flow') beginGapCheck(key, j.id)
+    if (j?.phase === 'waiting_flow') {
+      checkGate.current = { id: j.id, seq: snapshotSeq, hadLiveLink: linkUp }
+      beginGapCheck(key, j.id)
+    }
     return watchJob(key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only capture gate state when subscribing to a job key
   }, [key])
 
   // Live judging of a watched wait. getJob, not `job`: on mount the gap check above has just begun.
@@ -52,7 +57,10 @@ function useSettle(kind: JobKind): void {
     }
     if (!j || j.phase !== 'waiting_flow' || j.checking) return
     if (!online) return markGap(key, j.id)
-    if (!wasOnline && online && j.gap) return beginGapCheck(key, j.id)
+    if (!wasOnline && online && j.gap) {
+      checkGate.current = { id: j.id, seq: snapshotSeq, hadLiveLink: linkUp }
+      return beginGapCheck(key, j.id)
+    }
     // a rest only counts once the pump was seen on after the command (the ack alone can flip locked to monitor)
     const sawOn = j.sawOn === true || sawPumpOn(snapshot, j.baseline)
     if (sawOn && !j.sawOn) markSawOn(key, j.id)
@@ -61,8 +69,11 @@ function useSettle(kind: JobKind): void {
   }, [job, snapshot, online, key])
 
   // The gap check: the stored values from the baseline up to the command's window, replayed in time order. A failed read ends unknown.
+  // When returning to a pond whose socket closed during the absence, wait for a fresh WS frame or REST snapshot before replaying with live values.
   const checkId = job?.phase === 'waiting_flow' && job.checking ? job.id : null
-  const ready = !loading || loadFailed
+  const gate = checkId !== null && checkGate.current?.id === checkId ? checkGate.current : null
+  const freshSinceCheck = !gate || gate.hadLiveLink || linkUp || snapshotFailed || snapshotSeq > gate.seq
+  const ready = (!loading && freshSinceCheck) || loadFailed
   useEffect(() => {
     const j = getJob(key)
     if (checkId === null || !ready || !j || j.id !== checkId) return

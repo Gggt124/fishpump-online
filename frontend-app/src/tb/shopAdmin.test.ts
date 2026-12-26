@@ -200,6 +200,36 @@ test('inviteUser retries without mail on the CE 4.3.1 activation email failure, 
 
 // bench 2026-12-02: CE 4.3.1 answers /activationLink only as text/plain, so the app's JSON Accept got 406;
 // /activationLinkInfo gives the same link as JSON { value, ttlMs }
+test('inviteUser with sendMail false posts once to sendActivationMail=false without trying email', async () => {
+  const { ff, tb } = setup({
+    'POST /api/user': { body: { id: { id: 'u10' }, email: 'direct@b.co', authority: 'CUSTOMER_USER' } },
+  })
+  const r = await tb.inviteUser({ email: 'direct@b.co', firstName: 'คุณเอ', customerId: 'c1', sendMail: false })
+  expect(r.mailSent).toBe(false)
+  expect(r.user.id).toBe('u10')
+  const posts = sent(ff, 'POST', '/api/user')
+  expect(posts).toHaveLength(1)
+  expect(posts[0].url).toContain('sendActivationMail=false')
+})
+
+test('activationLinkInfo returns url and positive ttlMs, or null when missing', async () => {
+  const { ff, tb } = setup({
+    'GET /api/user/u1/activationLinkInfo': { body: { value: 'https://pond.example/login/createPassword?activateToken=x', ttlMs: 86_400_000 } },
+    'GET /api/user/u2/activationLinkInfo': { body: { value: 'https://pond.example/login/createPassword?activateToken=y', ttlMs: 0 } },
+    'GET /api/user/u3/activationLinkInfo': { body: { ttlMs: 1 } },
+  })
+  expect(await tb.activationLinkInfo('u1')).toEqual({
+    url: 'https://pond.example/login/createPassword?activateToken=x',
+    ttlMs: 86_400_000,
+  })
+  expect(await tb.activationLinkInfo('u2')).toEqual({
+    url: 'https://pond.example/login/createPassword?activateToken=y',
+    ttlMs: null,
+  })
+  expect(ff.calls.some((c) => c.path === '/api/user/u1/activationLink')).toBe(false)
+  await expect(tb.activationLinkInfo('u3')).rejects.toBeInstanceOf(HttpError)
+})
+
 test('activationLink reads activationLinkInfo, never the text-only activationLink', async () => {
   const { ff, tb } = setup({
     'GET /api/user/u1/activationLinkInfo': { body: { value: 'https://pond.example/api/noauth/activate?activateToken=x', ttlMs: 86_000_000 } },
@@ -538,4 +568,101 @@ test('updateCustomer, deleteCustomer, and unassignDevice call expected ThingsBoa
 
   await tb.unassignDevice('d1')
   expect(ff.calls[2]).toMatchObject({ method: 'DELETE', path: '/api/customer/device/d1' })
+})
+
+test('logout clears cached tenant profile asset and shop asset lookup', async () => {
+  const { ff, tb } = setup({
+    'GET /api/tenant/assets': { body: { id: { id: 'p1', entityType: 'ASSET' }, name: 'fishpump-shop-profile' } },
+    [`GET ${PROFILE_VALUES}`]: { body: [{ key: 'shop_name', value: 'ร้านปลา' }] },
+  })
+  await tb.shopProfile()
+  expect(ff.calls.filter((c) => c.path === '/api/tenant/assets')).toHaveLength(1)
+  await tb.shopProfile()
+  expect(ff.calls.filter((c) => c.path === '/api/tenant/assets')).toHaveLength(1)
+  tb.logout()
+  localStorage.setItem('fp.jwt', 'J2')
+  await tb.shopProfile()
+  expect(ff.calls.filter((c) => c.path === '/api/tenant/assets')).toHaveLength(2)
+})
+
+function setupImp(routes: Parameters<typeof createFakeFetch>[0]) {
+  localStorage.setItem('fp.jwt', 'OWNER_J')
+  localStorage.setItem('fp.refresh', 'OWNER_R')
+  const ff = createFakeFetch(routes)
+  const sf = createSocketFactory()
+  const tb = createTbClient({
+    fetch: ff.fetch,
+    storage: localStorage,
+    impersonationStorage: sessionStorage,
+    socket: sf.socket,
+    origin: 'https://pond.example',
+  })
+  return { ff, tb }
+}
+
+const OWNER_RAW = { id: { id: 'u-owner' }, email: 'owner@shop.co', authority: 'TENANT_ADMIN', tenantId: { id: 't1' } }
+const CUST_RAW = { id: { id: 'u-cust' }, email: 'cust@pond.co', authority: 'CUSTOMER_USER', customerId: { id: 'c1' }, firstName: 'คุณสมชาย', tenantId: { id: 't1' } }
+const IMP_META = { customerId: 'c1', label: 'คุณสมชาย', email: 'cust@pond.co', returnTo: '/shop/customers/c1' }
+
+test('impersonateUser calls GET /api/user/{userId}/token and validates response', async () => {
+  const ok = setupImp({
+    'GET /api/user/u-cust/token': { body: { token: 'CJ1', refreshToken: 'CR1' } },
+  })
+  expect(await ok.tb.impersonateUser('u-cust')).toEqual({ token: 'CJ1', refreshToken: 'CR1' })
+
+  const forbidden = setupImp({ 'GET /api/user/u-cust/token': { status: 403, body: { message: 'denied' } } })
+  await expect(forbidden.tb.impersonateUser('u-cust')).rejects.toBeInstanceOf(HttpError)
+
+  const bad = setupImp({ 'GET /api/user/u-cust/token': { status: 400, body: { message: 'not activated' } } })
+  await expect(bad.tb.impersonateUser('u-cust')).rejects.toBeInstanceOf(HttpError)
+
+  const missing = setupImp({ 'GET /api/user/u-cust/token': { body: { token: 'CJ1' } } })
+  await expect(missing.tb.impersonateUser('u-cust')).rejects.toBeInstanceOf(HttpError)
+})
+
+test('enterImpersonation isolates tokens, rejects nested entry, exits without logout, and logout clears overlay', async () => {
+  const { ff, tb } = setupImp({
+    'GET /api/user/u-cust/token': { body: { token: 'CJ1', refreshToken: 'CR1' } },
+    'GET /api/auth/user': [
+      { body: CUST_RAW },
+      { body: OWNER_RAW },
+      { body: CUST_RAW },
+    ],
+    'POST /api/auth/logout': { status: 200 },
+  })
+
+  const cust = await tb.enterImpersonation('u-cust', IMP_META)
+  expect(cust.id).toBe('u-cust')
+  expect(tb.impersonation()).toEqual({ ...IMP_META, userId: 'u-cust' })
+  expect(localStorage.getItem('fp.jwt')).toBe('OWNER_J')
+  expect(localStorage.getItem('fp.refresh')).toBe('OWNER_R')
+  expect(sessionStorage.getItem('fp.imp.jwt')).toBe('CJ1')
+  expect(ff.calls.find((c) => c.path === '/api/auth/user')?.headers['x-authorization']).toBe('Bearer CJ1')
+
+  await expect(tb.enterImpersonation('u-cust', IMP_META)).rejects.toThrow('already impersonating')
+
+  const owner = await tb.exitImpersonation()
+  expect(owner?.id).toBe('u-owner')
+  expect(tb.impersonation()).toBeNull()
+  expect(sessionStorage.getItem('fp.imp.jwt')).toBeNull()
+  expect(sent(ff, 'POST', '/api/auth/logout')).toHaveLength(0)
+
+  await tb.enterImpersonation('u-cust', IMP_META)
+  tb.logout()
+  expect(tb.impersonation()).toBeNull()
+  expect(sessionStorage.getItem('fp.imp.jwt')).toBeNull()
+})
+
+test('enterImpersonation rolls back overlay when /api/auth/user fails with 401', async () => {
+  const { tb } = setupImp({
+    'GET /api/user/u-cust/token': { body: { token: 'BAD_CJ', refreshToken: 'BAD_CR' } },
+    'GET /api/auth/user': { status: 401, body: {} },
+    'POST /api/auth/token': { status: 401, body: {} },
+  })
+
+  await expect(tb.enterImpersonation('u-cust', IMP_META)).rejects.toThrow()
+  expect(tb.impersonation()).toBeNull()
+  expect(sessionStorage.getItem('fp.imp.jwt')).toBeNull()
+  expect(localStorage.getItem('fp.jwt')).toBe('OWNER_J')
+  expect(localStorage.getItem('fp.refresh')).toBe('OWNER_R')
 })

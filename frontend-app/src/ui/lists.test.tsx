@@ -397,10 +397,17 @@ describe('Avatar', () => {
     expect(container.querySelector('.av')).toHaveTextContent('ก')
   })
 
-  it('uses the selected fill and primary-ink; the computer uses radius 12', () => {
+  it('uses the selected fill, primary-ink, and radius 12 on both phone and computer', () => {
     expect(rule('.f .av')).toMatch(/background:\s*var\(--selected\)/)
     expect(rule('.f .av')).toMatch(/color:\s*var\(--primary-ink\)/)
+    expect(rule('.f .av')).toMatch(/border-radius:\s*\.75rem/)
     expect(rule('.f.fd .av')).toMatch(/border-radius:\s*\.75rem/)
+  })
+
+  it('ListRow can render a rounded-square Avatar instead of an icon', () => {
+    const { container } = render(<ListRow avatar="สมชาย" title="สมชาย" detail="ลูกค้า" />)
+    expect(container.querySelector('.av.s32')).toHaveTextContent('ส')
+    expect(container.querySelector('.rico')).toBeNull()
   })
 })
 
@@ -463,6 +470,16 @@ describe('Widget, Kpi, DeviceRow', () => {
     expect(container.firstElementChild).toHaveClass('bad')
     expect(rule('.f .kpi.bad .kn .num')).toMatch(/color:\s*var\(--bad\)/)
     expect(rule('.f .kn .num')).toMatch(/font-weight:\s*500/)
+  })
+
+  it('Kpi dial shows min and max labels under the arc when provided', () => {
+    const { container, rerender } = render(
+      <Kpi value="26.4" unit="°C" level="ok" status="ปกติ" dial={{ frac: 0.5, tone: 'temp', min: '20°', max: '32°' }} />,
+    )
+    expect(container.querySelector('.kdial-e')).toHaveTextContent(/^20°32°$/)
+    expect(container.querySelector('.kdial-w')).toHaveAttribute('aria-hidden', 'true')
+    rerender(<Kpi value="26.4" unit="°C" level="ok" status="ปกติ" dial={{ frac: 0.5, tone: 'temp' }} />)
+    expect(container.querySelector('.kdial-e')).toBeNull()
   })
 
   it('DeviceRow: duo icon when on, line when off; the control sits at the end', async () => {

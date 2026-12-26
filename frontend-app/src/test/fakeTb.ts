@@ -1,8 +1,9 @@
 // A fake TbClient for screen tests. Tests set what ThingsBoard holds and what
 // the board answers, then read rpcCalls to see what the app sent.
 import { canSendDirect, isDangerous } from '@/domain/permissions'
-import { LoginError, type LoginErrorKind } from '@/tb/auth'
-import type { Agg, AppUser, AuditRow, Bucket, Customer, DeviceFirmware, DeviceSnapshot, FwPackage, Pond, RpcResult, ShopContact, ShopDevice, ShopProfile, TbAlarm, TbClient, TsValue } from '@/tb/client'
+import { LoginError, type LoginErrorKind, type LogoutReason } from '@/tb/auth'
+import type { Agg, AppUser, AuditRow, Bucket, Customer, DeviceFirmware, DeviceSnapshot, FwPackage, ImpersonationMeta, Pond, RpcResult, ShopContact, ShopDevice, ShopProfile, TbAlarm, TbClient, TsValue } from '@/tb/client'
+import { setImpersonatingSession } from '@/tb/impersonateStorage'
 import { emptySnapshot } from '@/tb/live'
 import { phoneToAttr } from '@/tb/phoneAttr'
 import type { TbUser } from '@/tb/types'
@@ -104,8 +105,8 @@ export interface FakeTb extends TbClient {
   audit: Record<string, AuditRow[]>
   /** false makes inviteUser answer mailSent false */
   mailServer: boolean
-  invited: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean }>
-  invitedUsers: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean }>
+  invited: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean; sendMail?: boolean }>
+  invitedUsers: Array<{ email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean; sendMail?: boolean }>
   resent: string[]
   /** the shop-admin writes in the order they happened, e.g. `createCustomer`, `assignDevice:d1` */
   log: string[]
@@ -113,6 +114,11 @@ export interface FakeTb extends TbClient {
   updatedCustomers: Customer[]
   deletedCustomers: string[]
   unassignedDevices: string[]
+  impersonationMeta: ImpersonationMeta | null
+  impersonateError: unknown
+  ownerAfterExit: TbUser | null | undefined
+  impersonatedCalls: Array<{ userId: string; meta: Omit<ImpersonationMeta, 'userId'> }>
+  exitCalls: number
   /** what login does with these credentials; default: password "pw" signs in as `user ?? CUSTOMER` */
   loginAs: (email: string, password: string) => Promise<TbUser>
   /** the board's answer per method; default { ok: true, reply: { ok: true } } */
@@ -123,7 +129,7 @@ export interface FakeTb extends TbClient {
   push(deviceId: string, s: DeviceSnapshot): void
   setLink(deviceId: string, up: boolean): void
   /** the session is gone (refresh failed) */
-  loseSession(): void
+  loseSession(reason?: LogoutReason): void
   subscribers(deviceId: string): number
   /** how many times the app opened a live link to the board, closed ones included */
   opened(deviceId: string): number
@@ -147,8 +153,9 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
   const answers = new Map<string, RpcAnswer>()
   const shopAnswers = new Map<string, RpcAnswer>()
   const subs = new Map<string, Set<{ onSnapshot: (s: DeviceSnapshot) => void; onLink?: (up: boolean) => void }>>()
-  const logoutListeners = new Set<() => void>()
+  const logoutListeners = new Set<(reason?: LogoutReason) => void>()
   const opens = new Map<string, number>()
+  let ownerBackup: TbUser | null = null
 
   const fake: FakeTb = {
     rpcCalls: [],
@@ -195,6 +202,11 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     updatedCustomers: [],
     deletedCustomers: [],
     unassignedDevices: [],
+    impersonationMeta: null,
+    impersonateError: null,
+    ownerAfterExit: undefined,
+    impersonatedCalls: [],
+    exitCalls: 0,
     loginAs: async (_email, password) => {
       if (password !== 'pw') throw new LoginError('bad_credentials')
       fake.user = fake.user ?? CUSTOMER
@@ -208,8 +220,11 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       return u
     },
     logout() {
+      fake.impersonationMeta = null
+      setImpersonatingSession(false)
+      ownerBackup = null
       fake.user = null
-      logoutListeners.forEach((cb) => cb())
+      logoutListeners.forEach((cb) => cb('logout'))
     },
     async currentUser() {
       return fake.user
@@ -341,7 +356,10 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       }
       if (u.customerId) fake.users[u.customerId] = [...(fake.users[u.customerId] ?? []), user]
       else fake.admins = [...fake.admins, user]
-      return { user, mailSent: fake.mailServer }
+      return { user, mailSent: u.sendMail === false ? false : fake.mailServer }
+    },
+    async activationLinkInfo(userId) {
+      return { url: await fake.activationLink(userId), ttlMs: 86_400_000 }
     },
     async activationLink(userId) {
       return `https://fishpump.test/login/activate?activateToken=${userId}`
@@ -353,6 +371,34 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
       fake.deletedUsers.push(userId)
       fake.admins = fake.admins.filter((u) => u.id !== userId)
       for (const k of Object.keys(fake.users)) fake.users[k] = fake.users[k].filter((u) => u.id !== userId)
+    },
+    async impersonateUser() {
+      if (fake.impersonateError) throw fake.impersonateError
+      return { token: 'mock-tok', refreshToken: 'mock-ref' }
+    },
+    impersonation() {
+      return fake.impersonationMeta
+    },
+    async enterImpersonation(userId, meta) {
+      if (fake.impersonationMeta) throw new Error('already impersonating')
+      if (fake.impersonateError) throw fake.impersonateError
+      ownerBackup = fake.user
+      fake.impersonationMeta = { ...meta, userId }
+      setImpersonatingSession(true)
+      const matched = Object.values(fake.users).flat().find((u) => u.id === userId)
+      fake.user = matched
+        ? { ...CUSTOMER, id: matched.id, email: matched.email, firstName: matched.firstName ?? meta.label, customerId: meta.customerId }
+        : { ...CUSTOMER, id: userId, email: meta.email, firstName: meta.label, customerId: meta.customerId }
+      fake.impersonatedCalls.push({ userId, meta })
+      return fake.user
+    },
+    async exitImpersonation() {
+      fake.exitCalls += 1
+      fake.impersonationMeta = null
+      setImpersonatingSession(false)
+      fake.user = fake.ownerAfterExit !== undefined ? fake.ownerAfterExit : ownerBackup
+      ownerBackup = null
+      return fake.user
     },
     async assignDevice(customerId, deviceId) {
       fake.log.push(`assignDevice:${deviceId}`)
@@ -466,9 +512,9 @@ export function createFakeTb(init: Partial<Pick<FakeTb, 'user' | 'ponds' | 'alar
     setLink(deviceId, up) {
       subs.get(deviceId)?.forEach((e) => e.onLink?.(up))
     },
-    loseSession() {
-      fake.user = null
-      logoutListeners.forEach((cb) => cb())
+    loseSession(reason = 'auth_lost') {
+      if (fake.impersonationMeta === null) fake.user = null
+      logoutListeners.forEach((cb) => cb(reason))
     },
     subscribers(deviceId) {
       return subs.get(deviceId)?.size ?? 0

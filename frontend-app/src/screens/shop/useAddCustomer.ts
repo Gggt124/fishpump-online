@@ -11,7 +11,7 @@ import { HttpError } from '@/tb/http'
 import { copyText } from '@/lib/copyText'
 import { qk, qkRoot } from '@/app/queryKeys'
 
-export const SEND = 'ส่งลิงก์เชิญทางอีเมล'
+export const SEND = 'สร้างบัญชีและรับลิงก์'
 
 /** ThingsBoard says "already exists" with a 400 when a title or an email is taken */
 export const isTaken = (e: unknown): boolean =>
@@ -36,7 +36,7 @@ export function useAddCustomer(onDone: (message: string) => void) {
   const [errs, setErrs] = useState<{ name?: string; email?: string }>({})
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [link, setLink] = useState<{ url: string; manual: boolean; copied: boolean } | null>(null)
+  const [link, setLink] = useState<{ url: string; ttlMs: number | null; manual: boolean; copied: boolean } | null>(null)
   const [created, setCreated] = useState(false)
   const progress = useRef<Progress>(fresh())
   const running = useRef(false)
@@ -105,11 +105,11 @@ export function useAddCustomer(onDone: (message: string) => void) {
       if (!p.user) {
         let sent: { user: AppUser; mailSent: boolean }
         try {
-          sent = await tb.inviteUser({ email: mail, firstName: title || customer.title, customerId: customer.id })
+          sent = await tb.inviteUser({ email: mail, firstName: title || customer.title, customerId: customer.id, sendMail: false })
         } catch (e) {
           return stop(isTaken(e)
             ? `อีเมลนี้มีบัญชีอยู่แล้ว ลูกค้าถูกเพิ่มแล้ว แก้อีเมลแล้วกด "${SEND}" อีกครั้ง`
-            : `ส่งลิงก์เชิญไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อทำต่อ ลูกค้าถูกเพิ่มแล้ว ${failText(e)}`)
+            : `สร้างบัญชีไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อทำต่อ ลูกค้าถูกเพิ่มแล้ว ${failText(e)}`)
         }
         p.user = sent.user
         if (sent.mailSent) {
@@ -118,9 +118,10 @@ export function useAddCustomer(onDone: (message: string) => void) {
         }
       }
       try {
-        setLink({ url: await tb.activationLink(p.user.id), manual: false, copied: false })
+        const info = await tb.activationLinkInfo(p.user.id)
+        setLink({ url: info.url, ttlMs: info.ttlMs, manual: false, copied: false })
       } catch (e) {
-        stop(`ขอลิงก์เปิดบัญชีไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อลองใหม่ ลูกค้าถูกเพิ่มแล้ว ${failText(e)}`)
+        stop(`ขอลิงก์เชิญไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อลองใหม่ ลูกค้าถูกเพิ่มแล้ว ${failText(e)}`)
       }
     } finally {
       running.current = false

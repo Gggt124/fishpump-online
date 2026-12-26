@@ -181,7 +181,7 @@ function OtherDevices({ view, snapshot, now, open }: { view: PondView; snapshot:
 }
 
 /** Overview 8-col chart widget with metric (temp/pH/power) and range (24h/7d/30d) pickers plus link to /graph. */
-function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; now: number }) {
+function ChartWidget({ pondId, view, now, readOnly }: { pondId: string; view: PondView; now: number; readOnly?: boolean }) {
   const [kind, setKind] = useState<GraphKind>('temp')
   const [range, setRange] = useState<RangeId>('24h')
   const { display } = useDisplay()
@@ -206,10 +206,12 @@ function ChartWidget({ pondId, view, now }: { pondId: string; view: PondView; no
         <div className="wh ghd-head">
           <span className="wt">{meta.title}</span>
           <span className="mut">· {RANGES[range].label}</span>
-          <Link className="wlk" to={`/graph?k=${kind}&r=${range}`}>
-            เปิดแบบเต็ม
-            <Icon name="right" size={16} />
-          </Link>
+          {!readOnly && (
+            <Link className="wlk" to={`/graph?k=${kind}&r=${range}`}>
+              เปิดแบบเต็ม
+              <Icon name="right" size={16} />
+            </Link>
+          )}
         </div>
         <div className="ghd-pick">
           <Segmented label="เลือกค่าที่ดู" value={kind} options={METRIC_OPTIONS} onChange={setKind} />
@@ -301,17 +303,18 @@ const LEVEL_WORD = { bad: ['bad', 'อันตราย'], warn: ['warn', 'ต�
 /** "บ่อ ก · 29.0° · ตั้งแต่ 10:00 น." under a pond's own table: the pond name is the page's, so it is dropped. */
 const without = (sub: string, name: string) => (sub.startsWith(`${name} · `) ? sub.slice(name.length + 3) : sub)
 
-function RecentAlerts({ pondId, name }: { pondId: string; name: string }) {
+function RecentAlerts({ pondId, name, readOnly }: { pondId: string; name: string; readOnly?: boolean }) {
   const a = usePondAlerts(pondId, name)
   const navigate = useNavigate()
+  const alertsBase = readOnly ? '/shop/alerts' : '/alerts'
   const mine: AlertRow[] = [
     ...a.active
       .map((v) => ({
         key: v.id, title: v.title, sub: without(v.sub, name), level: LEVEL_WORD[v.level][0], word: LEVEL_WORD[v.level][1],
-        when: clockText(v.since), to: `/alerts/${v.id}`,
+        when: clockText(v.since), to: `${alertsBase}/${v.id}`,
       })),
     ...a.history
-      .map((h, i) => ({ key: `h${h.at}-${i}`, title: h.title, sub: without(h.sub, name), level: 'ok' as const, word: 'กลับมาปกติ', when: h.when, to: '/alerts' })),
+      .map((h, i) => ({ key: `h${h.at}-${i}`, title: h.title, sub: without(h.sub, name), level: 'ok' as const, word: 'กลับมาปกติ', when: h.when, to: alertsBase })),
   ].slice(0, RECENT)
   const columns: Array<DataTableColumn<AlertRow>> = [
     { key: 't', header: 'เรื่อง', width: 'minmax(0,1fr)', render: (r) => <span className="rtx"><span className="rt">{r.title}</span><span className="rd">{r.sub}</span></span> },
@@ -322,7 +325,7 @@ function RecentAlerts({ pondId, name }: { pondId: string; name: string }) {
     <div className="bsp c8">
       <DataTable
         title="แจ้งเตือนล่าสุด · บ่อนี้"
-        tools={<Button variant="link" onClick={() => navigate('/alerts')}>ดูทั้งหมด</Button>}
+        tools={<Button variant="link" onClick={() => navigate(alertsBase)}>ดูทั้งหมด</Button>}
         columns={columns}
         rows={mine}
         rowKey={(r) => r.key}
@@ -373,10 +376,10 @@ export function PondDesk({ pondId, name, view, snapshot, now, cols, pump, open, 
       <GaugeWidget title="ค่า pH" icon="ph" tone="ph" g={view.ph} view={view} onOpen={() => open('water/ph')} />
       <PowerWidget pondId={pondId} now={clockMin} view={view} onOpen={() => open('power')} />
       <PumpWidget view={view} pump={pump} onOpen={() => open('pump')} onSchedule={readOnly ? undefined : () => navigate(`/settings/${pondId}/pump`)} />
-      <ChartWidget pondId={pondId} view={view} now={clockMin} />
+      <ChartWidget pondId={pondId} view={view} now={clockMin} readOnly={readOnly} />
       <OtherDevices view={view} snapshot={snapshot} now={now} open={open} />
       <RunsWidget pondId={pondId} now={clockMin} />
-      <RecentAlerts pondId={pondId} name={name} />
+      <RecentAlerts pondId={pondId} name={name} readOnly={readOnly} />
       <SettingsInUse snapshot={snapshot} onMore={readOnly ? undefined : () => navigate('/settings')} />
     </div>
   )

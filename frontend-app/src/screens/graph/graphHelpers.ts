@@ -80,6 +80,15 @@ export function resolveRange(param: string | null): RangeId {
   return parseRange(param) ?? savedRange()
 }
 
+export function clearGraphPrefs(): void {
+  try {
+    sessionStorage.removeItem(KIND_KEY)
+    sessionStorage.removeItem(RANGE_KEY)
+  } catch {
+    // nothing stored we could reach
+  }
+}
+
 export function fmtMetric(kind: 'temp' | 'ph', value: number): string {
   return kind === 'temp' ? `${value.toFixed(1)}°` : value.toFixed(1)
 }

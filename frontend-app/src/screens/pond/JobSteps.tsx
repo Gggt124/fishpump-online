@@ -59,7 +59,7 @@ function Mark({ state }: { state: Shown }) {
   return <span className="jwait" />
 }
 
-export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undefined; phone: string | null }) {
+export function JobSteps({ kind, job }: { kind: JobKind; job: Job | undefined }) {
   const live = usePondLive()
   const toast = useToast()
   const fullWidth = useLayout() === 'phone'
@@ -165,7 +165,7 @@ export function JobSteps({ kind, job, phone }: { kind: JobKind; job: Job | undef
             {job.error && <p><Phrases text={job.error} /></p>}
           </div>
           <div className="jbtns">
-            <CallShop phone={phone} />
+            <CallShop />
             <Link className={backClass(false)} to={back}>กลับหน้าบ่อ</Link>
           </div>
         </>

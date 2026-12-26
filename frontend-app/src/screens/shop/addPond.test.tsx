@@ -77,7 +77,8 @@ test('step 1 shows 4-step Progress, pond name, customer OptionRows, and inline n
   const sheet = await screen.findByRole('dialog', { name: 'เพิ่มลูกค้า' })
   await userEvent.type(within(sheet).getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณอรุณ')
   await userEvent.type(within(sheet).getByLabelText('อีเมล'), 'arun@example.com')
-  await userEvent.click(within(sheet).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+  await userEvent.click(within(sheet).getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
+  await userEvent.click(await within(sheet).findByRole('button', { name: 'เสร็จแล้ว' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'เพิ่มลูกค้า' })).toBeNull())
 
   await userEvent.click(await within(group).findByRole('radio', { name: /คุณสมชาย/ }))
@@ -242,7 +243,7 @@ test('step 3 links to safe range and keeps step on return, and skip shows warnin
   const tb = setup({ board: 'online' })
   const a = await open(tb)
   expect(screen.getByRole('progressbar', { name: 'ขั้นตอน' })).toHaveAttribute('aria-valuenow', '3')
-  expect(screen.getByRole('link', { name: 'ตั้งช่วงปลอดภัย' })).toHaveAttribute('href', '/settings/new/safe?from=/shop/add')
+  expect(screen.getByRole('link', { name: 'ตั้งช่วงปลอดภัย' })).toHaveAttribute('href', '/shop/add/safe/new')
   a.unmount()
 
   await open(tb)
@@ -279,7 +280,7 @@ test('shop staff opening safe range from step 3 can edit, save, and return to st
 
   const { router } = await open(tb, 'phone')
   await userEvent.click(screen.getByRole('link', { name: 'ตั้งช่วงปลอดภัย' }))
-  await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/settings/new/safe?from=/shop/add'))
+  await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/shop/add/safe/new'))
 
   expect(await screen.findByRole('heading', { name: 'อุณหภูมิน้ำ' })).toBeInTheDocument()
   expect(screen.queryByText(/บัญชีคนในบ้านดูช่วงปกติได้อย่างเดียว/)).toBeNull()
@@ -333,6 +334,28 @@ test('on phone, step 2 renders board map SVG with F styles', async () => {
   expect(bmn()).toHaveTextContent('เซิร์ฟเวอร์ร้าน')
   expect(bmn()).toHaveTextContent('มือถือร้าน')
   await waitFor(() => expect(bmn().querySelectorAll('line.done')).toHaveLength(1))
+})
+
+test('on phone, back button steps back one wizard step (4 -> 3 -> 2 -> 1 -> /shop)', async () => {
+  seed({ step: 4, deviceId: 'new', pickedAt: NOW, done: ['asset', 'label', 'assign'] })
+  const tb = setup({ board: 'online' })
+  const r = await open(tb, 'phone')
+
+  expect(screen.getByRole('progressbar', { name: 'ขั้นตอน' })).toHaveAttribute('aria-valuenow', '4')
+  await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+  expect(await screen.findByRole('progressbar', { name: 'ขั้นตอน' })).toHaveAttribute('aria-valuenow', '3')
+
+  await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+  expect(await screen.findByRole('progressbar', { name: 'ขั้นตอน' })).toHaveAttribute('aria-valuenow', '2')
+
+  await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+  expect(await screen.findByRole('progressbar', { name: 'ขั้นตอน' })).toHaveAttribute('aria-valuenow', '1')
+
+  // Step 1 back triggers unsaved guard when dirty, and confirming exits to /shop
+  await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+  const dlg = await screen.findByRole('dialog', { name: 'บันทึกที่แก้ไหม?' })
+  await userEvent.click(within(dlg).getByRole('button', { name: 'ทิ้งที่แก้' }))
+  await waitFor(() => expect(r.router.state.location.pathname).toBe('/shop'))
 })
 
 test('add pond screens have no axe violations across all 4 steps on phone and desk', async () => {

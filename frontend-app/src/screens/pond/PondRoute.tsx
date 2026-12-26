@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Navigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useParams } from 'react-router'
 import { DetailHost, PageFrame } from '@/app/frames'
 import { useSession } from '@/app/session'
 import { PondLiveProvider } from '@/pond/PondLive'
@@ -16,11 +16,11 @@ import { WaterScreen, type WaterKind } from './WaterScreen'
  *  the provider stays mounted either way, so the socket outlives a resize or a step into a child. */
 export function PondRoute() {
   const { pondId = '' } = useParams()
-  const [searchParams] = useSearchParams()
   const { role } = useSession()
   const { ponds, loading, fetching, error, retry } = usePonds()
   const pond = ponds.find((p) => p.id === pondId)
-  const readOnly = (role === 'owner' || role === 'technician') && searchParams.get('preview') === '1'
+  // Always read-only for shop staff on customer pond routes, even if `?preview=1` is omitted.
+  const readOnly = role === 'owner' || role === 'technician'
   if (error) return <PageFrame title="บ่อ" state="loadError" onRetry={retry}>{null}</PageFrame>
   // a cached list may predate a pond just added (opened from an alert link): only a settled read can say it is not ours
   if (loading || (!pond && fetching)) return <PageFrame title="บ่อ" state="loading">{null}</PageFrame>

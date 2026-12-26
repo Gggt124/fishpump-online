@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { DetailFrame } from '@/app/frames'
 import { safeExternalUrl } from '@/app/safeFrom'
+import { useSession } from '@/app/session'
 import { useNotifyPrefs, useTelegramLinkPoll, useTelegramStatus } from '@/notify/useNotify'
 import { useNotifyWrite } from '@/notify/useNotifyWrite'
 import { Button } from '@/ui/Button'
@@ -19,6 +20,7 @@ export function TelegramLinkScreen({
   description?: string
 }) {
   const navigate = useNavigate()
+  const { impersonation } = useSession()
   const tg = useTelegramStatus()
   const prefs = useNotifyPrefs()
   const notifyWrite = useNotifyWrite()
@@ -46,6 +48,11 @@ export function TelegramLinkScreen({
   return (
     <DetailFrame title="เชื่อม Telegram" backTo={backTo}>
       <div className="al-stack al-narrow">
+        {impersonation && (
+          <Note level="warn">
+            {`กำลังจัดการบัญชีของ ${impersonation.label} — ระวังอย่าเชื่อม Telegram ส่วนตัวของคุณเข้าบัญชีลูกค้า`}
+          </Note>
+        )}
         {unavailable ? (
           <>
             <Note level="info">ตั้งค่าแจ้งเตือนไม่ได้ตอนนี้ ลองใหม่ภายหลัง</Note>

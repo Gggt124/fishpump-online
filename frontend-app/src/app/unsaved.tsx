@@ -28,13 +28,24 @@ export function useFormDraft<T extends object>(saved: T | null, same: (a: T, b: 
 
 /** How many guards are mounted now; more than one is a dev error. */
 let guards = 0
+let dirtyCount = 0
+let bypassUntil = 0
+
+export function hasUnsavedChanges(): boolean {
+  return dirtyCount > 0
+}
+
+/** Temporarily skip active useUnsavedGuard blockers (e.g. confirmed impersonation exit or auth_lost recovery). */
+export function bypassUnsavedGuard(ms = 1000): void {
+  bypassUntil = Date.now() + ms
+}
 
 /** What the guard gives the page: the Dialog to render, and `leave` for the page's own way out after a save. */
 export interface UnsavedGuard {
   dialog: ReactNode
   /** "Saved, now leave": navigates past the guard. After a save ok the form is still `dirty` until the board's new
    *  value comes back over the WebSocket (doc 5 6.3), so a plain `navigate('..')` would ask "บันทึกที่แก้ไหม?". */
-  leave: (to: To | number) => void
+  leave: (to: To | number, options?: { state?: unknown }) => void
 }
 
 /** Leaving a dirty form by link, Back or menu asks first; closing the tab uses the browser's own prompt.
@@ -66,24 +77,28 @@ export function useUnsavedGuard(dirty: boolean, save: () => Promise<{ ok: boolea
     }
   }, [])
   // a function blocker reads the refs when a navigation starts, so `leave` can skip it in the same tick
-  const shouldBlock = useCallback(() => dirtyNow.current && !leaving.current, [])
+  const shouldBlock = useCallback(() => dirtyNow.current && !leaving.current && Date.now() >= bypassUntil, [])
   const blocker = useBlocker(shouldBlock)
-  const leave = useCallback((to: To | number) => {
+  const leave = useCallback((to: To | number, options?: { state?: unknown }) => {
     leaving.current = true
     clearTimeout(leaveTimer.current)
     leaveTimer.current = setTimeout(() => { leaving.current = false }, 500)
     if (typeof to === 'number') void navigate(to)
-    else void navigate(to)
+    else void navigate(to, options)
   }, [navigate])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!dirty) return
+    dirtyCount += 1
     const onUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', onUnload)
-    return () => window.removeEventListener('beforeunload', onUnload)
+    return () => {
+      dirtyCount = Math.max(0, dirtyCount - 1)
+      window.removeEventListener('beforeunload', onUnload)
+    }
   }, [dirty])
   const blocked = blocker.state === 'blocked'
   const onSave = async () => {

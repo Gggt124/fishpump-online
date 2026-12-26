@@ -83,7 +83,7 @@ describe('ShopF shell and chrome', () => {
     renderApp(tb, '/shop/alerts', { layout: 'desk' })
 
     const nav = await screen.findByRole('navigation', { name: 'เมนู' })
-    for (const label of ['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ร้าน']) {
+    for (const label of ['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า']) {
       expect(within(nav).getByRole('button', { name: new RegExp(`^${label}`) })).toBeInTheDocument()
     }
     expect(within(nav).getByText('งานของร้าน')).toBeInTheDocument()
@@ -135,7 +135,7 @@ describe('read-only customer preview (/pond/:id?preview=1)', () => {
 
     // Keeps SHOP_TABS
     const nav = screen.getByRole('navigation', { name: 'เมนู' })
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ร้าน'])
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า'])
     expect(within(nav).getByRole('button', { name: 'บ่อ' })).toHaveAttribute('aria-current', 'page')
 
     // Pump button disabled
@@ -174,5 +174,31 @@ describe('read-only customer preview (/pond/:id?preview=1)', () => {
     const pumpBtn = await screen.findByRole('button', { name: /^ปั๊มน้ำ (ทำงานอยู่|หยุดอยู่|สั่งไม่ได้|ถูกล็อก)|กำลังส่งคำสั่งปั๊มน้ำ/ })
     expect(pumpBtn).not.toBeDisabled()
     expect(screen.queryByText(/กำลังดูหน้าบ่อแบบที่ลูกค้าเห็น/)).toBeNull()
+  })
+
+  test('staff on /pond/d1?preview=1 desk uses shop chrome (never customer sidebar footer) and keeps preview on pond switch', async () => {
+    const tb = createFakeTb({
+      user: OWNER,
+      ponds: [
+        { id: 'd1', name: 'fishpump-01', label: 'บ่อหนึ่ง' },
+        { id: 'd2', name: 'fishpump-02', label: 'บ่อสอง' },
+      ],
+      snapshots: {
+        d1: snap(),
+        d2: makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, dry_run_state: 'locked', dry_run_trips: 3, relay1_on: false }, server: { active: true } }, NOW - 5_000),
+      },
+    })
+    tb.shopProfileValue = { name: 'ร้านปลาสวย', phone: '081-111-2222', server: 'fish.local' }
+    const { router } = renderApp(tb, '/pond/d1?preview=1', { layout: 'desk' })
+
+    expect(await screen.findByText(/กำลังดูหน้าบ่อแบบที่ลูกค้าเห็น/)).toBeInTheDocument()
+    expect(screen.queryByText(/ลูกค้า ·/)).toBeNull()
+    expect(await screen.findByText(/เจ้าของธุรกิจ · ร้านปลาสวย/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ติดต่อ' })).toBeDisabled()
+    expect(screen.queryByRole('link', { name: /เปิดแบบเต็ม/ })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'ดู' }))
+    await waitFor(() => expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/pond/d2?preview=1'))
+    expect(await screen.findByText(/กำลังดูหน้าบ่อแบบที่ลูกค้าเห็น/)).toBeInTheDocument()
   })
 })

@@ -124,23 +124,12 @@ describe('ShopInfoScreen (/settings/contact)', () => {
     expect(screen.queryByText('ข้อมูลร้านและช่างประจำบ่อ')).toBeNull()
   })
 
-  test('owner sees the shop profile they edit instead of an empty contact card', async () => {
+  test('owner hitting /settings/contact directly is redirected to /shop', async () => {
     const tb = baseTb()
     tb.user = OWNER
-    tb.shopProfileValue = {
-      name: 'ร้านปลาสวย',
-      phone: '02-123-4567',
-      server: 'tb.example',
-      contact: 'เปิดทุกวัน 09:00–18:00\nฝากข้อความได้ตลอด',
-      facebook: 'pondshop',
-      line: '@pondshop',
-    }
-    renderApp(tb, '/settings/contact', { layout: 'phone' })
+    const { router } = renderApp(tb, '/settings/contact', { layout: 'phone' })
 
-    expect(await screen.findByText('ร้านปลาสวย')).toBeInTheDocument()
-    expect(screen.getByText(/เปิดทุกวัน 09:00–18:00/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://www.facebook.com/pondshop')
-    expect(screen.getByRole('link', { name: /Line/ })).toHaveAttribute('href', 'https://line.me/R/ti/p/@pondshop')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop'))
   })
 
   test('links handles to Facebook/Line and keeps a full URL as typed', async () => {

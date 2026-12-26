@@ -17,6 +17,7 @@ import { Segmented } from '@/ui/Segmented'
 import { TextField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
 import { ShopOverlay } from './ShopOverlay'
+import { inviteCreatedNote } from './inviteRecovery'
 import { isTaken, SEND, type AddFlow } from './useAddCustomer'
 
 function AddCustomerBody({ f, free, onClose }: { f: AddFlow; free: ShopPond[]; onClose: () => void }) {
@@ -55,7 +56,7 @@ function AddCustomerBody({ f, free, onClose }: { f: AddFlow; free: ShopPond[]; o
         label="อีเมล"
         value={f.email}
         onChange={f.setEmail}
-        help="ใช้เข้าสู่ระบบ ลูกค้าตั้งรหัสผ่านเองจากลิงก์ในอีเมล ร้านไม่เห็นรหัสผ่าน"
+        help="ใช้เข้าสู่ระบบ ร้านคัดลอกลิงก์เปิดบัญชีส่งให้ลูกค้าเอง ร้านไม่เห็นรหัสผ่าน"
         error={f.errs.email}
         disabled={locked}
         inputMode="email"
@@ -111,10 +112,9 @@ function AddCustomerBody({ f, free, onClose }: { f: AddFlow; free: ShopPond[]; o
 
       {link ? (
         <div className="shop-stack">
-          <Note level="warn">ระบบยังส่งอีเมลไม่ได้ ลูกค้าถูกสร้างแล้ว ส่งลิงก์นี้ให้ลูกค้าเองทาง LINE</Note>
-          <p className="shop-cap">ลิงก์ใช้ได้ 7 วัน</p>
+          <Note level="info">{inviteCreatedNote('ลูกค้า', link.ttlMs)}</Note>
           <Button variant="primary" onClick={() => void f.copy()}>
-            คัดลอกลิงก์เปิดบัญชี
+            คัดลอกลิงก์เชิญ
           </Button>
           {link.manual && <Note level="warn">คัดลอกไม่สำเร็จ ลองกดคัดลอกอีกครั้ง</Note>}
           {link.copied && <Note level="info">คัดลอกลิงก์แล้ว</Note>}
@@ -192,7 +192,7 @@ function MemberInviteForm({ customer, defaultRole, initialName, initialEmail, si
   const [errs, setErrs] = useState<{ name?: string; email?: string }>({})
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [link, setLink] = useState<{ url: string; copyFailed: boolean; copied: boolean } | null>(null)
+  const [link, setLink] = useState<{ url: string; ttlMs: number | null; copyFailed: boolean; copied: boolean } | null>(null)
   const [created, setCreated] = useState(false)
   const made = useRef<AppUser | null>(null)
   const running = useRef(false)
@@ -218,6 +218,7 @@ function MemberInviteForm({ customer, defaultRole, initialName, initialEmail, si
             email: trimmedEmail,
             firstName: trimmedName,
             customerId: customer.id,
+            sendMail: false,
             ...(hideRole ? {} : { family: role === 'family' }),
           })
           made.current = sent.user
@@ -230,14 +231,15 @@ function MemberInviteForm({ customer, defaultRole, initialName, initialEmail, si
             return
           }
         } catch (e) {
-          setProblem(isTaken(e) ? 'อีเมลนี้มีบัญชีอยู่แล้ว ใช้อีเมลอื่น' : `ส่งลิงก์เชิญไม่สำเร็จ ${failText(e)}`)
+          setProblem(isTaken(e) ? 'อีเมลนี้มีบัญชีอยู่แล้ว ใช้อีเมลอื่น' : `สร้างบัญชีไม่สำเร็จ ${failText(e)}`)
           return
         }
       }
       try {
-        setLink({ url: await tb.activationLink(made.current.id), copyFailed: false, copied: false })
+        const info = await tb.activationLinkInfo(made.current.id)
+        setLink({ url: info.url, ttlMs: info.ttlMs, copyFailed: false, copied: false })
       } catch (e) {
-        setProblem(`ขอลิงก์เปิดบัญชีไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อลองใหม่ บัญชีถูกสร้างแล้ว ${failText(e)}`)
+        setProblem(`ขอลิงก์เชิญไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อลองใหม่ บัญชีถูกสร้างแล้ว ${failText(e)}`)
       }
     } finally {
       running.current = false
@@ -294,7 +296,7 @@ function MemberInviteForm({ customer, defaultRole, initialName, initialEmail, si
           label="อีเมล"
           value={email}
           onChange={setEmail}
-          help="ใช้เข้าสู่ระบบ ตั้งรหัสผ่านเองจากลิงก์ในอีเมล ร้านไม่เห็นรหัสผ่าน"
+          help="ใช้เข้าสู่ระบบ ร้านคัดลอกลิงก์เปิดบัญชีส่งให้ลูกค้าเอง ร้านไม่เห็นรหัสผ่าน"
           error={errs.email}
           disabled={locked}
           inputMode="email"
@@ -303,13 +305,11 @@ function MemberInviteForm({ customer, defaultRole, initialName, initialEmail, si
         {problem && <Note level="bad">{problem}</Note>}
         {link ? (
           <div className="shop-stack">
-            <Note level="warn">
-              {hideRole
-                ? 'สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ลูกค้าเปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน'
-                : `สร้างบัญชีแล้ว · ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้${role === 'family' ? 'คนในบ้าน' : 'เจ้าของบ่อ'}เปิดบัญชีเอง ลิงก์ใช้ได้ 7 วัน`}
+            <Note level="info">
+              {inviteCreatedNote(hideRole ? 'ลูกค้า' : role === 'family' ? 'คนในบ้าน' : 'เจ้าของบ่อ', link.ttlMs)}
             </Note>
             <Button variant="primary" onClick={() => void copy()}>
-              คัดลอกลิงก์เปิดบัญชี
+              คัดลอกลิงก์เชิญ
             </Button>
             {link.copyFailed && <Note level="warn">คัดลอกไม่สำเร็จ ลองกดคัดลอกอีกครั้ง</Note>}
             {link.copied && <Note level="info">คัดลอกลิงก์แล้ว</Note>}

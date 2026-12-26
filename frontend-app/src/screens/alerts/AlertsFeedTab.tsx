@@ -12,6 +12,7 @@ import { useLayout } from '@/app/layout'
 import { Button } from '@/ui/Button'
 import { StatusChip, type BadgeLevel } from '@/ui/Badge'
 import { DataTable, type DataTableColumn } from '@/ui/DataTable'
+import { Dialog } from '@/ui/Dialog'
 import { Empty } from '@/ui/Feedback'
 import { FilterChip } from '@/ui/FilterChip'
 import type { IconName, Tone } from '@/ui/Icon'
@@ -51,8 +52,8 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
   const desk = layout === 'desk'
   const navigate = useNavigate()
   const toast = useToast()
-  const { role } = useSession()
-  const canAckRole = role === null || can(role, 'alerts.ackCustomer')
+  const { role, impersonation } = useSession()
+  const canAckRole = role !== null && can(role, 'alerts.ackCustomer')
   const ackAll = useAckAll()
 
   const [pondId, setPondId] = useState<string | null>(null)
@@ -61,6 +62,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
   const [sevSheet, setSevSheet] = useState(false)
   const [deskDismissed, setDeskDismissed] = useState(false)
   const [ackErr, setAckErr] = useState<string | null>(null)
+  const [confirmAckAll, setConfirmAckAll] = useState(false)
 
   const filteredActive = a.active.filter((v) => (!pondId || v.deviceId === pondId) && (!sev || v.level === sev))
   const newAlerts = filteredActive.filter((v) => !v.acked)
@@ -75,6 +77,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
 
   const handleAckAll = async () => {
     if (eligibleRaw.length === 0) return
+    setConfirmAckAll(false)
     setAckErr(null)
     const res = await ackAll.ackAll(eligibleRaw)
     if (res.failed.length > 0) {
@@ -84,6 +87,12 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
     } else if (res.acked > 0) {
       toast.show(`รับทราบแล้ว ${res.acked} เรื่อง`, { level: 'done' })
     }
+  }
+
+  const onAckAll = () => {
+    if (eligibleRaw.length === 0) return
+    if (impersonation) setConfirmAckAll(true)
+    else void handleAckAll()
   }
 
   const clearFilters = () => {
@@ -127,6 +136,14 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
 
   const sheets = (
     <>
+      <Dialog
+        open={confirmAckAll}
+        title="รับทราบในนามลูกค้า?"
+        detail={`จะบันทึกชื่อผู้รับทราบเป็น ${impersonation?.label ?? ''}`}
+        tone="info"
+        confirm={{ label: 'รับทราบในนามลูกค้า', variant: 'primary', busy: ackAll.busy, onClick: () => void handleAckAll() }}
+        cancel={{ label: 'ยกเลิก', onClick: () => setConfirmAckAll(false) }}
+      />
       <Sheet open={pondSheet} onClose={() => setPondSheet(false)} title="ดูบ่อไหน">
         <div role="radiogroup" aria-label="ดูบ่อไหน" className="al-stack">
           <OptionRow
@@ -252,7 +269,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
                 <div className="al-sech">
                   <SectionHeader title="ใหม่" note={`${newAlerts.length} เรื่อง`} />
                   {eligibleRaw.length > 0 && (
-                    <Button variant="link" size="sm" busy={ackAll.busy} onClick={() => void handleAckAll()}>
+                    <Button variant="link" size="sm" busy={ackAll.busy} onClick={onAckAll}>
                       รับทราบทั้งหมด
                     </Button>
                   )}
@@ -410,7 +427,7 @@ export function AlertsFeedTab({ a, selectedId }: { a: ReturnType<typeof useAlert
         count={tableRows.length > 0 ? `${tableRows.length} เรื่อง` : undefined}
         tools={
           eligibleRaw.length > 0 ? (
-            <Button variant="link" size="sm" busy={ackAll.busy} onClick={() => void handleAckAll()}>
+            <Button variant="link" size="sm" busy={ackAll.busy} onClick={onAckAll}>
               รับทราบทั้งหมด
             </Button>
           ) : undefined

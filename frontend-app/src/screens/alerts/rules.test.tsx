@@ -7,6 +7,14 @@ import { CUSTOMER, createFakeTb, makeSnapshot } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
+vi.mock('@/app/features', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/features')>()
+  return {
+    ...actual,
+    archived: (k: Parameters<typeof actual.archived>[0]) => (k === 'familyRole' ? false : actual.archived(k)),
+  }
+})
+
 const NOW = new Date(2026, 10, 30, 15, 12, 0).getTime()
 
 const RANGE_PH: AlarmRule = { id: 1, name: 'pH ผิดช่วง', enabled: true, signal: 'water_ph', condition: 'outside', lo: 7.0, hi: 8.2, hysteresis: 0.1, delay_sec: 300, severity: 'warning', latch: false }
@@ -41,7 +49,7 @@ test('rules tab shows note, 3 groups (customer n/8, shop with meta/mute badges, 
   expect(screen.getByText('ใช้ไป 1/8')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'เพิ่มกฎ' })).toBeEnabled()
   expect(screen.getByText('เตือนของฉัน')).toBeInTheDocument()
-  expect(screen.getByText(/ร้านปลาสวยตั้งไว้/)).toBeInTheDocument()
+  expect(await screen.findByText(/ร้านปลาสวยตั้งไว้/)).toBeInTheDocument()
   expect(screen.getByText('ไม่ส่งให้ฉัน')).toBeInTheDocument()
   expect(screen.getByText('กันปั๊มเดินแห้ง')).toBeInTheDocument()
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { archived } from '@/app/features'
 import { PageFrame, type FrameState } from '@/app/frames'
+import { useExitImpersonation } from '@/app/ImpersonationBar'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { useCustomerBell } from '@/app/shells/customerChrome'
@@ -48,7 +49,8 @@ export function GraphScreen() {
   const kind = resolveKind(searchParams.get('k'))
   const range = resolveRange(searchParams.get('r'))
   const { pond, ponds, loading: pondsLoading, error: pondsError, retry: pondsRetry, choose } = useCurrentPond(askedPond(state))
-  const { signOut, user } = useSession()
+  const { signOut, user, impersonation } = useSession()
+  const exit = useExitImpersonation()
   const { display } = useDisplay()
   const layout = useLayout()
   const phone = layout === 'phone'
@@ -87,20 +89,24 @@ export function GraphScreen() {
   }
 
   if (!pond) {
+    const emptyAction = impersonation
+      ? <Button variant="link" icon="back" busy={exit.busy} onClick={exit.requestExit}>กลับหน้าร้าน</Button>
+      : <Button variant="link" icon="logout" onClick={signOut}>ออกจากระบบ</Button>
     return (
       <PageFrame
         title="กราฟ"
         state={frameState}
         bell={bell}
-        actions={<Button variant="link" icon="logout" onClick={signOut}>ออกจากระบบ</Button>}
+        actions={emptyAction}
       >
         <Empty
           icon="pond"
           tone="blue"
           title="ยังไม่มีบ่อในบัญชีนี้"
           detail="เมื่อผู้ติดตั้งผูกบ่อกับบัญชีของคุณแล้ว บ่อจะขึ้นที่นี่เอง"
-          action={{ label: 'ออกจากระบบ', onClick: signOut }}
+          action={impersonation ? { label: 'กลับหน้าร้าน', onClick: exit.requestExit } : { label: 'ออกจากระบบ', onClick: signOut }}
         />
+        {exit.dialog}
         {popover}
       </PageFrame>
     )

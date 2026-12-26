@@ -103,7 +103,7 @@ test('desk pond header has ติดต่อ, which opens the global contact pa
   await userEvent.click(await screen.findByRole('button', { name: 'ติดต่อ' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings/contact'))
   expect(await screen.findByRole('heading', { name: 'ช่องทางติดต่อ' })).toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
+  expect(await screen.findByRole('link', { name: /โทร 021234567/ })).toHaveAttribute('href', 'tel:021234567')
 })
 
 test('narrow rail shows the ponds too', async () => {
@@ -178,7 +178,7 @@ test.each<Layout>(['phone', 'desk'])('no pond: ยังไม่มีบ่อ
   expect(screen.getByText('บัญชี')).toBeInTheDocument()
   expect(screen.getByText('somchai@gmail.com')).toBeInTheDocument()
   expect(screen.getByText('ร้านที่ติดตั้ง')).toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: 'โทรหาร้านปลาสวย' })).toHaveAttribute('href', 'tel:021234567')
+  expect(await screen.findByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
   // the shop adds a pond; ดูอีกครั้ง reads the list again and opens it
   tb.ponds = [{ id: 'p9', name: 'fishpump-000009', label: 'บ่อใหม่' }]
   tb.snapshots.p9 = okSnapshot(NOW)

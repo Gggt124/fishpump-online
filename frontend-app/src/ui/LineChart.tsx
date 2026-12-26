@@ -1,11 +1,39 @@
-import { type CSSProperties, useId, useMemo, useState } from 'react'
+import { type CSSProperties, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Empty } from './Feedback'
 import { Icon, type IconName, type Tone } from './Icon'
 import { IconButton } from './IconButton'
-import { finitePoints, fmtNum, niceAxis, type Pt, segmentsOf, stampText, timeTicks } from './chartMath'
+import {
+  areAllMidnight,
+  axisTickText,
+  finitePoints,
+  fmtNum,
+  niceAxis,
+  type Pt,
+  segmentsOf,
+  selectVisibleTickIndices,
+  stampText,
+  tickAnchorPct,
+  timeTicks,
+} from './chartMath'
 
 const W = 1000
 const H = 200
+const TICK_GAP_PX = 10
+
+let measureCanvas: HTMLCanvasElement | null = null
+function measureLabelWidth(text: string, font: string, fontSizePx: number): number {
+  try {
+    measureCanvas ??= document.createElement('canvas')
+    const ctx = measureCanvas.getContext('2d')
+    if (ctx) {
+      ctx.font = font
+      return Math.ceil(ctx.measureText(text).width) + 2
+    }
+  } catch {
+    // Fallback below when canvas 2D measurement is unavailable
+  }
+  return Math.ceil(text.length * fontSizePx * 0.65)
+}
 
 function nearestWithin(list: Pt[], ts: number, maxDist: number): Pt | null {
   if (list.length === 0) return null
@@ -23,7 +51,7 @@ function nearestWithin(list: Pt[], ts: number, maxDist: number): Pt | null {
 
 /** Doc 2 5.7, the full chart: value axis, time axis and the normal band; touch or point to read a value (crosshair + box)
  *  or step with the arrows; run bars under it on the same time axis; a table of every value is always there. */
-export function LineChart({ series, band, unit, label, primaryLabel, secondary, runs, gapMs, table = true }: {
+export function LineChart({ series, band, unit, label, primaryLabel, secondary, runs, gapMs, table = true, valueIcon }: {
   series: { ts: number; value: number }[]
   /** normal range, drawn as a chart-band */
   band?: [number, number]
@@ -40,6 +68,8 @@ export function LineChart({ series, band, unit, label, primaryLabel, secondary, 
   gapMs?: number
   /** show collapsible raw value table below the chart (default true; pass false in overview widgets) */
   table?: boolean
+  /** optional icon shown immediately before the live reading value */
+  valueIcon?: { name: IconName; tone: Tone }
 }) {
   const hasSecondary = !!secondary
   const pts = useMemo(() => finitePoints(series), [series])
@@ -68,6 +98,38 @@ export function LineChart({ series, band, unit, label, primaryLabel, secondary, 
 
   const [sel, setSel] = useState<number | null>(null)
   const [showAll, setShowAll] = useState(false)
+  const hasData = pts.length > 0 || pts2.length > 0
+  const axisRef = useRef<HTMLDivElement>(null)
+  const [axisMetrics, setAxisMetrics] = useState({ width: 0, labelFontPx: 12, font: '12px sans-serif' })
+  useLayoutEffect(() => {
+    const el = axisRef.current
+    if (!el || !hasData) return
+    const sync = () => {
+      const width = el.clientWidth
+      if (width <= 0) return
+      const cs = getComputedStyle(el)
+      const labelFontPx = parseFloat(cs.fontSize) || 12
+      const font = cs.font || `${cs.fontWeight || '400'} ${labelFontPx}px ${cs.fontFamily || 'sans-serif'}`
+      setAxisMetrics((prev) =>
+        prev.width === width && prev.labelFontPx === labelFontPx && prev.font === font
+          ? prev
+          : { width, labelFontPx, font },
+      )
+    }
+    sync()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
+    ro?.observe(el)
+    let cancelled = false
+    if (typeof document !== 'undefined' && 'fonts' in document && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) sync()
+      })
+    }
+    return () => {
+      cancelled = true
+      ro?.disconnect()
+    }
+  }, [hasData])
   const [viewAnchor, setViewAnchor] = useState(() => ({ label, unit, span: tSpan }))
   let expanded = showAll
   const spanChanged =
@@ -129,6 +191,15 @@ export function LineChart({ series, band, unit, label, primaryLabel, secondary, 
   const segments2 = pts2.length > 0 ? (secGap === undefined ? [pts2] : segmentsOf(pts2, secGap)) : []
   const ticks = axis.ticks
   const tTicks = timeTicks(t0, t1)
+  const dateOnlyTicks = areAllMidnight(tTicks)
+  const tickMeta = tTicks.map((t) => {
+    const text = axisTickText(t, tSpan, dateOnlyTicks)
+    const x = fx(t)
+    const widthPx = axisMetrics.width > 0 ? measureLabelWidth(text, axisMetrics.font, axisMetrics.labelFontPx) : 0
+    return { t, fx: x, text, widthPx }
+  })
+  const visibleIdx = selectVisibleTickIndices(tickMeta, axisMetrics.width, TICK_GAP_PX)
+  const shownTicks = visibleIdx.map((i) => tickMeta[i])
   const bandText = band ? `${fmtNum(band[0])}–${fmtNum(band[1])} ${unit}` : ''
   const name = hasSecondary
     ? `${label} ${p1Label} ล่าสุด ${last ? fmtNum(last.value) : '–'} ${unit} ${secondary.label} ล่าสุด ${last2 ? fmtNum(last2.value) : '–'} ${unit}`
@@ -137,12 +208,19 @@ export function LineChart({ series, band, unit, label, primaryLabel, secondary, 
   const tableTs = expanded || navTs.length <= 12 ? navTs : navTs.slice(-12)
   const drawKey = `${pts.length}:${last?.ts ?? 0}:${last?.value ?? 0}:${pts2.length}:${last2?.ts ?? 0}:${last2?.value ?? 0}`
 
+  const readingIcon = valueIcon ? (
+    <span className="lc-rv-ico" aria-hidden="true">
+      <Icon name={valueIcon.name} size={20} style={valueIcon.tone === 'off' ? 'line' : 'duo'} tone={valueIcon.tone === 'off' ? undefined : valueIcon.tone} />
+    </span>
+  ) : null
+
   return (
     <div className="lc">
       <div className="lc-top">
         <div className="lc-read" aria-live="polite">
           {hasSecondary ? (
             <span className="lc-rv dual">
+              {readingIcon}
               <span className="lc-rv-item">
                 <span className="lc-rv-lbl">{p1Label}:</span>{' '}
                 <b className="num">{shown1 ? fmtNum(shown1.value) : '–'}</b>
@@ -157,6 +235,7 @@ export function LineChart({ series, band, unit, label, primaryLabel, secondary, 
             </span>
           ) : (
             <span className="lc-rv">
+              {readingIcon}
               <b className={out ? 'num bad' : 'num'}>{fmtNum(shown!.value)}</b> <small>{unit}</small>
             </span>
           )}
@@ -193,7 +272,7 @@ export function LineChart({ series, band, unit, label, primaryLabel, secondary, 
             {ticks.map((v, i) => (
               <line key={i} className="lc-grid" x1="0" x2={W} y1={fy(v) * H} y2={fy(v) * H} />
             ))}
-            {tTicks.map((t, i) => (
+            {shownTicks.map(({ t }, i) => (
               <line key={i} className="lc-vg" x1={fx(t) * W} x2={fx(t) * W} y1="0" y2={H} />
             ))}
             {band && <rect className="lc-band" x="0" y={fy(band[1]) * H} width={W} height={Math.max(0, (fy(band[0]) - fy(band[1])) * H)} />}
@@ -292,18 +371,18 @@ export function LineChart({ series, band, unit, label, primaryLabel, secondary, 
             </div>
           ))}
           <div className="lc-rvg" aria-hidden="true">
-            {tTicks.map((t, i) => (
-              <i key={i} style={{ left: `${fx(t) * 100}%` }} />
+            {shownTicks.map(({ fx: x }, i) => (
+              <i key={i} style={{ left: `${x * 100}%` }} />
             ))}
           </div>
         </div>
       )}
 
-      <div className="lc-x num" aria-hidden="true">
-        {tTicks.map((t, i) => (
-          // centred on its tick; one at an edge leans inwards so it never runs past the plot
-          <span key={i} style={{ left: `${fx(t) * 100}%`, transform: `translateX(${fx(t) < 0.06 ? 0 : fx(t) > 0.94 ? -100 : -50}%)` }}>
-            {stampText(t, tSpan)}
+      <div ref={axisRef} className="lc-x num" aria-hidden="true">
+        {shownTicks.map(({ fx: x, text, widthPx }, i) => (
+          // centred on its tick; one near an edge leans inwards so it never runs past the plot
+          <span key={i} style={{ left: `${x * 100}%`, transform: `translateX(${tickAnchorPct(x, widthPx, axisMetrics.width)}%)` }}>
+            {text}
           </span>
         ))}
       </div>

@@ -8,6 +8,7 @@ import { Avatar } from '@/ui/Avatar'
 import { Badge, StatusChip, type BadgeLevel } from '@/ui/Badge'
 import { BarChart } from '@/ui/BarChart'
 import { BottomNav } from '@/ui/BottomNav'
+import { BrandLogo } from '@/ui/BrandLogo'
 import { Button } from '@/ui/Button'
 import { Card } from '@/ui/Card'
 import { Checkbox } from '@/ui/Checkbox'
@@ -24,6 +25,7 @@ import { Inspector } from '@/ui/Inspector'
 import { LineChart } from '@/ui/LineChart'
 import { KeyValueRow, List, ListRow, OptionRow, SectionHeader } from '@/ui/List'
 import { MiniChart } from '@/ui/MiniChart'
+import { NavStylePicker } from '@/ui/NavStylePicker'
 import { Note } from '@/ui/Note'
 import { PageHeader } from '@/ui/PageHeader'
 import { Phrases } from '@/ui/Phrases'
@@ -33,7 +35,7 @@ import { PowerCard } from '@/ui/PowerCard'
 import { PumpButton } from '@/ui/PumpButton'
 import { SaveBar } from '@/ui/SaveBar'
 import { Segmented } from '@/ui/Segmented'
-import { SettingsCard, SettingsLayout, SettingsNav } from '@/ui/SettingsLayout'
+import { SettingsBackBar, SettingsCard, SettingsHubCard, SettingsHubSection, SettingsLayout, SettingsNav, SettingsSplit } from '@/ui/SettingsLayout'
 import { Sheet } from '@/ui/Sheet'
 import { NavItem, SideFooter, SideNav, SideRail } from '@/ui/SideNav'
 import { StatusHero } from '@/ui/StatusHero'
@@ -42,10 +44,11 @@ import { StepSlider } from '@/ui/StepSlider'
 import { Stepper } from '@/ui/Stepper'
 import { Switch } from '@/ui/Switch'
 import { Tabs } from '@/ui/Tabs'
-import { PasswordField, SearchField, TextField } from '@/ui/TextField'
+import { PasswordField, SearchField, TextArea, TextField } from '@/ui/TextField'
 import { Ticker } from '@/ui/Ticker'
 import { Toast, ToastHost, useToast } from '@/ui/Toast'
 import { TopBar } from '@/ui/TopBar'
+import { TopTabs } from '@/ui/TopTabs'
 import { DeviceRow, Kpi, Widget } from '@/ui/Widget'
 import { FormFrame, PageFrame } from './frames'
 import { useLayout } from './layout'
@@ -674,6 +677,7 @@ function Fields() {
         <Cell lab="รหัสผ่าน · ผิด" block><PasswordField label="รหัสผ่าน" value={pw} onChange={setPw} autoComplete="current-password" error="รหัสผ่านไม่ถูก" /></Cell>
         <Cell lab="ค้นหา · ว่าง" block><SearchField label="ค้นหา" value={q1} onChange={setQ1} onClear={() => setQ1('')} placeholder="ค้นหาบ่อ ลูกค้า หรือบอร์ด" /></Cell>
         <Cell lab="ค้นหา · มีคำค้น" block><SearchField label="ค้นหา" value={q2} onChange={setQ2} onClear={() => setQ2('')} placeholder="ค้นหาบ่อ ลูกค้า หรือบอร์ด" /></Cell>
+        <Cell lab="หลายบรรทัด (TextArea)" block><TextArea label="ข้อความถึงลูกค้า" value={help} onChange={noop} placeholder="เช่น เวลาเปิดทำการ" /></Cell>
       </Grid>
     </Blk>
   )
@@ -870,16 +874,21 @@ function Bars() {
     <Blk title="หัวจอ · เมนูล่าง · แถบบันทึก" code="AppBar · BottomNav · SaveBar">
       <Cell lab="หัวจอทึบ สูง 96 (รวมแถบสถานะเครื่อง 44) · ซ้าย กลับ / ขวา กระดิ่ง · ชื่อหน้า + บรรทัดรอง" block>
         <div className="ui-box0">
-          <AppBar title="ตั้งเวลาปั๊ม" subtitle="บ่อหลังบ้าน" left="back" onBack={noop} right={<IconButton icon="bell" label="แจ้งเตือน 3 เรื่องใหม่" tone="blue" lit dot onClick={noop} />} />
+          <AppBar title="ตั้งเวลาปั๊ม" subtitle="บ่อหลังบ้าน" left="back" onBack={noop} right={<IconButton icon="bell" label="แจ้งเตือน 3 เรื่องใหม่" dot onClick={noop} />} />
         </div>
       </Cell>
       <Cell lab="หัวจอหน้าแรก · ซ้าย บัญชี · ชื่อเป็นตัวสลับบ่อ" block>
         <div className="ui-box0">
-          <AppBar title="บ่อหลังบ้าน" left="account" onAccount={noop} onTitle={noop} right={<IconButton icon="bell" label="แจ้งเตือน" tone="blue" lit onClick={noop} />} />
+          <AppBar title="บ่อหลังบ้าน" left="account" accountName="สมชาย" onAccount={noop} onTitle={noop} right={<IconButton icon="bell" label="แจ้งเตือน" onClick={noop} />} />
         </div>
       </Cell>
       <Cell lab="เมนูล่าง 4 ช่องเท่ากัน สูง 78 · ช่องที่อยู่ = ไอคอนสี + แคปซูล primary-soft" block>
         <div className="ui-box0"><BottomNav tabs={PHONE_TABS} current={tab} onChange={setTab} /></div>
+      </Cell>
+      <Cell lab="แท็บบน (TopTabs) · ตัวเลือกรูปแบบเมนู · โลโก้" block>
+        <div className="ui-box0"><TopTabs tabs={PHONE_TABS} current={tab} onChange={setTab} /></div>
+        <div style={{ marginTop: 'var(--sp-12)' }}><NavStylePicker value="bottom" onChange={noop} /></div>
+        <div style={{ marginTop: 'var(--sp-12)' }}><BrandLogo /></div>
       </Cell>
       <Cell lab="เมนูล่างของร้าน · ลูกค้า: แท็บ ร้าน มีกุญแจ" block>
         <div className="ui-box0">
@@ -1450,6 +1459,15 @@ function SettingsPage() {
           </div>
         </SettingsCard>
       </SettingsLayout>
+      <div style={{ marginTop: 'var(--sp-16)' }}>
+        <SettingsHubSection title="บ่อตัวอย่าง" cols={2}>
+          <SettingsHubCard icon="temp" tone="temp" title="ช่วงปกติของน้ำ" detail="24–28°" onClick={noop} />
+        </SettingsHubSection>
+        <SettingsBackBar label="กลับไปหน้าตั้งค่า" onBack={noop} />
+        <SettingsSplit icon="timer" tone="pump" title="ตั้งเวลาปั๊ม" description="ปั๊มเปิดสลับพักตามชุดเวลา">
+          <SettingsCard title="ตั้งเวลาปั๊ม" hideHeading><span>ตัวอย่าง</span></SettingsCard>
+        </SettingsSplit>
+      </div>
     </Blk>
   )
 }

@@ -353,20 +353,20 @@ describe('chiller page content', () => {
       page(createFakeTb({ snapshots: { d1: withConfig({ cooling_mode_name: 'force_off', cooling_on: false }) } }))
       expect(await screen.findByText(phrase('ปิดความเย็นไว้อยู่ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ'))).toBeInTheDocument()
     })
-    test('dead sensor: a bad Note, "โทรหาร้าน" is plain text without a shop phone', async () => {
+    test('dead sensor: a bad Note and a link to the contact page even without a shop phone', async () => {
       const s = withConfig({ cooling_on: false, cooling_fault_code: 'read_failed' })
       s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
       page(createFakeTb({ snapshots: { d1: s } }))
       const note = await screen.findByRole('alert')
       expect(note).toHaveTextContent('ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา')
       expect(within(note).queryByRole('link')).toBeNull()
-      expect(note).toHaveTextContent('โทรหาร้าน')
+      expect(await screen.findByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
     })
-    test('dead sensor with a shop phone: a tel link', async () => {
+    test('dead sensor with a shop phone: links to the contact page', async () => {
       const s = withConfig({ cooling_on: false, cooling_fault_code: 'read_failed' })
       s.telemetry.cooling_sensor_state = { ts: NOW, value: 'fault' }
       page(createFakeTb({ snapshots: { d1: s }, shop: { name: 'ร้านปลาสวย', phone: '021234567' } }))
-      expect(await screen.findByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
+      expect(await screen.findByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
     })
     test('the dialog says what closing means; the label โหมด is visible', async () => {
       page(createFakeTb({ snapshots: { d1: withConfig() } }))

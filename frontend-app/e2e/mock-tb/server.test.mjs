@@ -1154,4 +1154,80 @@ describe('control ui api', () => {
     assert.equal(lockedRes.status, 401)
     assert.match((await lockedRes.json()).message, /locked/i)
   })
+
+  it('uses appUrl option for activationLinkInfo origin when started from dev:mock', async () => {
+    const devMock = await startMock({ port: 0, appUrl: 'http://localhost:5173' })
+    const devBase = `http://127.0.0.1:${devMock.port}`
+    try {
+      const loginRes = await fetch(`${devBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'owner@e2e.test', password: 'e2e-owner-pass' }),
+      })
+      const { token } = await loginRes.json()
+      const custRes = await fetch(`${devBase}/api/customer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ title: 'คุณพอร์ต' }),
+      })
+      const cust = await custRes.json()
+      const userRes = await fetch(`${devBase}/api/user?sendActivationMail=false`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Authorization': `Bearer ${token}` },
+        body: JSON.stringify({
+          email: 'port@e2e.test',
+          firstName: 'คุณพอร์ต',
+          authority: 'CUSTOMER_USER',
+          customerId: { id: cust.id.id, entityType: 'CUSTOMER' },
+        }),
+      })
+      const user = await userRes.json()
+      const infoRes = await fetch(`${devBase}/api/user/${user.id.id}/activationLinkInfo`, {
+        headers: { 'X-Authorization': `Bearer ${token}` },
+      })
+      const info = await infoRes.json()
+      assert.equal(new URL(info.value).origin, 'http://localhost:5173')
+    } finally {
+      await devMock.close()
+    }
+  })
+
+  it('impersonates activated customer via GET /api/user/:id/token and enforces admin, existence, and activation checks', async () => {
+    const ownerJwt = await ownerToken()
+    const custLogin = await login('customer@e2e.test', 'e2e-customer-pass')
+    assert.equal(custLogin.status, 200)
+    const { token: custJwt } = await custLogin.json()
+    const custMe = await (await call('/api/auth/user', { jwt: custJwt })).json()
+    const custId = custMe.id.id
+
+    // owner can mint token pair for activated customer
+    const ok = await call(`/api/user/${custId}/token`, { jwt: ownerJwt })
+    assert.equal(ok.status, 200)
+    const pair = await ok.json()
+    assert.ok(pair.token && pair.refreshToken)
+    const asCust = await (await call('/api/auth/user', { jwt: pair.token })).json()
+    assert.equal(asCust.id.id, custId)
+
+    // customer gets 403
+    assert.equal((await call(`/api/user/${custId}/token`, { jwt: custJwt })).status, 403)
+
+    // unknown user gets 404
+    assert.equal((await call('/api/user/no-such-user/token', { jwt: ownerJwt })).status, 404)
+
+    // unactivated user gets 400
+    const createdCust = await (await call('/api/customer', { method: 'POST', jwt: ownerJwt, body: { title: 'รอลิงก์' } })).json()
+    const pendingUser = await (
+      await call('/api/user?sendActivationMail=false', {
+        method: 'POST',
+        jwt: ownerJwt,
+        body: {
+          email: 'pending-imp@e2e.test',
+          firstName: 'รอลิงก์',
+          authority: 'CUSTOMER_USER',
+          customerId: { id: createdCust.id.id, entityType: 'CUSTOMER' },
+        },
+      })
+    ).json()
+    assert.equal((await call(`/api/user/${pendingUser.id.id}/token`, { jwt: ownerJwt })).status, 400)
+  })
 })

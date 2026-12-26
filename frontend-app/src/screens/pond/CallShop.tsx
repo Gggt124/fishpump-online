@@ -1,16 +1,24 @@
+import { Link } from 'react-router'
 import { useLayout } from '@/app/layout'
-import { telOf } from '@/app/shells/customerChrome'
 import { Icon } from '@/ui/Icon'
 
-/** "โทรหาร้าน": a tel: link to the shop that looks after the pond. With no phone it is not there at all (never an empty tel:). */
-export function CallShop({ phone, label = 'โทรหาร้าน' }: { phone: string | null; label?: string }) {
-  const full = useLayout() === 'phone'
-  const tel = phone ? telOf(phone) : ''
-  if (!tel) return null
+/** "ติดต่อเลย": a link to the shop contact channels page (/settings/contact). */
+export function CallShop({
+  label = 'ติดต่อเลย',
+  variant = 'secondary',
+  full,
+}: {
+  label?: string
+  variant?: 'primary' | 'secondary'
+  full?: boolean
+}) {
+  const isPhone = useLayout() === 'phone'
+  const wide = full ?? isPhone
+  const btn = variant === 'primary' ? 'btnp' : 'btns'
   return (
-    <a className={full ? 'btn btns full' : 'btn btns'} href={`tel:${tel}`}>
-      <Icon name="phone" size={20} />
+    <Link className={wide ? `btn ${btn} full` : `btn ${btn}`} to="/settings/contact">
+      <Icon name="phone" size={20} style={variant === 'primary' ? 'duo' : 'line'} />
       {label}
-    </a>
+    </Link>
   )
 }

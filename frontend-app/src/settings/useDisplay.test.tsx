@@ -169,7 +169,7 @@ test('a failed save keeps the change on this phone and says so', async () => {
 test('login page keeps its look whatever the display settings are', async () => {
   localStorage.setItem('fp.display', JSON.stringify({ ...DEFAULT_DISPLAY, theme: 'dark', textSize: 'xlarge', motion: false }))
   renderApp(createFakeTb({ user: null }), '/login')
-  await screen.findByRole('heading', { name: 'Magic drum Filter' })
+  await screen.findByRole('heading', { name: 'เข้าสู่ระบบ' })
   expect(document.querySelector('.ph')).toBeNull()
   expect(document.documentElement.style.fontSize).toBe('')
 })

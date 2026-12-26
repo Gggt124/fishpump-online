@@ -235,12 +235,12 @@ test('save is disabled while the pond is offline', async () => {
   expect(tb.rpcCalls).toEqual([])
 })
 
-test('dirty back asks unsaved guard, family role is read-only, and ?from=/start returns to /start?step=3 after save', async () => {
+test('dirty back asks unsaved guard, archived family role can edit as customer, and ?from=/start returns to /start?step=3 after save', async () => {
   const tbFamily = createFakeTb({ snapshots: { d1: snapshot() } })
   tbFamily.user = { ...tbFamily.user!, fishpumpRole: 'family' }
   const f = renderApp(tbFamily, '/settings/d1/safe', { layout: 'phone' })
-  expect(await screen.findByText(/ลูกค้าดูช่วงปกติได้อย่างเดียว/)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeNull()
+  expect(await screen.findByRole('button', { name: 'บันทึกลงบอร์ด' })).toBeInTheDocument()
+  expect(screen.queryByText(/ลูกค้าดูช่วงปกติได้อย่างเดียว/)).toBeNull()
   f.unmount()
 
   const tb = createFakeTb({ snapshots: { d1: snapshot() } })

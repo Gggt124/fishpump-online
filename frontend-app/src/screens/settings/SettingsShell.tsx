@@ -106,18 +106,21 @@ export function SettingsShell() {
 
   const shopSub = shop.name && shop.phone ? `${shop.name} · ${shop.phone}` : shop.name ?? shop.phone ?? 'ดูข้อมูลติดต่อร้าน'
   const globalLiveValue =
-    routeKey === 'contact'
-      ? shopSub
-      : routeKey === 'phone'
-        ? user?.phone || 'ยังไม่ได้ใส่เบอร์โทร'
-        : routeKey === 'display'
-          ? `ธีม${THEME[display.theme]} · ตัวอักษร${SIZE[display.textSize]}`
-          : undefined
+    routeKey === 'notify'
+      ? 'Telegram, อีเมล, ช่วงเงียบ'
+      : routeKey === 'contact'
+        ? shopSub
+        : routeKey === 'phone'
+          ? user?.phone || 'ยังไม่ได้ใส่เบอร์โทร'
+          : routeKey === 'display'
+            ? `ธีม${THEME[display.theme]} · ตัวอักษร${SIZE[display.textSize]}`
+            : undefined
 
+  const isTelegram = routeKey === 'telegram'
   const globalConfig: SettingsPaneConfig = {
     mode: 'split',
-    backTo: '/settings',
-    backLabel: 'กลับไปหน้าตั้งค่า',
+    backTo: isTelegram ? '/settings/notify' : '/settings',
+    backLabel: isTelegram ? 'กลับไปการแจ้งเตือน' : 'กลับไปหน้าตั้งค่า',
     backLabels: CUST_BACK_LABELS,
     icon: meta?.icon,
     tone: meta?.tone,
@@ -126,6 +129,16 @@ export function SettingsShell() {
   }
 
   const title = meta?.title ?? 'ตั้งค่า'
+  const crumbs = isTelegram
+    ? [
+        { text: 'ตั้งค่า', onClick: () => navigate('/settings') },
+        { text: 'การแจ้งเตือน', onClick: () => navigate('/settings/notify') },
+        { text: title },
+      ]
+    : [
+        { text: 'ตั้งค่า', onClick: () => navigate('/settings') },
+        { text: title },
+      ]
   const outlet = (
     <div key={pathname} className="rm-fade">
       <Outlet />
@@ -135,10 +148,7 @@ export function SettingsShell() {
   return (
     <ShellFrame
       title={title}
-      crumbs={[
-        { text: 'ตั้งค่า', onClick: () => navigate('/settings') },
-        { text: title },
-      ]}
+      crumbs={crumbs}
     >
       {error ? (
         <Empty icon="cloudx" tone="bad" title="โหลดรายชื่อบ่อไม่สำเร็จ" action={{ label: 'ลองใหม่', onClick: retry }} />

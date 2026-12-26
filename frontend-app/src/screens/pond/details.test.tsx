@@ -4,7 +4,7 @@ import { axe } from 'vitest-axe'
 import { startOfToday } from '@/domain/today'
 import { getJob, jobKey, markGap, settleFlow } from '@/pond/jobs'
 import type { RpcResult, TbAlarm } from '@/tb/client'
-import { createFakeTb, makeSnapshot } from '@/test/fakeTb'
+import { createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 import { lockedSnapshot, okSnapshot, offlineSnapshot } from '@/test/snapshots'
@@ -292,7 +292,7 @@ describe('locked pump page', () => {
     return pumpPage(tb)
   }
 
-  test('three checks, ปลดล็อกและเปิดปั๊ม and โทรหาร้าน', async () => {
+  test('three checks, ปลดล็อกและเปิดปั๊ม and ติดต่อเลย', async () => {
     const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) }, shop: { name: 'ร้านปลาสวย', phone: '02 123 4567' } })
     locked(tb)
     const card = (await screen.findByRole('group', { name: 'ปั๊มถูกล็อก' })) as HTMLElement
@@ -300,18 +300,18 @@ describe('locked pump page', () => {
     expect(within(card).getByText(phrase('ตะกร้ากรองหน้าปั๊มไม่ตัน'))).toBeInTheDocument()
     expect(within(card).getByText(phrase('วาล์วท่อดูดและท่อส่งเปิดอยู่'))).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })).toBeInTheDocument()
-    expect(within(card).getByRole('link', { name: 'โทรหาร้าน' })).toHaveAttribute('href', 'tel:021234567')
+    expect(within(card).getByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
     // the lock replaces the pump's own buttons, and the ring says locked, dated by the alarm
     expect(screen.queryByRole('button', { name: /^(เปิด|หยุด)ปั๊มน้ำ$/ })).toBeNull()
     expect(screen.getByText('ล็อกอยู่')).toBeInTheDocument()
     expect(screen.getByText(phrase(/^กันเดินแห้งตัดปั๊ม 3 ครั้งติด ตั้งแต่ \d\d:\d\d น\.$/))).toBeInTheDocument()
   })
 
-  test('with no shop phone there is no call link and never an empty tel:', async () => {
+  test('with no shop phone the contact link still goes to /settings/contact and never an empty tel:', async () => {
     const tb = createFakeTb({ snapshots: { d1: lockedSnapshot(NOW) } })
     locked(tb)
     await screen.findByRole('button', { name: 'ปลดล็อกและเปิดปั๊ม' })
-    expect(screen.queryByRole('link', { name: 'โทรหาร้าน' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
     expect(document.querySelector('a[href="tel:"]')).toBeNull()
   })
 
@@ -390,5 +390,13 @@ test('a pushed value updates the detail screen', async () => {
   await screen.findByText(phrase('แรง 45% · น้ำ 26.4°'))
   act(() => tb.push('d1', makeSnapshot({ telemetry: { cooling_duty_pct: 60 } }, NOW + 1000)))
   expect(await screen.findByText(phrase('แรง 60% · น้ำ 26.4°'))).toBeInTheDocument()
+})
+
+test('back from a child pond screen preserves ?preview=1 in shop preview mode', async () => {
+  const tb = createFakeTb({ user: OWNER, snapshots: { d1: withConfig() } })
+  const { router } = renderApp(tb, '/pond/d1/cooling?preview=1', { layout: 'phone' })
+  await screen.findByRole('heading', { level: 1, name: 'ชิลเลอร์' })
+  await userEvent.click(screen.getByRole('button', { name: 'กลับ' }))
+  await waitFor(() => expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/pond/d1?preview=1'))
 })
 

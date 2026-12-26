@@ -11,7 +11,6 @@ import { usePondReadOnly } from '@/pond/preview'
 import { usePondLive } from '@/pond/usePondLive'
 import { usePumpCommands } from '@/pond/usePumpCommands'
 import { usePumpDay } from '@/pond/usePumpDay'
-import { useShopPhone } from '@/pond/useShopPhone'
 import { buzz, useDisplay } from '@/settings/useDisplay'
 import { Button } from '@/ui/Button'
 import { Card } from '@/ui/Card'
@@ -56,7 +55,6 @@ export function PumpScreen({ job }: { job?: JobKind }) {
   const navigate = useNavigate()
   const cmds = usePumpCommands()
   const phoneOnline = useOnline()
-  const phone = useShopPhone()
   const day = usePumpDay(pondId, now, { locked: view.online && view.dryRunLocked, trips: num(t.dry_run_trips) })
   const { display } = useDisplay()
   const { readOnly } = usePondReadOnly()
@@ -158,7 +156,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
         </Card>
 
         {job ? (
-          <JobSteps kind={job} job={running} phone={phone} />
+          <JobSteps kind={job} job={running} />
         ) : (
           locked && (
             <Card title="ปั๊มถูกล็อก" icon="lock" tone="bad" alarm>
@@ -179,7 +177,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
               <Button variant="primary" pulse icon="unlock" disabled={readOnly || sendOff} onClick={unlock}>
                 ปลดล็อกและเปิดปั๊ม
               </Button>
-              <CallShop phone={phone} />
+              <CallShop />
             </Card>
           )
         )}
@@ -242,6 +240,7 @@ export function PumpScreen({ job }: { job?: JobKind }) {
         timed={(num(snapshot.client.contract_version) ?? 0) >= 2}
         onChoose={(choice) => {
           cmds.closeStop()
+          if (readOnly) return
           void cmds.stop(choice)
         }}
       />

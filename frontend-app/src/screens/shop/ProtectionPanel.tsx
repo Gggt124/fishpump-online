@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
 import { useLayout } from '@/app/layout'
+import { pondBackStateOf } from '@/app/safeFrom'
 import { useUnsavedGuard } from '@/app/unsaved'
 import { useOnline } from '@/app/useOnline'
 import { SHOP_METHOD } from '@/domain/permissions'
@@ -47,6 +49,7 @@ export function ProtectionPanel() {
   const deviceId = live.pondId
   const tb = useTb()
   const layout = useLayout()
+  const location = useLocation()
   const phoneOnline = useOnline()
   const toast = useToast()
   const save = useShopSave(deviceId)
@@ -89,7 +92,8 @@ export function ProtectionPanel() {
     }
   }, [tb, deviceId, live.view.online, running])
 
-  const backTo = `/shop/pond/${deviceId}`
+  const backTo = `/shop/pond/${deviceId}?tab=tech`
+  const backState = pondBackStateOf(location.state)
   const frameState: FrameState = !phoneOnline ? 'phoneOffline' : 'ready'
 
   const limits = base?.limits ?? null
@@ -112,12 +116,12 @@ export function ProtectionPanel() {
 
   const onSaveClick = async () => {
     const r = await performSave()
-    if (r.ok && layout === 'phone') leave(backTo)
+    if (r.ok && layout === 'phone') leave(backTo, backState ? { state: backState } : undefined)
   }
 
   if (!base || !form || readOnly) {
     return (
-      <DetailFrame title="กันปั๊มเดินแห้ง" subtitle={live.name} backTo={backTo} state={frameState}>
+      <DetailFrame title="กันปั๊มเดินแห้ง" subtitle={live.name} backTo={backTo} backState={backState} state={frameState}>
         <div className="shop-stack">
           {!base ? (
             <Empty icon="guard" tone="off" title="ยังไม่ได้ค่าจากบอร์ด" />
@@ -157,6 +161,7 @@ export function ProtectionPanel() {
       title="กันปั๊มเดินแห้ง"
       subtitle={live.name}
       backTo={backTo}
+      backState={backState}
       state={frameState}
       save={{
         label: 'บันทึกลงบอร์ด',

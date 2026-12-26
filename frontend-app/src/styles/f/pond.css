@@ -149,5 +149,6 @@
 .f .gbody { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
 .f .gpwr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
 .f .gpwr-main { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; }
+.f .gpwr-ico { display: inline-flex; align-items: center; align-self: center; flex: none; margin-right: -.25rem; }
 .f .gpwr-main b { font-size: var(--fs-title-s); font-weight: 600; color: var(--ink); }
 .f .gpwr-cost { font-size: var(--fs-small); color: var(--ink2); }

@@ -8,8 +8,8 @@ import { renderApp } from '@/test/renderApp'
 import { setReducedMotion } from '@/test/setup'
 
 const NOW = Date.now()
-const healthy = (extra: Record<string, unknown> = {}) =>
-  makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, dry_run_state: 'monitor', ...extra }, server: { active: true } }, NOW)
+const healthy = (extra: Record<string, unknown> = {}, ts = NOW) =>
+  makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true, dry_run_state: 'monitor', ...extra }, server: { active: true } }, ts)
 
 const critical: TbAlarm = { id: 'a', type: 'rule_6', severity: 'CRITICAL', acknowledged: false, startTs: NOW, name: 'ปั๊มน้ำไม่ทำงานตามคำสั่ง', ruleId: 6, deviceId: 'd1', signal: null, value: null, status: 'ACTIVE', clearTs: null, shopAck: null }
 
@@ -129,10 +129,15 @@ test('sign out clears tokens and returns to login', async () => {
   expect(await screen.findByRole('button', { name: 'เข้าสู่ระบบ' })).toBeInTheDocument()
 })
 
-test('a tenant admin sees the tenant ponds on the same pond page', async () => {
+test('a tenant admin on /pond redirects to /shop and can preview a pond via ?preview=1', async () => {
   const tb = createFakeTb({ user: OWNER, snapshots: { d1: healthy() } })
-  renderApp(tb, '/pond')
+  const r1 = renderApp(tb, '/pond')
+  await waitFor(() => expect(r1.router.state.location.pathname).toBe('/shop'))
+  r1.unmount()
+
+  const r2 = renderApp(tb, '/pond/d1?preview=1')
   expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
+  r2.unmount()
 })
 
 test('an unknown pond id goes back to the pond list', async () => {
@@ -190,7 +195,9 @@ test('a failed refetch of the pond list keeps a live pond page on screen', async
   expect(await screen.findByText(phrase('ปลาปลอดภัย · ทุกค่าปกติ'))).toBeInTheDocument()
   const spy = vi.spyOn(tb, 'listPonds').mockRejectedValue(new TypeError('Failed to fetch'))
   const real = Date.now
-  const later = real() + 20_000
+  // STALE_TIME.static is 5 minutes, so advance past it before focusing the window to trigger a refetch
+  const later = real() + 6 * 60_000
+  tb.push('d1', healthy({}, later))
   vi.spyOn(Date, 'now').mockImplementation(() => later)
   try {
     focusManager.setFocused(false)

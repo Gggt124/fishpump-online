@@ -82,7 +82,7 @@ export function ShopAlertDetailPanel({
           <h2>{cleared ? 'เรื่องนี้กลับมาปกติแล้ว' : 'ไม่พบเรื่องนี้ในรายการที่ยังค้าง'}</h2>
           <div className="shop-empty-acts">
             {clearedItem && (
-              <Button variant="secondary" full={false} onClick={() => navigate(`/shop/pond/${clearedItem.deviceId}`)}>
+              <Button variant="secondary" full={false} onClick={() => navigate(`/shop/pond/${clearedItem.deviceId}`, { state: { backTo: `/shop/alerts/${alarmId}` } })}>
                 เปิดบ่อ
               </Button>
             )}
@@ -239,7 +239,7 @@ function DetailBody({
             title="เปิดหน้าบ่อนี้"
             detail={subtitle}
             trailing="chevron"
-            onClick={() => navigate(`/shop/pond/${view.deviceId}`)}
+            onClick={() => navigate(`/shop/pond/${view.deviceId}`, { state: { backTo: `/shop/alerts/${view.id}` } })}
           />
         </List>
 

@@ -201,38 +201,52 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(gridRowOf('โรงแรมริมน้ำ')).not.toHaveTextContent('ติดต่อไม่ได้')
   })
 
-  test('a customer still waiting on the invite says so and can be sent the link again', async () => {
+  test('a customer still waiting on the invite shows ลิงก์เชิญ and copies the raw URL in one click with real TTL toast', async () => {
     const tb = setup()
-    await open(tb, 'desk')
-    const row = gridRowOf('คุณวิไล')
-    await waitFor(() => expect(row).toHaveTextContent('รอเปิดลิงก์เชิญ'))
-    expect(row).toHaveTextContent('ยังไม่เคยเข้า')
-    expect(within(gridRowOf('คุณสมชาย')).queryByRole('button', { name: /ส่งลิงก์อีกครั้ง/ })).toBeNull()
-    await userEvent.click(within(row).getByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
-    await waitFor(() => expect(tb.resent).toEqual(['wilai@example.com']))
-    expect(await screen.findByText(phrase('ส่งลิงก์ไปที่ wilai@example.com แล้ว'))).toBeInTheDocument()
+    const written: string[] = []
+    const origClipboard = navigator.clipboard
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
+    try {
+      await open(tb, 'desk')
+      expect(within(screen.getByRole('grid')).getByText('ลิงก์เชิญ')).toBeInTheDocument()
+      const row = gridRowOf('คุณวิไล')
+      await waitFor(() => expect(row).toHaveTextContent('รอเปิดลิงก์เชิญ'))
+      expect(row).toHaveTextContent('ยังไม่เคยเข้า')
+      expect(within(gridRowOf('คุณสมชาย')).queryByRole('button', { name: /คัดลอกลิงก์เชิญ/ })).toBeNull()
+      await userEvent.click(within(row).getByRole('button', { name: 'คัดลอกลิงก์เชิญ คุณวิไล' }))
+      await waitFor(() => expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u4']))
+      expect(tb.resent).toEqual([])
+      expect(await screen.findByText(phrase('คัดลอกลิงก์เชิญแล้ว · ใช้ได้ 24 ชั่วโมง'))).toBeInTheDocument()
+      expect(screen.queryByText(/ระบบยังส่งอีเมลไม่ได้/)).toBeNull()
+      expect(screen.queryByText(/activateToken=/)).toBeNull()
+      expect(screen.queryByDisplayValue(/activateToken=/)).toBeNull()
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClipboard })
+    }
   })
 
-  test('a resend where the mail cannot go gives the customer copy button without displaying raw URL', async () => {
+  test('one-click copy omits TTL when activationLinkInfo returns ttlMs null', async () => {
     const tb = setup()
-    tb.resendInvite = async () => {
-      throw new HttpError(500, { message: 'Unable to send mail' })
-    }
+    tb.activationLinkInfo = async (id) => ({
+      url: `https://fishpump.test/login/activate?activateToken=${id}`,
+      ttlMs: null,
+    })
     const written: string[] = []
+    const origClipboard = navigator.clipboard
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
-    await open(tb, 'desk')
-    await userEvent.click(await within(gridRowOf('คุณวิไล')).findByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
-    expect(await screen.findByText(phrase('ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ลูกค้าเองทาง LINE'))).toBeInTheDocument()
-    expect(screen.queryByText(/activateToken=/)).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี คุณวิไล' }))
-    expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u4'])
-    expect(await screen.findByText(phrase('คัดลอกแล้ว'))).toBeInTheDocument()
-    expect(screen.queryByDisplayValue(/activateToken=/)).toBeNull()
+    try {
+      await open(tb, 'desk')
+      await userEvent.click(await within(gridRowOf('คุณวิไล')).findByRole('button', { name: 'คัดลอกลิงก์เชิญ คุณวิไล' }))
+      await waitFor(() => expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u4']))
+      expect(await screen.findByText(phrase('คัดลอกลิงก์เชิญแล้ว'))).toBeInTheDocument()
+      expect(screen.queryByText(/7 วัน/)).toBeNull()
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClipboard })
+    }
   })
 
   test('copying over HTTP LAN without navigator.clipboard falls back to execCommand copy without exposing raw URL', async () => {
     const tb = setup()
-    tb.mailServer = false
     const origClipboard = navigator.clipboard
     const origExec = document.execCommand
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
@@ -244,12 +258,12 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
       const d = within(await openAddDrawer())
       await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
       await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
-      await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-      expect(await d.findByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' })).toBeInTheDocument()
+      await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
+      expect(await d.findByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeInTheDocument()
       expect(d.queryByText(/https:\/\/fishpump\.test/)).toBeNull()
       expect(d.queryByDisplayValue(/activateToken=/)).toBeNull()
 
-      await userEvent.click(d.getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' }))
+      await userEvent.click(d.getByRole('button', { name: 'คัดลอกลิงก์เชิญ' }))
       expect(execSpy).toHaveBeenCalledWith('copy')
       expect(await screen.findByText(phrase('คัดลอกแล้ว'))).toBeInTheDocument()
       expect(d.queryByDisplayValue(/activateToken=/)).toBeNull()
@@ -259,58 +273,69 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     }
   })
 
-  test('when the clipboard is refused, a retry warning is shown without exposing raw link URL', async () => {
+  test('when the clipboard is refused after fetch, retry button copies from memory without refetching or exposing raw URL', async () => {
     const tb = setup()
-    tb.resendInvite = async () => {
-      throw new HttpError(500, null)
+    let infoCalls = 0
+    tb.activationLinkInfo = async (id) => {
+      infoCalls++
+      return { url: `https://fishpump.test/login/activate?activateToken=${id}`, ttlMs: 86_400_000 }
     }
+    let deny = true
+    const written: string[] = []
     const origClipboard = navigator.clipboard
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied') } } })
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (t: string) => {
+          if (deny) throw new Error('denied')
+          written.push(t)
+        },
+      },
+    })
     const origExec = document.execCommand
     document.execCommand = vi.fn().mockReturnValue(false)
     try {
       await open(tb, 'desk')
-      await userEvent.click(await within(gridRowOf('คุณวิไล')).findByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
-      await userEvent.click(await screen.findByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี คุณวิไล' }))
-      expect(await screen.findByText(/คัดลอกไม่สำเร็จ/)).toBeInTheDocument()
+      await userEvent.click(await within(gridRowOf('คุณวิไล')).findByRole('button', { name: 'คัดลอกลิงก์เชิญ คุณวิไล' }))
+      expect(await screen.findByText(phrase('เบราว์เซอร์ไม่อนุญาตให้คัดลอกอัตโนมัติ กดปุ่มด้านล่างเพื่อคัดลอกอีกครั้ง'))).toBeInTheDocument()
       expect(screen.queryByRole('textbox', { name: 'ลิงก์เปิดบัญชี' })).toBeNull()
       expect(screen.queryByText(/activateToken=/)).toBeNull()
+      expect(infoCalls).toBe(1)
+
+      deny = false
+      await userEvent.click(screen.getByRole('button', { name: 'กดคัดลอกอีกครั้ง คุณวิไล' }))
+      await waitFor(() => expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u4']))
+      expect(infoCalls).toBe(1)
+      expect(await screen.findByText(phrase('คัดลอกลิงก์เชิญแล้ว · ใช้ได้ 24 ชั่วโมง'))).toBeInTheDocument()
     } finally {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClipboard })
       document.execCommand = origExec
     }
   })
 
-  test('a failed resend with no link either is said in Thai', async () => {
+  test('a failed activationLinkInfo fetch is reported in Thai', async () => {
     const tb = setup()
-    tb.resendInvite = async () => {
-      throw new HttpError(500, null)
-    }
-    tb.activationLink = async () => {
+    tb.activationLinkInfo = async () => {
       throw new HttpError(500, null)
     }
     await open(tb, 'desk')
-    await userEvent.click(await within(gridRowOf('คุณวิไล')).findByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('ระบบขัดข้อง')
+    await userEvent.click(await within(gridRowOf('คุณวิไล')).findByRole('button', { name: 'คัดลอกลิงก์เชิญ คุณวิไล' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('ขอลิงก์เชิญไม่สำเร็จ')
+    expect(alert).toHaveTextContent('ระบบขัดข้อง')
   })
 
-  test('a resend that ThingsBoard refuses because the account is active says so and reads the accounts again', async () => {
+  test('when ThingsBoard says the account is already active it reports that and refreshes the list', async () => {
     const tb = setup()
-    tb.resendInvite = async () => {
+    tb.activationLinkInfo = async () => {
       throw new HttpError(400, { message: 'User is already activated' })
-    }
-    let links = 0
-    tb.activationLink = async () => {
-      links++
-      return 'x'
     }
     await open(tb, 'desk')
     const before = tb.users.c3
     tb.users.c3 = [{ ...before[0], activated: true }]
-    await userEvent.click(await within(gridRowOf('คุณวิไล')).findByRole('button', { name: /ส่งลิงก์อีกครั้ง/ }))
+    await userEvent.click(await within(gridRowOf('คุณวิไล')).findByRole('button', { name: 'คัดลอกลิงก์เชิญ คุณวิไล' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('บัญชีนี้เปิดใช้แล้ว')
-    expect(links).toBe(0)
-    await waitFor(() => expect(within(gridRowOf('คุณวิไล')).queryByRole('button', { name: /ส่งลิงก์อีกครั้ง/ })).toBeNull())
+    await waitFor(() => expect(within(gridRowOf('คุณวิไล')).queryByRole('button', { name: /คัดลอกลิงก์เชิญ/ })).toBeNull())
   })
 
   test('search finds a customer by name, phone or email', async () => {
@@ -334,30 +359,45 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     const tb = setup()
     await open(tb, 'desk')
     const d = within(await openAddDrawer())
+    expect(d.getByText(phrase('ใช้เข้าสู่ระบบ ร้านคัดลอกลิงก์เปิดบัญชีส่งให้ลูกค้าเอง ร้านไม่เห็นรหัสผ่าน'))).toBeInTheDocument()
     await userEvent.type(d.getByLabelText('อีเมล'), 'wilai')
     expect(d.queryByText(/กรอก/)).toBeNull()
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
     expect(await d.findByText('กรอกชื่อลูกค้าหรือร้าน')).toBeInTheDocument()
     expect(d.getByText(/อีเมลนี้ดูไม่ถูกต้อง/)).toBeInTheDocument()
     expect(tb.log).toEqual([])
   })
 
-  test('adding creates the customer, copies the shop contact, assigns the ponds, then invites', async () => {
+  test('adding creates the customer, copies the shop contact, assigns the ponds, invites with sendMail false, and shows real TTL copy action', async () => {
     const tb = setup()
-    await open(tb, 'desk')
-    const d = within(await openAddDrawer())
-    await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
-    await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
-    await userEvent.type(d.getByLabelText('เบอร์โทร'), '080-000-1111')
-    await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
-    await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างสอง/ }))
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ mana@example.com แล้ว'))).toBeInTheDocument()
-    expect(tb.log).toEqual(['createCustomer', 'writeCustomerShop', 'assignDevice:d2', 'assignDevice:d4', 'inviteUser'])
-    expect(tb.customerShop.c5).toEqual({ name: 'ร้านปลาสวย', phone: '02-000-0000' })
-    expect(tb.customers[4]).toMatchObject({ title: 'คุณมานะ', email: 'mana@example.com', phone: '080-000-1111' })
-    expect(tb.invited).toEqual([{ email: 'mana@example.com', firstName: 'คุณมานะ', customerId: 'c5' }])
-    expect(screen.queryByRole('dialog', { name: 'เพิ่มลูกค้า' })).toBeNull()
+    const written: string[] = []
+    const origClipboard = navigator.clipboard
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
+    try {
+      await open(tb, 'desk')
+      const d = within(await openAddDrawer())
+      await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
+      await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
+      await userEvent.type(d.getByLabelText('เบอร์โทร'), '080-000-1111')
+      await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
+      await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างสอง/ }))
+      await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
+      expect(await d.findByText(phrase('สร้างบัญชีแล้ว ส่งลิงก์นี้ให้ลูกค้าตัวจริงเท่านั้น · ใช้ได้ครั้งเดียว (24 ชั่วโมง)'))).toBeInTheDocument()
+      expect(d.queryByText(/ระบบยังส่งอีเมลไม่ได้/)).toBeNull()
+      expect(d.queryByText(/7 วัน/)).toBeNull()
+      expect(d.queryByText(/activateToken=/)).toBeNull()
+      expect(tb.log).toEqual(['createCustomer', 'writeCustomerShop', 'assignDevice:d2', 'assignDevice:d4', 'inviteUser'])
+      expect(tb.customerShop.c5).toEqual({ name: 'ร้านปลาสวย', phone: '02-000-0000' })
+      expect(tb.customers[4]).toMatchObject({ title: 'คุณมานะ', email: 'mana@example.com', phone: '080-000-1111' })
+      expect(tb.invited).toEqual([{ email: 'mana@example.com', firstName: 'คุณมานะ', customerId: 'c5', sendMail: false }])
+      await userEvent.click(d.getByRole('button', { name: 'คัดลอกลิงก์เชิญ' }))
+      expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u-mana@example.com'])
+      expect(await screen.findByText(phrase('คัดลอกแล้ว'))).toBeInTheDocument()
+      await userEvent.click(d.getByRole('button', { name: 'เสร็จแล้ว' }))
+      expect(screen.queryByRole('dialog', { name: 'เพิ่มลูกค้า' })).toBeNull()
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClipboard })
+    }
   })
 
   test('adding also copies shop hours and afterHours into shop_info when configured', async () => {
@@ -367,8 +407,8 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     const d = within(await openAddDrawer())
     await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
     await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ mana@example.com แล้ว'))).toBeInTheDocument()
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
+    expect(await d.findByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeInTheDocument()
     expect(tb.customerShop.c5).toEqual({
       name: 'ร้านปลาสวย',
       phone: '02-000-0000',
@@ -408,13 +448,13 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
     await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
     await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างสอง/ }))
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
     const alert = await d.findByRole('alert')
-    expect(alert).toHaveTextContent('มอบบ่อ บ่อว่างสอง ไม่สำเร็จ กด "ส่งลิงก์เชิญทางอีเมล" อีกครั้งเพื่อทำต่อ ลูกค้าถูกเพิ่มแล้ว')
+    expect(alert).toHaveTextContent('มอบบ่อ บ่อว่างสอง ไม่สำเร็จ กด "สร้างบัญชีและรับลิงก์" อีกครั้งเพื่อทำต่อ ลูกค้าถูกเพิ่มแล้ว')
     expect(tb.invited).toEqual([])
     fail = false
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ mana@example.com แล้ว'))).toBeInTheDocument()
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
+    expect(await d.findByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeInTheDocument()
     expect(tb.log.filter((x) => x === 'createCustomer')).toHaveLength(1)
     expect(tb.log.filter((x) => x === 'writeCustomerShop')).toHaveLength(1)
     expect(tb.log.filter((x) => x === 'assignDevice:d2')).toHaveLength(1)
@@ -431,31 +471,13 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     const d = within(await openAddDrawer())
     await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
     await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
     const busy = await d.findByRole('button', { name: 'กำลังสร้าง…' })
     expect(busy).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(busy)
     release()
-    await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ mana@example.com แล้ว'))
+    await d.findByRole('button', { name: 'คัดลอกลิงก์เชิญ' })
     expect(tb.log.filter((x) => x === 'createCustomer')).toHaveLength(1)
-  })
-
-  test('no mail server gives a link to copy without exposing raw URL on screen', async () => {
-    const tb = setup()
-    tb.mailServer = false
-    const written: string[] = []
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
-    await open(tb, 'desk')
-    const d = within(await openAddDrawer())
-    await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
-    await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await d.findByText(phrase('ระบบยังส่งอีเมลไม่ได้ ลูกค้าถูกสร้างแล้ว ส่งลิงก์นี้ให้ลูกค้าเองทาง LINE'))).toBeInTheDocument()
-    expect(screen.queryByText(/ส่งลิงก์เชิญไปที่/)).toBeNull()
-    expect(d.queryByText(/activateToken=/)).toBeNull()
-    await userEvent.click(d.getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' }))
-    expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u-mana@example.com'])
-    expect(await screen.findByText(phrase('คัดลอกแล้ว'))).toBeInTheDocument()
   })
 
   test('an email that already has an account says so', async () => {
@@ -467,8 +489,8 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     const d = within(await openAddDrawer())
     await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
     await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await d.findByRole('alert')).toHaveTextContent('อีเมลนี้มีบัญชีอยู่แล้ว ลูกค้าถูกเพิ่มแล้ว แก้อีเมลแล้วกด "ส่งลิงก์เชิญทางอีเมล" อีกครั้ง')
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
+    expect(await d.findByRole('alert')).toHaveTextContent('อีเมลนี้มีบัญชีอยู่แล้ว ลูกค้าถูกเพิ่มแล้ว แก้อีเมลแล้วกด "สร้างบัญชีและรับลิงก์" อีกครั้ง')
   })
 
   test('closing the drawer after a failure and opening it again resumes without a second customer', async () => {
@@ -484,7 +506,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
     await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
     await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
     await d.findByRole('alert')
     await userEvent.click(d.getByRole('button', { name: 'ปิด' }))
     expect(screen.queryByRole('dialog', { name: 'เพิ่มลูกค้า' })).toBeNull()
@@ -492,10 +514,11 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(d.getByLabelText('อีเมล')).toHaveValue('mana@example.com')
     expect(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ })).toBeDisabled()
     fail = false
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ mana@example.com แล้ว'))).toBeInTheDocument()
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
+    expect(await d.findByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeInTheDocument()
     expect(tb.log.filter((x) => x === 'createCustomer')).toHaveLength(1)
     expect(tb.log).toContain('assignDevice:d2')
+    await userEvent.click(d.getByRole('button', { name: 'เสร็จแล้ว' }))
     d = within(await openAddDrawer())
     expect(d.getByLabelText('อีเมล')).toHaveValue('')
   })
@@ -511,7 +534,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณมานะ')
     await userEvent.type(d.getByLabelText('อีเมล'), 'mana@example.com')
     await userEvent.click(d.getByRole('checkbox', { name: /บ่อว่างหนึ่ง/ }))
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
     await d.findByRole('alert')
     await userEvent.click(d.getByRole('button', { name: 'เริ่มใหม่' }))
     expect(d.getByLabelText('อีเมล')).toHaveValue('')
@@ -519,7 +542,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(d.queryByRole('alert')).toBeNull()
     await userEvent.type(d.getByLabelText('ชื่อลูกค้าหรือร้าน'), 'คุณสอง')
     await userEvent.type(d.getByLabelText('อีเมล'), 'two@example.com')
-    await userEvent.click(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await userEvent.click(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
     await waitFor(() => expect(tb.log.filter((x) => x === 'createCustomer')).toHaveLength(2))
     expect(tb.deletedUsers).toEqual([])
   })
@@ -534,10 +557,10 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     await open(tb, 'desk')
     const d = within(await openAddDrawer())
     expect(await d.findByText('โหลดข้อมูลร้านไม่สำเร็จ')).toBeInTheDocument()
-    expect(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' })).toBeDisabled()
+    expect(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' })).toBeDisabled()
     broken = false
     await userEvent.click(d.getByRole('button', { name: 'ลองอีกครั้ง' }))
-    await waitFor(() => expect(d.getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' })).toBeEnabled())
+    await waitFor(() => expect(d.getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' })).toBeEnabled())
     expect(d.queryByText('โหลดข้อมูลร้านไม่สำเร็จ')).toBeNull()
   })
 
@@ -557,7 +580,7 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     const sheet = await screen.findByRole('dialog', { name: 'เพิ่มลูกค้า' })
     expect(sheet).toHaveAttribute('data-form', 'sheet')
     expect(within(sheet).getByLabelText('ชื่อลูกค้าหรือร้าน')).toBeInTheDocument()
-    expect(within(sheet).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' })).toBeInTheDocument()
   })
 
   test('Customer Detail (/shop/customers/:userId) links assigned ponds to /shop/pond/:id, lists คนที่ดูบ่อได้, and invites family', async () => {
@@ -589,10 +612,11 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
 
     await userEvent.type(within(dialog).getByLabelText('ชื่อ'), 'คุณแม่')
     await userEvent.type(within(dialog).getByLabelText('อีเมล'), 'mom@gmail.com')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
 
-    await waitFor(() => expect(tb.invited).toEqual([{ email: 'mom@gmail.com', firstName: 'คุณแม่', customerId: 'c1' }]))
-    expect(await screen.findByText(phrase('ส่งลิงก์เชิญไปที่ mom@gmail.com แล้ว'))).toBeInTheDocument()
+    await waitFor(() => expect(tb.invited).toEqual([{ email: 'mom@gmail.com', firstName: 'คุณแม่', customerId: 'c1', sendMail: false }]))
+    expect(await within(dialog).findByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'เสร็จแล้ว' }))
     expect(await within(inspector).findByText('คุณแม่')).toBeInTheDocument()
 
     // Clicking pond navigates to /shop/pond/d1
@@ -600,10 +624,9 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/shop/pond/d1'))
   })
 
-  test('family invite with no mail server gives LAN copy-link button without displaying raw URL', async () => {
+  test('family invite gives LAN copy-link button with real TTL without displaying raw URL', async () => {
     pondPeopleArchived = false
     const tb = setup()
-    tb.mailServer = false
     const written: string[] = []
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
 
@@ -615,25 +638,25 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(sheet).toHaveAttribute('data-form', 'sheet')
     await userEvent.type(within(sheet).getByLabelText('ชื่อ'), 'ลูกชาย')
     await userEvent.type(within(sheet).getByLabelText('อีเมล'), 'son@gmail.com')
-    await userEvent.click(within(sheet).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
 
-    expect(await within(sheet).findByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' })).toBeInTheDocument()
+    expect(await within(sheet).findByText(phrase('สร้างบัญชีแล้ว ส่งลิงก์นี้ให้ลูกค้าตัวจริงเท่านั้น · ใช้ได้ครั้งเดียว (24 ชั่วโมง)'))).toBeInTheDocument()
+    expect(within(sheet).queryByText(/ระบบยังส่งอีเมลไม่ได้/)).toBeNull()
+    expect(within(sheet).queryByText(/7 วัน/)).toBeNull()
+    expect(await within(sheet).findByRole('button', { name: 'คัดลอกลิงก์เชิญ' })).toBeInTheDocument()
     expect(within(sheet).queryByText(/activateToken=/)).toBeNull()
-    await userEvent.click(within(sheet).getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'คัดลอกลิงก์เชิญ' }))
     expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u-son@gmail.com'])
     expect(await screen.findByText(phrase('คัดลอกแล้ว'))).toBeInTheDocument()
   })
 
-  test('active customer with pending family member keeps reset action in header and shows resend + recovery on family row', async () => {
+  test('active customer with pending family member keeps reset action in header and shows one-click copy on family row', async () => {
     pondPeopleArchived = false
     const tb = setup()
     tb.users.c1 = [
       user({ id: 'u1', email: 'somchai@gmail.com', firstName: 'สมชาย', lastLoginTs: NOW - 3 * 3_600_000 - 120_000 }),
       user({ id: 'u1f', email: 'somying@gmail.com', firstName: 'สมหญิง', role: 'family', activated: false }),
     ]
-    tb.resendInvite = async () => {
-      throw new HttpError(500, { message: 'Unable to send mail' })
-    }
     const written: string[] = []
     const origClipboard = navigator.clipboard
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } })
@@ -645,17 +668,14 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
       // Header keeps password reset button for active owner
       expect(within(inspector).getByRole('button', { name: 'ส่งลิงก์ตั้งรหัสใหม่' })).toBeInTheDocument()
 
-      // Pending family member inside คนที่ดูบ่อได้ keeps its own resend button & recovery view
+      // Pending family member inside คนที่ดูบ่อได้ keeps its own one-click copy button
       const peopleSection = within(inspector).getByRole('region', { name: 'คนที่ดูบ่อได้ คุณสมชาย' })
-      const familyResend = within(peopleSection).getByRole('button', { name: 'ส่งลิงก์อีกครั้ง somying@gmail.com' })
-      await userEvent.click(familyResend)
+      const familyCopy = within(peopleSection).getByRole('button', { name: 'คัดลอกลิงก์เชิญ somying@gmail.com' })
+      await userEvent.click(familyCopy)
 
-      expect(await within(peopleSection).findByText(phrase('ระบบยังส่งอีเมลไม่ได้ ส่งลิงก์นี้ให้ลูกค้าเองทาง LINE'))).toBeInTheDocument()
+      await waitFor(() => expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u1f']))
       expect(within(peopleSection).queryByText(/activateToken=/)).toBeNull()
-
-      await userEvent.click(within(peopleSection).getByRole('button', { name: 'คัดลอกลิงก์เปิดบัญชี สมหญิง' }))
-      expect(written).toEqual(['https://fishpump.test/login/activate?activateToken=u1f'])
-      expect(await screen.findByText(phrase('คัดลอกแล้ว'))).toBeInTheDocument()
+      expect(await screen.findByText(phrase('คัดลอกลิงก์เชิญแล้ว · ใช้ได้ 24 ชั่วโมง'))).toBeInTheDocument()
     } finally {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClipboard })
     }
@@ -768,8 +788,8 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(within(inv).queryByText(/คนในบ้าน|เจ้าของบ่อ/)).toBeNull()
     await userEvent.type(within(inv).getByLabelText('ชื่อ'), 'เจ้าร้าน')
     await userEvent.type(within(inv).getByLabelText('อีเมล'), 'cafe@example.com')
-    await userEvent.click(within(inv).getByRole('button', { name: 'ส่งลิงก์เชิญทางอีเมล' }))
-    await waitFor(() => expect(tb.invited).toEqual([{ email: 'cafe@example.com', firstName: 'เจ้าร้าน', customerId: 'c4' }]))
+    await userEvent.click(within(inv).getByRole('button', { name: 'สร้างบัญชีและรับลิงก์' }))
+    await waitFor(() => expect(tb.invited).toEqual([{ email: 'cafe@example.com', firstName: 'เจ้าร้าน', customerId: 'c4', sendMail: false }]))
 
     // Switch to คุณสมชาย: delete family then delete owner (shows danger warning)
     await userEvent.click(gridRowOf('คุณสมชาย'))
@@ -784,5 +804,63 @@ describe('CustomersScreen & CustomerDetailPanel', () => {
     expect(within(delOwner).getByText(phrase(/ลูกค้าจะเข้าแอปดูบ่อไม่ได้จนกว่าจะเชิญบัญชีใหม่/))).toBeInTheDocument()
     await userEvent.click(within(delOwner).getByRole('button', { name: 'ลบบัญชี' }))
     await waitFor(() => expect(tb.deletedUsers).toContain('u1'))
+  })
+})
+
+describe('customer impersonation entry point', () => {
+  test('activated customer with 1 pond enters impersonation and navigates to /pond/:id, showing SMTP note', async () => {
+    const tb = setup()
+    const { router } = renderApp(tb, '/shop/customers/c1', { layout: 'desk' })
+    const inspector = await screen.findByRole('complementary', { name: 'คุณสมชาย' })
+    expect(within(inspector).getByText(phrase('การส่งลิงก์ตั้งรหัสใหม่ต้องเปิดระบบอีเมล (SMTP) บนเซิร์ฟเวอร์ก่อน'))).toBeInTheDocument()
+
+    await userEvent.click(within(inspector).getByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pond/d1'))
+    expect(tb.impersonatedCalls).toEqual([
+      {
+        userId: 'u1',
+        meta: {
+          customerId: 'c1',
+          label: 'คุณสมชาย',
+          email: 'somchai@gmail.com',
+          returnTo: '/shop/customers/c1',
+        },
+      },
+    ])
+    expect(await screen.findByRole('region', { name: 'โหมดเข้าใช้งานในนามลูกค้า' })).toBeInTheDocument()
+  })
+
+  test('activated customer with 0 ponds navigates to /pond', async () => {
+    const tb = setup()
+    tb.listPonds = async (u) => (u.customerId === 'c4' ? [] : tb.ponds)
+    tb.users.c4 = [user({ id: 'u-cafe', email: 'cafe@example.com', firstName: 'เจ้าร้าน', activated: true })]
+    const { router } = renderApp(tb, '/shop/customers/c4', { layout: 'desk' })
+    const inspector = await screen.findByRole('complementary', { name: 'ร้านกาแฟ' })
+    await userEvent.click(within(inspector).getByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pond'))
+    expect(await screen.findByText(phrase('ยังไม่มีบ่อในบัญชีนี้'))).toBeInTheDocument()
+  })
+
+  test('waiting unactivated customer hides impersonation button and shows waiting-owner note', async () => {
+    const tb = setup()
+    renderApp(tb, '/shop/customers/c3', { layout: 'desk' })
+    const inspector = await screen.findByRole('complementary', { name: 'คุณวิไล' })
+    expect(within(inspector).queryByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' })).toBeNull()
+    expect(within(inspector).getByText(phrase('ลูกค้าต้องเปิดลิงก์เชิญตั้งรหัสผ่านก่อนจึงจะเข้าใช้งานในนามลูกค้าได้'))).toBeInTheDocument()
+  })
+
+  test('shows helpful error notes for 403 and 400 failures', async () => {
+    const tb403 = setup()
+    tb403.impersonateError = new HttpError(403, { message: 'forbidden' })
+    const r1 = renderApp(tb403, '/shop/customers/c1', { layout: 'desk' })
+    await userEvent.click(within(await screen.findByRole('complementary', { name: 'คุณสมชาย' })).getByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' }))
+    expect(await screen.findByText(phrase(/security\.user_token_access_enabled/))).toBeInTheDocument()
+    r1.unmount()
+
+    const tb400 = setup()
+    tb400.impersonateError = new HttpError(400, { message: 'not active' })
+    renderApp(tb400, '/shop/customers/c1', { layout: 'desk' })
+    await userEvent.click(within(await screen.findByRole('complementary', { name: 'คุณสมชาย' })).getByRole('button', { name: 'เข้าใช้งานในนามลูกค้า' }))
+    expect(await screen.findByText(phrase('บัญชีลูกค้านี้ยังไม่ได้เปิดใช้งานหรือถูกปิดอยู่'))).toBeInTheDocument()
   })
 })

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { archived } from '@/app/features'
 import { DetailFrame, type FrameState } from '@/app/frames'
 import { qk, qkRoot } from '@/app/queryKeys'
+import { useSession } from '@/app/session'
 import { useOnline } from '@/app/useOnline'
 import { lastSeenText, levelOf } from '@/domain/overview'
 import type { Level } from '@/domain/pond'
@@ -22,6 +23,7 @@ import { SectionHeader } from '@/ui/List'
 import { Note } from '@/ui/Note'
 import { useToast } from '@/ui/Toast'
 import { CustomerPondsOverlay, EditCustomerOverlay } from './CustomerAccessOverlays'
+import { impersonateErrorText } from './impersonateError'
 import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 import { unassignPondConfirmCopy } from './pondAccessCopy'
 
@@ -155,6 +157,9 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
   const qc = useQueryClient()
   const toast = useToast()
   const navigate = useNavigate()
+  const { startImpersonation } = useSession()
+  const [impBusy, setImpBusy] = useState(false)
+  const [impError, setImpError] = useState<string | null>(null)
   const [resetBusy, setResetBusy] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -203,6 +208,27 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
       setResetError(`ส่งลิงก์ตั้งรหัสไม่สำเร็จ ${failText(e)}`)
     } finally {
       setResetBusy(false)
+    }
+  }
+
+  const handleImpersonate = async () => {
+    if (!activeUser || impBusy) return
+    setImpBusy(true)
+    setImpError(null)
+    try {
+      const res = await startImpersonation(activeUser.id, {
+        customerId: customer.id,
+        label: customer.title,
+        email: activeUser.email,
+        returnTo: `/shop/customers/${customer.id}`,
+      })
+      if (res.ok) {
+        navigate(ponds.length === 1 ? `/pond/${ponds[0].id}` : '/pond')
+      } else {
+        setImpError(impersonateErrorText(res.error))
+      }
+    } finally {
+      setImpBusy(false)
     }
   }
 
@@ -289,6 +315,17 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
       </Card>
 
       <div className="shop-cust-acts">
+        {activeUser && (
+          <Button
+            variant="primary"
+            icon="user"
+            busy={impBusy}
+            busyText="กำลังเข้าสู่บัญชีลูกค้า…"
+            onClick={() => void handleImpersonate()}
+          >
+            เข้าใช้งานในนามลูกค้า
+          </Button>
+        )}
         {customer.phone ? (
           <a className="btn btns" href={telHref(customer.phone)}>
             <Icon name="phone" size={20} style="line" />
@@ -302,12 +339,12 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
         {waitingOwner ? (
           <Button
             variant="secondary"
-            icon="mail"
+            icon="link"
             busy={recovery.state?.id === waitingOwner.id && recovery.state.busy}
-            busyText="กำลังส่ง…"
-            onClick={() => void recovery.resend(waitingOwner.id, waitingOwner.email)}
+            busyText="กำลังดึงลิงก์…"
+            onClick={() => void recovery.copyInvite(waitingOwner.id)}
           >
-            ส่งลิงก์อีกครั้ง
+            คัดลอกลิงก์เชิญ
           </Button>
         ) : activeUser ? (
           <Button
@@ -324,8 +361,8 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
             เชิญบัญชีลูกค้า
           </Button>
         ) : (
-          <Button variant="secondary" icon="mail" disabled>
-            ส่งลิงก์อีกครั้ง
+          <Button variant="secondary" icon="link" disabled>
+            คัดลอกลิงก์เชิญ
           </Button>
         )}
         <Button variant="secondary" icon="pen" onClick={() => setEditing(true)}>
@@ -336,13 +373,19 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
         </Button>
       </div>
 
+      {activeUser && (
+        <p className="shop-cap">การส่งลิงก์ตั้งรหัสใหม่ต้องเปิดระบบอีเมล (SMTP) บนเซิร์ฟเวอร์ก่อน</p>
+      )}
+      {waitingOwner && (
+        <p className="shop-cap">ลูกค้าต้องเปิดลิงก์เชิญตั้งรหัสผ่านก่อนจึงจะเข้าใช้งานในนามลูกค้าได้</p>
+      )}
+      {impError && <Note level="bad">{impError}</Note>}
       {waitingOwner && (
         <InviteRecoveryView
           state={recovery.state}
           id={waitingOwner.id}
-          who="ลูกค้า"
           label={customer.title}
-          onCopy={() => void recovery.copy()}
+          onCopy={() => void recovery.retryCopy()}
         />
       )}
       {resetError && <Note level="bad">{resetError}</Note>}
@@ -430,11 +473,11 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
                           variant="secondary"
                           size="sm"
                           busy={recovery.state?.id === u.id && recovery.state.busy}
-                          busyText="กำลังส่ง…"
-                          aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`}
-                          onClick={() => void recovery.resend(u.id, u.email)}
+                          busyText="กำลังดึงลิงก์…"
+                          aria-label={`คัดลอกลิงก์เชิญ ${u.email}`}
+                          onClick={() => void recovery.copyInvite(u.id)}
                         >
-                          ส่งลิงก์อีกครั้ง
+                          คัดลอกลิงก์เชิญ
                         </Button>
                       )}
                       <Button
@@ -456,9 +499,8 @@ function DetailBody({ row, allPonds, now, onInviteMember }: {
               <InviteRecoveryView
                 state={recovery.state}
                 id={u.id}
-                who="ลูกค้า"
                 label={u.firstName || u.email}
-                onCopy={() => void recovery.copy()}
+                onCopy={() => void recovery.retryCopy()}
               />
             </div>
           ))}

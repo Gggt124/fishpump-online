@@ -1,11 +1,12 @@
 // The one place the app talks to ThingsBoard (spec 9). Screens get a TbClient
 // from context and never call fetch or WebSocket themselves.
 import { createAuth, type Auth } from './auth'
-import { createHttp } from './http'
+import { createHttp, HttpError } from './http'
+import { createImpersonateStorage, type ImpersonationMeta } from './impersonateStorage'
 import { subscribeDevice, type DeviceSnapshot, type TsValue } from './live'
 import { createQueries, type Agg, type Bucket, type Pond, type ShopAck, type ShopContact, type TbAlarm } from './queries'
 import { rpcTwoWay, type RpcOptions, type RpcResult } from './rpc'
-import { createShopAdmin, type AppUser, type AuditRow, type Customer, type DeviceFirmware, type FwPackage, type ShopDevice, type ShopProfile } from './shopAdmin'
+import { createShopAdmin, type ActivationLinkInfo, type AppUser, type AuditRow, type Customer, type DeviceFirmware, type FwPackage, type ShopDevice, type ShopProfile } from './shopAdmin'
 import { createShopPath, type ShopWaitOptions } from './shopPath'
 import type { TbUser } from './types'
 
@@ -35,11 +36,16 @@ export interface TbClient extends Auth {
   deleteCustomer(customerId: string): Promise<void>
   customerUsers(customerId: string): Promise<AppUser[]>
   tenantAdmins(): Promise<AppUser[]>
-  /** creates the user and mails the activation link; mailSent is false when ThingsBoard has no mail server */
-  inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean }): Promise<{ user: AppUser; mailSent: boolean }>
+  /** creates the user; sendMail: false skips ThingsBoard activation email so the shop copies the link */
+  inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean; sendMail?: boolean }): Promise<{ user: AppUser; mailSent: boolean }>
+  activationLinkInfo(userId: string): Promise<ActivationLinkInfo>
   activationLink(userId: string): Promise<string>
   resendInvite(email: string): Promise<void>
   deleteUser(userId: string): Promise<void>
+  impersonateUser(userId: string): Promise<{ token: string; refreshToken: string }>
+  impersonation(): ImpersonationMeta | null
+  enterImpersonation(userId: string, meta: Omit<ImpersonationMeta, 'userId'>): Promise<TbUser>
+  exitImpersonation(): Promise<TbUser | null>
   assignDevice(customerId: string, deviceId: string): Promise<void>
   unassignDevice(deviceId: string): Promise<void>
   setDeviceLabel(deviceId: string, label: string): Promise<void>
@@ -60,22 +66,73 @@ export interface TbClient extends Auth {
 export interface TbEnv {
   fetch: typeof fetch
   storage: Storage
+  /** tab-scoped sessionStorage for owner-to-customer impersonation */
+  impersonationStorage?: Storage
   socket: (url: string) => WebSocket
   /** the page origin, e.g. https://pond.example; /api and /api/ws sit on it */
   origin: string
 }
 
 export function createTbClient(env: TbEnv): TbClient {
-  const http = createHttp({ fetch: env.fetch, storage: env.storage, onAuthLost: () => {} })
-  const auth = createAuth(http, env.storage)
+  const imp = createImpersonateStorage(env.storage, env.impersonationStorage)
+  const http = createHttp({ fetch: env.fetch, storage: imp.storage, onAuthLost: () => {} })
+  const auth = createAuth(http, imp.storage)
   const q = createQueries(http)
   const shop = createShopPath(http)
   const admin = createShopAdmin(http)
+  let enteringImp = false
+  const resetAllCaches = () => {
+    shop.resetCache()
+    admin.resetCache()
+    http.resetSession()
+  }
+  auth.onLogout(() => {
+    shop.resetCache()
+    admin.resetCache()
+  })
+  const { resetCache: _dropAdminCache, ...publicAdmin } = admin
   const wsUrl = `${env.origin.replace(/^http/, 'ws')}/api/ws`
   return {
     ...auth,
     ...q,
-    ...admin,
+    ...publicAdmin,
+    onLogout(cb) {
+      return auth.onLogout((reason) => {
+        if (enteringImp && reason === 'auth_lost') return
+        cb(reason)
+      })
+    },
+    impersonation: () => imp.read(),
+    async enterImpersonation(userId, meta) {
+      if (imp.read()) throw new Error('already impersonating')
+      const pair = await admin.impersonateUser(userId)
+      imp.enter({ ...meta, userId }, pair.token, pair.refreshToken)
+      resetAllCaches()
+      enteringImp = true
+      try {
+        const customer = await auth.currentUser()
+        if (!customer) throw new HttpError(401, 'customer session invalid')
+        return customer
+      } catch (e) {
+        imp.clear()
+        imp.clearCaches()
+        resetAllCaches()
+        throw e
+      } finally {
+        enteringImp = false
+      }
+    },
+    async exitImpersonation() {
+      imp.clear()
+      imp.clearCaches()
+      resetAllCaches()
+      return auth.currentUser()
+    },
+    logout() {
+      imp.clear()
+      imp.clearCaches()
+      auth.logout()
+    },
     rpc: (deviceId, method, params, opts) => rpcTwoWay(http, deviceId, method, params, opts),
     applyViaShop: shop.applyViaShop,
     ensureShopAsset: shop.ensureShopAsset,
@@ -86,5 +143,5 @@ export function createTbClient(env: TbEnv): TbClient {
   }
 }
 
-export type { AppUser, AuditRow, Customer, DeviceFirmware, FwPackage, ShopDevice, ShopProfile }
+export type { ActivationLinkInfo, AppUser, AuditRow, Customer, DeviceFirmware, FwPackage, ImpersonationMeta, ShopDevice, ShopProfile }
 export type { Agg, Bucket, DeviceSnapshot, Pond, RpcResult, ShopAck, ShopContact, TbAlarm, TsValue }

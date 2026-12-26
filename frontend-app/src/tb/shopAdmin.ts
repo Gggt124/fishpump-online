@@ -32,6 +32,11 @@ export interface AppUser {
   activated: boolean
 }
 
+export interface ActivationLinkInfo {
+  url: string
+  ttlMs: number | null
+}
+
 export interface FwPackage {
   id: string
   version: string
@@ -196,6 +201,15 @@ export function createShopAdmin(http: Http) {
     must(await http.post('/api/device', { ...d, ...change }))
   }
 
+  // CE 4.3.1 answers /activationLink only as text/plain (406 to a JSON Accept); the Info one is JSON { value, ttlMs }
+  const activationLinkInfo = async (userId: string): Promise<ActivationLinkInfo> => {
+    const info = await http.get<{ value?: unknown; ttlMs?: unknown }>(`/api/user/${userId}/activationLinkInfo`)
+    const url = str(info?.value)
+    if (!url) throw new HttpError(200, info)
+    const ttlMs = typeof info?.ttlMs === 'number' && Number.isFinite(info.ttlMs) && info.ttlMs > 0 ? info.ttlMs : null
+    return { url, ttlMs }
+  }
+
   return {
     async listShopDevices(): Promise<ShopDevice[]> {
       const res = await http.get<Page<RawDevice>>('/api/tenant/deviceInfos', { pageSize: 100, page: 0, sortProperty: 'createdTime', sortOrder: 'DESC' })
@@ -250,7 +264,7 @@ export function createShopAdmin(http: Http) {
       return (await withLoginState((res.data ?? []).filter((u) => u.authority === 'TENANT_ADMIN'))).map(toAppUser)
     },
 
-    async inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean }): Promise<{ user: AppUser; mailSent: boolean }> {
+    async inviteUser(u: { email: string; firstName: string | null; customerId?: string; technician?: boolean; family?: boolean; sendMail?: boolean }): Promise<{ user: AppUser; mailSent: boolean }> {
       const body: Record<string, unknown> = { email: u.email, firstName: u.firstName ?? undefined }
       if (u.customerId) {
         body.authority = 'CUSTOMER_USER'
@@ -260,6 +274,10 @@ export function createShopAdmin(http: Http) {
         body.authority = 'TENANT_ADMIN'
         body.tenantId = { id: await tenantId(), entityType: 'TENANT' }
         body.additionalInfo = { fishpump_role: u.technician ? 'technician' : 'owner' }
+      }
+      if (u.sendMail === false) {
+        const res = await http.post<RawUser>('/api/user?sendActivationMail=false', body)
+        return { user: toAppUser(must(res) ?? {}), mailSent: false }
       }
       let mailSent = true
       let res = await http.post<RawUser>('/api/user?sendActivationMail=true', body)
@@ -273,12 +291,10 @@ export function createShopAdmin(http: Http) {
       return { user: toAppUser(must(res) ?? {}), mailSent }
     },
 
-    // CE 4.3.1 answers /activationLink only as text/plain (406 to a JSON Accept); the Info one is JSON
+    activationLinkInfo,
+
     async activationLink(userId: string): Promise<string> {
-      const info = await http.get<{ value?: unknown }>(`/api/user/${userId}/activationLinkInfo`)
-      const link = str(info?.value)
-      if (!link) throw new HttpError(200, info)
-      return link
+      return (await activationLinkInfo(userId)).url
     },
 
     async resendInvite(email: string): Promise<void> {
@@ -287,6 +303,14 @@ export function createShopAdmin(http: Http) {
 
     async deleteUser(userId: string): Promise<void> {
       must(await http.del(`/api/user/${userId}`))
+    },
+
+    async impersonateUser(userId: string): Promise<{ token: string; refreshToken: string }> {
+      const res = await http.get<{ token?: unknown; refreshToken?: unknown }>(`/api/user/${encodeURIComponent(userId)}/token`)
+      const token = str(res?.token)
+      const refreshToken = str(res?.refreshToken)
+      if (!token || !refreshToken) throw new HttpError(200, res)
+      return { token, refreshToken }
     },
 
     async assignDevice(customerId: string, deviceId: string): Promise<void> {
@@ -449,6 +473,11 @@ export function createShopAdmin(http: Http) {
         data: r.actionData ?? null,
         ok: r.actionStatus === 'SUCCESS',
       }))
+    },
+
+    resetCache(): void {
+      tenant = null
+      profileAsset = null
     },
   }
 }

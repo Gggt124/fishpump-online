@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router'
 import { pondLook } from '@/app/shells/customerChrome'
+import { usePondReadOnly } from '@/pond/preview'
 import { rememberPond, sortedPonds, type PondItem } from '@/pond/usePonds'
 import { pondName } from '@/tb/queries'
 import { OptionRow } from '@/ui/List'
@@ -22,10 +23,11 @@ export function PondPicker({ open, onClose, ponds, current }: {
 }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const { readOnly } = usePondReadOnly()
   const pick = (id: string) => {
     rememberPond(id)
     onClose()
-    if (id !== current) navigate(`/pond/${id}${subPage(pathname, current)}`)
+    if (id !== current) navigate(`/pond/${id}${subPage(pathname, current)}${readOnly ? '?preview=1' : ''}`)
   }
   return (
     <Sheet open={open} onClose={onClose} title="เลือกบ่อ">

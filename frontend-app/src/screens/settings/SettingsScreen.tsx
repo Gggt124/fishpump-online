@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { archived } from '@/app/features'
 import { PageFrame } from '@/app/frames'
+import { useExitImpersonation } from '@/app/ImpersonationBar'
 import { useLayout } from '@/app/layout'
 import { useSession } from '@/app/session'
 import { roleOf, type Role } from '@/domain/permissions'
@@ -92,7 +93,8 @@ export function SettingsScreen() {
   const layout = useLayout()
   const navigate = useNavigate()
   const { state } = useLocation()
-  const { user, signOut } = useSession()
+  const { user, signOut, impersonation } = useSession()
+  const exit = useExitImpersonation()
   const { display } = useDisplay()
   const shop = useShop()
   const { pond, ponds, loading, error, retry, choose } = useCurrentPond(askedPond(state))
@@ -187,27 +189,40 @@ export function SettingsScreen() {
             </SettingsHubSection>
 
             <SettingsHubSection title="บัญชี" cols={2}>
-              <SettingsHubCard
-                icon="lock"
-                tone="blue"
-                title="เปลี่ยนรหัสผ่าน"
-                detail="เปลี่ยนรหัสผ่านสำหรับบัญชีนี้"
-                onClick={() => navigate('/settings/password')}
-              />
-              <SettingsHubCard
-                icon="logout"
-                tone="bad"
-                title="ออกจากระบบ"
-                detail={user?.email ? `${user.email} · ${roleText}` : roleText}
-                danger
-                onClick={() => setConfirmLogout(true)}
-              />
+              {!impersonation && (
+                <SettingsHubCard
+                  icon="lock"
+                  tone="blue"
+                  title="เปลี่ยนรหัสผ่าน"
+                  detail="เปลี่ยนรหัสผ่านสำหรับบัญชีนี้"
+                  onClick={() => navigate('/settings/password')}
+                />
+              )}
+              {impersonation ? (
+                <SettingsHubCard
+                  icon="back"
+                  tone="blue"
+                  title="กลับหน้าร้าน"
+                  detail={impersonation.email}
+                  onClick={exit.requestExit}
+                />
+              ) : (
+                <SettingsHubCard
+                  icon="logout"
+                  tone="bad"
+                  title="ออกจากระบบ"
+                  detail={user?.email ? `${user.email} · ${roleText}` : roleText}
+                  danger
+                  onClick={() => setConfirmLogout(true)}
+                />
+              )}
             </SettingsHubSection>
           </div>
           <BoardVersionFoot deviceId={pond?.id} />
         </div>
         {pondSheet}
         {logoutDialog}
+        {exit.dialog}
       </PageFrame>
     )
   }
@@ -227,7 +242,9 @@ export function SettingsScreen() {
                 </span>
               }
             />
-            <ListRow icon="lock" tone="blue" title="เปลี่ยนรหัสผ่าน" trailing="chevron" onClick={() => setPwOpen(true)} />
+            {!impersonation && (
+              <ListRow icon="lock" tone="blue" title="เปลี่ยนรหัสผ่าน" trailing="chevron" onClick={() => setPwOpen(true)} />
+            )}
             <ListRow
               icon="phone"
               tone="blue"
@@ -236,7 +253,11 @@ export function SettingsScreen() {
               trailing="chevron"
               onClick={() => navigate('/settings/phone')}
             />
-            <ListRow icon="logout" tone="bad" title="ออกจากระบบ" onClick={() => setConfirmLogout(true)} />
+            {impersonation ? (
+              <ListRow icon="back" tone="blue" title="กลับหน้าร้าน" detail={impersonation.email} onClick={exit.requestExit} />
+            ) : (
+              <ListRow icon="logout" tone="bad" title="ออกจากระบบ" onClick={() => setConfirmLogout(true)} />
+            )}
           </List>
         </section>
 
@@ -287,6 +308,7 @@ export function SettingsScreen() {
       {!archived('powerCost') && <UnitPriceSheet open={priceOpen} onClose={() => setPriceOpen(false)} />}
       {pondSheet}
       {logoutDialog}
+      {exit.dialog}
     </PageFrame>
   )
 }

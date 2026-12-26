@@ -22,7 +22,7 @@ import { Note } from '@/ui/Note'
 import { Sheet } from '@/ui/Sheet'
 import { TextField } from '@/ui/TextField'
 import { useToast } from '@/ui/Toast'
-import { InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
+import { inviteCreatedNote, InviteRecoveryView, useInviteRecovery } from './inviteRecovery'
 import { isTaken, SEND } from './useAddCustomer'
 
 const nameOf = (u: AppUser) => u.firstName ?? u.email
@@ -62,7 +62,7 @@ function AddTechnicianForm({ onClose, onSent }: { onClose: () => void; onSent: (
   const [errs, setErrs] = useState<{ name?: string; email?: string }>({})
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [link, setLink] = useState<{ url: string; copyFailed: boolean; copied: boolean } | null>(null)
+  const [link, setLink] = useState<{ url: string; ttlMs: number | null; copyFailed: boolean; copied: boolean } | null>(null)
   const [made, setMade] = useState<AppUser | null>(null)
   const madeRef = useRef<AppUser | null>(null)
   const running = useRef(false)
@@ -81,7 +81,7 @@ function AddTechnicianForm({ onClose, onSent }: { onClose: () => void; onSent: (
     try {
       if (!madeRef.current) {
         try {
-          const sent = await tb.inviteUser({ email: email.trim(), firstName: name.trim(), technician: true })
+          const sent = await tb.inviteUser({ email: email.trim(), firstName: name.trim(), technician: true, sendMail: false })
           madeRef.current = sent.user
           setMade(sent.user)
           void qc.invalidateQueries({ queryKey: qk.admins() })
@@ -90,14 +90,15 @@ function AddTechnicianForm({ onClose, onSent }: { onClose: () => void; onSent: (
             return
           }
         } catch (e) {
-          setProblem(isTaken(e) ? 'อีเมลนี้มีบัญชีอยู่แล้ว ใช้อีเมลอื่น' : `ส่งลิงก์เชิญไม่สำเร็จ ${failText(e)}`)
+          setProblem(isTaken(e) ? 'อีเมลนี้มีบัญชีอยู่แล้ว ใช้อีเมลอื่น' : `สร้างบัญชีไม่สำเร็จ ${failText(e)}`)
           return
         }
       }
       try {
-        setLink({ url: await tb.activationLink(madeRef.current.id), copyFailed: false, copied: false })
+        const info = await tb.activationLinkInfo(madeRef.current.id)
+        setLink({ url: info.url, ttlMs: info.ttlMs, copyFailed: false, copied: false })
       } catch (e) {
-        setProblem(`ขอลิงก์เปิดบัญชีไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อลองใหม่ บัญชีช่างถูกสร้างแล้ว ${failText(e)}`)
+        setProblem(`ขอลิงก์เชิญไม่สำเร็จ กด "${SEND}" อีกครั้งเพื่อลองใหม่ บัญชีช่างถูกสร้างแล้ว ${failText(e)}`)
       }
     } finally {
       running.current = false
@@ -126,7 +127,7 @@ function AddTechnicianForm({ onClose, onSent }: { onClose: () => void; onSent: (
           label="อีเมล"
           value={email}
           onChange={setEmail}
-          help="ใช้เข้าสู่ระบบ ช่างตั้งรหัสผ่านเองจากลิงก์ในอีเมล ร้านไม่เห็นรหัสผ่าน"
+          help="ใช้เข้าสู่ระบบ ร้านคัดลอกลิงก์เปิดบัญชีส่งให้ช่างเอง ร้านไม่เห็นรหัสผ่าน"
           error={errs.email}
           disabled={locked}
           inputMode="email"
@@ -135,9 +136,9 @@ function AddTechnicianForm({ onClose, onSent }: { onClose: () => void; onSent: (
         {problem && <Note level="bad">{problem}</Note>}
         {link ? (
           <div className="shop-stack">
-            <Note level="warn">ระบบยังส่งอีเมลไม่ได้ สร้างบัญชีช่างแล้ว ส่งลิงก์นี้ให้ช่างเองทาง LINE</Note>
+            <Note level="info">{inviteCreatedNote('ช่าง', link.ttlMs)}</Note>
             <Button variant="primary" onClick={() => void copy()}>
-              คัดลอกลิงก์เปิดบัญชี
+              คัดลอกลิงก์เชิญ
             </Button>
             {link.copyFailed && <Note level="warn">คัดลอกไม่สำเร็จ ลองกดคัดลอกอีกครั้ง</Note>}
             {link.copied && <Note level="info">คัดลอกลิงก์แล้ว</Note>}
@@ -146,7 +147,7 @@ function AddTechnicianForm({ onClose, onSent }: { onClose: () => void; onSent: (
             </Button>
           </div>
         ) : (
-          <Button variant="primary" icon="mail" busy={busy} busyText="กำลังสร้าง…" onClick={() => void press()}>
+          <Button variant="primary" icon="link" busy={busy} busyText="กำลังสร้าง…" onClick={() => void press()}>
             {SEND}
           </Button>
         )}
@@ -240,9 +241,8 @@ export function TechnicianAccounts() {
                     <InviteRecoveryView
                       state={recovery.state}
                       id={u.id}
-                      who="ช่าง"
                       label={u.email}
-                      onCopy={() => void recovery.copy()}
+                      onCopy={() => void recovery.retryCopy()}
                     />
                   </div>
                   <div className="shop-tech-acts">
@@ -254,11 +254,11 @@ export function TechnicianAccounts() {
                         full={false}
                         disabled={!online}
                         busy={recovery.state?.id === u.id && recovery.state.busy}
-                        busyText="กำลังส่ง…"
-                        aria-label={`ส่งลิงก์อีกครั้ง ${u.email}`}
-                        onClick={() => void recovery.resend(u.id, u.email)}
+                        busyText="กำลังดึงลิงก์…"
+                        aria-label={`คัดลอกลิงก์เชิญ ${u.email}`}
+                        onClick={() => void recovery.copyInvite(u.id)}
                       >
-                        ส่งลิงก์อีกครั้ง
+                        คัดลอกลิงก์เชิญ
                       </Button>
                     )}
                     {canDel && (

@@ -61,8 +61,10 @@
 .f .lc { display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding-right: 2px; box-sizing: border-box; }
 .f .lc .lc-top { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; }
 .f .lc .lc-read { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .625rem; min-width: 0; }
+.f .lc .lc-rv { display: inline-flex; align-items: baseline; gap: .25rem; }
 .f .lc .lc-rv b { font-size: var(--fs-value); font-weight: 600; color: var(--ink); }
-.f .lc .lc-rv.dual { font-size: var(--fs-small); color: var(--ink2); }
+.f .lc .lc-rv-ico { display: inline-flex; align-items: center; align-self: center; flex: none; margin-right: .125rem; }
+.f .lc .lc-rv.dual { flex-wrap: wrap; gap: .125rem .25rem; font-size: var(--fs-small); color: var(--ink2); }
 .f .lc .lc-rv.dual b { font-size: var(--fs-title-s); font-weight: 600; }
 .f .lc .lc-rv.dual .lc-rv-lbl { color: var(--ink3); }
 .f .lc .lc-rv small { font-size: var(--fs-small); color: var(--ink3); }
@@ -178,6 +180,12 @@
   background: var(--page);
   color: var(--ink);
 }
+.f .imp-wrap .gfull { flex: 1; min-height: 0; overflow-y: auto; }
+.f .gfull-abar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
 .f .gfull-hd {
   position: sticky;
   top: 0;
@@ -190,7 +198,6 @@
   background: var(--bar-bg);
   box-shadow: 0 1px 0 var(--hair);
 }
-.f .gfull-title { display: flex; align-items: center; gap: .625rem; min-width: 0; }
 .f .gfull-txt { display: flex; flex-direction: column; min-width: 0; }
 .f .gfull-txt h1 { margin: 0; font-size: var(--fs-title); font-weight: 600; line-height: 1.25; }
 .f .gfull-bd {

@@ -1,9 +1,12 @@
-import { useCallback, useEffect } from 'react'
+import { lazy, Suspense, useCallback, useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Outlet, useLocation, useSearchParams } from 'react-router'
+import { Navigate, Outlet, useLocation, useMatch, useSearchParams } from 'react-router'
 import { prefetchAlertsData, prefetchDataForPath, prefetchGraphData } from '@/app/dataPrefetch'
+import { DelayedFallback } from '@/app/DelayedFallback'
+import { archived } from '@/app/features'
 import { FRoot } from '@/app/FRoot'
-import { shouldPreloadRoutes } from '@/app/routePreload'
+import { ImpersonationBar } from '@/app/ImpersonationBar'
+import { loadShopRoutes, shouldPreloadRoutes } from '@/app/routePreload'
 import { useSession } from '@/app/session'
 import { useUnackedCount } from '@/alerts/useAlerts'
 import { useResolvedTheme } from '@/app/resolvedTheme'
@@ -12,32 +15,52 @@ import { useDisplay } from '@/settings/useDisplay'
 import { lastPond, usePonds } from '@/pond/usePonds'
 import { useTb } from '@/tb/context'
 import { useCustomerChrome } from './customerChrome'
-import { CUSTOMER_TABS, SHOP_TABS, STAFF_TABS } from './nav'
+import { CUSTOMER_TABS } from './nav'
 import { ShellProvider } from './ShellContext'
 
-/** The customer's F branch (doc 5 section 5): the F root and the customer shell around every page that has moved,
- *  with the menu's ponds, shop box and account set once here for all of them.
- *  `theme`, when given, beats the user's saved theme (the test router uses it). */
+const LazyShopF = lazy(() => loadShopRoutes().then((m) => ({ default: m.ShopF })))
+
+/** Guards customer routes from shop staff: only `/pond/:pondId?preview=1` is allowed for staff,
+ *  rendered inside `ShopF` (SHOP_TABS + shop chrome). All other customer routes redirect to `/shop`. */
 export function CustomerF({ theme }: { theme?: ThemeChoice }) {
-  const { display } = useDisplay()
-  const { role } = useSession()
-  const { pathname } = useLocation()
+  const { role, pendingShopReturn } = useSession()
   const [searchParams] = useSearchParams()
+  const pondMatch = useMatch('/pond/:pondId/*')
+  const staff = role === 'owner' || (!archived('shopStaff') && role === 'technician')
+  if (staff) {
+    if (pendingShopReturn) return <Navigate to={pendingShopReturn} replace />
+    if (pondMatch?.params.pondId) {
+      if (searchParams.get('preview') === '1') {
+        return (
+          <Suspense fallback={<DelayedFallback delayMs={180}><div className="f p-4" role="status" aria-busy="true">กำลังโหลด…</div></DelayedFallback>}>
+            <LazyShopF theme={theme} />
+          </Suspense>
+        )
+      }
+      return <Navigate to={`/shop/pond/${pondMatch.params.pondId}`} replace />
+    }
+    return <Navigate to="/shop" replace />
+  }
+  return <CustomerFReady theme={theme} />
+}
+
+function CustomerFReady({ theme }: { theme?: ThemeChoice }) {
+  const { display } = useDisplay()
+  const { role, impersonation } = useSession()
+  const { pathname } = useLocation()
   const qc = useQueryClient()
   const tb = useTb()
   const chrome = useCustomerChrome()
   const unacked = useUnackedCount()
-  const staff = role === 'owner' || role === 'technician'
-  const preview = staff && searchParams.get('preview') === '1'
   const { ponds, loading: pondsLoading } = usePonds()
   const savedPond = lastPond()
-  const directPondId = !staff && savedPond && ponds.some((p) => p.id === savedPond) ? savedPond : null
+  const directPondId = savedPond && ponds.some((p) => p.id === savedPond) ? savedPond : null
   const activePondId = directPondId ?? ponds[0]?.id ?? ''
   const activeTempKey = ponds.find((p) => p.id === activePondId)?.view?.tempKey
   const pondIdsKey = ponds.map((p) => p.id).join(',')
 
   useEffect(() => {
-    if (staff || pondsLoading || !pondIdsKey || pathname.startsWith('/start') || !shouldPreloadRoutes()) return
+    if (pondsLoading || !pondIdsKey || pathname.startsWith('/start') || !shouldPreloadRoutes()) return
     const ids = pondIdsKey.split(',')
     const run = () => {
       prefetchAlertsData(qc, tb, ids)
@@ -53,11 +76,11 @@ export function CustomerF({ theme }: { theme?: ThemeChoice }) {
     }
     const id = window.setTimeout(run, 800)
     return () => window.clearTimeout(id)
-  }, [staff, pondsLoading, pondIdsKey, pathname, activePondId, activeTempKey, qc, tb])
+  }, [pondsLoading, pondIdsKey, pathname, activePondId, activeTempKey, qc, tb])
 
   const onIntentData = useCallback(
     (path: string) => {
-      if (staff || !pondIdsKey) return
+      if (!pondIdsKey) return
       prefetchDataForPath(path, {
         qc,
         tb,
@@ -66,29 +89,35 @@ export function CustomerF({ theme }: { theme?: ThemeChoice }) {
         tempKey: activeTempKey,
       })
     },
-    [staff, pondIdsKey, activePondId, activeTempKey, qc, tb],
+    [pondIdsKey, activePondId, activeTempKey, qc, tb],
   )
 
-  const tabs = preview
-    ? SHOP_TABS
-    : staff
-      ? STAFF_TABS
-      : CUSTOMER_TABS.map((t) => {
-          if (t.to === '/alerts' && unacked > 0) return { ...t, badge: unacked }
-          if (t.to === '/pond' && directPondId) return { ...t, to: `/pond/${directPondId}`, also: ['/pond'] }
-          return t
-        })
+  const tabs = CUSTOMER_TABS.map((t) => {
+    if (t.to === '/alerts' && unacked > 0) return { ...t, badge: unacked }
+    if (t.to === '/pond' && directPondId) return { ...t, to: `/pond/${directPondId}`, also: ['/pond'] }
+    return t
+  })
+  const shell = (
+    <ShellProvider
+      kind="customer"
+      tabs={tabs}
+      role={role ?? undefined}
+      onIntentData={onIntentData}
+      {...chrome}
+    >
+      <Outlet />
+    </ShellProvider>
+  )
   return (
     <FRoot theme={useResolvedTheme(theme ?? display.theme)} motion={display.motion}>
-      <ShellProvider
-        kind={staff ? 'shop' : 'customer'}
-        tabs={tabs}
-        role={role ?? undefined}
-        onIntentData={staff ? undefined : onIntentData}
-        {...chrome}
-      >
-        <Outlet />
-      </ShellProvider>
+      {impersonation ? (
+        <div className="imp-wrap">
+          <ImpersonationBar />
+          {shell}
+        </div>
+      ) : (
+        shell
+      )}
     </FRoot>
   )
 }

@@ -4,8 +4,7 @@ import { CUSTOMER, createFakeTb, makeSnapshot, OWNER } from '@/test/fakeTb'
 import { phrase } from '@/test/phrase'
 import { renderApp } from '@/test/renderApp'
 
-const SHOP_TABS = ['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ร้าน']
-const STAFF_TABS = ['ภาพรวม', 'บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า']
+const SHOP_TABS = ['บ่อ', 'ลูกค้า', 'แจ้งเตือน', 'ตั้งค่า']
 const TECH = { ...OWNER, id: 'u3', firstName: 'ช่างเอก', fishpumpRole: 'technician' as const }
 const snap = () => makeSnapshot({ telemetry: { pt100_temp_c: 26.4, water_ph: 7.6, relay1_on: true }, server: { active: true } }, Date.now())
 
@@ -63,12 +62,12 @@ test('desk gets SideNav with SHOP_TABS + งานของร้าน and phon
   phone.unmount()
 })
 
-for (const [route, current] of [['/settings', 'ตั้งค่า'], ['/settings/display', 'ตั้งค่า']] as const) {
-  test(`shop staff keep the staff tabs on ${route}`, async () => {
-    renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), route, { layout: 'phone' })
+for (const route of ['/settings', '/settings/display', '/alerts'] as const) {
+  test(`shop staff are redirected away from customer route ${route} to /shop`, async () => {
+    const { router } = renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), route, { layout: 'phone' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/shop'))
     const nav = await screen.findByRole('navigation', { name: 'เมนู' })
-    expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(STAFF_TABS)
-    expect(within(nav).getByRole('button', { name: current })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(SHOP_TABS)
   })
 }
 
@@ -89,18 +88,9 @@ test('the F shop shell has no axe violations across phone, narrow, and desk', as
   }
 })
 
-test('shop staff keep the shop tabs on the F pond page, with บ่อ current', async () => {
-  renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/pond/d1', { layout: 'phone' })
-  await screen.findByRole('button', { name: /^ปั๊ม.*(ทำงานอยู่|หยุดอยู่|สั่งไม่ได้|ถูกล็อก)|กำลังส่งคำสั่งปั๊มน้ำ/ })
-  const nav = screen.getByRole('navigation', { name: 'เมนู' })
-  expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(STAFF_TABS)
-  expect(within(nav).getByRole('button', { name: 'บ่อ' })).toHaveAttribute('aria-current', 'page')
-})
-
-test('shop staff keep the shop tabs on the F alerts page, with แจ้งเตือน current', async () => {
-  renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/alerts', { layout: 'phone' })
-  await screen.findByRole('tablist', { name: 'หมวดแจ้งเตือน' })
-  const nav = screen.getByRole('navigation', { name: 'เมนู' })
-  expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(STAFF_TABS)
-  expect(within(nav).getByRole('button', { name: 'แจ้งเตือน' })).toHaveAttribute('aria-current', 'page')
+test('shop staff opening /pond/d1 without ?preview=1 are redirected to /shop/pond/d1', async () => {
+  const { router } = renderApp(createFakeTb({ user: OWNER, snapshots: { d1: snap() } }), '/pond/d1', { layout: 'phone' })
+  await waitFor(() => expect(router.state.location.pathname).toBe('/shop/pond/d1'))
+  const nav = await screen.findByRole('navigation', { name: 'เมนู' })
+  expect(within(nav).getAllByRole('button').map((l) => l.textContent)).toEqual(SHOP_TABS)
 })

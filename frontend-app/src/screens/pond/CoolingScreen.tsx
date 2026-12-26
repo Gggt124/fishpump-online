@@ -9,7 +9,6 @@ import { bool, num, str } from '@/domain/values'
 import { useCoolingMode, type CoolMode } from '@/pond/useCoolingMode'
 import { usePondReadOnly } from '@/pond/preview'
 import { usePondLive } from '@/pond/usePondLive'
-import { useShopPhone } from '@/pond/useShopPhone'
 import { buzz, useDisplay } from '@/settings/useDisplay'
 import { Card } from '@/ui/Card'
 import { Dialog } from '@/ui/Dialog'
@@ -91,7 +90,6 @@ export function CoolingScreen() {
   const phoneOnline = useOnline()
   const { display } = useDisplay()
   const { readOnly } = usePondReadOnly()
-  const phone = useShopPhone()
   const [asking, setAsking] = useState(false)
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
@@ -199,10 +197,10 @@ export function CoolingScreen() {
           {online && !aged && !testing && mode === 'force_off' && <Note level="warn">ปิดความเย็นไว้อยู่ ถ้าอากาศร้อน น้ำอาจร้อนเกินช่วงปกติ</Note>}
           {stopped && (
             <Note level="bad">
-              <Phrases text={`เซนเซอร์อุณหภูมิไม่ส่งค่า ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา${phone ? '' : ' โทรหาร้าน'}`} />
+              <Phrases text="เซนเซอร์อุณหภูมิไม่ส่งค่า ชิลเลอร์หยุดเองจนกว่าเซนเซอร์จะกลับมา" />
             </Note>
           )}
-          {stopped && <CallShop phone={phone} />}
+          {stopped && <CallShop />}
           {!online && <Note>{OFFLINE_NOTE}</Note>}
         </Card>
 
@@ -243,7 +241,7 @@ export function CoolingScreen() {
           onClick: () => {
             setAsking(false)
             // the board may have gone away or been put in test while the question was open: send nothing then
-            if (!online || testing || !phoneOnline) return
+            if (readOnly || !online || testing || !phoneOnline) return
             buzz(display)
             void cool.set('force_off')
           },

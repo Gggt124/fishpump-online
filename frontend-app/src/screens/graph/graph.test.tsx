@@ -294,32 +294,60 @@ describe('/graph phone F layout', () => {
 })
 
 describe('/graph/full lazy full-screen view', () => {
-  test('renders full-screen chart without lc-tbl, allows switching range, and closes back to /graph?k=...&r=...', async () => {
+  test('on phone uses centered AppBar with back arrow (no close button), moves icon beside reading, switches range, and navigates back', async () => {
     const tb = pondTb(steady('pt100_temp_c', 26), runs24History())
     const { container, router } = renderApp(tb, '/graph/full?k=temp&r=24h')
 
     await waitFor(() => expect(container.querySelector('.lc .lc-plot')).not.toBeNull())
     expect(container.querySelector('details.lc-tbl')).toBeNull()
+    expect(container.querySelector('.abar')).not.toBeNull()
+    expect(container.querySelector('.abar svg.t-temp')).toBeNull()
+    expect(container.querySelector('.gfull-hd')).toBeNull()
+    expect(screen.queryByRole('button', { name: /ปิด/ })).toBeNull()
     expect(screen.getByRole('heading', { name: /อุณหภูมิน้ำ/ })).toBeInTheDocument()
+    expect(container.querySelector('.lc-rv .lc-rv-ico svg.t-temp')).not.toBeNull()
 
     await userEvent.click(screen.getByRole('radio', { name: '7 วัน' }))
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/graph/full?k=temp&r=7d')
 
-    await userEvent.click(screen.getByRole('button', { name: /ปิด/ }))
+    await userEvent.click(screen.getByRole('button', { name: /กลับ/ }))
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/graph?k=temp&r=7d')
   })
 
-  test('renders dual-line Watt LineChart on /graph/full?k=power&r=24h and clean Empty when missing meters', async () => {
+  test('on desktop keeps close button header without header icon and shows icon beside reading', async () => {
+    const tb = pondTb(steady('pt100_temp_c', 26), runs24History())
+    const { container, router } = renderApp(tb, '/graph/full?k=temp&r=24h', { layout: 'desk' })
+
+    await waitFor(() => expect(container.querySelector('.lc .lc-plot')).not.toBeNull())
+    expect(container.querySelector('.abar')).toBeNull()
+    expect(container.querySelector('.gfull-hd')).not.toBeNull()
+    expect(container.querySelector('.gfull-hd svg.t-temp')).toBeNull()
+    expect(container.querySelector('.lc-rv .lc-rv-ico svg.t-temp')).not.toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: /ปิด/ }))
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/graph?k=temp&r=24h')
+  })
+
+  test('renders dual-line Watt LineChart on /graph/full?k=power&r=24h with icon before kWh and clean Empty when missing meters', async () => {
     const first = renderApp(pondTb(powerBuckets()), '/graph/full?k=power&r=24h')
     await waitFor(() => expect(first.container.querySelector('.lc .lc-line.p1')).not.toBeNull())
     expect(first.container.querySelector('.lc .lc-line.p2')).not.toBeNull()
     expect(first.container.querySelector('details.lc-tbl')).toBeNull()
     expect(first.container.querySelector('.gpwr')).toHaveTextContent('14.9 kWh')
+    expect(first.container.querySelector('.gpwr .gpwr-ico svg.t-power')).not.toBeNull()
+    expect(first.container.querySelector('.lc-rv .lc-rv-ico')).toBeNull()
     first.unmount()
 
     const empty = renderApp(pondTb({}), '/graph/full?k=power&r=24h')
     expect(await screen.findByText(phrase('ยังไม่มีข้อมูลไฟฟ้าช่วงนี้ ตรวจว่ามิเตอร์ไฟต่ออยู่'))).toBeInTheDocument()
     expect(empty.container.textContent).not.toMatch(/0\.0|บาท|kWh/)
+  })
+
+  test('does not show value icon on regular /graph view (Option A)', async () => {
+    const tb = pondTb(steady('pt100_temp_c', 26), runs24History())
+    const { container } = renderApp(tb, '/graph?k=temp&r=24h')
+    await waitFor(() => expect(container.querySelector('.lc .lc-plot')).not.toBeNull())
+    expect(container.querySelector('.lc-rv .lc-rv-ico')).toBeNull()
   })
 })
 
@@ -491,7 +519,7 @@ describe('multi-pond support and accessibility', () => {
     expect(router.state.location.state).toEqual({ pondId: 'd2' })
     expect(await screen.findByText(/บ่อหลังบ้าน/)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: /ปิด/ }))
+    await userEvent.click(screen.getByRole('button', { name: /กลับ/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/graph'))
     expect(router.state.location.state).toEqual({ pondId: 'd2' })
     expect(await screen.findByRole('button', { name: /กราฟ.*บ่อหลังบ้าน/ })).toBeInTheDocument()

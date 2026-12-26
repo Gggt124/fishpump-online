@@ -21,6 +21,10 @@ export interface PondLive {
   linkUp: boolean
   /** nothing has arrived yet for this pond */
   loading: boolean
+  /** increments on every direct REST snapshot or live WS frame (excludes usePonds summary seeding) */
+  snapshotSeq?: number
+  /** true when the latest direct snapshot read failed */
+  snapshotFailed?: boolean
   /** nothing has arrived and the first read failed (socket down too): show an error with a retry, not the splash */
   loadFailed: boolean
   /** read the pond again after a failed first load */
@@ -105,6 +109,8 @@ export function usePond(deviceId: string): PondLive {
     now,
     linkUp,
     loading: state.snapshot === null,
+    snapshotSeq: state.snapshotSeq,
+    snapshotFailed: state.readFailed,
     loadFailed: state.readFailed && state.snapshot === null,
     reload,
     reloadAlarms,

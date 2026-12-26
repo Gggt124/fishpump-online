@@ -93,11 +93,11 @@ export function PondScreen() {
   const layout = useLayout()
   const phoneOnline = useOnline()
   const { user } = useSession()
-  const { bell, popover } = useCustomerBell()
+  const { readOnly } = usePondReadOnly()
+  const { bell, popover } = useCustomerBell(readOnly)
   const other = useOtherPondDanger(pondId)
   const cmds = usePumpCommands()
   const tg = useTelegramStatus()
-  const { readOnly } = usePondReadOnly()
   const [picking, setPicking] = useState(false)
 
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
@@ -115,13 +115,13 @@ export function PondScreen() {
       title={name}
       onTitle={() => setPicking(true)}
       bell={bell}
-      account={{ name: user?.firstName || user?.email || '', onClick: () => navigate('/settings') }}
+      account={{ name: user?.firstName || user?.email || '', onClick: () => navigate(readOnly ? '/shop/settings' : '/settings') }}
       crumbs={[{ text: name, onClick: () => setPicking(true) }, { text: 'ภาพรวม' }]}
       actions={
         layout === 'phone' ? undefined : (
           <>
-            <Button variant="secondary" icon="phone" onClick={() => navigate('/settings/contact')}>ติดต่อ</Button>
-            <Button variant="secondary" icon="tune" disabled={readOnly} onClick={() => navigate(`/settings/${pondId}/safe`)}>ตั้งค่าเกณฑ์</Button>
+            <Button variant="secondary" icon="phone" disabled={readOnly} onClick={() => !readOnly && navigate('/settings/contact')}>ติดต่อ</Button>
+            <Button variant="secondary" icon="tune" disabled={readOnly} onClick={() => !readOnly && navigate(`/settings/${pondId}/safe`)}>ตั้งค่าเกณฑ์</Button>
           </>
         )
       }
@@ -136,7 +136,7 @@ export function PondScreen() {
             icon="bad"
             title={`${other.name} มีเรื่องอันตราย`}
             detail="ต้องแก้ตอนนี้"
-            action={{ label: 'ดู', onClick: () => navigate(`/pond/${other.id}`) }}
+            action={{ label: 'ดู', onClick: () => navigate(readOnly ? `/pond/${other.id}?preview=1` : `/pond/${other.id}`) }}
           />
         )}
         <StatusHero
@@ -147,7 +147,7 @@ export function PondScreen() {
             view.online && view.dryRunLocked
               ? { label: 'ดู', onClick: () => open('pump') }
               : seeAlarm
-                ? { label: 'ดู', onClick: () => navigate(`/alerts/${seeAlarm.id}`) }
+                ? { label: 'ดู', onClick: () => navigate(readOnly ? `/shop/alerts/${seeAlarm.id}` : `/alerts/${seeAlarm.id}`) }
                 : undefined
           }
         />
@@ -202,6 +202,7 @@ export function PondScreen() {
         timed={(num(live.snapshot.client.contract_version) ?? 0) >= 2}
         onChoose={(choice) => {
           cmds.closeStop()
+          if (readOnly) return
           void cmds.stop(choice)
         }}
       />

@@ -127,9 +127,6 @@ export function OutOfRangeContent({ kind, range, stats, outEvents }: {
       <List>
         {outEvents.map((s) => (
           <div key={`${s.side}-${s.start}`} className="row">
-            <span className="rico">
-              <Icon name={kind} size={22} style="duo" tone="warn" />
-            </span>
             <span className="rtx">
               <span className="rt">
                 <Phrases text={`${s.side === 'high' ? 'สูงกว่าปกติ' : 'ต่ำกว่าปกติ'} · ${fmtMetric(kind, s.worst)}`} />
@@ -274,7 +271,7 @@ export function PowerDetailsRows({ range, energy, powerPeak, unitPrice }: {
 }
 
 /** Shared chart renderer (loading, error, empty power, or LineChart) used on /graph and /graph/full. */
-export function GraphChartContent({ kind, range, data, band, unitPrice, table = true, showPowerHeader = false, extraBelow }: {
+export function GraphChartContent({ kind, range, data, band, unitPrice, table = true, showPowerHeader = false, showValueIcon = false, extraBelow }: {
   kind: GraphKind
   range: RangeId
   data: GraphData
@@ -282,9 +279,11 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
   unitPrice: number
   table?: boolean
   showPowerHeader?: boolean
+  showValueIcon?: boolean
   extraBelow?: ReactNode
 }) {
   const meta = GRAPH_META[kind]
+  const valueIcon = showValueIcon ? { name: meta.icon, tone: meta.tone } : undefined
   const runs = toRunsLanes(data.runs24, data.dailyRuns, range)
 
   if (data.loading) {
@@ -321,11 +320,18 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
     }
     const costArchived = archived('powerCost')
     const cost = !costArchived && hasEnergy ? (data.energy!.costBaht ?? costBaht(data.energy!.totalKwh!, unitPrice)) : null
+    const showPowerHdr = showPowerHeader && hasEnergy && !!data.energy && data.energy.totalKwh !== null
+    const showPowerIco = showValueIcon && showPowerHdr
     return (
       <div className="gbody">
-        {showPowerHeader && hasEnergy && data.energy && data.energy.totalKwh !== null && (
+        {showPowerHdr && data.energy && data.energy.totalKwh !== null && (
           <div className="gpwr">
             <span className="gpwr-main">
+              {showPowerIco && (
+                <span className="gpwr-ico" aria-hidden="true">
+                  <Icon name={meta.icon} size={20} style="duo" tone={meta.tone} />
+                </span>
+              )}
               <b className="num">{data.energy.totalKwh.toFixed(1)} kWh</b>
               {cost !== null && <span className="gpwr-cost num">ประมาณ {cost} บาท</span>}
             </span>
@@ -342,6 +348,7 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
             gapMs={RANGES[range].gapMs}
             runs={runs}
             table={table}
+            valueIcon={showPowerIco ? undefined : valueIcon}
           />
         ) : (
           <Note level="info">ยังไม่มีประวัติกำลังไฟ (W) ช่วงนี้ · ดูสรุปหน่วยไฟด้านล่าง</Note>
@@ -361,6 +368,7 @@ export function GraphChartContent({ kind, range, data, band, unitPrice, table = 
         gapMs={RANGES[range].gapMs}
         runs={runs}
         table={table}
+        valueIcon={valueIcon}
       />
       {extraBelow}
     </>

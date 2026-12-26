@@ -5,6 +5,7 @@ import * as axeMatchers from 'vitest-axe/matchers'
 import { resetCommandWaits } from '@/pond/commandWait'
 import { resetJobs } from '@/pond/jobs'
 import { resetPondCache } from '@/pond/pondStore'
+import { setImpersonatingSession } from '@/tb/impersonateStorage'
 
 expect.extend(axeMatchers)
 
@@ -78,4 +79,5 @@ afterEach(() => {
   resetJobs()
   resetCommandWaits()
   resetPondCache()
+  setImpersonatingSession(false)
 })

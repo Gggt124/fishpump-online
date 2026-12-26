@@ -1,4 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react'
+import { Avatar } from './Avatar'
 import { Button } from './Button'
 import { Icon, type IconName, type Tone } from './Icon'
 import { useNoNestedControl } from './useNoNestedControl'
@@ -9,8 +10,10 @@ export function List({ children }: { children: ReactNode }) {
 }
 
 /** Doc 2 6.3. A coloured duo icon when lit; a line icon in the idle colour when cleared, read, or off. */
-export function ListRow({ icon, tone = 'blue', lit = true, title, detail, trailing, unread, href, external, wrap, onClick }: {
-  icon: IconName
+export function ListRow({ icon, avatar, tone = 'blue', lit = true, title, detail, trailing, unread, href, external, wrap, onClick }: {
+  icon?: IconName
+  /** when set, shows a rounded-square initial Avatar instead of an icon */
+  avatar?: string
   tone?: Tone
   lit?: boolean
   title: string
@@ -29,9 +32,13 @@ export function ListRow({ icon, tone = 'blue', lit = true, title, detail, traili
   const duo = lit && unread !== false && tone !== 'off'
   const body = (
     <>
-      <span className={duo ? 'rico' : tone === 'off' ? 'rico off' : 'rico idle'}>
-        <Icon name={icon} size={22} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />
-      </span>
+      {avatar !== undefined ? (
+        <Avatar name={avatar} size={32} />
+      ) : icon ? (
+        <span className={duo ? 'rico' : tone === 'off' ? 'rico off' : 'rico idle'}>
+          <Icon name={icon} size={22} style={duo ? 'duo' : 'line'} tone={duo ? tone : undefined} />
+        </span>
+      ) : null}
       <span className="rtx">
         <span className="rt">{title}</span>{' '}
         {detail !== undefined && detail !== null && <span className="rd">{detail}</span>}

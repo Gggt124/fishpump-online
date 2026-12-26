@@ -548,7 +548,7 @@ function SafeStep({
   set: (p: Partial<Wiz>) => void
   onLeaveToSafe: (to: string) => void
 }) {
-  const safePath = `/settings/${w.deviceId}/safe?from=/shop/add`
+  const safePath = `/shop/add/safe/${w.deviceId}`
   return (
     <StepBox title="ช่วงปลอดภัย">
       <p className="shop-cap">ตั้งช่วงที่ปลอดภัยของบ่อนี้ก่อนให้ลูกค้าใช้</p>
@@ -652,13 +652,21 @@ export function AddPondScreen() {
   })
 
   const title = phone && step === 2 ? `ผูกบอร์ดกับ ${w.pond}` : 'เพิ่มบ่อใหม่'
+  const onPhoneBack = () => {
+    if (step > 1) {
+      set({ step: (step - 1) as 1 | 2 | 3 })
+      if (searchParams.has('step')) navigate('/shop/add', { replace: true })
+      return
+    }
+    navigate('/shop')
+  }
 
   return (
     <ShellFrame
       form
       title={title}
       bell={bell}
-      onBack={phone ? () => navigate('/shop') : undefined}
+      onBack={phone ? onPhoneBack : undefined}
     >
       {popover}
       {!phone && <PageHeader title={title} description="ทำที่หน้างาน ใช้เวลาประมาณ 10 นาที" />}

@@ -306,3 +306,149 @@ test('toUser reads phone attribute with tel prefix stripped and savePhone posts 
   expect(updated.phone).toBe('0899998888')
   expect(ff.calls[2].body).toMatchObject({ id: { id: 'u1' }, phone: 'tel:0899998888' })
 })
+
+test('login clears stored tokens when loading /api/auth/user fails', async () => {
+  const { auth } = setup({
+    'POST /api/auth/login': { body: { token: 'J1', refreshToken: 'R1' } },
+    'GET /api/auth/user': { status: 500, body: {} },
+  })
+  const err = await auth.login('a@b.co', 'pw').catch((e) => e)
+  expect(err).toBeInstanceOf(LoginError)
+  expect(localStorage.getItem('fp.jwt')).toBeNull()
+  expect(localStorage.getItem('fp.refresh')).toBeNull()
+})
+
+test('a stale refresh finishing after logout does not restore tokens', async () => {
+  let resolveRefresh!: (r: Response) => void
+  let markStarted!: () => void
+  const refreshStarted = new Promise<void>((r) => {
+    markStarted = r
+  })
+  const fetchFn = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('/api/auth/token')) {
+      markStarted()
+      return new Promise<Response>((r) => {
+        resolveRefresh = r
+      })
+    }
+    return Promise.resolve(new Response('{}', { status: 401 }))
+  }) as unknown as typeof fetch
+  const http = createHttp({ fetch: fetchFn, storage: localStorage, onAuthLost: vi.fn() })
+  const auth = createAuth(http, localStorage)
+  http.setTokens('J1', 'R1')
+  const req = http.get('/api/x').catch((e) => e)
+  await refreshStarted
+  auth.logout()
+  resolveRefresh(new Response(JSON.stringify({ token: 'OLD_J', refreshToken: 'OLD_R' }), { status: 200 }))
+  await req
+  expect(localStorage.getItem('fp.jwt')).toBeNull()
+  expect(localStorage.getItem('fp.refresh')).toBeNull()
+})
+
+test('a stale refresh finishing after switching accounts does not overwrite new tokens', async () => {
+  let resolveRefresh!: (r: Response) => void
+  let markStarted!: () => void
+  const refreshStarted = new Promise<void>((r) => {
+    markStarted = r
+  })
+  const fetchFn = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('/api/auth/token')) {
+      markStarted()
+      return new Promise<Response>((r) => {
+        resolveRefresh = r
+      })
+    }
+    return Promise.resolve(new Response('{}', { status: 401 }))
+  }) as unknown as typeof fetch
+  const onAuthLost = vi.fn()
+  const http = createHttp({ fetch: fetchFn, storage: localStorage, onAuthLost })
+  http.setTokens('J1', 'R1')
+  const req = http.get('/api/x').catch((e) => e)
+  await refreshStarted
+  http.setTokens('J2', 'R2')
+  resolveRefresh(new Response(JSON.stringify({ token: 'STALE_J', refreshToken: 'STALE_R' }), { status: 200 }))
+  await req
+  expect(localStorage.getItem('fp.jwt')).toBe('J2')
+  expect(localStorage.getItem('fp.refresh')).toBe('R2')
+  expect(onAuthLost).not.toHaveBeenCalled()
+})
+
+test('a stale 401 failing refresh after switching accounts does not clear new tokens', async () => {
+  let resolveRefresh!: (r: Response) => void
+  let markStarted!: () => void
+  const refreshStarted = new Promise<void>((r) => {
+    markStarted = r
+  })
+  const fetchFn = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('/api/auth/token')) {
+      markStarted()
+      return new Promise<Response>((r) => {
+        resolveRefresh = r
+      })
+    }
+    return Promise.resolve(new Response('{}', { status: 401 }))
+  }) as unknown as typeof fetch
+  const onAuthLost = vi.fn()
+  const http = createHttp({ fetch: fetchFn, storage: localStorage, onAuthLost })
+  http.setTokens('J1', 'R1')
+  const req = http.get('/api/x').catch((e) => e)
+  await refreshStarted
+  http.setTokens('J2', 'R2')
+  resolveRefresh(new Response('{}', { status: 401 }))
+  await req
+  expect(localStorage.getItem('fp.jwt')).toBe('J2')
+  expect(localStorage.getItem('fp.refresh')).toBe('R2')
+  expect(onAuthLost).not.toHaveBeenCalled()
+})
+
+test('resetSession cancels an in-flight refresh so stale tokens are not saved', async () => {
+  let resolveRefresh!: (r: Response) => void
+  let markStarted!: () => void
+  const refreshStarted = new Promise<void>((r) => {
+    markStarted = r
+  })
+  const fetchFn = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('/api/auth/token')) {
+      markStarted()
+      return new Promise<Response>((r) => {
+        resolveRefresh = r
+      })
+    }
+    return Promise.resolve(new Response('{}', { status: 401 }))
+  }) as unknown as typeof fetch
+  const http = createHttp({ fetch: fetchFn, storage: localStorage, onAuthLost: vi.fn() })
+  localStorage.setItem('fp.jwt', 'old-cust-jwt')
+  localStorage.setItem('fp.refresh', 'old-cust-ref')
+  const req = http.get('/api/auth/user').catch((e) => e)
+  await refreshStarted
+  localStorage.setItem('fp.jwt', 'owner-jwt')
+  localStorage.setItem('fp.refresh', 'owner-ref')
+  http.resetSession()
+  resolveRefresh(new Response(JSON.stringify({ token: 'new-cust-jwt', refreshToken: 'new-cust-ref' }), { status: 200 }))
+  await req
+  expect(localStorage.getItem('fp.jwt')).toBe('owner-jwt')
+  expect(localStorage.getItem('fp.refresh')).toBe('owner-ref')
+})
+
+test('onLogout passes logout and auth_lost reasons', async () => {
+  const manual = setup({ 'POST /api/auth/logout': { status: 200 } })
+  const reasons: Array<string | undefined> = []
+  manual.auth.onLogout((reason) => reasons.push(reason))
+  manual.auth.logout()
+  expect(reasons).toEqual(['logout'])
+
+  localStorage.setItem('fp.jwt', 'J1')
+  localStorage.setItem('fp.refresh', 'R1')
+  const lost = setup({
+    'GET /api/x': { status: 401, body: {} },
+    'POST /api/auth/token': { status: 401, body: {} },
+  })
+  const lostReasons: Array<string | undefined> = []
+  lost.auth.onLogout((reason) => lostReasons.push(reason))
+  await expect(lost.http.get('/api/x')).rejects.toThrow()
+  expect(lostReasons).toEqual(['auth_lost'])
+})

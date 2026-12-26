@@ -31,6 +31,63 @@ export function stampText(ts: number, spanMs: number): string {
   return `${d.getDate()}/${d.getMonth() + 1} ${clockText(ts)}`
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** True when every tick falls on local midnight (00:00). */
+export function areAllMidnight(ticks: number[]): boolean {
+  return ticks.length > 0 && ticks.every((t) => {
+    const d = new Date(t)
+    return d.getHours() === 0 && d.getMinutes() === 0
+  })
+}
+
+/** Compact label for chart X-axis ticks: "00:00" for 24h, "13/12" for daily midnight ticks, "13/12 12:30" otherwise. */
+export function axisTickText(ts: number, spanMs: number, dateOnly = false): string {
+  const d = new Date(ts)
+  const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  if (spanMs <= 24 * 3_600_000) return hm
+  const dm = `${d.getDate()}/${d.getMonth() + 1}`
+  return dateOnly ? dm : `${dm} ${hm}`
+}
+
+/** Horizontal translateX% for a tick label so it leans inwards instead of clipping past either plot edge. */
+export function tickAnchorPct(fx: number, labelWidthPx = 0, axisWidthPx = 0): 0 | -50 | -100 {
+  if (axisWidthPx <= 0 || labelWidthPx <= 0) return fx < 0.06 ? 0 : fx > 0.94 ? -100 : -50
+  const x = fx * axisWidthPx
+  if (fx < 0.06 || x - labelWidthPx / 2 < 0) return 0
+  if (fx > 0.94 || x + labelWidthPx / 2 > axisWidthPx) return -100
+  return -50
+}
+
+/** Picks the largest evenly spaced subset of X-axis tick indices whose rendered labels do not overlap. */
+export function selectVisibleTickIndices(
+  ticks: Array<{ fx: number; widthPx: number }>,
+  axisWidthPx: number,
+  gapPx = 8,
+): number[] {
+  const n = ticks.length
+  if (axisWidthPx <= 0 || n <= 1) return ticks.map((_, i) => i)
+  const boxes = ticks.map((t) => {
+    const x = t.fx * axisWidthPx
+    const anchor = tickAnchorPct(t.fx, t.widthPx, axisWidthPx)
+    const left = anchor === 0 ? x : anchor === -100 ? x - t.widthPx : x - t.widthPx / 2
+    return { left, right: left + t.widthPx }
+  })
+  const fits = (a: number, b: number) => boxes[a].right + gapPx <= boxes[b].left
+  const allFit = (indices: number[]) => indices.every((idx, i) => i === 0 || fits(indices[i - 1], idx))
+
+  // Only test strides that keep at least 3 ticks; for 2 ticks, prefer the outer pair [0, n - 1].
+  for (let step = 1; step <= Math.floor((n - 1) / 2); step++) {
+    const cand: number[] = []
+    for (let i = 0; i < n; i += step) cand.push(i)
+    const last = n - 1
+    if (cand[cand.length - 1] !== last && fits(cand[cand.length - 1], last)) cand.push(last)
+    if (allFit(cand)) return cand
+  }
+  if (fits(0, n - 1)) return [0, n - 1]
+  return [0]
+}
+
 /** A value axis on round numbers (the board: 30 28 26 24): a step of 1, 2, 2.5 or 5 times a power of ten that gives at most
  *  `max` ticks, and the axis ends on the ticks around [lo, hi]. */
 export function niceAxis(lo: number, hi: number, max = 5): { lo: number; hi: number; ticks: number[] } {

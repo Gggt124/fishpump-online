@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "node scripts/dev-mock.mjs",
+    "preview:mock": "npm run build && node scripts/dev-mock.mjs --preview",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "guard": "vitest run src/arch.test.ts src/styles/fTokens.test.ts src/styles/css.test.ts",

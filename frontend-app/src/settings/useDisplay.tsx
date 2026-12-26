@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { onboardedAtFrom } from '@/domain/onboarding'
 import { useReducedMotion } from '@/ui/useReducedMotion'
 import { useTb } from '@/tb/context'
+import { readImpersonationDisplay, writeImpersonationDisplay } from '@/tb/impersonateStorage'
 import { DEFAULT_DISPLAY, parseDisplay, type Display } from './display'
 import { MotionOverride } from './motionOverride'
 import { qk, STALE_TIME } from '@/app/queryKeys'
@@ -55,6 +56,21 @@ function writeCache(d: Display) {
   }
 }
 
+function readScopedCache(imp: boolean): Display {
+  if (!imp) return readCache()
+  try {
+    const s = readImpersonationDisplay()
+    return parseDisplay(s ? JSON.parse(s) : null)
+  } catch {
+    return DEFAULT_DISPLAY
+  }
+}
+
+function writeScopedCache(d: Display, imp: boolean) {
+  if (imp) writeImpersonationDisplay(JSON.stringify(d))
+  else writeCache(d)
+}
+
 
 type Settings = Record<string, unknown>
 
@@ -68,11 +84,16 @@ const asObject = (v: unknown): Settings => (v && typeof v === 'object' && !Array
 export function DisplayProvider({ children }: { children: ReactNode }) {
   const tb = useTb()
   const qc = useQueryClient()
-  const [display, setDisplay] = useState<Display>(readCache)
+  const imp = tb.impersonation() !== null
+  const impRef = useRef(imp)
+  impRef.current = imp
+  const [display, setDisplay] = useState<Display>(() => readScopedCache(imp))
   const [onboardedAt, setOnboardedAt] = useState<number | null>(null)
   const latest = useRef(display)
   const pending = useRef(0)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const alive = useRef(true)
+  const sessionGen = useRef(0)
 
   const q = useQuery({
     queryKey: qk.userSettings(),
@@ -85,26 +106,43 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   server.current = q.data ?? null
 
   useEffect(() => {
+    alive.current = true
+    const offLogout = tb.onLogout(() => {
+      sessionGen.current += 1
+      server.current = null
+    })
+    return () => {
+      alive.current = false
+      sessionGen.current += 1
+      offLogout()
+    }
+  }, [tb])
+
+  useEffect(() => {
     // no saved settings (a new user, or a phone another user used before): the defaults, not the cached copy
     if (!q.data || pending.current > 0) return
     const d = parseDisplay(asObject(q.data).fishpump)
     latest.current = d
     setDisplay(d)
     setOnboardedAt(onboardedAtFrom(q.data))
-    writeCache(d)
+    writeScopedCache(d, impRef.current)
   }, [q.data])
 
   const saveFishpump = useCallback(
     async (patch: Record<string, unknown>) => {
       if (!server.current) return 'local_only' as const
+      const gen = sessionGen.current
       pending.current++
       const run = queue.current.then(async () => {
         try {
+          if (!alive.current || gen !== sessionGen.current) return 'local_only' as const
           // a refetch that started before this save would answer with the copy from before it: drop it
           await qc.cancelQueries({ queryKey: qk.userSettings() })
+          if (!alive.current || gen !== sessionGen.current) return 'local_only' as const
           const base = server.current ?? {}
           const fishpump = { ...asObject(base.fishpump), ...patch }
           await tb.saveUserSettings({ fishpump })
+          if (!alive.current || gen !== sessionGen.current) return 'local_only' as const
           server.current = { ...base, fishpump }
           qc.setQueryData(qk.userSettings(), server.current)
           return 'ok' as const
@@ -125,7 +163,7 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
       const next = parseDisplay({ ...latest.current, ...patch })
       latest.current = next
       setDisplay(next)
-      writeCache(next)
+      writeScopedCache(next, impRef.current)
       // the account copy has not loaded: this phone only, and nothing is sent
       return saveFishpump(patch)
     },

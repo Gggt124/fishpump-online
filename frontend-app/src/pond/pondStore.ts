@@ -12,6 +12,7 @@ export const WS_GRACE_MAX = 2
 export interface PondSnapshotState {
   snapshot: DeviceSnapshot | null
   snapshotAt: number
+  snapshotSeq: number
   linkUp: boolean
   linkDownAt: number | null
   readFailed: boolean
@@ -29,6 +30,7 @@ interface PondEntry extends PondSnapshotState {
 const EMPTY_STATE: PondSnapshotState = {
   snapshot: null,
   snapshotAt: 0,
+  snapshotSeq: 0,
   linkUp: false,
   linkDownAt: null,
   readFailed: false,
@@ -54,6 +56,7 @@ function entryFor(tb: TbClient, deviceId: string): PondEntry {
     e = {
       snapshot: null,
       snapshotAt: 0,
+      snapshotSeq: 0,
       linkUp: false,
       linkDownAt: null,
       readFailed: false,
@@ -124,6 +127,8 @@ function startSocket(tb: TbClient, deviceId: string, e: PondEntry) {
     deviceId,
     (s) => {
       e.snapshot = mergeSnapshotNewest(e.snapshot, s)
+      e.snapshotAt = Date.now()
+      e.snapshotSeq += 1
       notify(e)
     },
     (up) => {
@@ -149,6 +154,7 @@ export function getPondSnapshotState(tb: TbClient, deviceId: string): PondSnapsh
   return {
     snapshot: e.snapshot,
     snapshotAt: e.snapshotAt,
+    snapshotSeq: e.snapshotSeq,
     linkUp: e.linkUp,
     linkDownAt: e.linkDownAt,
     readFailed: e.readFailed,
@@ -173,6 +179,7 @@ export function refreshPondSnapshot(tb: TbClient, deviceId: string, opts?: { for
       (s) => {
         e.snapshot = mergeSnapshotNewest(e.snapshot, s)
         e.snapshotAt = Date.now()
+        e.snapshotSeq += 1
         e.readFailed = false
         notify(e)
       },

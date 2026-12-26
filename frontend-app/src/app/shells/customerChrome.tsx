@@ -143,7 +143,7 @@ const ITEM: Record<AlertView['level'], { icon: IconName; box: string; word: stri
 
 /** The bell of a customer page (doc 2 8.3): the count of unacknowledged alerts of every pond, and its box with the
  *  three most severe and a link to all of them. The page passes `bell` to its frame and renders `popover`. */
-export function useCustomerBell(): { bell: ShellProps['bell']; popover: ReactNode } {
+export function useCustomerBell(shopLinks = false): { bell: ShellProps['bell']; popover: ReactNode } {
   const { active, raw, unacked } = useActiveAlerts()
   const [open, setOpen] = useState(false)
   // the times in the box are as of opening it
@@ -154,6 +154,7 @@ export function useCustomerBell(): { bell: ShellProps['bell']; popover: ReactNod
   const worst = active.filter((v) => !v.acked).sort((a, b) => rank(a) - rank(b) || b.since - a.since)
   const top = worst.slice(0, 3)
   const more = worst.length - top.length
+  const alertsBase = shopLinks ? '/shop/alerts' : '/alerts'
   const popover = (
     <Popover
       open={open}
@@ -161,7 +162,7 @@ export function useCustomerBell(): { bell: ShellProps['bell']; popover: ReactNod
       anchor={anchor}
       title="แจ้งเตือน"
       footer={
-        <Link className="popft" to="/alerts" onClick={close}>
+        <Link className="popft" to={alertsBase} onClick={close}>
           {more > 0 && <span className="popmore">อีก <span className="num">{more}</span> รายการ</span>}
           <span className="popall">ดูทั้งหมด<Icon name="right" size={16} /></span>
         </Link>
@@ -171,7 +172,7 @@ export function useCustomerBell(): { bell: ShellProps['bell']; popover: ReactNod
         <Empty icon="ok" tone="guard" title="ไม่มีแจ้งเตือนใหม่" />
       ) : (
         top.map((v) => (
-          <Link key={v.id} className="aitem" to={`/alerts/${v.id}`} onClick={close}>
+          <Link key={v.id} className="aitem" to={`${alertsBase}/${v.id}`} onClick={close}>
             <span className={ITEM[v.level].box}>
               <Icon name={ITEM[v.level].icon} size={22} style="duo" />
             </span>

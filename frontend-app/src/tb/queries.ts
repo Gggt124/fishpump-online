@@ -129,10 +129,13 @@ function toAlarm(a: RawAlarm): TbAlarm {
 export function createQueries(http: Http) {
   return {
     async listPonds(user: TbUser): Promise<Pond[]> {
-      const path = user.authority === 'CUSTOMER_USER' && user.customerId
-        ? `/api/customer/${user.customerId}/devices`
-        : '/api/tenant/devices'
-      const res = await http.get<Page<RawDevice>>(path, { pageSize: 100, page: 0, type: 'fishpump' })
+      if (user.authority === 'CUSTOMER_USER') {
+        if (!user.customerId) return []
+        const res = await http.get<Page<RawDevice>>(`/api/customer/${user.customerId}/devices`, { pageSize: 100, page: 0, type: 'fishpump' })
+        return (res.data ?? []).map((d) => ({ id: d.id?.id ?? '', name: d.name ?? '', label: d.label ? d.label : null }))
+      }
+      if (user.authority !== 'TENANT_ADMIN') return []
+      const res = await http.get<Page<RawDevice>>('/api/tenant/devices', { pageSize: 100, page: 0, type: 'fishpump' })
       return (res.data ?? []).map((d) => ({ id: d.id?.id ?? '', name: d.name ?? '', label: d.label ? d.label : null }))
     },
 

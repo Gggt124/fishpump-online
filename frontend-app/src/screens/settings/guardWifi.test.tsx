@@ -79,15 +79,15 @@ describe('guard screen (ง4)', () => {
     expect(kv('ลองใหม่ได้สูงสุด')).toHaveTextContent('3 ครั้ง แล้วล็อก')
     await waitFor(() => expect(kv('ล็อกปั๊มใน 30 วัน')).toHaveTextContent('2 ครั้ง'))
     expect(screen.queryByText(/ตัดปั๊มใน 30 วัน/)).toBeNull()
-    expect(screen.getByRole('link', { name: 'โทรหาร้านปลาคราฟ' })).toHaveAttribute('href', 'tel:0812345678')
+    expect(screen.getByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
     expect(screen.queryAllByRole('textbox')).toEqual([])
     expect(screen.queryAllByRole('switch')).toEqual([])
     expect(tb.rpcCalls).toEqual([])
   })
 
-  test('without a shop number there is no call button', async () => {
+  test('without a shop number the contact link still goes to /settings/contact', async () => {
     await openGuard(createFakeTb({ snapshots: { d1: snapshot() } }))
-    expect(screen.queryByRole('link', { name: /โทร/ })).toBeNull()
+    expect(screen.getByRole('link', { name: 'ติดต่อเลย' })).toHaveAttribute('href', '/settings/contact')
   })
 
   test('without cfg_protection it says the values have not come', async () => {

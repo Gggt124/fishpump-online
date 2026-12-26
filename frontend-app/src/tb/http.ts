@@ -48,6 +48,7 @@ export interface Http {
   token(): Promise<string | null>
   setTokens(jwt: string, refresh: string): void
   clearTokens(): void
+  resetSession(): void
   subscribeAuthLost(cb: () => void): () => void
 }
 
@@ -86,13 +87,20 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
   const { storage } = opts
   const lostListeners = new Set<() => void>()
   let lostReported = false
+  let sessionEpoch = 0
+
+  type Renewal = 'ok' | 'lost' | 'transient' | 'stale'
+  let refreshing: { epoch: number; promise: Promise<Renewal> } | null = null
 
   const clearTokens = () => {
+    sessionEpoch += 1
+    refreshing = null
     storage.removeItem(JWT_KEY)
     storage.removeItem(REFRESH_KEY)
   }
 
-  const authLost = () => {
+  const authLost = (epoch: number) => {
+    if (epoch !== sessionEpoch) return
     clearTokens()
     if (lostReported) return
     lostReported = true
@@ -100,15 +108,14 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
     lostListeners.forEach((cb) => cb())
   }
 
-  type Renewal = 'ok' | 'lost' | 'transient'
-  let refreshing: Promise<Renewal> | null = null
-
   /** Only a 400/401 from /api/auth/token means the session is gone; a network failure or 5xx is worth retrying later. */
   const refresh = (): Promise<Renewal> => {
-    if (refreshing) return refreshing
+    const epoch = sessionEpoch
+    if (refreshing && refreshing.epoch === epoch) return refreshing.promise
     const refreshToken = storage.getItem(REFRESH_KEY)
     if (!refreshToken) return Promise.resolve('lost')
-    refreshing = (async (): Promise<Renewal> => {
+    const entry: { epoch: number; promise: Promise<Renewal> } = { epoch, promise: Promise.resolve('stale') }
+    entry.promise = (async (): Promise<Renewal> => {
       // a refresh nobody answers must not leave every later call waiting on it
       const ctl = new AbortController()
       const timer = setTimeout(() => ctl.abort(), REFRESH_TIMEOUT_MS)
@@ -119,21 +126,24 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
           body: JSON.stringify({ refreshToken }),
           signal: ctl.signal,
         })
+        if (epoch !== sessionEpoch) return 'stale'
         if (res.status === 400 || res.status === 401) return 'lost'
         if (!res.ok) return 'transient'
         const body = (await readBody(res)) as { token?: string; refreshToken?: string } | null
+        if (epoch !== sessionEpoch) return 'stale'
         if (!body?.token || !body.refreshToken) return 'transient'
         storage.setItem(JWT_KEY, body.token)
         storage.setItem(REFRESH_KEY, body.refreshToken)
         return 'ok'
       } catch {
-        return 'transient'
+        return epoch !== sessionEpoch ? 'stale' : 'transient'
       } finally {
         clearTimeout(timer)
-        refreshing = null
+        if (refreshing === entry) refreshing = null
       }
     })()
-    return refreshing
+    refreshing = entry
+    return entry.promise
   }
 
   /** one request; the token header is read before any await */
@@ -153,15 +163,19 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
 
   /** a request that refreshes once on 401; throws AuthLostError when the session is gone */
   const call = async (method: string, url: string, body: unknown, o: PostOptions): Promise<Response> => {
+    const epoch = sessionEpoch
     const res = await send(method, url, body, o)
     if (res.status !== 401 || o.noAuth || o.noRefresh) return res
+    if (epoch !== sessionEpoch) throw new AuthLostError()
     const renewal = await refresh()
+    if (renewal === 'stale' || epoch !== sessionEpoch) throw new AuthLostError()
     if (renewal === 'transient') throw new TransientAuthError()
     if (renewal === 'ok') {
       const again = await send(method, url, body, o)
       if (again.status !== 401) return again
+      if (epoch !== sessionEpoch) throw new AuthLostError()
     }
-    authLost()
+    authLost(epoch)
     throw new AuthLostError()
   }
 
@@ -195,11 +209,13 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
     async token() {
       const jwt = storage.getItem(JWT_KEY)
       if (!jwt) return null
+      const epoch = sessionEpoch
       const exp = jwtExpiry(jwt)
       if (exp !== null && exp - Date.now() < 60_000) {
         const renewal = await refresh()
+        if (renewal === 'stale' || epoch !== sessionEpoch) return null
         if (renewal === 'lost') {
-          authLost()
+          authLost(epoch)
           return null
         }
         // offline: keep the session and hand back what we have; the caller tries again later
@@ -209,12 +225,20 @@ export function createHttp(opts: { fetch: typeof fetch; storage: Storage; onAuth
     },
 
     setTokens(jwt: string, refreshToken: string) {
+      sessionEpoch += 1
+      refreshing = null
       storage.setItem(JWT_KEY, jwt)
       storage.setItem(REFRESH_KEY, refreshToken)
       lostReported = false
     },
 
     clearTokens,
+
+    resetSession() {
+      sessionEpoch += 1
+      refreshing = null
+      lostReported = false
+    },
 
     subscribeAuthLost(cb: () => void) {
       lostListeners.add(cb)

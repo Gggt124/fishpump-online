@@ -6,7 +6,6 @@ import { useLayout } from '@/app/layout'
 import { useOnline } from '@/app/useOnline'
 import { jobKey, useJob, type JobKind } from '@/pond/jobs'
 import { usePondLive } from '@/pond/usePondLive'
-import { useShopPhone } from '@/pond/useShopPhone'
 import { JobSteps } from './JobSteps'
 import { PumpScreen } from './PumpScreen'
 
@@ -16,13 +15,12 @@ export function WorkingScreen() {
   const layout = useLayout()
   const live = usePondLive()
   const phoneOnline = useOnline()
-  const phone = useShopPhone()
   const running = useJob(jobKey(live.pondId, kind))
   if (layout !== 'phone') return <PumpScreen job={kind} />
   const frame: FrameState = live.loadFailed ? 'loadError' : live.loading ? 'loading' : !phoneOnline ? 'phoneOffline' : 'ready'
   return (
     <DetailFrame title={kind === 'unlock' ? 'ปลดล็อกปั๊ม' : 'เปิดปั๊ม'} subtitle={live.name} state={frame} onRetry={live.reload}>
-      <JobSteps kind={kind} job={running} phone={phone} />
+      <JobSteps kind={kind} job={running} />
     </DetailFrame>
   )
 }

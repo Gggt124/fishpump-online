@@ -1,14 +1,12 @@
 import { useNavigate, useParams } from 'react-router'
 import { DetailFrame, type FrameState } from '@/app/frames'
-import { useLayout } from '@/app/layout'
 import { useOnline } from '@/app/useOnline'
 import type { TelegramState } from '@/notify/client'
 import { usePondPeople } from '@/notify/useNotify'
 import { usePonds } from '@/pond/usePonds'
-import { useShop } from '@/settings/useShop'
+import { CallShop } from '@/screens/pond/CallShop'
 import { pondName } from '@/tb/queries'
 import { Empty } from '@/ui/Feedback'
-import { Icon } from '@/ui/Icon'
 import { List, ListRow } from '@/ui/List'
 import { Note } from '@/ui/Note'
 
@@ -26,14 +24,10 @@ const TG_LABEL: Record<TelegramState, string> = {
 }
 
 function PeopleBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: string }) {
-  const isPhone = useLayout() === 'phone'
   const phoneOnline = useOnline()
-  const shop = useShop()
   const { people, isLoading, isError, unavailable, refetch } = usePondPeople(deviceId)
 
   const state: FrameState = !phoneOnline ? 'phoneOffline' : isLoading ? 'loading' : 'ready'
-  const tel = shop.phone ? shop.phone.replace(/[^\d+]/g, '') : ''
-  const shopBtn = shop.name ? `โทรหา${shop.name}` : 'โทรหาร้าน'
 
   return (
     <DetailFrame title="คนที่ดูบ่อนี้ได้" subtitle={pondTitle} backTo="/settings" state={state} onRetry={() => void refetch()}>
@@ -63,12 +57,7 @@ function PeopleBody({ deviceId, pondTitle }: { deviceId: string; pondTitle: stri
 
         <Note level="info">อยากเพิ่มหรือเอารายชื่อออก ให้ติดต่อร้านที่ดูแลจัดการให้ แต่ละคนตั้งการแจ้งเตือนของตัวเองได้</Note>
 
-        {tel && (
-          <a className={isPhone ? 'btn btns full' : 'btn btns'} href={`tel:${tel}`}>
-            <Icon name="phone" size={20} style="line" />
-            {shopBtn}
-          </a>
-        )}
+        <CallShop />
       </div>
     </DetailFrame>
   )

@@ -306,7 +306,7 @@ export function CustomersScreen() {
     },
     {
       key: 'actions',
-      header: 'ส่งลิงก์',
+      header: 'ลิงก์เชิญ',
       width: 'auto',
       align: 'end',
       render: (r) => {
@@ -317,11 +317,11 @@ export function CustomersScreen() {
             variant="secondary"
             size="sm"
             busy={recovery.state?.id === target.id && recovery.state.busy}
-            busyText="กำลังส่ง…"
-            aria-label={`ส่งลิงก์อีกครั้ง ${r.customer.title}`}
-            onClick={() => void recovery.resend(target.id, target.email)}
+            busyText="กำลังดึงลิงก์…"
+            aria-label={`คัดลอกลิงก์เชิญ ${r.customer.title}`}
+            onClick={() => void recovery.copyInvite(target.id)}
           >
-            ส่งลิงก์อีกครั้ง
+            คัดลอกลิงก์เชิญ
           </Button>
         )
       },
@@ -351,9 +351,8 @@ export function CustomersScreen() {
         <InviteRecoveryView
           state={recovery.state}
           id={recovery.state?.id ?? ''}
-          who="ลูกค้า"
           label={recovering.customer.title}
-          onCopy={() => void recovery.copy()}
+          onCopy={() => void recovery.retryCopy()}
           variant="secondary"
         />
       )}

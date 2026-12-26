@@ -1,6 +1,6 @@
 # งานที่เหลือทั้งหมด (หลัง Deploy บน LAN `192.168.1.51`)
 
-อัปเดต: 2026-12-16 · Branch ปัจจุบัน: `feature/frontend-app-3a` (commit `ba78242`)
+อัปเดต: 2026-12-26 · Branch ปัจจุบัน: `feature/frontend-app-3a` (พร้อมปิด branch — เหลือเลือกวิธี integrate)
 
 เอกสารนี้รวบรวม **เฉพาะงานที่ยังค้างอยู่** ณ วันที่ระบบหลังบ้าน ThingsBoard + `fp-notify` + Frontend พร้อมใช้งานบน LAN `192.168.1.51` แล้ว เพื่อใช้อ้างอิงควบคู่กับรายการ bug/ข้อแก้ไขที่คุณจะจดเพิ่มหลังทดลองใช้งานจริง
 
@@ -15,12 +15,12 @@
 ## 0. สถานะฝั่ง Frontend & Delete-Zone (บทบาท `Status` ใน Living Docs)
 
 - **โครงสร้างเอกสาร Frontend:** [แผนที่โค้ด (`map.md`)](../frontend/map.md) · [ประวัติการตัดสินใจ (`history.md`)](../frontend/history.md) · [คู่มือ Agent (`frontend-app/AGENTS.md`)](../../frontend-app/AGENTS.md)
-- **สถานะตรวจอัตโนมัติล่าสุด (`frontend-app`):** `tsc`, `oxlint` (0 errors), `vite build`, `npm run size` (`230.60 KB` gzip / งบ `250 KB`), `vitest` (`108/108` ไฟล์, `1,883/1,883` tests), Playwright E2E (`134/135` + re-run `alerts.spec.ts` `7/7`) — **คงค้างตรวจบนมือถือจริงบน LAN (`§1`)**
+- **สถานะตรวจอัตโนมัติล่าสุด (`frontend-app`, 2026-12-26):** `tsc`, `oxlint` (0 errors), `guard` (`33/33`), `vite build` (+ PWA `sw.js`), `npm run size` (`245.66 KB` gzip / งบ `250 KB`), full `vitest` (`118/118` ไฟล์, `2,048/2,048` tests), `e2e/mock-tb/server.test.mjs` (`63/63`), Playwright E2E เฉพาะชุด `graph`/`settings`/`shop`/`login` (`54/54` หลังปรับ assertion ตาม archive flags `powerCost`/`pondPeople`), `notify/` (`34/34`), `thingsboard/` (`40/40`) — **คงค้าง deploy ขึ้น LAN รอบใหม่และตรวจบนมือถือจริง (`§1`)**
 
 ### Archive-Zone (ฟีเจอร์ที่พักไว้ชั่วคราวด้วย Flag)
 
 - ทะเบียนกลาง (อ่านง่ายสำหรับมนุษย์): [`docs/frontend/archived-features.md`](../frontend/archived-features.md)
-- ตอนนี้ปิด/ซ่อนผ่าน [`frontend-app/src/app/features.ts`](../../frontend-app/src/app/features.ts): `shopStaff` (ระบบช่าง/ช่างประจำบ่อ/สิทธิ์หลายบทบาท), `familyRole` (ยุบ `family` เป็น `customer`), `shopExtendedInfo` (ข้อมูลร้านแบบเต็ม/เวลาเปิดร้าน/ข้อมูลช่าง — หน้าติดต่อลูกค้าใช้หน้า `/settings/contact` รวมศูนย์แสดงชื่อร้าน+ข้อความ+ช่องทางโทร/Facebook/Line), `shopChromeBox` (กล่องสรุปร้านใน Sidebar `/shop`) และ `powerCost` (ซ่อนราคา/บาท/ค่าไฟต่อหน่วย โดยคง `kWh`/`W`/`V` ไว้) — ค่าปัจจุบันเป็น `true` ทั้งหมด
+- ตอนนี้ปิด/ซ่อนผ่าน [`frontend-app/src/app/features.ts`](../../frontend-app/src/app/features.ts): `shopStaff` (ระบบช่าง/ช่างประจำบ่อ/สิทธิ์หลายบทบาท), `familyRole` (ยุบ `family` เป็น `customer`), `shopExtendedInfo` (ข้อมูลร้านแบบเต็ม/เวลาเปิดร้าน/ข้อมูลช่าง — หน้าติดต่อลูกค้าใช้หน้า `/settings/contact` รวมศูนย์แสดงชื่อร้าน+ข้อความ+ช่องทางโทร/Facebook/Line), `shopChromeBox` (กล่องสรุปร้านใน Sidebar `/shop`), `powerCost` (ซ่อนราคา/บาท/ค่าไฟต่อหน่วย โดยคง `kWh`/`W`/`V` ไว้) และ `pondPeople` (ซ่อนระบบคนดูบ่อร่วมหลายคน) — ค่าปัจจุบันเป็น `true` ทั้งหมด
 - **ต่างจาก Delete-Zone:** ห้ามลบไฟล์/โค้ดที่ระบุในทะเบียนนี้ เพราะเป็นเพียงการพักไว้และต้องเปิดคืนได้ด้วยการตั้ง flag เป็น `false` (ดูขั้นตอนและไฟล์ที่เกี่ยวข้องใน [`archived-features.md`](../frontend/archived-features.md))
 
 ### Delete-Zone (สิ่งที่ตั้งใจลบทิ้งถาวร — ห้าม agent สร้างกลับคืน)

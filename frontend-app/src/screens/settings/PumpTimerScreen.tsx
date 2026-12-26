@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { DetailFrame, FormFrame, type FrameState } from '@/app/frames'
-import { useLayout } from '@/app/layout'
 import { useUnsavedGuard } from '@/app/unsaved'
 import { useOnline } from '@/app/useOnline'
 import { DURATION_LADDER, pumpCfgOutOfRange, pumpConfigRequest, pumpFormFrom, samePumpForm, stepDuration, type PumpForm, type StartPhase } from '@/domain/pumpForm'
@@ -44,7 +43,7 @@ export function PumpTimerBody({
   backTo?: string
   backState?: unknown
 }) {
-  const Heading = useLayout() === 'phone' ? 'h2' : 'h3'
+  const Heading = 'h2'
   const live = usePond(deviceId)
   const phoneOnline = useOnline()
   const toast = useToast()

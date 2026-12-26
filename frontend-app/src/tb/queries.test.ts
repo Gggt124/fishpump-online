@@ -35,6 +35,12 @@ test('listPonds uses the tenant path for tenant admins and treats an empty label
   expect(ff.calls[0].path).toBe('/api/tenant/devices')
 })
 
+test('listPonds returns empty and never calls tenant devices when a customer has no customerId', async () => {
+  const { ff, tb } = setup({})
+  expect(await tb.listPonds({ ...customer, customerId: null })).toEqual([])
+  expect(ff.calls).toHaveLength(0)
+})
+
 test('activeAlarms maps details.name and details.rule_id', async () => {
   const { ff, tb } = setup({
     'GET /api/alarm/DEVICE/d1': {
