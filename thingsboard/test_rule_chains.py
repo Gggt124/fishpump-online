@@ -105,6 +105,42 @@ class DeviceChainTest(unittest.TestCase):
     def test_preflight_clean(self):
         self.assertEqual(tb_setup.preflight(), [])
 
+    def test_shop_rule_id_guard_matches_policy(self):
+        s = script(self.meta, "Direct RPC allowed?")
+        m = re.search(r"var shopRuleMethods = \[(.*?)\];", s, re.S)
+        self.assertIsNotNone(m, "no `var shopRuleMethods = [...]` in Direct RPC allowed?")
+        self.assertEqual(set(re.findall(r'"([^"]+)"', m.group(1))), set(self.policy["shop_rule_methods"]))
+        self.assertIn(str(self.policy["shop_rule_min_id"]), s)
+        self.assertIn(str(self.policy["shop_rule_max_id"]), s)
+
+    def test_alarm_lifecycle_and_ack_post_to_fp_notify(self):
+        build = node_index(self.meta, "Build notify event")
+        post = node_index(self.meta, "Post to fp-notify")
+        conns = {(c["fromIndex"], c["toIndex"], c["type"]) for c in self.meta["connections"]}
+        self.assertIn((build, post, "Success"), conns)
+        self.assertIn((0, build, "ALARM_ACK"), conns)
+        for name in ("Create Alarm CRITICAL", "Create Alarm WARNING", "Create Alarm INDETERMINATE"):
+            idx = node_index(self.meta, name)
+            self.assertIn((idx, build, "Created"), conns)
+            self.assertIn((idx, build, "Updated"), conns)
+        clear_idx = node_index(self.meta, "Clear Alarm")
+        self.assertIn((clear_idx, build, "Cleared"), conns)
+        clear_script = self.meta["nodes"][clear_idx]["configuration"]["alarmDetailsBuildTbel"]
+        self.assertIn("prevAlarmDetails", clear_script)
+        self.assertIn("cleared_ts", clear_script)
+        self.assertNotIn("try", clear_script)
+
+        # Secret placeholder on disk; replaced in memory via tb_setup.apply_notify_config
+        cfg = self.meta["nodes"][post]["configuration"]
+        self.assertEqual(cfg["headers"]["X-FP-Secret"], tb_setup.NOTIFY_SECRET_PLACEHOLDER)
+        patched = tb_setup.apply_notify_config(
+            chain("fishpump"),
+            notify_url="http://fp-notify:8787/events/alarm",
+            notify_secret="runtime-secret",
+        )
+        patched_cfg = patched["metadata"]["nodes"][post]["configuration"]
+        self.assertEqual(patched_cfg["headers"]["X-FP-Secret"], "runtime-secret")
+
 
 class ShopChainTest(unittest.TestCase):
     def setUp(self):

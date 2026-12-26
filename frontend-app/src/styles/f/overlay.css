@@ -1,0 +1,279 @@
+/* Doc 2 section 8: Sheet, Dialog, Popover, Drawer, Inspector. Classes follow the F-System board
+   (.sheetbg .sheet .grab .shd .modalbg .modal .pop .aitem .aico .drwbg .drw .ih .ib2 .insp); sizes in rem; every rule
+   starts with .f. .f.fd is the computer (narrow or wide): the root class, never a media query (doc 2 2.3).
+   Layers: every overlay root and scrim has the same z-index (--z-overlay), so the one opened last, which is last in
+   the .flayer, is on top (a Dialog opened from a Drawer, a Popover opened inside one); toasts are --z-toast. Every duration is --m times, so none runs when motion is off. */
+
+@keyframes f-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes f-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes f-drw { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes f-drw-l { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes f-dlg { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes f-pop { from { opacity: 0; transform: scale(.94) translateY(-.375rem); } to { opacity: 1; transform: none; } }
+@keyframes f-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes f-down { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes f-drw-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes f-drw-l-out { from { transform: none; } to { transform: translateX(-100%); } }
+@keyframes f-dlg-out { from { opacity: 1; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(-50%, -48%) scale(.97); } }
+@keyframes f-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.94) translateY(-.25rem); } }
+
+/* ---------- the dark layer behind a Sheet, Dialog or Drawer ---------- */
+.f .sheetbg, .f .modalbg, .f .drwbg {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  animation: f-fade var(--t-base) both;
+}
+.f .sheetbg { z-index: var(--z-overlay); }
+.f .drwbg { z-index: var(--z-overlay); }
+.f .modalbg { z-index: var(--z-overlay); }
+
+/* ---------- Sheet (8.1): the bottom sheet on the phone ---------- */
+.f .sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-overlay);
+  box-sizing: border-box;
+  max-height: 86%;
+  /* the one allowed inner scroll (doc 2 8.1): the sheet is over the page, and the page behind does not scroll */
+  overflow-y: auto;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sheet);
+  /* the footer stays above the phone's home indicator */
+  padding: .625rem .75rem calc(1.625rem + env(safe-area-inset-bottom, 0px));
+  animation: f-up var(--t-panel) both;
+}
+.f .sheet:focus { outline: none; }
+.f .shhd { touch-action: none; }
+.f .grab {
+  width: 2.5rem;
+  height: .3125rem;
+  margin: 0 auto .625rem;
+  border-radius: .1875rem;
+  background: color-mix(in srgb, var(--ink3) 45%, transparent);
+}
+.f .shd { margin: 0 .5rem .375rem; font-size: 1.125rem; font-weight: 600; color: var(--ink); }
+.f .shf { margin-top: .75rem; }
+/* a caption at the end of a sheet's body (board เลือกบ่อ: how a pond gets added) */
+.f .shcap { margin: .5rem .625rem 0; font-size: var(--fs-small); color: var(--ink3); }
+
+/* narrow or wide: the same box is a window in the middle, no handle (doc 2 8.1) */
+.f.fd .sheet {
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  top: 50%;
+  width: min(28.75rem, calc(100vw - 2rem));
+  max-height: 80%;
+  border-radius: 1rem;
+  padding: 1.25rem .875rem 1.125rem;
+  box-shadow: var(--shadow-modal);
+  transform: translate(-50%, -50%);
+  animation: f-dlg var(--t-base) both;
+}
+.f.fd .shhd { touch-action: auto; }
+
+/* ---------- Dialog (8.2): a question about something that cannot be undone ---------- */
+.f .modal {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  top: 0;
+  bottom: 0;
+  z-index: var(--z-overlay);
+  box-sizing: border-box;
+  height: fit-content;
+  max-height: calc(100% - 2rem);
+  margin: auto 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .5rem;
+  padding: 1.625rem 1.375rem 1.25rem;
+  border-radius: 1.75rem;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-modal);
+  text-align: center;
+  animation: f-pop var(--t-enter) both;
+}
+.f .modal:focus { outline: none; }
+.f .micon { display: grid; --duo: currentColor; --duo-o: .5; }
+.f .mtitle { margin: 0; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; }
+.f .mdetail { margin: 0; font-size: var(--fs-body); line-height: 1.5; color: var(--ink2); }
+/* phone: confirm on top, cancel below, full width */
+.f .mbtns { display: flex; flex-direction: column; align-self: stretch; gap: .5rem; margin-top: .625rem; }
+.f.fd .modal {
+  left: 0;
+  right: 0;
+  width: min(26.25rem, calc(100vw - 2rem));
+  margin: auto;
+  border-radius: 1rem;
+  padding: 1.5rem 1.25rem 1.125rem;
+}
+/* computer: pushed to the right, cancel on the left of confirm; the DOM is in this order too (Dialog.tsx), so Tab
+   goes the way the eye does */
+.f.fd .mbtns { flex-direction: row; justify-content: flex-end; }
+
+/* ---------- Popover (8.3): the bell box ---------- */
+.f .popbg { position: fixed; inset: 0; z-index: var(--z-overlay); background: transparent; }
+.f .pop {
+  position: fixed;
+  z-index: var(--z-overlay);
+  box-sizing: border-box;
+  width: min(19.75rem, calc(100vw - 1rem));
+  max-height: calc(100% - 1rem);
+  overflow-y: auto;
+  padding: .875rem .5rem .5rem;
+  border-radius: 1.375rem;
+  background: var(--popover);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  transform-origin: calc(100% - 1.625rem) 0;
+  animation: f-pop var(--t-enter) both;
+}
+.f .pop:focus { outline: none; }
+.f.fd .pop { border-radius: var(--r-lg); }
+.f .pophd { margin: 0; padding: 0 .5rem .5rem; font-size: 1rem; font-weight: 600; }
+/* an item of the box: a coloured square icon, a title, the pond and the time (doc 2 8.3) */
+.f .aitem {
+  display: flex;
+  align-items: flex-start;
+  gap: .625rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: .625rem .5rem;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.f .aitem:active { background: var(--track); }
+.f .aitem:focus-visible, .f .popft:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.f .aico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--r-md);
+  background: var(--aiBg);
+  --duo: currentColor;
+  --duo-o: .5;
+}
+.f .ai-bad { --aiBg: var(--ai-bad); }
+.f .ai-warn { --aiBg: var(--ai-warn); }
+.f .ai-blue { --aiBg: var(--ai-blue); }
+.f .ai-off { --aiBg: var(--ai-off); }
+/* the line above the footer link (board .popdiv) */
+.f .popdiv { height: 1px; margin: .25rem .5rem 0; background: var(--line); }
+.f .popft {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: .25rem;
+  padding: 0 .5rem;
+  border-radius: var(--r-lg);
+  color: var(--primary-ink);
+  font-size: var(--fs-body);
+  text-decoration: none;
+}
+.f .popft:active { background: var(--track); }
+@media (hover: hover) {
+  .f.fd .aitem:hover, .f.fd .popft:hover { background: var(--hover); }
+}
+.f.fd .aitem, .f.fd .popft { min-height: 2.25rem; }
+/* an item's severity word, in its colour (board: อันตราย / เตือน / ข้อมูล) */
+.f .aitem .sev { font-weight: 600; }
+.f .aitem .sev.bad { color: var(--bad); }
+.f .aitem .sev.warn { color: var(--warn); }
+.f .aitem .sev.info { color: var(--primary-ink); }
+/* the footer: "อีก N รายการ" on the left, "ดูทั้งหมด" on the right */
+.f .popft .popmore { color: var(--ink2); }
+.f .popft .popall { display: flex; align-items: center; gap: .125rem; margin-left: auto; font-weight: 600; }
+
+/* ---------- Drawer (8.4): from the right, 480 wide ---------- */
+.f .drw {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-overlay);
+  box-sizing: border-box;
+  width: min(30rem, 100vw);
+  /* a layer over the page: its own body scrolls, the page behind does not (it is locked) */
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-drawer);
+  animation: f-drw var(--t-panel) both;
+}
+.f .drw:focus { outline: none; }
+.f .drw[data-side="left"] {
+  left: 0;
+  right: auto;
+  width: min(17.5rem, 82vw);
+  box-shadow: var(--shadow-pop);
+  animation: f-drw-l var(--t-panel) both;
+}
+.f .drw .ih, .f .insp .ih {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 3.75rem;
+  padding: 0 .875rem 0 1.375rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.f .ih h2 { flex: 1; min-width: 0; margin: 0; font-size: 1rem; font-weight: 600; }
+.f .ih .abtn { margin-inline-start: auto; }
+.f .drw .ib2 { padding: 1.125rem 1.375rem 1.875rem; }
+/* the save button, at the end of the content */
+.f .drwft { display: flex; flex-direction: column; gap: .5rem; margin-top: 1.25rem; }
+.f.fd .drwft { flex-direction: row; }
+/* lists and boxes inside a drawer or pane are flat, ringed by the hairline, so there is no card inside a card */
+.f .drw .card, .f .insp .card, .f .drw .lst, .f .insp .lst { box-shadow: 0 0 0 1px var(--hair); border-radius: var(--r-md); }
+
+/* ---------- Inspector (8.4): the 440 pane beside a list ---------- */
+.f .insp {
+  position: sticky;
+  top: var(--insp-top, 0);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 27.5rem;
+  border-radius: var(--r-card-desk);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-ring-card);
+  padding-bottom: 1.125rem;
+}
+.f .insp .ih { min-height: 3.25rem; padding: 0 .875rem 0 1.125rem; border-radius: var(--r-card-desk) var(--r-card-desk) 0 0; }
+.f .insp .ib2 { padding: 1rem 1.125rem 0; }
+/* taller than the window: it goes with the page, no scroll of its own */
+.f .insp.tall { position: static; }
+.f .insp.tall .ih { position: static; }
+
+/* ---------- asymmetric exit animations (M3 emphasized accelerate, scaled by --m) ---------- */
+.f .sheetbg[data-closing], .f .drwbg[data-closing] { animation: f-fade-out var(--t-panel-exit) both; pointer-events: none; }
+.f .modalbg[data-closing], .f .popbg[data-closing] { animation: f-fade-out var(--t-exit) both; pointer-events: none; }
+.f .sheet[data-closing] { animation: f-down var(--t-panel-exit) both; pointer-events: none; }
+.f.fd .sheet[data-closing] { animation: f-dlg-out var(--t-exit) both; pointer-events: none; }
+.f .drw[data-closing] { animation: f-drw-out var(--t-panel-exit) both; pointer-events: none; }
+.f .drw[data-side="left"][data-closing] { animation: f-drw-l-out var(--t-panel-exit) both; pointer-events: none; }
+.f .modal[data-closing] { animation: f-pop-out var(--t-exit) both; pointer-events: none; }
+.f .pop[data-closing] { animation: f-pop-out var(--t-exit) both; pointer-events: none; }

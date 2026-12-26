@@ -23,6 +23,38 @@ def is_dangerous(method, params, policy=None):
         # so look at the text. Any mention of a test mode is dropped (fail closed; auto/force_off never match).
         text = params if isinstance(params, str) else json.dumps(params)
         return any(mode in text for mode in policy["dangerous_cooling_modes"])
+    if method in policy.get("shop_rule_methods", []) and params is not None:
+        if isinstance(params, str):
+            raw = params.strip()
+            if not raw:
+                return False
+            try:
+                obj = json.loads(raw)
+            except Exception:
+                return True
+        else:
+            obj = params
+        if not isinstance(obj, dict):
+            return True
+        rid = obj.get("id")
+        if rid is None:
+            return False
+        if isinstance(rid, bool):
+            return True
+        if isinstance(rid, float):
+            if not rid.is_integer():
+                return True
+            rid = int(rid)
+        elif isinstance(rid, str):
+            s = rid.strip()
+            if not s.isdigit():
+                return True
+            rid = int(s)
+        elif not isinstance(rid, int):
+            return True
+        min_id = policy.get("shop_rule_min_id", 1000)
+        max_id = policy.get("shop_rule_max_id", 64999)
+        return min_id <= rid <= max_id
     return False
 
 

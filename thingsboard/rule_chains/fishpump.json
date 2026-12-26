@@ -318,7 +318,7 @@
         "configuration": {
           "scriptLang": "TBEL",
           "alarmDetailsBuildJs": "return msg;",
-          "alarmDetailsBuildTbel": "return msg;",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.containsKey(\"prevAlarmDetails\") && metadata.prevAlarmDetails != null && metadata.prevAlarmDetails != \"\") {\n  details = JSON.parse(metadata.prevAlarmDetails);\n}\nif (msg != null) {\n  details.clear_boot_id = msg.boot_id;\n  details.clear_seq = msg.seq;\n  if (msg.value != null) { details.clear_value = msg.value; }\n  if (msg.reason != null) { details.clear_reason = msg.reason; }\n}\nvar clearedTs = null;\nif (msg != null && msg.ts != null) {\n  clearedTs = msg.ts;\n} else if (metadata.ts != null && metadata.ts != \"\") {\n  clearedTs = parseLong(\"\" + metadata.ts);\n}\nif (clearedTs != null) {\n  details.cleared_ts = clearedTs;\n}\nreturn details;",
           "alarmType": "${alarmType}"
         },
         "additionalInfo": {
@@ -417,7 +417,7 @@
         "configuration": {
           "scriptLang": "TBEL",
           "jsScript": "return true;",
-          "tbelScript": "var dangerous = [\"protection.set\", \"protection.measure.set\", \"cooling.config.set\", \"water.calibrate\", \"water.calibrate.cancel\", \"water.offset\", \"power.reset_energy\"];\nvar testModes = [\"test\", \"test_on\"];\nif (metadata.fp_bench_allow_direct == \"true\") {\n    return true;\n}\nvar m = msg.method;\nif (dangerous.contains(m)) {\n    return false;\n}\nif (m == \"cooling.mode.set\" && msg.params != null) {\n    var ps = (\"\" + msg.params);\n    for (var i = 0; i < testModes.size(); i++) {\n        if (ps.contains(testModes[i])) {\n            return false;\n        }\n    }\n}\nreturn true;"
+          "tbelScript": "var dangerous = [\"protection.set\", \"protection.measure.set\", \"cooling.config.set\", \"water.calibrate\", \"water.calibrate.cancel\", \"water.offset\", \"power.reset_energy\"];\nvar testModes = [\"test\", \"test_on\"];\nvar shopRuleMethods = [\"alarms.rules.set\", \"alarms.rules.delete\"];\nif (metadata.fp_bench_allow_direct == \"true\") {\n    return true;\n}\nvar m = msg.method;\nif (dangerous.contains(m)) {\n    return false;\n}\nif (m == \"cooling.mode.set\" && msg.params != null) {\n    var ps = (\"\" + msg.params);\n    for (var i = 0; i < testModes.size(); i++) {\n        if (ps.contains(testModes[i])) {\n            return false;\n        }\n    }\n}\nif (shopRuleMethods.contains(m) && msg.params != null) {\n    var obj = null;\n    if (msg.params instanceof String) {\n        var raw = msg.params.trim();\n        if (raw == \"\") {\n            return true;\n        }\n        if (!raw.startsWith(\"{\") || !raw.endsWith(\"}\")) {\n            return false;\n        }\n        obj = JSON.parse(raw);\n    } else {\n        obj = msg.params;\n    }\n    if (obj != null && obj.id != null) {\n        var s = (\"\" + obj.id).trim();\n        if (!s.matches(\"^\\\\d+$\")) {\n            return false;\n        }\n        var rid = parseInt(s, 10);\n        if (rid >= 1000 && rid <= 64999) {\n            return false;\n        }\n    }\n}\nreturn true;"
         },
         "additionalInfo": {
           "layoutX": 920,
@@ -443,6 +443,58 @@
         "additionalInfo": {
           "layoutX": 1210,
           "layoutY": 640
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Build notify event",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "var status = \"created\";\nif (msgType == \"ALARM_ACK\") {\n  status = \"acked\";\n} else if (metadata.isClearedAlarm == \"true\" || (msg.status != null && (\"\" + msg.status).startsWith(\"CLEARED\"))) {\n  status = \"cleared\";\n}\nvar alarmId = msg.id != null ? (msg.id.id != null ? msg.id.id : (\"\" + msg.id)) : \"\";\nvar devId = msg.originator != null && msg.originator.id != null ? msg.originator.id : \"\";\nvar details = msg.details != null ? msg.details : {};\nvar ruleId = details.rule_id != null ? details.rule_id : null;\nvar title = details.title != null ? details.title : (details.name != null ? details.name : msg.type);\nvar val = details.value != null ? details.value : null;\nvar devName = metadata.deviceName != null ? metadata.deviceName : (msg.originatorName != null ? msg.originatorName : devId);\nvar ackBy = metadata.userEmail != null ? metadata.userEmail : (details.ack_by != null ? details.ack_by : \"operator\");\nvar ts = metadata.ts != null ? parseLong(\"\" + metadata.ts) : 0;\nif (status == \"cleared\" && msg.clearTs != null && msg.clearTs > 0) {\n  ts = msg.clearTs;\n} else if (status == \"acked\" && msg.ackTs != null && msg.ackTs > 0) {\n  ts = msg.ackTs;\n} else if (msg.startTs != null && msg.startTs > 0) {\n  ts = msg.startTs;\n}\nvar out = {\n  device: devId,\n  device_name: devName,\n  alarm_id: alarmId,\n  rule_id: ruleId,\n  severity: msg.severity != null ? msg.severity : \"WARNING\",\n  status: status,\n  title: title,\n  value: val,\n  ack_by: status == \"acked\" ? ackBy : null,\n  ts: ts\n};\nreturn {msg: out, metadata: metadata, msgType: \"POST_TELEMETRY_REQUEST\"};"
+        },
+        "additionalInfo": {
+          "layoutX": 2080,
+          "layoutY": 380,
+          "description": "Maps ThingsBoard alarm lifecycle and ALARM_ACK payloads into fp-notify JSON"
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rest.TbRestApiCallNode",
+        "name": "Post to fp-notify",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "restEndpointUrlPattern": "http://fp-notify:8787/events/alarm",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": false,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxy": false,
+          "readTimeoutMs": 5000,
+          "maxParallelRequestsCount": 200,
+          "headers": {
+            "Content-Type": "application/json",
+            "X-FP-Secret": "__FP_NOTIFY_SECRET__"
+          }
+        },
+        "additionalInfo": {
+          "layoutX": 2370,
+          "layoutY": 380,
+          "description": "Forwards normalized alarm events to fp-notify service; tb_setup.py replaces X-FP-Secret from env before upload"
         }
       }
     ],
@@ -471,6 +523,11 @@
         "fromIndex": 0,
         "toIndex": 5,
         "type": "Other"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 19,
+        "type": "ALARM_ACK"
       },
       {
         "fromIndex": 6,
@@ -524,7 +581,17 @@
       },
       {
         "fromIndex": 10,
+        "toIndex": 19,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 10,
         "toIndex": 14,
+        "type": "Updated"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 19,
         "type": "Updated"
       },
       {
@@ -539,7 +606,17 @@
       },
       {
         "fromIndex": 11,
+        "toIndex": 19,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 11,
         "toIndex": 14,
+        "type": "Updated"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 19,
         "type": "Updated"
       },
       {
@@ -554,7 +631,17 @@
       },
       {
         "fromIndex": 12,
+        "toIndex": 19,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 12,
         "toIndex": 14,
+        "type": "Updated"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 19,
         "type": "Updated"
       },
       {
@@ -565,6 +652,11 @@
       {
         "fromIndex": 13,
         "toIndex": 14,
+        "type": "Cleared"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 19,
         "type": "Cleared"
       },
       {
@@ -601,6 +693,11 @@
         "fromIndex": 17,
         "toIndex": 18,
         "type": "Failure"
+      },
+      {
+        "fromIndex": 19,
+        "toIndex": 20,
+        "type": "Success"
       }
     ],
     "ruleChainConnections": null

@@ -1,0 +1,36 @@
+.f {
+  font-family: 'IBM Plex Sans Thai', 'Noto Sans Thai', system-ui, sans-serif;
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  background: var(--page);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+.f .num {
+  font-family: 'Prompt', 'IBM Plex Sans Thai', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.f :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.f .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Phrases: one phrase is one inline box, so Thai breaks only between phrases (the legacy .nb is not loaded in F) */
+.f .nb { display: inline-block; }
+
+/* Theme-aware brand logo pair (light vs dark) */
+.f .brand-img { display: block; flex: none; height: auto; }
+.f .brand-dark { display: none; }
+.f[data-theme="dark"] .brand-light { display: none; }
+.f[data-theme="dark"] .brand-dark { display: block; }

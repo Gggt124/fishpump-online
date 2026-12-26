@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="text-scale" content="scale" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Noto+Serif+Thai:wght@500&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        var theme = 'light';
+        try {
+          var guest = localStorage.getItem('fp.guest.theme');
+          if (guest === 'dark' || guest === 'light') {
+            theme = guest;
+          } else {
+            var raw = localStorage.getItem('fp.display');
+            var parsed = raw ? JSON.parse(raw) : null;
+            var t = parsed && parsed.theme;
+            if (t === 'dark') theme = 'dark';
+            else if (t === 'light') theme = 'light';
+            else if (window.matchMedia('(prefers-color-scheme: dark)').matches) theme = 'dark';
+          }
+        } catch (e) {}
+        document.documentElement.dataset.bootTheme = theme;
+        var tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.setAttribute('content', theme === 'dark' ? '#0E131C' : '#FFFFFF');
+      })();
+    </script>
+    <style>
+      html[data-boot-theme="light"], html[data-boot-theme="light"] body { background: #FAFBFC; color: #13213D; }
+      html[data-boot-theme="dark"], html[data-boot-theme="dark"] body { background: #0E131C; color: #E9EEF6; }
+      .boot-shell { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
+      .boot-logo { width: min(8rem, 40vw); height: auto; display: block; }
+      html[data-boot-theme="light"] .boot-logo-dark { display: none; }
+      html[data-boot-theme="dark"] .boot-logo-light { display: none; }
+      .boot-bar { width: 148px; height: 3px; border-radius: 999px; background: #E8ECF2; overflow: hidden; position: relative; }
+      html[data-boot-theme="dark"] .boot-bar { background: #283041; }
+      .boot-bar span { position: absolute; inset: 0 auto 0 0; width: 42%; border-radius: 999px; background: #1570E8; animation: boot-bar 1.15s cubic-bezier(.4, 0, .2, 1) infinite; }
+      .boot-label { font-size: 0.8125rem; font-weight: 500; color: #5C6982; }
+      html[data-boot-theme="dark"] .boot-label { color: #8B97AB; }
+      @keyframes boot-bar { 0% { transform: translateX(-110%); } 100% { transform: translateX(245%); } }
+      @media (prefers-reduced-motion: reduce) { .boot-bar span { animation: none; width: 60%; } }
+    </style>
+    <title>Drum filter</title>
+  </head>
+  <body>
+    <div id="root"><div class="boot-shell" aria-hidden="true"><img class="boot-logo boot-logo-light" src="/icons/brand-light.png" alt="" width="256" height="198" /><img class="boot-logo boot-logo-dark" src="/icons/brand-dark.png" alt="" width="256" height="198" /><div class="boot-bar"><span></span></div><b class="boot-label">กำลังโหลด…</b></div></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

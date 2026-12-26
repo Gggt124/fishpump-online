@@ -39,6 +39,21 @@ class RpcPolicyTest(unittest.TestCase):
         self.assertFalse(rpc_policy.is_dangerous("cooling.mode.set", '{"mode":"auto"}'))
         self.assertFalse(rpc_policy.is_dangerous("cooling.mode.set", '{"mode":"force_off"}'))
 
+    def test_shop_rule_id_range(self):
+        for m in ("alarms.rules.set", "alarms.rules.delete"):
+            self.assertFalse(rpc_policy.is_dangerous(m, {}))
+            self.assertFalse(rpc_policy.is_dangerous(m, None))
+            self.assertFalse(rpc_policy.is_dangerous(m, {"id": 150}))
+            self.assertFalse(rpc_policy.is_dangerous(m, '{"id": 999}'))
+            self.assertTrue(rpc_policy.is_dangerous(m, {"id": 1000}))
+            self.assertTrue(rpc_policy.is_dangerous(m, {"id": 64999}))
+            self.assertTrue(rpc_policy.is_dangerous(m, '{"id": "1000"}'))
+            self.assertFalse(rpc_policy.is_dangerous(m, {"id": 65000}))
+            # Fail closed on malformed/unparseable params
+            self.assertTrue(rpc_policy.is_dangerous(m, "{bad"))
+            self.assertTrue(rpc_policy.is_dangerous(m, "[1000]"))
+            self.assertTrue(rpc_policy.is_dangerous(m, {"id": "not-an-id"}))
+
     def test_shop_names(self):
         shop = self.policy["shop"]
         self.assertEqual(shop["asset_name_prefix"], "shop-")

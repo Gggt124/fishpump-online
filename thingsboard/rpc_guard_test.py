@@ -206,12 +206,23 @@ def run_cases(r, args, customer_title):
     for mode in POLICY["dangerous_cooling_modes"]:
         r.expect_direct("G2c cooling.mode.set %s direct is dropped" % mode, "cooling.mode.set", {"mode": mode}, False)
     r.expect_direct("G2d cooling.mode.set auto direct reaches the board", "cooling.mode.set", {"mode": "auto"}, True)
+    # G2e shop-range alarm rules blocked direct, customer-range allowed direct
+    r.expect_direct("G2e alarms.rules.set id=1000 direct is dropped", "alarms.rules.set", {"id": 1000}, False)
+    r.expect_direct("G2e alarms.rules.delete id=1000 direct is dropped", "alarms.rules.delete", {"id": 1000}, False)
+    r.expect_direct("G2e alarms.rules.set id=150 direct reaches the board", "alarms.rules.set", {"id": 150}, True)
+    r.expect_direct("G2e alarms.rules.set empty params direct reaches the board", "alarms.rules.set", {}, True)
     # G3
     rid = new_id("g3")
     since = r.board.mark()
     res = r.apply({"request_id": rid, "method": "protection.set", "params": {"pump": {"enabled": True}}})
     ok = bool(res) and res.get("ok") is True and r.board.reached("protection.set", since)
     r.report("PASS" if ok else "FAIL", "G3 shop path protection.set reaches the board", json.dumps(res))
+    # G3b
+    rid = new_id("g3b")
+    since = r.board.mark()
+    res = r.apply({"request_id": rid, "method": "alarms.rules.set", "params": {"id": 1000, "enabled": True}})
+    ok = bool(res) and res.get("ok") is True and r.board.reached("alarms.rules.set", since)
+    r.report("PASS" if ok else "FAIL", "G3b shop path alarms.rules.set id=1000 reaches the board", json.dumps(res))
     # G4
     r.board.stop()
     try:
@@ -235,18 +246,21 @@ def run_cases(r, args, customer_title):
     if not args.customer_user:
         r.report("SKIP", "G7 customer checks", "needs --customer-user")
         return
-    customer = api.find_by_name(tb_setup.P_CUSTOMERS, customer_title, key="title")
-    if customer is None:
-        r.report("FAIL", "G7 customer checks", "customer %r not found - run tb_setup.py" % customer_title)
-        return
-    cid = customer["id"]["id"]
+    pw = os.environ.get("TB_CUSTOMER_PASSWORD") or getpass.getpass(
+        "ThingsBoard password for customer %s: " % args.customer_user)
+    capi = TbApi(args.url, args.customer_user, pw)
+    pw = None
+    capi.login()
+    cust_me = capi.get("/api/auth/user")
+    cid = (cust_me.get("customerId") or {}).get("id")
+    if not cid:
+        customer = api.find_by_name(tb_setup.P_CUSTOMERS, customer_title, key="title")
+        if customer is None:
+            r.report("FAIL", "G7 customer checks", "customer %r not found - run tb_setup.py" % customer_title)
+            return
+        cid = customer["id"]["id"]
     api.post("/api/customer/%s/device/%s" % (cid, r.did))
     try:
-        pw = os.environ.get("TB_CUSTOMER_PASSWORD") or getpass.getpass(
-            "ThingsBoard password for customer %s: " % args.customer_user)
-        capi = TbApi(args.url, args.customer_user, pw)
-        pw = None
-        capi.login()
         aid = r.asset["id"]["id"]
         try:
             capi.get("/api/asset/%s" % aid)

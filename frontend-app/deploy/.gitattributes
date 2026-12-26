@@ -1,0 +1,2 @@
+# deploy.sh runs in bash and these files go to a Linux host: keep LF on every checkout
+* text eol=lf

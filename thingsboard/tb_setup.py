@@ -10,7 +10,9 @@ the server attribute inactivityTimeout. --allow-direct lets dangerous RPCs reach
 (parity_test.py, the test dashboard); without it they are dropped and only the shop path (apply_request) works.
 """
 import argparse
+import copy
 import json
+import os
 import secrets
 import string
 import sys
@@ -89,8 +91,29 @@ def rand_token(n=20):
     return "".join(secrets.choice(alphabet) for _ in range(n))
 
 
-def ensure_rule_chain(api, name, path):
+NOTIFY_SECRET_PLACEHOLDER = "__FP_NOTIFY_SECRET__"
+DEFAULT_NOTIFY_URL = "http://fp-notify:8787/events/alarm"
+
+
+def apply_notify_config(doc, notify_url=None, notify_secret=None):
+    """Return a deep-copied rule chain doc with fp-notify URL/secret injected in memory."""
+    out = copy.deepcopy(doc)
+    meta = out.get("metadata") or {}
+    for node in meta.get("nodes", []):
+        if node.get("name") == "Post to fp-notify":
+            cfg = node.setdefault("configuration", {})
+            if notify_url:
+                cfg["restEndpointUrlPattern"] = notify_url
+            if notify_secret:
+                headers = cfg.setdefault("headers", {})
+                headers["X-FP-Secret"] = notify_secret
+    return out
+
+
+def ensure_rule_chain(api, name, path, notify_url=None, notify_secret=None):
     doc = json.loads(path.read_text(encoding="utf-8"))
+    if notify_url or notify_secret:
+        doc = apply_notify_config(doc, notify_url=notify_url, notify_secret=notify_secret)
     chain, meta = doc["ruleChain"], doc["metadata"]
     existing = api.find_by_name(P_RULE_CHAINS, name)
     version = None
@@ -329,6 +352,10 @@ def main():
     ap.add_argument("--device", default=tb_dashboard.DEFAULT_DEVICE,
                     help="device name the test dashboard targets (default %(default)s)")
     ap.add_argument("--assign", metavar="DEVICE_NAME", help="assign this device to the test customer (after provisioning)")
+    ap.add_argument("--notify-url", default=os.environ.get("FP_NOTIFY_URL", DEFAULT_NOTIFY_URL),
+                    help="fp-notify alarm webhook URL injected into fishpump rule chain")
+    ap.add_argument("--notify-secret", default=os.environ.get("FP_NOTIFY_SECRET", ""),
+                    help="X-FP-Secret injected into fishpump rule chain (defaults to FP_NOTIFY_SECRET env)")
     bench = ap.add_mutually_exclusive_group()
     bench.add_argument("--allow-direct", metavar="DEVICE_NAME",
                        help="bench board: let dangerous RPCs reach it straight over REST (sets bench_allow_direct)")
@@ -352,7 +379,11 @@ def main():
         return 0
     api = connect_from_args(args, ap)
     try:
-        rc_id = ensure_rule_chain(api, RULE_CHAIN_NAME, RULE_CHAIN_FILE)
+        if not args.notify_secret:
+            print("WARNING: FP_NOTIFY_SECRET/--notify-secret is empty; Post to fp-notify will fail auth until configured",
+                  file=sys.stderr)
+        rc_id = ensure_rule_chain(api, RULE_CHAIN_NAME, RULE_CHAIN_FILE,
+                                  notify_url=args.notify_url, notify_secret=args.notify_secret)
         shop_rc_id = ensure_rule_chain(api, SHOP["rule_chain"], SHOP_RULE_CHAIN_FILE)
         profile = ensure_profile(api, rc_id)
         asset_profile = ensure_asset_profile(api, shop_rc_id)

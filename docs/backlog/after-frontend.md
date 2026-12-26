@@ -1,6 +1,7 @@
 # งานที่รอทำต่อ (หลัง frontend)
 
 อัปเดต: 2026-11-21 · เฟิร์มแวร์ 0.4.0 บน `main`
+> **อัปเดตอ้างอิง (2026-12-26):** เวอร์ชันเฟิร์มแวร์ปัจจุบันใน [`firmware/version.txt`](../../firmware/version.txt) คือ **`0.5.0`** (commit `49f1dcf`, เช็กลิสต์ [`docs/bench-test-firmware-0.5.md`](../bench-test-firmware-0.5.md)) และสถานะงานค้างล่าสุด / Delete-Zone / LAN+Cloud handoff อยู่ที่ [`docs/backlog/remaining-work.md`](remaining-work.md) (ไฟล์นี้คงรายละเอียดเชิงลึกและข้อ minor เดิม)
 ไฟล์นี้รวมทุกอย่างที่ยังไม่ได้ทำ: ข้อทดสอบบนบอร์ด งานที่ต้องมีฮาร์ดแวร์ งานที่เลื่อนไว้ และข้อเล็กที่ตั้งใจไม่แก้
 ภาพรวมของงานที่ทำเสร็จแล้วอยู่ใน [`docs/summary.md`](../summary.md) และโครงสร้างเฟิร์มแวร์อยู่ใน [`docs/firmware/reference.md`](../firmware/reference.md)
 ประวัติละเอียด (spec, แผน, ผล bench ทุกรอบ) อยู่ใน branch เก็บถาวร `archive/fw-v0.4.0-history`
@@ -48,7 +49,58 @@
 
 ## (c) ThingsBoard และแพลตฟอร์ม
 
-- [ ] **การเก็บข้อมูลใน ThingsBoard และการ deploy จริงบน VPS:** ตอนนี้ข้อมูลไม่มีวันถูกลบ ประมาณ 10 GB ต่อปีต่ออุปกรณ์ แผนอยู่ใน [`thingsboard-data-and-deploy.md`](thingsboard-data-and-deploy.md) ทำหลัง frontend ก่อนเปิดใช้กับลูกค้าหลายราย
+### งาน Phase 3 ส่วนที่ 2 — บริการ `fp-notify` และ ThingsBoard (`192.168.1.51`) · บันทึกเพิ่ม 2026-12-14
+
+> **หมายเหตุ:** ฝั่ง Frontend (`src/notify/`, หน้า `/alerts*`, `/notify` Vite proxy) ทำใน Phase 3 ส่วนที่ 1 บน branch `feature/frontend-app-3a` เสร็จก่อน โดยใช้ Mock `/notify/*` และ `fakeNotify` · เมื่อย้ายมาต่อกับเซิร์ฟเวอร์จริงที่ `192.168.1.51` ต้องทำรายการด้านล่างนี้ให้ครบ:
+
+- [x] **สร้างบริการ `notify/` (`fp-notify`, TypeScript + Node 24 + `node:sqlite`)** ตามสเปก [`2026-12-10-f-system-design.md §6`](../superpowers/specs/2026-12-10-f-system-design.md):
+  - REST API ครบชุด: `GET/PUT /me/notify`, `POST /me/telegram/link`, `GET /me/telegram`, `POST /me/telegram/test`, `DELETE /me/telegram`, `GET /me/mutes`, `PUT/DELETE /me/mutes/{device}/{ruleId}`, `GET /ponds/{device}/people`, `POST /events/alarm` (header `X-FP-Secret`), `POST /tg/webhook` (header `X-Telegram-Bot-Api-Secret-Token`), `GET /health`
+  - Auth & Role: ตรวจ JWT กับ `GET /api/auth/user` ของ ThingsBoard (cache ไม่เกิน 5 นาที) + service account `notify@fishpump.local` สำหรับอ่านรายชื่อผู้ใช้/อีเมล
+  - SQLite schema (`WAL`): `telegram_links`, `link_codes` (16 ตัว 10 นาที ใช้ครั้งเดียว), `prefs`, `mutes`, `outbox` (กันซ้ำ + retry 30s / 2m / 10m + 403 set `broken` แล้วสลับ email)
+  - รองรับโหมด `poll` / `webhook` / `dryrun` บน LAN (`TB_URL=http://tb-node:8080`, `nginx /notify/`) และตรวจจับ ack ทุก 10 วินาทีผ่าน `/api/alarm/info/{id}` + audit log (เพราะ TB CE 4.3.1 REST `/ack` ไม่ยิงเข้า rule chain)
+  - Catch-up ย้อนหลัง 1 ชม. ตอน boot เพื่อส่ง alarm อันตรายที่ยังไม่ ack (unit tests `notify/` ผ่าน 24/24; deploy บน `192.168.1.51` ในโหมด `dryrun` จนกว่าจะใส่ `TG_BOT_TOKEN` / `SMTP_HOST` ใน `.env`)
+- [x] **แก้ ThingsBoard Rule Chain (`thingsboard/`)** ตาม [`2026-12-10-f-system-design.md §7, §8, §9`](../superpowers/specs/2026-12-10-f-system-design.md):
+  - เพิ่ม REST API call ส่ง `POST /events/alarm` พร้อม `X-FP-Secret` (inject จาก env ตอน `tb_setup.py`) เมื่อเกิด alarm และกลับปกติ (`verify_contracts.py` C6c/C6e ผ่าน; `test_rule_chains.py` & `unittest` 34/34 ผ่าน)
+  - ขยาย `rpc_policy.json` / `Direct RPC allowed?` (TBEL แบบไม่ใช้ `try/catch` ตามข้อจำกัด MVEL2 ของ CE 4.3.1) บล็อกคำสั่งตรงสำหรับ `alarms.rules.set` และ `alarms.rules.delete` ที่มี `id` ช่วงของร้าน (`1000–64999`) + ผ่าน `rpc_guard_test.py` G2e/G3b (25/25 PASS)
+- [ ] **พิสูจน์บน bench (`192.168.1.51` + ThingsBoard CE 4.3.1)** ตาม `§12`:
+  - [x] ทดสอบ `POST /api/alarm` เขียน `details.shop_ack` โดยไม่เปลี่ยนสถานะ ack ของลูกค้า/บอร์ด และลูกค้าอ่านเห็น `details` (`verify_contracts.py` C1)
+  - [x] ทดสอบสิทธิ์ลูกค้าอ่าน `shop_info` บน Customer และเขียน `rule_meta` บน device ของตัวเอง (`verify_contracts.py` C3a, C3c ผ่าน)
+  - [ ] **รอทดสอบ Alarm ครบวงจร / SMTP จริง:** ทดสอบเชื่อม Telegram `getUpdates` (`@Notify_FP01_bot`) และส่งข้อความทดสอบผ่านแล้ว (2026-12-16) · **ยังเหลือ:** ทดสอบข้อความแจ้งเตือน เกิด / หาย / ack (`editMessageText`) + อีเมลจริงผ่าน SMTP
+- [ ] **Tenant profile TTL 90 วัน & data retention:** ยืนยัน `http://fp-notify:8787` + nginx `location /notify/` บน `192.168.1.51` แล้ว · **ยังเหลือ:** ตั้ง alarm/telemetry TTL 90 วันใน ThingsBoard ตอนขึ้น VPS
+
+### งาน Phase 4 — ตั้งค่าลูกค้า & `/start` (`192.168.1.51` + ThingsBoard CE 4.3.1) · บันทึกเพิ่ม 2026-12-14
+
+> **หมายเหตุ:** ฝั่ง Frontend (`/settings*` ครบ 10 หน้าย่อย และ `/start` onboarding wizard) พัฒนาและทดสอบกับ `mock-tb` และ `fakeNotify` บน branch `feature/frontend-app-3a` แล้ว · ผลยืนยันบน ThingsBoard CE 4.3.1 (`192.168.1.51`, 2026-12-16):
+
+- [x] **สิทธิ์แก้ไขเบอร์โทรลูกค้า (`POST /api/user`):** ยืนยันบน ThingsBoard CE 4.3.1 แล้วว่า `CUSTOMER_USER` มีสิทธิ์เรียก `POST /api/user` อัปเดตฟิลด์ `phone` ของตัวเองได้จริง (`verify_contracts.py` C3b PASS)
+- [x] **`shop_info` & `tech` Attributes:** ยืนยันการเขียน Customer `SERVER_SCOPE` `shop_info` + Device `SERVER_SCOPE` `tech` ด้วย `TENANT_ADMIN` และการอ่านจาก `CUSTOMER_USER` แล้ว (`verify_contracts.py` C2, C3a PASS)
+- [x] **`GET /notify/ponds/{device}/people`:** ยืนยัน `fp-notify` จริงคืนรายชื่อผู้ใช้ในบ้าน + เจ้าของร้าน โดยไม่เปิดเผย `email`/`phone` และไม่รวม service account (`verify_contracts.py` C6f PASS)
+- [x] **`fishpump.onboarded_at` ผ่าน `PUT /api/user/settings`:** ยืนยัน ThingsBoard จริงบันทึก `fishpump.onboarded_at` ร่วมกับการตั้งค่าอื่นได้โดยไม่เขียนทับ (`verify_contracts.py` C4 PASS)
+- **หมายเหตุยกเว้นดีไซน์ที่อนุมัติแล้ว (Phase 4 Look Check, 2026-12-14):** คงรายละเอียดหน้าตาที่ต่างจากบอร์ด `F-CustPhone` / `F-CustDesk` ได้ตามที่ผู้ใช้ตรวจแล้ว:
+  1. ปุ่ม `บันทึกลงบอร์ด` บน Desktop (เช่น `WashTimerScreen`) คงขนาดปุ่มพอดีข้อความชิดซ้าย (มือถือเต็มความกว้าง)
+  2. Settings Hub บนมือถือ (`/settings`): Topbar แสดงชื่อบ่อใต้ `ตั้งค่า` ไม่มีไอคอนกระดิ่ง และวางปุ่ม `สลับ` ไว้ที่หัวข้อกลุ่ม `บ่อ · ...` (พร้อมป้าย `เปิดเสมอ` ที่ `กันปั๊มเดินแห้ง` และไอคอนปัจจุบัน)
+  3. ลำดับการ์ดใน `GuardScreen` (`เฝ้าอยู่` → `Note` → `ค่าที่ตั้งไว้`) และกรอบไอคอนวงกลมใน `ShopInfoScreen`
+  4. Desktop Topbar ใช้ shared `AppShell` ของ Phase 1–3 (ไม่มี breadcrumb `บ่อ / ตั้งค่า` และไม่มีกระดิ่ง/อวาตาร์ซ้ำมุมขวาบน)
+  5. ส่วนที่เพิ่มเพื่อใช้งานจริงตาม Spec: เมนู `ค่าไฟต่อหน่วย`, แยกการ์ดอุณหภูมิ/pH + ปุ่มค่าเริ่มต้น + toggle แจ้งเตือนใน `SafeRangeScreen`, flow `ค้นหา Wi-Fi` + รหัส + saved networks ใน `WifiScreen`, ขนาดอักษร 3 ระดับใน `DisplayScreen`, และแถว `เบอร์ช่าง` ใน `ShopInfoScreen`
+
+### งาน Phase 5 — แอปร้านค้า (/shop*, 192.168.1.51 + ThingsBoard CE 4.3.1)
+
+- [x] **ตรวจ `POST /api/alarm` (`details.shop_ack`) บน ThingsBoard CE 4.3.1 จริง:** ยืนยันแล้วใน `verify_contracts.py` C1 (อัปเดต `details.shop_ack` โดย `acknowledged=False`, `cleared=False`)
+- [x] **ตรวจ `POST /api/plugins/telemetry/DEVICE/{id}/attributes/SERVER_SCOPE` (`tech` `{ name, phone }`) บน TB จริง:** ยืนยันแล้วใน `verify_contracts.py` C2
+- [x] **ตรวจ Customer `SERVER_SCOPE` `shop_info` (`since`, `hours`, `after_hours`) จาก `copyToCustomers`:** ยืนยันการเขียนด้วย `TENANT_ADMIN` และอ่านด้วย `CUSTOMER_USER` แล้วใน `verify_contracts.py` C2, C3a
+- [x] **ตรวจ Rule Chain `rpc_guard` บน ThingsBoard CE 4.3.1 (`rpc_policy.json`):** ยืนยัน `alarms.rules.set` / `alarms.rules.delete` ช่วง `1000..64999` ถูกบล็อกเมื่อส่งตรงและผ่านทาง shop path แล้วใน `rpc_guard_test.py` G2e/G3b (25/25 PASS)
+- [x] **ขนาด entry bundle ของแอป:** ลด initial JS ลงเหลือ ~`230.36 KB` gzip (ต่ำกว่างบ `250 KB` gzip ใน Phase 6 หลังถอด `motion` จาก `Ticker.tsx`, ลบโค้ด legacy, และทำ route-level code splitting พร้อมตรวจผ่าน `npm run size`)
+- [x] **Canvas Look Check (`F-ShopPhone.dc.html` / `F-ShopDesk.dc.html`):** เทียบภาพ 390×844 และ 1440×900 ทั้งสว่าง/มืดแล้ว แก้ไขการจัดวางตาราง `ทุกบ่อ` บนเดสก์ท็อป (`ShopPondsScreen` + `shop.css`), ตารางสิทธิ์ `ใครทำอะไรได้บ้าง` และหัวข้อ `อัปเดตบอร์ด` บนมือถือ, รวมถึงการตัดบรรทัด `FilterTile` และตัวเลือก `เพิ่มบ่อใหม่` ที่ 360px 200% — ไม่มี variance ที่ค้างเปิดอยู่
+
+### งาน Phase 6 — Deploy บน LAN จริง (`192.168.1.51`)
+
+- [x] **Deploy ขึ้น LAN (`frontend-app/deploy/deploy.sh` -> `192.168.1.51`):** Deploy `frontend-app/dist` + `nginx.conf` (`/notify/` proxy) + `fp-notify` container บน `tb_network` แล้ว; ตรวจ `http://192.168.1.51/` และ `http://192.168.1.51/notify/health` ตอบ `HTTP 200` แล้ว
+- [ ] **ตรวจพฤติกรรมจริงบนมือถือ LAN:** ยืนยันหน้า Login (`/login` Koi/Gold) และ PWA standalone mode รวมถึงการตัด WebSocket อัตโนมัติหลังพับแอป/หน้าเบื้องหลังเกิน 60 วินาทีและต่อใหม่ทันทีเมื่อกลับมาเปิดหน้า
+- [ ] **Merge & Release Sign-off:** หลังปรับดีไซน์/ทดสอบบน `192.168.1.51` และ bench ส่วน B ครบทุกข้อด้านบนแล้ว ค่อย merge/PR `feature/frontend-app-3a` เข้า `main`
+
+---
+
+- [ ] **การเก็บข้อมูลใน ThingsBoard และการ deploy จริงบน VPS:** ตอนนี้ข้อมูลไม่มีวันถูกลบ ประมาณ 10 GB ต่อปีต่ออุปกรณ์ แผนอยู่ใน [`thingsboard-data-and-deploy.md`](thingsboard-data-and-deploy.md) ทำหลัง frontend ก่อนเปิดใช้กับลูกค้าหลายราย *(วัดค่า Day-0 บน `192.168.1.51` เมื่อ 2026-12-16: `ts_kv` `3,394,918` แถว รวม 6 partitions `515 MB` — `ts_kv_2026_11` `330 MB`, `ts_kv_2026_12` `182 MB`, `ts_kv_2026_10` `2744 kB`, `ts_kv_latest` `88 kB`; ใช้เทียบอีกครั้งหลังครบ 7 วัน)*
 - [ ] **แก้ก่อนใช้ alarm ของ ThingsBoard ส่งแจ้งเตือนจริง:**
   - เหตุการณ์ที่ส่งเข้า outbox ของ MQTT แล้วอาจหายใน 2 กรณี:
     - ลิงก์หลุดเงียบที่ไม่ใช่ Wi-Fi หลุด เช่นเราเตอร์ค้าง บอร์ดรู้ตัวในประมาณ 45 วินาที แล้วส่งไม่ทันใน 300 วินาทีที่ outbox เก็บไว้
@@ -58,18 +110,19 @@
     - ส่งต่อเหตุการณ์จาก `uplink` หลังได้ ack แล้วเท่านั้น (`MQTT_EVENT_PUBLISHED`)
     - ส่งรายการ alarm ที่ยัง active เป็น attribute ให้ ThingsBoard เทียบเอง
     - ขยาย ring
-- [ ] `clearTs` ของ alarm ใน ThingsBoard เป็นเวลาที่เซิร์ฟเวอร์ได้รับ ไม่ใช่เวลาที่หายจริงบนบอร์ด (`startTs` ใช้เวลาของบอร์ดอยู่แล้ว) ถ้าต้องการเวลาจริง ให้ rule chain ใส่ `ts` ของเหตุการณ์ลงใน alarm details
+- [x] `clearTs` ของ alarm ใน ThingsBoard เป็นเวลาที่เซิร์ฟเวอร์ได้รับ ไม่ใช่เวลาที่หายจริงบนบอร์ด (`startTs` ใช้เวลาของบอร์ดอยู่แล้ว) ถ้าต้องการเวลาจริง ให้ rule chain ใส่ `ts` ของเหตุการณ์ลงใน alarm details *(แก้แล้ว 2026-12-16 ใน [`thingsboard/rule_chains/fishpump.json`](../../thingsboard/rule_chains/fishpump.json) node `Clear Alarm`: ผสาน `metadata.prevAlarmDetails` เพื่อเก็บรายละเอียดเดิม/ค่า `shop_ack` และเขียน `details.cleared_ts` จากเวลาเหตุการณ์ของบอร์ด; ยืนยันบน `192.168.1.51` ด้วย `tb_event_test.py` 8/8 PASS)*
 - [ ] ThingsBoard ไม่เก็บ `alarm_event` เป็น timeseries ถ้า frontend อยากได้ประวัติ ต้องอ่านจาก alarm ของ ThingsBoard
 - [ ] ThingsBoard ไม่เก็บสมาชิกที่เป็น null ใน attribute แบบ JSON (เช่น `hardware_map.pending`) frontend ต้องถือว่า field ที่หายไปคือ null
 - [ ] ตอนต่อกลับพร้อม event ค้างเต็ม ring outbox ของ MQTT เต็มชั่วคราว: `rules attribute send failed` 2 ครั้ง และ `status send failed` 1 ครั้ง บอร์ดลองใหม่เองแล้วผ่าน ทางแก้: ข้าม `do_state` ใน tick ที่เพิ่งส่ง identity/rules
 - [ ] กดบันทึกการ์ด ThingsBoard ขณะลิงก์อยู่ใน backoff มีผลช้าสุดประมาณ 5 วินาที สาเหตุยังไม่ยืนยัน ที่น่าจะเป็นคือ `esp_mqtt_client_destroy` ใน `task_teardown`
 - [ ] `hwm_alarm` ต่ำสุด 2136 ระหว่าง ThingsBoard ล่ม (รอบก่อน 2600–2712) ยังเกินงบ 512 สาเหตุยังไม่ชัด
 - [ ] `heap_min` อยู่ที่ประมาณ 105–108 KB เกินงบ 100 KB ไม่มาก ต้องวัดใหม่เมื่อเปิด TLS จริง ถ้าตึง ให้ mbedTLS ใช้ PSRAM (`CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`)
-- [ ] **dashboard ทดสอบ:** ปุ่ม `wifi.connect` ส่ง params ตัวอย่าง (`แก้ก่อนส่ง`) ได้ ทำให้บอร์ด stage เครือข่ายที่ไม่มีอยู่และรีบูตฟรี 2 ครั้ง ควรให้ widget ไม่ยอมส่งค่าตัวอย่าง หรือให้เฟิร์มแวร์ปฏิเสธ SSID ที่ไม่เห็นใน scan ล่าสุด
+- [x] **dashboard ทดสอบ:** ปุ่ม `wifi.connect` ส่ง params ตัวอย่าง (`แก้ก่อนส่ง`) ได้ ทำให้บอร์ด stage เครือข่ายที่ไม่มีอยู่และรีบูตฟรี 2 ครั้ง ควรให้ widget ไม่ยอมส่งค่าตัวอย่าง หรือให้เฟิร์มแวร์ปฏิเสธ SSID ที่ไม่เห็นใน scan ล่าสุด *(แก้ฝั่ง widget แล้ว 2026-12-16 ใน [`thingsboard/widgets/fishpump_rpc_panel.json`](../../thingsboard/widgets/fishpump_rpc_panel.json): ปฏิเสธการส่งทุก action ที่ยังมี `"แก้ก่อนส่ง"` และปฏิเสธ `wifi.connect` ที่ `ssid` ว่าง; ทดสอบใน `test_tb_dashboard.py` + deploy ขึ้น `192.168.1.51` แล้ว)*
 - [ ] การย้อนกลับเมื่อรหัส Wi-Fi ผิดใช้เวลา 180 วินาที ไม่ใช่ 30 วินาที เพราะ `wifi_manager` ถอยไปเครือข่ายเดิมเองก่อน ปลอดภัยแต่ช้า ทางแก้: ให้ timer 30 วินาทีดูว่าต่ออยู่บน SSID ที่ stage ไว้
 - [ ] `pump.config.set` มีเพดาน params 512 ไบต์ เท่ากับ body ของ HTTP กรณียาวสุดของเว็บแอปตอนนี้คือ 475 ไบต์ ถ้าเพิ่ม key ใน config ต้องเช็กเพดานนี้
 - [x] ~~การอัปโหลดเฟิร์มแวร์ผ่านเว็บ (`POST /api/ota`) ติดเพดาน 1,966,080 ไบต์ (413)~~ แก้แล้ว 2026-11-21: เพดานตามขนาด slot + 16 ไบต์ IV (`ota_upload_limit`) ยังต้องยืนยันบนบอร์ด ดู `docs/bench-test-release.md` R3
-- [ ] `tb_ota.py`: เมื่อ upload ล้ม ThingsBoard ทิ้ง package ว่างไว้ ควรลบให้เอง
+- [x] `tb_ota.py`: เมื่อ upload ล้ม ThingsBoard ทิ้ง package ว่างไว้ ควรลบให้เอง *(แก้แล้ว 2026-12-16 พร้อมตรวจ `--checksum` 64 hex ก่อนสร้าง package และทดสอบใน `test_tb_ota.py`)*
+- [x] `tb_ota.py`: ตัวอย่างใน docstring หัวไฟล์ใส่ `--user` หลังคำสั่งย่อย ซึ่ง argparse ไม่รับ (ต้องเป็น `tb_ota.py --user <อีเมล> upload ...`) *(แก้แล้ว 2026-12-16 และยืนยันด้วย `test_tb_ota.py`)*
 - [ ] ไม่มีที่รายงาน HWM ของ task `tb_ota` ทางแก้: log ตอน task จบ หรือใส่ใน `BOARD_DIAG`
 - [ ] log `OTA firmware validated (PENDING_VERIFY -> VALID)` ขึ้นแม้สถานะเป็น VALID อยู่แล้ว ทำให้อ่าน log สับสน
 - [ ] โปรไฟล์ Wi-Fi `Ggggg` บนบอร์ดทดสอบอาจเก็บรหัสที่ผิดไว้ (เหลือจากการทดสอบแทน J4)

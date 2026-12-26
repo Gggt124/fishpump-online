@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fishpump Canvas F · OpenDesign</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a7cf5'/%3E%3Cpath d='M16 7c-3 4.5-6 8.1-6 11.4a6 6 0 0 0 12 0C22 15.1 19 11.5 16 7z' fill='%23fff'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Prompt:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eef2f7;
+    --panel: #ffffff;
+    --ink: #13213d;
+    --ink2: #46536e;
+    --line: rgba(19, 33, 61, 0.12);
+    --accent: #1a7cf5;
+    --accent-soft: #e4efff;
+    --shadow: 0 10px 30px rgba(19, 33, 61, 0.10);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; font-family: "IBM Plex Sans Thai", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  .shell { display: flex; flex-direction: column; height: 100%; }
+  .bar {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    z-index: 10;
+  }
+  .brand { font-family: "Prompt", sans-serif; font-weight: 600; font-size: 14px; color: var(--ink); margin-right: 4px; white-space: nowrap; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab {
+    border: 1px solid var(--line);
+    background: #f6f8fb;
+    color: var(--ink2);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .tab:hover { background: #eaf0f8; color: var(--ink); }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: auto; }
+  .ctrl { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); }
+  .ctrl select {
+    font: inherit;
+    font-size: 12px;
+    color: var(--ink);
+    background: #f6f8fb;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 8px;
+  }
+  .open-link {
+    font-size: 12px;
+    color: var(--accent);
+    text-decoration: none;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    overflow: auto;
+    padding: 20px;
+  }
+  .frame-wrap {
+    transform-origin: top center;
+    border-radius: 36px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    background: #fff;
+    border: 1px solid var(--line);
+    flex: none;
+  }
+  .frame-wrap.desk { border-radius: 14px; }
+  .frame-wrap.doc { border-radius: 14px; }
+  iframe { display: block; border: 0; background: transparent; }
+  .meta {
+    position: fixed;
+    right: 14px;
+    bottom: 12px;
+    font-size: 11px;
+    color: var(--ink2);
+    background: rgba(255,255,255,0.88);
+    backdrop-filter: blur(8px);
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="bar">
+    <span class="brand">Fishpump Canvas F</span>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="controls" id="controls"></div>
+    <a class="open-link" id="openLink" target="_blank" rel="noopener">เปิดบอร์ดแยก</a>
+  </header>
+  <main class="stage" id="stage">
+    <div class="frame-wrap" id="wrap">
+      <iframe id="frame" title="Fishpump Canvas Board"></iframe>
+    </div>
+  </main>
+  <div class="meta" id="meta"></div>
+</div>
+<script>
+const BOARDS = [{"src":"F-CustPhone.dc.html","out":"f-cust-phone.html","label":"ลูกค้า · มือถือ","w":390,"h":844,"kind":"phone","title":"F · ลูกค้า มือถือ","defaults":{"state":"ปกติ","extra":"ไม่มี","motion":"ปกติ","theme":"สว่าง","text":"ปกติ","error":"ไม่มี","titleInk":"สีธีม","gauge":"ขีด"},"controls":{"state":["ปกติ","อันตราย","ออฟไลน์","กำลังโหลด","ปั๊มถูกล็อก","เซนเซอร์เสีย"],"extra":["ไม่มี","บ่ออื่นอันตราย","Telegram หลุด","ยังไม่เชื่อม Telegram","มือถือไม่มีเน็ต","หลุดจากระบบ"],"motion":["ปกติ","ลดการเคลื่อนไหว"],"theme":["สว่าง","มืด"],"text":["ปกติ","ใหญ่"],"error":["ไม่มี","บันทึกไม่สำเร็จ","บอร์ดไม่ตอบคำสั่ง"],"titleInk":["สีธีม","สีเข้ม"],"gauge":["ขีด","เติมสี"]},"bytes":790066},{"src":"F-CustDesk.dc.html","out":"f-cust-desk.html","label":"ลูกค้า · คอม","w":1440,"h":900,"kind":"desk","title":"F · ลูกค้า คอม","defaults":{"state":"ปกติ","extra":"ไม่มี","motion":"ปกติ","theme":"สว่าง","text":"ปกติ","error":"ไม่มี","titleInk":"สีธีม","gauge":"ขีด"},"controls":{"state":["ปกติ","อันตราย","ออฟไลน์","กำลังโหลด","ปั๊มถูกล็อก","เซนเซอร์เสีย"],"extra":["ไม่มี","บ่ออื่นอันตราย","Telegram หลุด","ยังไม่เชื่อม Telegram","มือถือไม่มีเน็ต","หลุดจากระบบ"],"motion":["ปกติ","ลดการเคลื่อนไหว"],"theme":["สว่าง","มืด"],"text":["ปกติ","ใหญ่"],"error":["ไม่มี","บันทึกไม่สำเร็จ","บอร์ดไม่ตอบคำสั่ง"],"titleInk":["สีธีม","สีเข้ม"],"gauge":["ขีด","เติมสี"]},"bytes":1208173},{"src":"F-ShopPhone.dc.html","out":"f-shop-phone.html","label":"ร้าน · มือถือ","w":390,"h":844,"kind":"phone","title":"F · ร้าน มือถือ","defaults":{"state":"มีเรื่อง","role":"เจ้าของร้าน","extra":"ไม่มี","motion":"ปกติ","theme":"สว่าง","text":"ปกติ"},"controls":{"state":["มีเรื่อง","ทุกบ่อปกติ","กำลังโหลด","ยังไม่มีบ่อ"],"role":["เจ้าของร้าน","ช่าง"],"extra":["ไม่มี","เครื่องไม่มีเน็ต","หลุดจากระบบ"],"motion":["ปกติ","ลดการเคลื่อนไหว"],"theme":["สว่าง","มืด"],"text":["ปกติ","ใหญ่"]},"bytes":446772},{"src":"F-ShopDesk.dc.html","out":"f-shop-desk.html","label":"ร้าน · คอม","w":1440,"h":900,"kind":"desk","title":"F · ร้าน คอม","defaults":{"state":"มีเรื่อง","role":"เจ้าของร้าน","extra":"ไม่มี","motion":"ปกติ","theme":"สว่าง","text":"ปกติ"},"controls":{"state":["มีเรื่อง","ทุกบ่อปกติ","กำลังโหลด","ยังไม่มีบ่อ"],"role":["เจ้าของร้าน","ช่าง"],"extra":["ไม่มี","เครื่องไม่มีเน็ต","หลุดจากระบบ"],"motion":["ปกติ","ลดการเคลื่อนไหว"],"theme":["สว่าง","มืด"],"text":["ปกติ","ใหญ่"]},"bytes":499637},{"src":"F-System.dc.html","out":"f-system.html","label":"ระบบดีไซน์ (F-System)","w":1440,"h":900,"kind":"doc","title":"F ระบบ","defaults":{"state":"ปกติ","extra":"ไม่มี","motion":"ปกติ","theme":"สว่าง","text":"ปกติ","error":"ไม่มี","titleInk":"สีธีม","gauge":"ขีด"},"controls":{"state":["ปกติ","อันตราย","ออฟไลน์","กำลังโหลด","ปั๊มถูกล็อก","เซนเซอร์เสีย"],"extra":["ไม่มี","บ่ออื่นอันตราย","Telegram หลุด","ยังไม่เชื่อม Telegram","มือถือไม่มีเน็ต","หลุดจากระบบ"],"motion":["ปกติ","ลดการเคลื่อนไหว"],"theme":["สว่าง","มืด"],"text":["ปกติ","ใหญ่"],"error":["ไม่มี","บันทึกไม่สำเร็จ","บอร์ดไม่ตอบคำสั่ง"],"titleInk":["สีธีม","สีเข้ม"],"gauge":["ขีด","เติมสี"]},"bytes":1013092}];
+const PROP_LABELS = {
+  state: 'สถานะ',
+  role: 'สิทธิ์',
+  extra: 'เงื่อนไขเสริม',
+  theme: 'ธีม',
+  text: 'ขนาดตัวอักษร',
+  motion: 'การเคลื่อนไหว',
+  gauge: 'เกจ',
+  titleInk: 'สีหัวข้อ',
+  error: 'ข้อผิดพลาด'
+};
+
+let currentIdx = 0;
+let propState = {};
+
+const tabsEl = document.getElementById('tabs');
+const controlsEl = document.getElementById('controls');
+const stageEl = document.getElementById('stage');
+const wrapEl = document.getElementById('wrap');
+const frameEl = document.getElementById('frame');
+const metaEl = document.getElementById('meta');
+const openLinkEl = document.getElementById('openLink');
+
+function buildTabs() {
+  tabsEl.innerHTML = '';
+  BOARDS.forEach((b, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab' + (i === currentIdx ? ' active' : '');
+    btn.textContent = b.label;
+    btn.onclick = () => selectBoard(i);
+    tabsEl.appendChild(btn);
+  });
+}
+
+function buildControls(b) {
+  controlsEl.innerHTML = '';
+  const keys = ['theme', 'state', 'role', 'extra', 'text', 'motion', 'gauge', 'titleInk', 'error'];
+  keys.forEach((k) => {
+    const opts = b.controls[k];
+    if (!opts) return;
+    const label = document.createElement('label');
+    label.className = 'ctrl';
+    const span = document.createElement('span');
+    span.textContent = PROP_LABELS[k] || k;
+    const sel = document.createElement('select');
+    opts.forEach((val) => {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = val;
+      if ((propState[k] ?? b.defaults[k]) === val) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.onchange = () => {
+      propState[k] = sel.value;
+      updateFrame();
+    };
+    label.appendChild(span);
+    label.appendChild(sel);
+    controlsEl.appendChild(label);
+  });
+}
+
+function applyScale(b) {
+  wrapEl.className = 'frame-wrap ' + b.kind;
+  const availW = Math.max(320, stageEl.clientWidth - 40);
+  const availH = Math.max(320, stageEl.clientHeight - 40);
+  if (b.kind === 'doc') {
+    frameEl.style.width = b.w + 'px';
+    frameEl.style.height = '1800px';
+    const scale = Math.min(1, availW / b.w);
+    wrapEl.style.width = b.w + 'px';
+    wrapEl.style.height = '1800px';
+    wrapEl.style.transform = scale < 1 ? 'scale(' + scale + ')' : 'none';
+    wrapEl.style.marginBottom = scale < 1 ? -(1800 * (1 - scale)) + 'px' : '0';
+  } else {
+    frameEl.style.width = b.w + 'px';
+    frameEl.style.height = b.h + 'px';
+    wrapEl.style.width = b.w + 'px';
+    wrapEl.style.height = b.h + 'px';
+    const scale = Math.min(1, availW / b.w, availH / b.h);
+    wrapEl.style.transform = scale < 1 ? 'scale(' + scale + ')' : 'none';
+    wrapEl.style.marginBottom = scale < 1 ? -(b.h * (1 - scale)) + 'px' : '0';
+  }
+  metaEl.textContent = b.src + ' · ' + b.w + '×' + b.h + ' px';
+}
+
+function updateFrame() {
+  const b = BOARDS[currentIdx];
+  const qs = new URLSearchParams();
+  Object.keys(b.defaults).forEach((k) => {
+    if (propState[k] !== undefined && propState[k] !== b.defaults[k]) {
+      qs.set(k, propState[k]);
+    }
+  });
+  const url = './' + b.out + (qs.toString() ? '?' + qs.toString() : '');
+  frameEl.src = url;
+  openLinkEl.href = url;
+  applyScale(b);
+}
+
+function selectBoard(i) {
+  currentIdx = i;
+  propState = Object.assign({}, BOARDS[i].defaults);
+  buildTabs();
+  buildControls(BOARDS[i]);
+  updateFrame();
+}
+
+window.addEventListener('resize', () => applyScale(BOARDS[currentIdx]));
+selectBoard(0);
+</script>
+</body>
+</html>
