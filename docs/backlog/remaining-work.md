@@ -5,7 +5,7 @@
 เอกสารนี้เป็น **Canonical Status Owner** สำหรับงานที่ยังค้างอยู่ ณ ปัจจุบัน (ควบคู่กับ `docs/backlog/after-frontend.md` สำหรับรายละเอียดเฟิร์มแวร์/ข้อ minor เดิม)
 
 > **สถานะสภาพแวดล้อม (2026-12-31):**
-> - **กลับมาอยู่วง LAN เดิมแล้ว (`192.168.1.51`):** เครื่องนี้คือ `192.168.1.51` ตรวจสอบแล้วว่า `fishpump-app`, `nginx.conf` (security headers), `fp-notify` และ `tb-node` ตรงกับ `main` (`981e8f9`) และรันปกติอยู่แล้ว (`http://192.168.1.51/` → `200`, `http://192.168.1.51/notify/health` → `ok`, `http://192.168.1.51:8080/login` → `200`) · *(ยังไม่ได้ re-deploy CSS fix 3 จุดจาก branch นี้ขึ้น `192.168.1.51`)* · บอร์ดทดสอบ `192.168.1.43` ยังไม่ตอบ ping ในรอบนี้
+> - **กลับมาอยู่วง LAN เดิมแล้ว (`192.168.1.51`):** เครื่องนี้คือ `192.168.1.51` **อัปเดตและรันล่าสุดแล้ว** — `fishpump-app` (re-deploy `frontend-app/dist` ล่าสุดรวม CSS fix 3 จุด, `dist identical`, `HTTP 200` + security headers ครบ), `tb-node` (เปิด `SQL_TTL_*` 90 วัน `7776000` s แล้ว, `tb-postgres` ไม่ถูกแตะ, `:8080/login` → `200`), `fp-notify` (`healthy`, `/notify/health` → `ok`) · บอร์ดทดสอบ `192.168.1.43` ยังไม่ตอบ ping ในรอบนี้
 > - **หมายเหตุ `fp-notify` (2026-12-31):** SQLite มี `telegram_links` สถานะ `linked` 1 บัญชี, `mode = {"telegram":"poll","email":"dryrun"}` และ `SMTP_*` ยังว่างอยู่ · ใน log พบ `tg-poller` เจอ `UND_ERR_CONNECT_TIMEOUT` เป็นช่วงๆ ทุก ~1–10 นาทีบน Wi-Fi ขณะที่ request ปกติต่อไป `api.telegram.org` ได้ `200`
 > - **CI (`.github/workflows/ci.yml`):** เพิ่ม job `notify` (`npm ci`, `typecheck`, `test`, `build` บน Node 24) แล้ว — รันยืนยันในเครื่องด้วย Docker `node:24-alpine` ผ่าน `5/5` ไฟล์ (`34/34` tests) · ผล GitHub Actions ล่าสุดของ `main` (`981e8f9`): `checks` = success, `frontend` = success
 > - **Playwright E2E 8 ไฟล์ที่ค้าง (2026-12-31, Docker Chromium `mcr.microsoft.com/playwright:v1.65.1-noble`):** รันครบแล้วทั้ง `alerts`, `bench`, `layout`, `pond`, `pump`, `start`, `stepper`, `ui-gallery` (แก้ stale assertions ตาม Archive Flags + `/start` 3 ขั้นตอน และแก้บั๊ก CSS ล้นขอบ `360 px @ 200%` 3 จุดใน `chart.css`, `status.css`, `pond.css` → `guard` `33/33`, `typecheck` 0 errors, `lint` 0 errors / 59 warnings, `size` `245.64 KB` gzip / งบ `250 KB`)
@@ -42,9 +42,10 @@
 ## 1. ทดสอบจากการใช้งานจริงบน LAN (`192.168.1.51`) *(กลับมาวง LAN เดิมแล้ว — 2026-12-31)*
 
 - [x] **ตรวจ/Re-deploy ชุดล่าสุดขึ้น `192.168.1.51` (2026-12-31):**
-  - `frontend-app/dist` ตรงกับ `~/infra/fishpump-app/dist` (0 diff, build `2026-12-30 22:50`), `nginx.conf` ตรงกับ repo (0 diff), `HTTP 200` พร้อม security headers ครบ (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy`, `Cache-Control: no-cache`)
-  - `notify/` ตรงกับ `~/infra/fp-notify/` (0 diff ทั้ง root และ `src`), container `fp-notify` healthy (`mode: {"telegram":"poll","email":"dryrun"}`), `tb-node` ตอบ `200`
-  - **สังเกต:** log ของ `fp-notify` มี `UND_ERR_CONNECT_TIMEOUT` เป็นช่วงๆ ตอน long-poll `api.telegram.org:443` บน Wi-Fi (ควรเฝ้าดูระหว่างทดสอบครบวงจร)
+  - `fishpump-app`: re-deploy `frontend-app/dist` ล่าสุด (รวม CSS fix 3 จุดใน `chart.css`, `status.css`, `pond.css`) และ `nginx.conf` แล้ว (`dist identical`, `HTTP 200` พร้อม security headers ครบ: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy`, `Cache-Control: no-cache`)
+  - `tb-node`: เพิ่ม `SQL_TTL_*` (`7776000` s = 90 วัน, สำรอง compose เดิมที่ `docker-compose.yml.bak-20261231`) และ recreate เฉพาะ `thingsboard-ce` แล้ว (`tb-postgres` healthy ไม่ถูกแตะ, `:8080/login` → `200`)
+  - `fp-notify`: ตรงกับ `notify/` (0 diff ทั้ง root และ `src`), container healthy (`mode: {"telegram":"poll","email":"dryrun"}`)
+  - **สังเกต:** log ของ `fp-notify` พบ `[tg-poller] error: fetch failed` (`UND_ERR_CONNECT_TIMEOUT`) ต่อเนื่องเป็นช่วงๆ ทุก ~1–10 นาทีบน Wi-Fi (ควรเฝ้าดูระหว่างทดสอบครบวงจร)
 
 - **ทดสอบแจ้งเตือน Telegram จริงกับ `@Notify_FP01_bot`:**
   - [x] เชื่อม Telegram (`@Notify_FP01_bot`) และส่งข้อความทดสอบผ่านแล้ว (2026-12-16; ลิงก์ใน DB ปัจจุบัน 1 บัญชี สถานะ `linked`)
@@ -67,7 +68,7 @@
 - [x] **วัดขนาดฐานข้อมูล `ts_kv` ครบ 15 วันและเพิ่ม config TTL 90 วันใน repo (2026-12-31):**
   - Day-0 (`2026-12-16`): `3,394,918` แถว · table-only `515 MB`
   - Day-15 (`2026-12-31`): **`5,100,089` แถว** (`+1,705,171` แถวใน 15 วัน ≈ `113.7k` แถว/วัน) · `ts_kv_2026_12` table-only `442 MB` (`+260 MB`), **รวมทุก partition + index `1,210 MB`**
-  - เพิ่ม `infra/thingsboard/` (`SQL_TTL_TS_ENABLED=true`, `SQL_TTL_TS_TS_KEY_VALUE_TTL=7776000` 90 วัน — ยืนยันชื่อ env var จาก `thingsboard.yml` ใน `tb-node:4.3.1-latest`) — **ยังรอตัดสินใจนำ `SQL_TTL_*` ไปใช้จริงบน `tb-node` ของ `192.168.1.51` และกำหนดนโยบายกลุ่ม A/B/C ใน rule chain**
+  - เพิ่ม `infra/thingsboard/` (`SQL_TTL_TS_ENABLED=true`, `SQL_TTL_TS_TS_KEY_VALUE_TTL=7776000` 90 วัน — ยืนยันชื่อ env var จาก `thingsboard.yml` ใน `tb-node:4.3.1-latest`) **และนำ `SQL_TTL_*` ขึ้นใช้จริงบน `tb-node` ของ `192.168.1.51` แล้ว** (เหลือกำหนดนโยบายกลุ่ม A/B/C ใน rule chain ถ้าต้องการแยกอายุแต่ละกลุ่ม)
 - [ ] **เตรียม Deploy จริงบน VPS (ก่อนเปิดใช้ลูกค้าหลายราย):**
   - Domain + HTTPS Reverse Proxy (และสลับ Telegram จาก `poll` เป็น `webhook` ถ้าต้องการ)
   - MQTT TLS พอร์ต `8883` + ใบรับรองจริง (รวมทดสอบ OTA ผ่าน TLS; ตอนนี้ OTA ส่งไฟล์ผ่าน MQTT ธรรมดา)
@@ -131,7 +132,7 @@
 - [x] อัปเดตเอกสาร Living Docs (`AGENTS.md`, `map.md`, `history.md`, `archived-features.md`, `remaining-work.md`) และ note วันที่ของเอกสาร firmware `0.4.0` → `0.5.0`
 - [x] Squash-merge `feature/frontend-app-3a` → `main` และ push ขึ้น GitHub (`981e8f9`) และตรวจผล GitHub Actions CI แล้ว (`checks`: success, `frontend`: success, `2026-12-27T08:06:40Z`)
 - [x] ผูก `notify/` (`npm ci`, `typecheck`, `test`, `build` บน Node 24) เข้า `.github/workflows/ci.yml` และรันทดสอบใน Docker `node:24-alpine` ผ่าน `5/5` ไฟล์ (`34/34` tests) — รอ commit/push ขึ้น `main`
-- [x] รัน Playwright E2E อีก 8 ไฟล์ที่เหลือ (`alerts`, `bench`, `layout`, `pond`, `pump`, `start`, `stepper`, `ui-gallery`) ใน Docker Chromium แล้ว (`2026-12-31`) — แก้ archive-flag assertions, `/start` 3-step flow และ CSS 200% overflow 3 จุด (`chart.css`, `status.css`, `pond.css`); เหลือ re-deploy `frontend-app/dist` ล่าสุดขึ้น `192.168.1.51` เมื่อเจ้าของสั่ง
+- [x] รัน Playwright E2E อีก 8 ไฟล์ที่เหลือ (`alerts`, `bench`, `layout`, `pond`, `pump`, `start`, `stepper`, `ui-gallery`) ใน Docker Chromium แล้ว (`2026-12-31`) — แก้ archive-flag assertions, `/start` 3-step flow และ CSS 200% overflow 3 จุด (`chart.css`, `status.css`, `pond.css`) และ **re-deploy `frontend-app/dist` ล่าสุดขึ้น `192.168.1.51` แล้ว**
 - [ ] เคลียร์ไฟล์ชั่วคราว local-only เฉพาะที่เจ้าของสั่ง (`frontend-app/e2e/zz-shots.spec.ts`, `design/HANDOFF.md`, `design/audit-*.md`, และ `design/opendesign/*-draft.html`)
 
 ---
