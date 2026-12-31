@@ -178,6 +178,7 @@
 /* ---------- AlertStrip (5.5) ---------- */
 .f .strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: .625rem;
   box-sizing: border-box;
@@ -193,7 +194,7 @@
 }
 .f.fd .strip { border-radius: var(--r-md); }
 .f .strip > svg { flex: none; }
-.f .strip .sx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.f .strip .sx { flex: 1 1 8rem; min-width: 0; display: flex; flex-direction: column; }
 .f .strip .sx b { font-weight: 600; }
 .f .strip .sx > span { font-size: var(--fs-caption); }
 .f .strip.bad { background: var(--bad-bg); color: var(--bad); }

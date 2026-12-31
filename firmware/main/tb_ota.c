@@ -245,10 +245,13 @@ static void tb_ota_task(void *arg) {
   session_invalidate_all();
   /* Success: the OTA lock and the busy flag stay set until the reboot, so neither the web upload nor a second
    * ThingsBoard update can touch the slot that was just selected. */
+  ESP_LOGI(TAG, "tb_ota stack HWM: %u B free", (unsigned)(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)));
   vTaskDelay(pdMS_TO_TICKS(1500)); /* let the queued telemetry out */
   esp_restart();
 
 fail:
+  ESP_LOGI(TAG, "tb_ota stack HWM: %u B free (exit=%s)",
+           (unsigned)(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)), code);
   psa_hash_abort(&op); /* valid on an INIT, finished or already aborted operation */
   if (begun) {
     esp_ota_abort(handle);

@@ -299,9 +299,11 @@ static char *build_rules(size_t *len_out)
     return buf;
 }
 
-/* Attributes: identity then rules when the sink connects; rules again when they change. */
-static void do_attributes(void)
+/* Attributes: identity then rules when the sink connects; rules again when they change.
+ * Returns true when an attribute message was sent this tick (so do_state defers to the next tick). */
+static bool do_attributes(void)
 {
+    bool sent = false;
     xSemaphoreTake(s.send_lock, portMAX_DELAY);
     bool connected = sink_ready();
     xSemaphoreTake(s.lock, portMAX_DELAY);
@@ -312,7 +314,7 @@ static void do_attributes(void)
         s.want_identity = true;
         s.want_rules = true;
         xSemaphoreGive(s.send_lock);
-        return;
+        return false;
     }
     if (!s.was_connected) {
         s.was_connected = true;
@@ -321,15 +323,18 @@ static void do_attributes(void)
     }
     if (s.want_identity && send_attribute(build_identity, "identity")) {
         s.want_identity = false;
+        sent = true;
     }
     uint32_t rev = alarm_engine_get_rules_revision();
     if (!s.want_identity && (s.want_rules || rev != s.rules_sent_rev)) {
         if (send_attribute(build_rules, "rules")) {
             s.want_rules = false;
             s.rules_sent_rev = rev;
+            sent = true;
         }
     }
     xSemaphoreGive(s.send_lock);
+    return sent;
 }
 
 /* Client attributes: rebuilt when settings change (or every UPLINK_STATE_RECHECK_MS), each member sent
@@ -484,8 +489,10 @@ static void uplink_task(void *arg)
         if (have_sm) {
             do_events(&sm, now);
         }
-        do_attributes();
-        do_state();
+        bool sent_attrs = do_attributes();
+        if (!sent_attrs) {
+            do_state();
+        }
         do_status();
     }
 }

@@ -134,9 +134,9 @@
 .f .pmh { display: flex; align-items: center; gap: .5rem; }
 .f .pmn { flex: 1; min-width: 0; color: var(--ink2); }
 .f .pmw { font-weight: 600; color: var(--ink); }
-.f .ptile { display: flex; flex-direction: column; gap: .125rem; padding: .875rem; border-radius: var(--r-card-phone); background: var(--surface); box-shadow: var(--shadow-ring-card); }
+.f .ptile { display: flex; flex-direction: column; gap: .125rem; min-width: 0; padding: .875rem; border-radius: var(--r-card-phone); background: var(--surface); box-shadow: var(--shadow-ring-card); }
 .f.fd .ptile { border-radius: var(--r-card-desk); }
-.f .ptb { font-size: var(--fs-value-l); font-weight: 500; line-height: 1.2; }
+.f .ptb { font-size: var(--fs-value-l); font-weight: 500; line-height: 1.2; overflow-wrap: break-word; }
 .f .pmv { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .25rem .75rem; }
 .f .pnote { margin: .5rem .375rem 0; }
 

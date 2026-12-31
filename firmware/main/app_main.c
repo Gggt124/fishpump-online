@@ -1273,9 +1273,15 @@ void app_main(void) {
 
     /* Mark OTA firmware as valid (cancels bootloader rollback timer) */
     if (!tb_ota_boot_holds_valid()) {
+      esp_ota_img_states_t ota_state = ESP_OTA_IMG_UNDEFINED;
+      esp_err_t state_err = esp_ota_get_state_partition(esp_ota_get_running_partition(), &ota_state);
       esp_err_t ota_err = esp_ota_mark_app_valid_cancel_rollback();
       if (ota_err == ESP_OK) {
-        ESP_LOGI(TAG, "OTA firmware validated (PENDING_VERIFY -> VALID)");
+        if (state_err == ESP_OK && ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
+          ESP_LOGI(TAG, "OTA firmware validated (PENDING_VERIFY -> VALID)");
+        } else {
+          ESP_LOGD(TAG, "OTA mark_valid: already valid (ok)");
+        }
       } else if (ota_err == ESP_ERR_INVALID_STATE) {
         ESP_LOGD(TAG, "OTA mark_valid: not in PENDING_VERIFY state (ok)");
       } else {
@@ -1421,8 +1427,10 @@ void app_main(void) {
 
         /* Mark OTA firmware as valid (cancels bootloader rollback timer) */
         if (!tb_ota_boot_holds_valid()) {
+          esp_ota_img_states_t ota_state = ESP_OTA_IMG_UNDEFINED;
+          esp_err_t state_err = esp_ota_get_state_partition(esp_ota_get_running_partition(), &ota_state);
           esp_err_t ota_err = esp_ota_mark_app_valid_cancel_rollback();
-          if (ota_err == ESP_OK) {
+          if (ota_err == ESP_OK && state_err == ESP_OK && ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
             ESP_LOGI(TAG,
                      "OTA firmware validated on retry (PENDING_VERIFY -> VALID)");
           }

@@ -431,6 +431,7 @@ function showConfirmModal(title, message, onConfirm, isDangerous) {
     confirmBtn.onclick = function () { cleanup(); if (onConfirm) onConfirm(); };
 
     container.showModal();
+    if (isDangerous) cancelBtn.focus();
 }
 
 /* ======== Login Page ======== */
@@ -5726,9 +5727,13 @@ var ALARM_DRY_RUN_RULE_ID = 65001; /* ALARM_SYSTEM_ID_BASE + 1 */
 var ALARM_DRY_RUN_ACK_WARNING = 'การรับทราบจะปลดล็อกระบบป้องกันเดินแห้ง และปั๊มน้ำอาจเริ่มทำงานอีกครั้ง';
 
 function alarmCriticalAck() {
+    var ackBtn = alarmEl('alarm-critical-ack');
+    if (ackBtn && ackBtn.disabled) return;
+    if (ackBtn) setLoading(ackBtn, true);
     var sum = alarmLastSummary;
     /* Acking the dry-run alarm can release the lock and restart the pump, so ask first. */
     apiGet('/api/alarms/status', function (err, data) {
+        if (ackBtn) setLoading(ackBtn, false);
         var dryRunActive = true; /* fail safe: warn if the status cannot be read */
         if (!err && data && data.ok === true) {
             dryRunActive = (data.active || []).some(function (a) {
@@ -5738,7 +5743,7 @@ function alarmCriticalAck() {
         var msg = 'รับทราบการแจ้งเตือนทั้งหมดที่กำลังเกิดอยู่?';
         if (dryRunActive) msg += ' ' + ALARM_DRY_RUN_ACK_WARNING;
         showConfirmModal('รับทราบทั้งหมด', msg, function () {
-            alarmAck({ all: true }, alarmEl('alarm-critical-ack'), function (ok) {
+            alarmAck({ all: true }, ackBtn, function (ok) {
                 if (!ok) return; /* overlay stays; alarmAck already showed the error toast */
                 if (sum) {
                     alarmWriteDismissed(sum.boot_id, sum.last_critical_seq);

@@ -16,7 +16,7 @@
 .f .gauge.bad .gv b { color: var(--bad); }
 .f .gauge.off .gv b { color: var(--ink3); }
 .f .gauge .ge { display: flex; justify-content: space-between; max-width: 8.75rem; width: 100%; margin: .0625rem auto 0; padding: 0 .125rem; box-sizing: border-box; font-size: var(--fs-caption); color: var(--ink3); }
-.f .gauge .gr { display: flex; align-items: center; gap: .375rem; margin-top: .375rem; white-space: nowrap; }
+.f .gauge .gr { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; margin-top: .375rem; white-space: nowrap; }
 .f .gauge .gr .sword { font-size: var(--fs-small); }
 .f .gauge .grr { margin-left: auto; font-size: var(--fs-caption); color: var(--ink3); overflow: hidden; text-overflow: ellipsis; }
 .f .gauge .empty { flex: 1; }

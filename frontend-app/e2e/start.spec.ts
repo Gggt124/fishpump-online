@@ -22,6 +22,10 @@ test('ST1 newcustomer signs in, links & tests Telegram, finishes 2-step onboardi
   await expect(page.getByRole('heading', { name: 'เริ่มใช้งาน', level: 1 })).toBeVisible()
   await expect(page.getByRole('navigation')).toHaveCount(0)
 
+  // Step 1: display preferences (nav style + theme)
+  await expect(page.getByRole('heading', { name: 'เลือกหน้าตาแอป', level: 2 })).toBeVisible()
+  await page.getByRole('button', { name: 'ต่อไป' }).click()
+
   await page.getByRole('button', { name: 'เชื่อม Telegram' }).click()
   await expect(page.getByText(/รอคุณกด Start ใน Telegram/)).toBeVisible()
   await mock(request, 'notify', { email: accounts.newcustomer.email, state: 'linked', username: 'new_koi' })
@@ -46,6 +50,7 @@ test('ST2 skipping Telegram in /start jumps straight to พร้อมแล้
   await submitLogin(page, accounts.newcustomer.email, accounts.newcustomer.password)
   await expect(page).toHaveURL(/\/start$/, { timeout: 10_000 })
 
+  await page.getByRole('button', { name: 'ข้าม ใช้ค่าเริ่มต้น' }).click()
   await page.getByRole('button', { name: 'ข้ามไปก่อน' }).click()
   await expect(page.getByRole('heading', { name: 'พร้อมแล้ว', level: 2 })).toBeVisible()
   await expect(page.getByText('ยังไม่ได้เชื่อม Telegram — เรื่องสำคัญจะส่งตามช่องทางอื่นที่เปิดไว้ (เช่น Email) เชื่อมภายหลังได้ในตั้งค่า')).toBeVisible()

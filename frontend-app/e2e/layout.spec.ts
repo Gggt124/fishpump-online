@@ -1,6 +1,7 @@
 // A real phone at 360 px with a board that has no sensors and no meters (bench 2026-11-30):
 // nothing sticks out of a card, the page never scrolls sideways, and phrases are not broken in the middle.
 import { expect, test, type Page } from '@playwright/test'
+import { archived } from '../src/app/features'
 import { accounts, BARE_BOARD, HOUR_MS, loginButton, meterHistory, mock, resetMock, seedBoard, expectNoSideScroll, seedShop, series, setHistory, signInAny, watchErrors } from './helpers'
 
 const A = 'pond-a'
@@ -17,9 +18,9 @@ const ROUTES: Array<{ route: string; shows: string }> = [
   { route: `/pond/${A}/pump`, shows: 'ตั้งเวลาปั๊ม' },
   { route: `/pond/${A}/cooling`, shows: 'เย็นแรงแค่ไหน' },
   { route: `/pond/${A}/wash`, shows: 'รอบล้าง' },
-  { route: `/pond/${A}/power`, shows: 'ค่าไฟโดยประมาณ' },
+  { route: `/pond/${A}/power`, shows: archived('powerCost') ? 'การใช้ไฟ' : 'ค่าไฟโดยประมาณ' },
   { route: '/graph', shows: 'ช่วงที่ออกนอกปกติ' },
-  { route: '/graph/power', shows: 'ค่าไฟช่วงนี้ประมาณ' },
+  { route: '/graph/power', shows: archived('powerCost') ? 'ใช้ไฟรวม' : 'ค่าไฟช่วงนี้ประมาณ' },
   { route: '/alerts', shows: 'ใหม่' },
   { route: '/alerts/al-lay', shows: 'ค่าที่บอร์ดเห็น 29.3°' },
   { route: '/settings', shows: 'ช่องทางติดต่อ' },
@@ -231,7 +232,7 @@ const SHOP_ROUTES: Array<{ route: string; shows: string }> = [
   { route: '/shop/add', shows: 'ตั้งชื่อบ่อและลูกค้า' },
   { route: '/shop/settings/firmware', shows: 'รุ่นที่จะส่ง' },
   { route: '/shop/settings', shows: 'ข้อมูลร้าน' },
-  { route: '/shop/settings/roles', shows: 'ใครทำอะไรได้บ้าง' },
+  ...(archived('shopStaff') ? [] : [{ route: '/shop/settings/roles', shows: 'ใครทำอะไรได้บ้าง' }]),
 ]
 
 for (const [name, width, fontSize] of [['360 px', 360, null], ['360 px at 200% text', 360, '200%'], ['1280 px', 1280, null]] as const) {

@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { archived } from '../src/app/features'
 import {
   accounts, callsOf, expectNoSideScroll, HOUR_MS, mock, MOCK_DEVICE, mockGet, resetMock,
   signIn, signInAny, submitLogin, tabOf, watchErrors,
@@ -176,14 +177,16 @@ test('N5/N6 rules CRUD, shop rule ส่งแจ้งเตือนออน�
   await expect(page).toHaveURL(/\/alerts\/rules(\?.*)?$/)
   await expect(page.getByText('ใช้ไป 0/8')).toBeVisible()
 
-  // Family member sees rules without Add button or toggle switches
-  await page.goto('/settings')
-  await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'ออกจากระบบ' }).click()
-  await signInAny(page, { email: 'family@e2e.test', password: 'e2e-family-pass' })
-  await page.goto('/alerts/rules')
-  await expect(page.getByText('น้ำร้อนร้านตั้ง')).toBeVisible()
-  await expect(page.getByRole('button', { name: /เพิ่มกฎ|เต็มแล้ว/ })).toHaveCount(0)
+  // Family member sees rules without Add button or toggle switches (only when familyRole feature is enabled)
+  if (!archived('familyRole')) {
+    await page.goto('/settings')
+    await page.getByRole('button', { name: 'ออกจากระบบ' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'ออกจากระบบ' }).click()
+    await signInAny(page, { email: 'family@e2e.test', password: 'e2e-family-pass' })
+    await page.goto('/alerts/rules')
+    await expect(page.getByText('น้ำร้อนร้านตั้ง')).toBeVisible()
+    await expect(page.getByRole('button', { name: /เพิ่มกฎ|เต็มแล้ว/ })).toHaveCount(0)
+  }
   expect(errors).toEqual([])
 })
 
