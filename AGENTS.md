@@ -79,3 +79,9 @@ Each fact has one canonical owner. After loading these instructions, read the ro
 | **History (ADRs)** | [`docs/frontend/history.md`](docs/frontend/history.md) · [`docs/summary.md`](docs/summary.md) | Durable decisions, approved exceptions, removals, and historical milestones (`archive/fw-v0.4.0-history` for pre-0.4.0 detail) |
 
 Update only the affected role when structure, blockers/removals, or durable decisions change. Never commit secrets, raw tokens, or private logs into docs.
+
+---
+
+## 🌿 Branch & PR Hold Policy
+
+- **Do NOT open, reopen, merge, or suggest creating a Pull Request** (especially from `feature/pre-deploy-readiness` to `main`) until the user explicitly asks to do so. Work stays on the active feature branch.

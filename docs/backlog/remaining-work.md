@@ -2,6 +2,8 @@
 
 อัปเดต: 2026-12-31 · Branch: `feature/pre-deploy-readiness` (แยกจาก `main` `981e8f9` — `main` คงสะอาดเหมือนเดิม; เตรียมพร้อมทั้ง Frontend / ThingsBoard / Firmware ก่อนทดสอบ deploy จริง)
 
+> **ข้อตกลง PR (2026-12-31):** งานบน `feature/pre-deploy-readiness` ยังไม่เสร็จ — **ห้ามเปิด/ทำ/เสนอ Pull Request หรือ Merge เข้า `main` จนกว่าเจ้าของงานจะสั่งเอง** (PR #8 ที่เปิดไปก่อนหน้าเพื่อทดสอบ CI — ผ่านครบ `checks`/`frontend`/`notify` — ถูกปิดไว้แล้วโดยเก็บ branch บน GitHub ต่อไป)
+
 เอกสารนี้เป็น **Canonical Status Owner** สำหรับงานที่ยังค้างอยู่ ณ ปัจจุบัน (ควบคู่กับ `docs/backlog/after-frontend.md` สำหรับรายละเอียดเฟิร์มแวร์/ข้อ minor เดิม)
 
 > **สถานะสภาพแวดล้อม (2026-12-31):**
