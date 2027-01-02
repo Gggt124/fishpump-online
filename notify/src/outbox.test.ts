@@ -618,4 +618,124 @@ describe('OutboxEngine', () => {
       db.close()
     }
   })
+
+  it('serializes concurrent flushOnce calls so the same outbox row is never sent twice', async () => {
+    const db = new NotifyDb(':memory:')
+    const users = [makeUsers()[0]]
+    const tb = makeMockTb(users)
+    const transport = makeMockTransport()
+    let releaseSend!: () => void
+    const sendGate = new Promise<void>((resolve) => {
+      releaseSend = resolve
+    })
+    let callCount = 0
+    vi.mocked(transport.sendTelegram).mockImplementation(async (input) => {
+      callCount += 1
+      transport.tgSent.push(input)
+      await sendGate
+      return { ok: true, messageId: String(100 + callCount) }
+    })
+
+    const now = 1_700_000_000_000
+    try {
+      const c = db.createLinkCode('u-cust', now)
+      db.consumeLinkCode(c.code, 'chat-cust', 'cust_tg', now)
+      db.savePrefs('u-cust', { channels: { email: { enabled: false } } }, now)
+
+      const engine = new OutboxEngine({
+        db,
+        tb,
+        transport,
+        appPublicUrl: 'http://192.168.1.51',
+        nowFn: () => now,
+      })
+
+      await engine.handleAlarmEvent({
+        device: 'dev-1',
+        device_name: 'บ่อ 1',
+        alarm_id: 'al-race',
+        rule_id: 1001,
+        severity: 'CRITICAL',
+        status: 'created',
+        title: 'ทดสอบซ้ำ',
+        ts: now,
+      })
+
+      const p1 = engine.flushOnce()
+      const p2 = engine.flushOnce()
+      await Promise.resolve()
+      releaseSend()
+      await Promise.all([p1, p2])
+
+      expect(callCount).toBe(1)
+      expect(transport.tgSent).toHaveLength(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('syncPendingAcks still edits a recently cleared alarm and preserves replyMarkup', async () => {
+    const db = new NotifyDb(':memory:')
+    const users = [makeUsers()[0]]
+    const tb = makeMockTb(users)
+    ;(tb as unknown as { getAlarmAckInfo: ThingsBoardClient['getAlarmAckInfo'] }).getAlarmAckInfo = vi.fn(
+      async () => ({
+        acknowledged: true,
+        cleared: true,
+        ackTs: 1_700_000_002_000,
+        ackBy: 'cust@pond.th',
+      }),
+    )
+    const transport = makeMockTransport()
+    const now = 1_700_000_000_000
+
+    try {
+      const c = db.createLinkCode('u-cust', now)
+      db.consumeLinkCode(c.code, 'chat-cust', 'cust_tg', now)
+      db.savePrefs('u-cust', { channels: { email: { enabled: false } } }, now)
+      const engine = new OutboxEngine({
+        db,
+        tb,
+        transport,
+        appPublicUrl: 'http://192.168.1.51',
+        nowFn: () => now,
+      })
+
+      await engine.handleAlarmEvent({
+        device: 'dev-1',
+        device_name: 'บ่อ 1',
+        alarm_id: 'al-fast-clear',
+        rule_id: 1001,
+        severity: 'CRITICAL',
+        status: 'created',
+        title: 'ทดสอบ ACK เร็ว',
+        ts: now,
+      })
+      await engine.flushOnce()
+      const createdMarkup = transport.tgSent[0].replyMarkup
+      expect(createdMarkup).toBeDefined()
+
+      // Alarm clears 2 seconds later before syncPendingAcks runs
+      await engine.handleAlarmEvent({
+        device: 'dev-1',
+        device_name: 'บ่อ 1',
+        alarm_id: 'al-fast-clear',
+        rule_id: 1001,
+        severity: 'CRITICAL',
+        status: 'cleared',
+        title: 'ทดสอบ ACK เร็ว',
+        ts: now + 2_000,
+      })
+      await engine.flushOnce()
+
+      const enqueued = await engine.syncPendingAcks()
+      expect(enqueued).toBe(1)
+      await engine.flushOnce()
+      expect(transport.tgEdited).toHaveLength(1)
+      expect(transport.tgEdited[0].text).toContain('รับทราบแล้วโดย cust@pond.th')
+      expect(transport.tgEdited[0].replyMarkup).toEqual(createdMarkup)
+    } finally {
+      db.close()
+    }
+  })
 })

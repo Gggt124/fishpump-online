@@ -731,7 +731,10 @@ export class NotifyDb {
     }))
   }
 
-  listPendingAckCreatedAlarms(sinceMs: number): Array<{ alarmId: string; deviceId: string; severity: string }> {
+  listPendingAckCreatedAlarms(
+    sinceMs: number,
+    clearedSinceMs = sinceMs,
+  ): Array<{ alarmId: string; deviceId: string; severity: string }> {
     const rows = this.db
       .prepare(
         `SELECT DISTINCT o.alarm_id, o.device_id, o.severity
@@ -744,11 +747,18 @@ export class NotifyDb {
            AND NOT EXISTS (
              SELECT 1 FROM outbox o2
              WHERE o2.alarm_id = o.alarm_id
-               AND o2.status IN ('acked', 'cleared')
+               AND o2.status = 'acked'
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM outbox o3
+             WHERE o3.alarm_id = o.alarm_id
+               AND o3.status = 'cleared'
+               AND o3.sent_at IS NOT NULL
+               AND o3.sent_at < ?
            )
          LIMIT 50`,
       )
-      .all(sinceMs) as Array<{ alarm_id: string; device_id: string; severity: string }>
+      .all(sinceMs, clearedSinceMs) as Array<{ alarm_id: string; device_id: string; severity: string }>
     return rows.map((r) => ({
       alarmId: r.alarm_id,
       deviceId: r.device_id,

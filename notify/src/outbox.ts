@@ -32,6 +32,7 @@ interface TelegramEditPayload {
   chatId: string
   messageId: string
   text: string
+  replyMarkup?: TelegramReplyMarkup
 }
 
 interface EmailOutboxPayload {
@@ -87,6 +88,7 @@ export class OutboxEngine {
   private readonly transport: NotificationTransport
   private readonly appPublicUrl: string
   private readonly nowFn: () => number
+  private flushInFlight: Promise<void> = Promise.resolve()
 
   constructor(opts: OutboxEngineOptions) {
     this.db = opts.db
@@ -263,8 +265,11 @@ export class OutboxEngine {
       if (!tgLink || tgLink.state !== 'linked') continue
 
       let originalText = ''
+      let originalMarkup: TelegramReplyMarkup | undefined
       try {
-        originalText = (JSON.parse(r.payload) as { text?: string }).text ?? ''
+        const parsed = JSON.parse(r.payload) as { text?: string; replyMarkup?: TelegramReplyMarkup }
+        originalText = parsed.text ?? ''
+        originalMarkup = parsed.replyMarkup
       } catch {
         originalText = ''
       }
@@ -274,6 +279,7 @@ export class OutboxEngine {
         chatId: tgLink.chatId,
         messageId: r.tgMessageId,
         text: formatAckedText(originalText, event.ack_by),
+        ...(originalMarkup ? { replyMarkup: originalMarkup } : {}),
       }
       if (
         this.db.enqueueOutbox({
@@ -303,6 +309,15 @@ export class OutboxEngine {
   }
 
   async flushOnce(limit = 25): Promise<number> {
+    const run = this.flushInFlight.then(() => this.runFlushOnce(limit))
+    this.flushInFlight = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
+  }
+
+  private async runFlushOnce(limit = 25): Promise<number> {
     let processed = 0
     for (let pass = 0; pass < 2; pass++) {
       const now = this.nowFn()
@@ -386,8 +401,10 @@ export class OutboxEngine {
   }
 
   async syncPendingAcks(): Promise<number> {
-    const sinceMs = this.nowFn() - 86_400_000
-    const pending = this.db.listPendingAckCreatedAlarms(sinceMs)
+    const now = this.nowFn()
+    const sinceMs = now - 86_400_000
+    const clearedSinceMs = now - 300_000
+    const pending = this.db.listPendingAckCreatedAlarms(sinceMs, clearedSinceMs)
     if (pending.length === 0) return 0
 
     let enqueued = 0

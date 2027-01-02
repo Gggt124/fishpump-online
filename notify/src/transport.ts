@@ -18,6 +18,7 @@ export interface EditTelegramInput {
   chatId: string
   messageId: string
   text: string
+  replyMarkup?: TelegramReplyMarkup
 }
 
 export interface SendEmailInput {
@@ -46,6 +47,22 @@ export interface NotificationTransport {
 }
 
 const MAX_DRYRUN_LOGS = 100
+
+function formatFetchError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err)
+  const cause = (err as { cause?: unknown }).cause
+  if (cause && typeof cause === 'object') {
+    const code = (cause as { code?: unknown }).code
+    const message = (cause as { message?: unknown }).message
+    if (typeof code === 'string' && code) {
+      return `${err.message} (${code})`
+    }
+    if (typeof message === 'string' && message) {
+      return `${err.message} (${message})`
+    }
+  }
+  return err.message
+}
 
 async function readSmtpResponse(sock: net.Socket | tls.TLSSocket): Promise<{ code: number; text: string }> {
   return new Promise((resolve, reject) => {
@@ -192,11 +209,16 @@ export function createTransport(
         body.reply_markup = input.replyMarkup
       }
 
-      const res = await fetchFn(`https://api.telegram.org/bot${config.tgBotToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
+      let res: Response
+      try {
+        res = await fetchFn(`https://api.telegram.org/bot${config.tgBotToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      } catch (err) {
+        return { ok: false, error: formatFetchError(err) }
+      }
 
       if (res.status === 403) {
         const errText = await res.text().catch(() => 'Forbidden')
@@ -224,15 +246,25 @@ export function createTransport(
         return { ok: true }
       }
 
-      const res = await fetchFn(`https://api.telegram.org/bot${config.tgBotToken}/editMessageText`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: input.chatId,
-          message_id: Number(input.messageId) || input.messageId,
-          text: input.text,
-        }),
-      })
+      const body: Record<string, unknown> = {
+        chat_id: input.chatId,
+        message_id: Number(input.messageId) || input.messageId,
+        text: input.text,
+      }
+      if (input.replyMarkup) {
+        body.reply_markup = input.replyMarkup
+      }
+
+      let res: Response
+      try {
+        res = await fetchFn(`https://api.telegram.org/bot${config.tgBotToken}/editMessageText`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      } catch (err) {
+        return { ok: false, error: formatFetchError(err) }
+      }
       if (!res.ok) {
         const errText = await res.text().catch(() => `HTTP ${res.status}`)
         return { ok: false, error: errText }
