@@ -137,7 +137,7 @@ export function SectionHeader({ title, note, action }: {
   action?: { label: string; icon?: IconName; onClick: () => void }
 }) {
   return (
-    <div className="sh">
+    <div className={action ? 'sh has-act' : 'sh'}>
       <div className="shl">
         <h2 className="sht">{title}</h2>
         {note && <span className="shn">{note}</span>}

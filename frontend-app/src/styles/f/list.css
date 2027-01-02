@@ -199,8 +199,11 @@
 .f .opt-ok { display: inline-flex; flex: none; }
 
 /* SectionHeader */
-.f .sh { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2rem; margin: 1.25rem .375rem .5rem; }
+.f .sh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .5rem; min-height: 2rem; margin: 1.25rem .375rem .5rem; }
 .f .shl { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; }
+.f .sh.has-act .shl { flex: 1 1 8rem; flex-direction: column; align-items: flex-start; justify-content: center; gap: .125rem; }
+.f .sh.has-act .shn { text-align: left; }
+.f .sh > .btn { flex: none; white-space: nowrap; }
 .f .sht { margin: 0; font-size: .875rem; font-weight: 600; color: var(--ink2); }
 .f .shn { font-size: var(--fs-small); font-weight: 400; color: var(--ink3); text-align: right; }
 

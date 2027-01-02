@@ -111,6 +111,12 @@
   font-size: var(--fs-caption);
   color: var(--ink3);
 }
+.f .shop-pond-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .f .shop-side-col {
   display: flex;

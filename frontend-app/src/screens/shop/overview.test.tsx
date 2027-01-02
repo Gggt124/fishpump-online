@@ -420,6 +420,31 @@ describe('ShopPondsScreen (/shop)', () => {
     }
   })
 
+  test('phone pond row shows ยังไม่ได้ค่าจากบอร์ด only once when both temp and pH are missing, and stacks SectionHeader note under title when action is present', async () => {
+    const tb = createFakeTb({
+      user: OWNER,
+      ponds: [{ id: 'd1', name: 'fishpump-01', label: 'ทดสอบ1' }],
+      snapshots: {
+        d1: makeSnapshot({ telemetry: { relay1_on: false }, client: {}, server: { active: false } }, NOW - 7_200_000),
+      },
+    })
+    tb.devices = [dev('d1', 'fishpump-01', 'ลูกค้าทดสอบ')]
+    tb.firmware = [{ id: 'p1', version: '0.4.0', createdTime: 2 }]
+
+    renderApp(tb, '/shop', { layout: 'phone' })
+
+    const priority = await screen.findByRole('region', { name: 'ต้องดูก่อน' })
+    const row = await within(priority).findByRole('button', { name: /ทดสอบ1/ })
+    const occurrences = row.textContent?.match(/ยังไม่ได้ค่าจากบอร์ด/g) ?? []
+    expect(occurrences).toHaveLength(1)
+    expect(row.querySelector('.shop-pond-vals')).toBeNull()
+
+    const sh = priority.querySelector('.sh')
+    expect(sh).toHaveClass('has-act')
+    expect(sh?.querySelector('.shn')).toHaveTextContent('1 บ่อ · เรียงจากอันตรายที่สุด')
+    expect(within(priority).getByRole('button', { name: 'เพิ่มบ่อ' })).toBeInTheDocument()
+  })
+
   test('ShopPondsScreen has no axe violations across phone, narrow, and desk layouts', async () => {
     for (const layout of ['phone', 'narrow', 'desk'] as const) {
       const r = renderApp(setup(), '/shop', { layout })

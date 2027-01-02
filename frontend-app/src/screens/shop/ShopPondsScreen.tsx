@@ -428,6 +428,8 @@ export function ShopPondsScreen() {
     const level = levelOf(p)
     const icon: IconName = !p.view && !p.failed ? 'clock' : LEVEL_ICON[level]
     const tone: Tone = !p.view && !p.failed ? 'off' : LEVEL_TONE[level]
+    const missingBoth = !!p.view && p.view.temp.value === null && p.view.ph.value === null
+    const baseDetail = `${p.customerTitle ?? 'ยังไม่มีลูกค้า'} · ${statusLine(p, now)}`
     return (
       <ListRow
         key={p.id}
@@ -435,15 +437,28 @@ export function ShopPondsScreen() {
         tone={tone}
         lit={tone !== 'off'}
         title={p.name}
-        detail={`${p.customerTitle ?? 'ยังไม่มีลูกค้า'} · ${statusLine(p, now)}`}
+        detail={
+          missingBoth ? (
+            <>
+              <span className="shop-pond-line">{baseDetail}</span>
+              <span className="shop-pond-line">{NO_SENSOR_VALUE}</span>
+            </>
+          ) : (
+            baseDetail
+          )
+        }
         trailing={
-          <span className="shop-pond-vals">
-            <span className="shop-pond-vcol">
-              <b className="num">{phoneReadingText(p, 'temp')}</b>
-              <span className="num">{phoneReadingText(p, 'ph')}</span>
+          missingBoth ? (
+            'chevron'
+          ) : (
+            <span className="shop-pond-vals">
+              <span className="shop-pond-vcol">
+                <b className="num">{phoneReadingText(p, 'temp')}</b>
+                <span className="num">{phoneReadingText(p, 'ph')}</span>
+              </span>
+              <Icon name="right" size={16} />
             </span>
-            <Icon name="right" size={16} />
-          </span>
+          )
         }
         onClick={() => navigate(`/shop/pond/${p.id}`)}
       />

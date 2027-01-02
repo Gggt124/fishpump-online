@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pwaOptions } from './pwa'
 
@@ -8,6 +8,17 @@ test('service worker caches only app files', () => {
   expect(pwaOptions.workbox?.navigateFallbackDenylist?.some((r) => r.test('/api/auth/login'))).toBe(true)
   const manifest = pwaOptions.manifest
   expect(manifest && manifest.lang).toBe('th')
+})
+
+test('maskable PWA icon uses a dedicated padded asset separate from icon-512.png', () => {
+  const icons = pwaOptions.manifest && Array.isArray(pwaOptions.manifest.icons) ? pwaOptions.manifest.icons : []
+  const any512 = icons.find((i) => i.sizes === '512x512' && !i.purpose)
+  const maskable = icons.find((i) => i.purpose === 'maskable')
+  expect(any512?.src).toBe('/icons/icon-512.png')
+  expect(maskable?.src).toBe('/icons/icon-maskable-512.png')
+  expect(maskable?.src).not.toBe(any512?.src)
+  expect(pwaOptions.includeAssets).toContain('icons/icon-maskable-512.png')
+  expect(existsSync(join(__dirname, '..', 'public', 'icons', 'icon-maskable-512.png'))).toBe(true)
 })
 
 test('/_ui is not in a production build', () => {
