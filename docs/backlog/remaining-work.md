@@ -1,6 +1,6 @@
 # งานที่เหลือทั้งหมด & Cloud Handoff (`Status & Delete-Zone`)
 
-อัปเดต: 2026-12-31 · Branch: `feature/pre-deploy-readiness` (แยกจาก `main` `981e8f9` — `main` คงสะอาดเหมือนเดิม; เตรียมพร้อมทั้ง Frontend / ThingsBoard / Firmware ก่อนทดสอบ deploy จริง)
+อัปเดต: 2027-01-02 · Branch: `feature/pre-deploy-readiness` (แยกจาก `main` `981e8f9` — `main` คงสะอาดเหมือนเดิม; เตรียมพร้อมทั้ง Frontend / ThingsBoard / Firmware ก่อนทดสอบ deploy จริง)
 
 > **ข้อตกลง PR (2026-12-31):** งานบน `feature/pre-deploy-readiness` ยังไม่เสร็จ — **ห้ามเปิด/ทำ/เสนอ Pull Request หรือ Merge เข้า `main` จนกว่าเจ้าของงานจะสั่งเอง** (PR #8 ที่เปิดไปก่อนหน้าเพื่อทดสอบ CI — ผ่านครบ `checks`/`frontend`/`notify` — ถูกปิดไว้แล้วโดยเก็บ branch บน GitHub ต่อไป)
 
@@ -13,7 +13,7 @@
 > - **Playwright E2E 8 ไฟล์ที่ค้าง (2026-12-31, Docker Chromium `mcr.microsoft.com/playwright:v1.65.1-noble`):** รันครบแล้วทั้ง `alerts`, `bench`, `layout`, `pond`, `pump`, `start`, `stepper`, `ui-gallery` (แก้ stale assertions ตาม Archive Flags + `/start` 3 ขั้นตอน และแก้บั๊ก CSS ล้นขอบ `360 px @ 200%` 3 จุดใน `chart.css`, `status.css`, `pond.css` → `guard` `33/33`, `typecheck` 0 errors, `lint` 0 errors / 59 warnings, `size` `245.64 KB` gzip / งบ `250 KB`)
 > - **ThingsBoard Infra & `ts_kv` Day-15 (2026-12-31):** เพิ่ม `infra/thingsboard/` (`docker-compose.yml` pin `4.3.1-latest`, `SQL_TTL_*` 90 วัน, `setup.sh` ปฏิเสธ placeholder password, `README.md`, `.env.example`, `.gitignore`) · วัด `ts_kv` จริง: **`5,100,089` แถว** (`+1,705,171` ใน 15 วัน ≈ `113.7k` แถว/วัน), รวมทุก partition + index **`1,210 MB`** (`ts_kv_2026_12` table-only `442 MB` เทียบ `182 MB` Day-0)
 > - **Firmware (`0.5.0`, build ด้วย ESP-IDF v6.0.1 ผ่าน `0x1f8170` bytes, 44% free):** แก้ `uplink.c` (skip `do_state` ใน tick ที่เพิ่งส่ง identity/rules), `app_main.c` (log `PENDING_VERIFY -> VALID` เฉพาะตอนเป็น `PENDING_VERIFY` จริง), `tb_ota.c` (log stack HWM ก่อน reboot/exit), `static/app.js` + `static_compressed/` (focus ปุ่ม "ยกเลิก" เมื่ออันตราย + กันกดซ้ำใน `alarmCriticalAck`) · `verify_*.py` + unit tests (`firmware/scripts` + `thingsboard` `40 tests, skipped=1`) ผ่านครบ
-> - **ไฟล์ Local-only ที่ยังไม่ track:** `frontend-app/e2e/zz-shots.spec.ts`, `design/HANDOFF.md`, `design/audit-*.md`, และไฟล์ `*-draft.html` ใน `design/opendesign/`
+> - **ไฟล์ Local-only ที่ยังไม่ track:** คงเหลือเฉพาะ `frontend-app/e2e/zz-shots.spec.ts` (ใช้กับ skill `opendesign-look-check` — ลบ `design/HANDOFF.md`, `design/audit-*.md`, และ `design/opendesign/*-draft.html` ทั้ง 8 ไฟล์แล้วเมื่อ 2027-01-02)
 > - **Firmware `0.5.0` Bench:** ผลรอบที่ 1 ใน [`docs/bench-test-firmware-0.5.md`](../bench-test-firmware-0.5.md) ผ่าน **B1–B8** ครบแล้ว เหลือเฉพาะ B8 ข้อ 3 `--writes` ที่ไม่บังคับ
 
 ---
@@ -47,19 +47,31 @@
   - `fishpump-app`: re-deploy `frontend-app/dist` ล่าสุด (รวม CSS fix 3 จุดใน `chart.css`, `status.css`, `pond.css`) และ `nginx.conf` แล้ว (`dist identical`, `HTTP 200` พร้อม security headers ครบ: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy`, `Cache-Control: no-cache`)
   - `tb-node`: เพิ่ม `SQL_TTL_*` (`7776000` s = 90 วัน, สำรอง compose เดิมที่ `docker-compose.yml.bak-20261231`) และ recreate เฉพาะ `thingsboard-ce` แล้ว (`tb-postgres` healthy ไม่ถูกแตะ, `:8080/login` → `200`)
   - `fp-notify`: ตรงกับ `notify/` (0 diff ทั้ง root และ `src`), container healthy (`mode: {"telegram":"poll","email":"dryrun"}`)
-  - **สังเกต:** log ของ `fp-notify` พบ `[tg-poller] error: fetch failed` (`UND_ERR_CONNECT_TIMEOUT`) ต่อเนื่องเป็นช่วงๆ ทุก ~1–10 นาทีบน Wi-Fi (ควรเฝ้าดูระหว่างทดสอบครบวงจร)
+  - **สังเกต & แก้ไข (2026-12-31):** `tg-poller` พบ `UND_ERR_CONNECT_TIMEOUT` / `ECONNRESET` เป็นช่วงๆ จาก packet drop ระหว่าง Wi-Fi กับ `api.telegram.org:443` (โฮสต์ `curl -4` ก็ timeout เช่นกัน; `index.ts` ตั้ง `ipv4first` + ปิด `autoSelectFamily` อยู่แล้ว) · แก้ `notify/src/transport.ts` เพิ่ม `try/catch` + `formatFetchError` ใน `sendTelegram`/`editTelegramMessage` เพื่อไม่ให้ timeout หลุดทั้ง outbox batch (เพิ่ม unit test ใน `telegram.test.ts` → `5/5` ไฟล์ `36/36` tests, rebuild + re-deploy `fp-notify` แล้ว)
 
 - **ทดสอบแจ้งเตือน Telegram จริงกับ `@Notify_FP01_bot`:**
   - [x] เชื่อม Telegram (`@Notify_FP01_bot`) และส่งข้อความทดสอบผ่านแล้ว (2026-12-16; ลิงก์ใน DB ปัจจุบัน 1 บัญชี สถานะ `linked`)
-  - [ ] **รอทดสอบครบวงจร (ต้องล็อกอิน ThingsBoard / สร้าง alarm จริง):** เกิด alarm → ได้รับข้อความ Telegram → กดรับทราบ (`ack`) ในแอป → ข้อความเดิมแก้เป็น `✓ รับทราบแล้วโดย ...` (`editMessageText`) → alarm หาย (`cleared`) → ได้ข้อความหาย *(outbox 55 แถวเดิมใน DB เป็น `email` รอบ `2026-12-16` ทั้งหมด)*
-- [ ] **ทดสอบพฤติกรรมมือถือจริงผ่าน LAN ([`bench-test-pending.md`](../bench-test-pending.md) A8):**
-  - หน้า Login (`/login`) และติดตั้งเป็น PWA (standalone mode)
-  - เปิดหน้าควบคุมแล้วสลับไปแอปอื่น / พับหน้าจอเกิน 60 วินาที → WebSocket ตัดอัตโนมัติ และกลับมาเปิดแอปแล้วข้อมูลสดอัปเดตเองโดยไม่ต้องรีเฟรช
-- [ ] **ตั้งค่าและทดสอบอีเมลจริง (`SMTP_*`) ใน `~/infra/fp-notify/.env` (ถ้าต้องการใช้อีเมล):**
-  - ตอนนี้ `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` ยังว่างอยู่ (`email: dryrun`)
-  - ใส่ค่าแล้ว restart `fp-notify` → ทดสอบส่งอีเมลแจ้งเตือนปกติ + กรณีผู้ใช้บล็อกบอท Telegram (`403`) แล้วสลับไปส่งอีเมลสำรองอัตโนมัติ
-- [ ] **ThingsBoard Shop Path — ข้อ G7 ([`bench-test-tb-shop-path.md`](../bench-test-tb-shop-path.md)):**
-  - สร้างผู้ใช้ของ customer `ลูกค้าทดสอบ` แล้วรัน `python3 thingsboard/rpc_guard_test.py --user <tenant-admin-email> --customer-user <customer-email>` (ไม่ต้องใช้บอร์ดจริง)
+  - [x] **ทดสอบครบวงจรผ่านแล้ว (2026-12-31, `alarm_id=6c28cd45-f359-4ac8-be70-a0afa32c5143`, `rule_id=1001`):**
+    - แก้บั๊ก TBEL ใน `Build notify event` ([`thingsboard/rule_chains/fishpump.json`](../../thingsboard/rule_chains/fishpump.json)) ที่ใส่ `?:` ใน object literal จน `severity` หาย (TBEL พ่น `"CRITICAL": "WARNING"`) + เพิ่ม regression test ใน `thingsboard/test_rule_chains.py` (`19/19` ผ่าน) + deploy เข้า `tb-node` แล้ว
+    - ปิด `channels.email.enabled: false` ของบัญชี `tenant@thingsboard.org` ใน `fp-notify` แล้ว (ไม่กระทบ Email ของบัญชีเจ้าของร้าน/ช่างอื่น)
+    - ยืนยันจากทั้ง `outbox` (แถว 61–63, `error=null`, ไม่มีแถว `email`) และภาพหน้าจอมือถือจริง: **`[CRITICAL]` (`#16`) → `editMessageText` `✓ รับทราบแล้วโดย tenant@thingsboard.org` (`#16`) → `[หายแล้ว]` (`#18`) + ปุ่ม `เปิดบ่อในแอป`**
+  - [x] **แก้ข้อสังเกตทั้ง 3 ข้อจากรอบทดสอบจริงแล้ว (2027-01-01, TDD RED → GREEN):**
+    - **กันส่งซ้ำ `[หายแล้ว]` 2 ข้อความ (`#17` และ `#18`):** serialize `OutboxEngine.flushOnce()` ใน [`notify/src/outbox.ts`](../../notify/src/outbox.ts) เพื่อไม่ให้ `server.ts` ชนกับ `setInterval` 10 s ใน `index.ts`
+    - **ค่า `cleared` ใช้ `details.clear_value`:** แก้ `Build notify event` ใน [`thingsboard/rule_chains/fishpump.json`](../../thingsboard/rule_chains/fishpump.json) (fallback เป็น `details.value`; เพิ่ม test ใน `thingsboard/test_rule_chains.py` → **`20/20`**; **อัปเดตและยืนยันบน `tb-node` จริงแล้ว**: TBEL `testScript` คืน `"status":"cleared","severity":"CRITICAL","value":7.0`)
+    - **รองรับ `ACK` ที่ถูก `cleared` ภายใน < 5 นาที + คงปุ่ม `เปิดบ่อในแอป` หลัง edit:** ปรับ `listPendingAckCreatedAlarms()` ใน [`notify/src/db.ts`](../../notify/src/db.ts) และส่ง `replyMarkup` ต่อใน `editTelegramMessage` ([`notify/src/transport.ts`](../../notify/src/transport.ts), [`notify/src/outbox.ts`](../../notify/src/outbox.ts))
+    - Verification: `notify/` (`typecheck`, **`5/5` ไฟล์ `39/39` tests**, `build`) ผ่านครบ และ **rebuild + deploy `fp-notify` ขึ้น `192.168.1.51` แล้ว** (`/notify/health` → `ok`, `tg=poll`, `email=smtp`)
+- [x] **ทดสอบพฤติกรรมมือถือจริงผ่าน LAN ([`bench-test-pending.md`](../bench-test-pending.md) A8, 2027-01-01):**
+  - [x] ตรวจเซิร์ฟเวอร์และโค้ดแล้ว (`manifest.webmanifest` `display: standalone`, `sw.js` `200`, `src/tb/live.ts` ปิด WebSocket เมื่อซ่อนครบ `BG_CLOSE_MS = 60_000`)
+  - [x] แก้บั๊ก UI 2 จุดที่พบจากมือถือจริงและ **deploy ขึ้น `192.168.1.51` แล้ว** (`DIST_IDENTICAL`, Fast Gate ผ่านครบ: `typecheck` 0 errors, `lint` 0 errors / 59 warnings, `guard` `33/33`, targeted Vitest `pwa.test.ts` + `overview.test.tsx` `16/16`, `build` + `size` `245.67 KB` gzip):
+    - สร้างไอคอน [`icon-maskable-512.png`](../../frontend-app/public/icons/icon-maskable-512.png) (padded safe zone `306×221`, รัศมีมุม `188.7 px` < `204.8 px`) และผูก `purpose: 'maskable'` ใน [`pwa.ts`](../../frontend-app/src/pwa.ts) — ยืนยันภาพหน้าโฮมมือถือจริง: โลโก้ครบไม่โดนตัดและไม่มีป้าย Chrome
+    - แก้ `SectionHeader` (`.has-act` ใน [`List.tsx`](../../frontend-app/src/ui/List.tsx) / [`list.css`](../../frontend-app/src/styles/f/list.css)) และแถวบ่อมือถือ ([`ShopPondsScreen.tsx`](../../frontend-app/src/screens/shop/ShopPondsScreen.tsx) / [`shop.css`](../../frontend-app/src/styles/f/shop.css)) ให้ไม่เบียดปุ่ม `+ เพิ่มบ่อ` และแสดง `ยังไม่ได้ค่าจากบอร์ด` ครั้งเดียว — ยืนยันภาพหน้า `/shop` มือถือจริงแล้ว
+  - [x] ทดสอบบนมือถือจริงแล้ว: หน้า `/login`, ติดตั้ง PWA (standalone ผ่าน Chrome flag บน HTTP LAN), และ A8 สลับแอป/พับจอเกิน 60 วินาที → กลับมาใช้งานได้ (ผู้ใช้ยืนยัน `"1 รีแล้ว"`)
+- [x] **ตั้งค่าและทดสอบอีเมลจริง (`SMTP_*`) ใน `~/infra/fp-notify/.env` (2027-01-01):**
+  - ตั้งค่า `smtp.gmail.com:587` (`STARTTLS` + `AUTH PLAIN`, บัญชีผู้ส่ง `myintern001@gmail.com`), recreate `fp-notify` แล้ว → `/notify/health` ยืนยัน `"mode":{"telegram":"poll","email":"smtp"}`
+  - ทดสอบส่งผ่าน `createTransport(loadConfig()).sendEmail()` ไปที่ `myintern001@gmail.com` และ `meawmoew500@gmail.com` → `{ ok: true }` (**ผู้ใช้ยืนยันได้รับข้อความแล้ว**; ไม่ส่งไปที่ `tenant@thingsboard.org` หรือบัญชีตัวอย่างอื่น)
+  - **ปิด Email ของบัญชีตัวอย่างทั้ง 7 บัญชีใน `notify.db` แล้ว (2027-01-02):** สำรองที่ `/app/data/notify.db.bak-20270102` และตั้ง `channels.email.enabled: false` ครบ 8/8 แถว (คง `telegram.enabled: true` และ `quiet_*` เดิม; `/health` → `ok`) · *คงค้างฝั่งผู้ใช้:* เปลี่ยน/revoke Gmail App Password หากเคยแปะในแชท
+- [x] **ThingsBoard Shop Path — ข้อ G7 ([`bench-test-tb-shop-path.md`](../bench-test-tb-shop-path.md), 2026-12-31):**
+  - รัน `python3 thingsboard/rpc_guard_test.py --user tenant@thingsboard.org --customer-user customer@fishpump.test` (หลังแก้ `FakeBoard.start()` `timeout=15.0`) → **`summary: 25 PASS, 0 FAIL, 0 SKIP`** (G7 ครบ 4/4: อ่าน shop asset `403`, เขียน `bench_allow_direct` ถูกปฏิเสธ, ยิงตรง `protection.set` `408`, ยิงตรง `pump.start` `200`)
 
 ---
 
@@ -82,13 +94,13 @@
 
 ## 3. ทดสอบบนบอร์ดจริง ([`docs/bench-test-pending.md`](../bench-test-pending.md) & [`docs/bench-test-firmware-0.5.md`](../bench-test-firmware-0.5.md)) *(ข้อที่ต้องต่อ `192.168.1.51` เลื่อนจนกว่าจะกลับวง LAN เดิม)*
 
-### ส่วน A — ทำได้โดยไม่ต้องต่อเซนเซอร์ (บอร์ด `192.168.1.43`)
-- [ ] **A1:** LED staging (อำพันกระพริบ) ทับสีแจ้งเตือน และ LED ภายนอก GPIO 39 ตาม AP
-- [ ] **A2:** ป้องกันเดินแห้ง — ต่อจัมเปอร์ GPIO 9–GND กลับเข้ามาก่อนหมดเวลารอลองใหม่ (1 นาที) แล้วปั๊มฟื้นกลับอัตโนมัติ
-- [ ] **A3:** ป้องกันเดินแห้ง — serial log ระหว่างรอ 20 นาทีต้องไม่รก (1 บรรทัดต่อการเปลี่ยนสถานะ)
-- [ ] **A4:** เปลี่ยน Wi-Fi จาก ThingsBoard (`wifi.connect`) แบบเต็มด้วย AP ตัวที่สองใน LAN เดียวกัน
-- [ ] **A5:** ThingsBoard OTA กรณี `fw_checksum` ไม่ตรง → ต้องรายงาน `FAILED` / `checksum_mismatch` และไม่รีบูต
-- [ ] **A6:** หยุด/เริ่ม `tb-node` แล้วจับเวลาการต่อกลับอัตโนมัติภายใน 60 วินาที
+### ส่วน A — ทำได้โดยไม่ต้องต่อเซนเซอร์ (บอร์ด `fishpump-f261d4`, `192.168.1.48`)
+- [x] **A1:** LED staging (อำพันกระพริบ) ทับสีแจ้งเตือน (ส้มค้าง) ผ่านแล้ว (2027-01-02; LED ภายนอก GPIO 39 ยังไม่ได้ยืนยันแยก)
+- [x] **A2:** ป้องกันเดินแห้ง — ต่อจัมเปอร์ GPIO 9–GND กลับเข้ามาก่อนหมดเวลารอลองใหม่ (1 นาที) แล้วปั๊มฟื้นกลับอัตโนมัติ (2027-01-02; `61 s` → หายใน `6 s` → `monitor`)
+- [x] **A3:** ป้องกันเดินแห้ง — serial log ระหว่างรอ 20 นาที (เฝ้า 603 s): `dry_run_guard:` รวม `1` บรรทัด ไม่มีซ้ำ (2027-01-02)
+- [ ] **A4:** เปลี่ยน Wi-Fi จาก ThingsBoard (`wifi.connect`) — **ผ่านบางส่วน** (staging + คง SoftAP + `STAGING_ROLLBACK` 180 s กลับ `KRAPAO JADJAN_2.4G` ผ่านเต็ม); ค้างขั้น commit ไม่ย้อนกลับเพราะเราเตอร์ `T626ProV2` แยก `SSID2` (`ForTest_2.4G`) ออกจาก `5GHz` ของ `.51` (รอสาย LAN หรือ AP 2.4 GHz แยกตัว)
+- [x] **A5:** ThingsBoard OTA กรณี `fw_checksum` ไม่ตรง → `FAILED` / `checksum_mismatch` และไม่รีบูต (2027-01-01; โบนัสยืนยัน `bad_chunk` และ `version_mismatch` ด้วย)
+- [x] **A6:** หยุด/เริ่ม `tb-node` → ต่อกลับ `59.91 s` หลัง `Started ThingsBoard` (`63.74 s` จาก `:8080/login` เพราะรอบลองต่อชนก่อน TB พร้อม 3 s จึงติด backoff 60 s; 2027-01-01)
 - [ ] **A7:** MQTT TLS ใบรับรองไม่น่าเชื่อถือ (`tls: server certificate not trusted`) — ทำหลังเปิดเซิร์ฟเวอร์ TLS
 
 ### ส่วน B — ต้องต่อเซนเซอร์ / อุปกรณ์จริง
@@ -123,7 +135,7 @@
 - [ ] **Security & Release Pipeline (สำคัญมากก่อนส่งมอบหลายลูกค้า):**
   - เปิดใช้งาน Secure Boot + OTA signed image (แยกคีย์ไม่ฝัง plain text ใน flash)
   - เปิด **NVS encryption** (`nvs_keys`) และ **Flash encryption** (วางแผน `FLASH.bat` ให้พร้อม เพราะ eFuse ย้อนกลับไม่ได้)
-  - [x] เพิ่ม job `notify/` (`npm ci`, `typecheck`, `test`, `build`) ใน `.github/workflows/ci.yml` (`feature/pre-deploy-readiness`) — รอ push/PR ยืนยันบน GitHub Actions จริง
+  - [x] เพิ่ม job `notify/` (`npm ci`, `typecheck`, `test`, `build`) ใน `.github/workflows/ci.yml` (`feature/pre-deploy-readiness`) — ยืนยันผ่านบน GitHub Actions แล้ว (PR #8, run `52963868044`: `checks`, `frontend`, `notify` = `success`, 2026-12-31)
   - [x] ข้อค้าง legacy web UI ในตัวบอร์ด (`firmware/main/static/app.js` + `static_compressed/`): โฟกัสปุ่ม "ยกเลิก" เมื่อ `isDangerous` และกันกดซ้ำใน `alarmCriticalAck` (`feature/pre-deploy-readiness`)
 
 ---
@@ -133,9 +145,9 @@
 - [x] เคลียร์ working tree ฝั่ง `frontend-app/` และ `docs/` แล้ว commit บน `feature/frontend-app-3a` (`84568f2`) พร้อมแก้ bug `snapshotSeq` / `axe heading-order` / `LineChart` `textScale` และอัปเดต test assertions (`2026-12-26`)
 - [x] อัปเดตเอกสาร Living Docs (`AGENTS.md`, `map.md`, `history.md`, `archived-features.md`, `remaining-work.md`) และ note วันที่ของเอกสาร firmware `0.4.0` → `0.5.0`
 - [x] Squash-merge `feature/frontend-app-3a` → `main` และ push ขึ้น GitHub (`981e8f9`) และตรวจผล GitHub Actions CI แล้ว (`checks`: success, `frontend`: success, `2026-12-27T08:06:40Z`)
-- [x] ผูก `notify/` (`npm ci`, `typecheck`, `test`, `build` บน Node 24) เข้า `.github/workflows/ci.yml` และรันทดสอบใน Docker `node:24-alpine` ผ่าน `5/5` ไฟล์ (`34/34` tests) — รอ commit/push ขึ้น `main`
+- [x] ผูก `notify/` (`npm ci`, `typecheck`, `test`, `build` บน Node 24) เข้า `.github/workflows/ci.yml` และยืนยันผ่านทั้งในเครื่อง (`node:24-alpine`, `5/5` ไฟล์ `39/39` tests หลังแก้ outbox/ACK) และ GitHub Actions (PR #8, run `52963868044`: `success`) — พักการเปิด PR/merge เข้า `main` จนกว่าเจ้าของจะสั่ง
 - [x] รัน Playwright E2E อีก 8 ไฟล์ที่เหลือ (`alerts`, `bench`, `layout`, `pond`, `pump`, `start`, `stepper`, `ui-gallery`) ใน Docker Chromium แล้ว (`2026-12-31`) — แก้ archive-flag assertions, `/start` 3-step flow และ CSS 200% overflow 3 จุด (`chart.css`, `status.css`, `pond.css`) และ **re-deploy `frontend-app/dist` ล่าสุดขึ้น `192.168.1.51` แล้ว**
-- [ ] เคลียร์ไฟล์ชั่วคราว local-only เฉพาะที่เจ้าของสั่ง (`frontend-app/e2e/zz-shots.spec.ts`, `design/HANDOFF.md`, `design/audit-*.md`, และ `design/opendesign/*-draft.html`)
+- [x] เคลียร์ไฟล์ชั่วคราว local-only (`2027-01-02`): ลบ `design/HANDOFF.md`, `design/audit-*.md`, และ `design/opendesign/*-draft.html` ทั้ง 8 ไฟล์แล้ว (เก็บ `frontend-app/e2e/zz-shots.spec.ts` ไว้ใช้กับ skill `opendesign-look-check`)
 
 ---
 

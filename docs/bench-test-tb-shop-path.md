@@ -98,4 +98,15 @@ Claude รันสคริปต์ในแท็บเทอร์มิน�
 | T4 | ผ่าน | `active` เป็น false หลังกิจกรรมล่าสุด 186 วินาที (16:04:31) เสียบไฟคืนแล้วกลับเป็น true ตอน 16:07:16 |
 | T5 | ผ่าน | `--allow-direct` แล้ว `parity_test.py` ได้ `summary: 130 PASS, 0 FAIL, 7 SKIP` เท่ากับรอบ firmware 0.5 คำสั่งอันตรายทุกตัวยังถึงบอร์ดบนโต๊ะ (SKIP ทั้ง 7 เป็นเคสเขียนค่าที่ต้องใช้ `--writes`) |
 
-**ยังค้าง:** G7 (สิทธิ์ของลูกค้า) ต้องมีผู้ใช้ของ customer `ลูกค้าทดสอบ` ก่อน แล้วรัน `rpc_guard_test.py --customer-user <อีเมล>`
+**ยังค้าง:** ไม่มี (G7 ผ่านครบแล้วเมื่อ 2026-12-31)
+
+## ผลรอบที่ 2 — ปิดข้อ G7 (2026-12-31, ThingsBoard CE 4.3.1 บน `192.168.1.51`)
+
+เจ้าของโปรเจกต์รัน `python3 thingsboard/rpc_guard_test.py --user tenant@thingsboard.org --customer-user customer@fishpump.test` (หลังเพิ่ม `timeout=15.0` ใน `FakeBoard.start()` ของ `rpc_guard_test.py` กันจังหวะ TBEL warm-up):
+
+- ผลรวม: **`summary: 25 PASS, 0 FAIL, 0 SKIP`** (G1, G2a–G2e, G3/G3b, G4, G5, G6, และ G7 ครบทุกข้อ)
+- **G7 (สิทธิ์ลูกค้า `customer@fishpump.test`):**
+  - อ่าน shop asset (`GET /api/asset/...`) → `HTTP 403` (ผ่าน)
+  - แก้ `bench_allow_direct` → ถูกปฏิเสธ ค่าคงเป็น `False` (ผ่าน)
+  - ยิงตรง `protection.set` → `HTTP 408` ไม่ถึงบอร์ด (ผ่าน)
+  - ยิงตรง `pump.start` → `HTTP 200` ถึงบอร์ด (ผ่าน)
