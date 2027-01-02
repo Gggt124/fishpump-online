@@ -141,6 +141,20 @@ class DeviceChainTest(unittest.TestCase):
         patched_cfg = patched["metadata"]["nodes"][post]["configuration"]
         self.assertEqual(patched_cfg["headers"]["X-FP-Secret"], "runtime-secret")
 
+    def test_build_notify_event_has_no_ternary_in_object_literal(self):
+        # TBEL misparses `key: cond ? a : b` inside `{ ... }` literals (e.g. emits `"CRITICAL": "WARNING"`).
+        s = script(self.meta, "Build notify event")
+        m = re.search(r"var out = \{(.*?)\};", s, re.S)
+        self.assertIsNotNone(m, "no `var out = { ... };` in Build notify event")
+        self.assertNotIn("?", m.group(1), "ternary inside TBEL map literal breaks severity/ack_by keys")
+        self.assertIn("severity: severity", m.group(1))
+        self.assertIn("ack_by: ackByOut", m.group(1))
+
+    def test_build_notify_event_uses_clear_value_on_cleared(self):
+        s = script(self.meta, "Build notify event")
+        self.assertIn("details.clear_value", s)
+        self.assertIn('status == "cleared"', s)
+
 
 class ShopChainTest(unittest.TestCase):
     def setUp(self):

@@ -96,7 +96,7 @@ class FakeBoard:
         self._stop, self._thread, self._client, self.error = None, None, None, None
 
     def start(self):
-        c = MqttClient(self.host, self.port, client_id=DEVICE_NAME, username=self.token, keepalive=600)
+        c = MqttClient(self.host, self.port, client_id=DEVICE_NAME, username=self.token, keepalive=600, timeout=15.0)
         c.connect()
         c.subscribe(TOPIC_REQ + "+")
         self._client, self._stop = c, threading.Event()
